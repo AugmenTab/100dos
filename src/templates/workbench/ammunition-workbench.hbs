@@ -1,0 +1,177 @@
+{{!-- A disabled control carries its reason as a tooltip and as visible
+      text, so an unavailable operation is never unexplained. --}}
+{{#*inline "control"}}
+  <button type="button" data-action="{{action}}" {{#if identifier}}data-identifier="{{identifier}}"{{/if}}
+    {{#unless control.enabled}}disabled data-tooltip="{{localize control.reasonKey detail=control.reasonDetail}}"{{/unless}}>{{localize label}}</button>
+{{/inline}}
+
+<div class="dos100-workbench-body">
+{{#with workbench as |wb|}}
+
+  {{#with wb.weapon as |weapon|}}
+    <header class="dos100-workbench-weapon" data-workbench-weapon>
+      <h3 class="pc-section-heading">
+        <a data-action="openWorkbenchItem" data-identifier="{{weapon.id}}">{{weapon.name}}</a>
+      </h3>
+      {{#if weapon.caliber}}<span>{{localize "DOS100.ammunition.caliber"}}: {{weapon.caliber}}</span>{{/if}}
+      {{#if weapon.families}}<span>{{localize "DOS100.weapon.ammunition.families"}}: {{weapon.families}}</span>{{/if}}
+    </header>
+  {{/with}}
+
+  {{#if wb.emptyKey}}
+    <p class="dos100-hint" data-workbench-empty>{{localize wb.emptyKey}}</p>
+  {{/if}}
+
+  {{#with wb.magazine as |magazine|}}
+    <section class="dos100-workbench-magazine" data-workbench-magazine="{{magazine.id}}">
+      <h4 class="pc-section-heading">
+        {{#if magazine.internal}}{{localize "DOS100.workbench.lockedMagazine"}}{{else}}{{localize "DOS100.workbench.installedMagazine"}}{{/if}}
+      </h4>
+      <div class="dos100-form-group">
+        <a data-action="openWorkbenchItem" data-identifier="{{magazine.id}}">{{magazine.name}}</a>
+        <span data-workbench-count>{{magazine.count}} / {{magazine.capacity}}</span>
+      </div>
+      <div class="dos100-form-group">
+        <span>{{localize magazine.storageLabelKey}}</span>
+        <span>{{localize "DOS100.ammunition.caliber"}}: {{magazine.caliber}}</span>
+      </div>
+      {{#if magazine.discrete}}
+        <div class="dos100-form-group">
+          <span>{{localize "DOS100.magazine.contents.sequence"}}</span>
+          <ol class="dos100-sequence" data-workbench-sequence>
+            {{#each magazine.sequence}}<li data-tooltip="{{this.name}}">{{this.label}} ×{{this.quantity}}</li>{{else}}<li class="dos100-hint">{{localize "DOS100.magazine.contents.empty"}}</li>{{/each}}
+          </ol>
+        </div>
+      {{/if}}
+      {{#if magazine.pattern}}
+        <div class="dos100-form-group">
+          <span>{{localize "DOS100.magazine.contents.pattern"}}</span>
+          <ol class="dos100-sequence" data-workbench-pattern>
+            {{#each magazine.pattern}}<li data-tooltip="{{this.name}}">{{this.label}} ×{{this.quantity}}</li>{{/each}}
+          </ol>
+        </div>
+      {{/if}}
+      <div class="dos100-button-row">
+        {{#if magazine.discrete}}
+          {{> control action="topUp" control=magazine.topUp label="DOS100.workbench.topUp"}}
+          {{> control action="unload" control=magazine.unload label="DOS100.workbench.unload"}}
+        {{/if}}
+        {{#if magazine.recharge}}
+          {{> control action="recharge" control=magazine.recharge label="DOS100.workbench.recharge"}}
+        {{/if}}
+        {{#if (eq magazine.storageType "tank")}}
+          {{> control action="drainTank" control=magazine.unload label="DOS100.workbench.drain"}}
+        {{/if}}
+        {{#if magazine.eject}}{{#unless magazine.internal}}
+          {{> control action="ejectMagazine" control=magazine.eject label="DOS100.workbench.eject"}}
+        {{/unless}}{{/if}}
+      </div>
+    </section>
+  {{/with}}
+
+  {{#with wb.editor as |editor|}}
+    <section class="dos100-workbench-pattern" data-pattern-editor>
+      <h4 class="pc-section-heading">{{localize "DOS100.workbench.patternEditor"}}</h4>
+      <table class="dense-table">
+        <thead>
+          <tr>
+            <th scope="col"><span class="visually-hidden">{{localize "DOS100.workbench.reorder"}}</span></th>
+            <th scope="col" class="dense-table-flexible">{{localize "DOS100.workbench.ammunition"}}</th>
+            <th scope="col">{{localize "DOS100.physical.quantity"}}</th>
+            <th scope="col">
+              <button type="button" class="icon-button" data-action="addPatternRow" aria-label="{{localize "DOS100.workbench.addRow"}}"><i class="fa-solid fa-plus" inert></i></button>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {{#each editor.rows}}
+            <tr data-pattern-row="{{this.index}}" draggable="true">
+              <td><i class="fa-solid fa-grip-lines" aria-hidden="true"></i></td>
+              <td class="dense-table-flexible">
+                <select aria-label="{{localize "DOS100.workbench.ammunition"}}">
+                  {{#each this.options}}<option value="{{this.key}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}
+                </select>
+              </td>
+              <td><input type="number" value="{{this.quantity}}" min="1" step="1" aria-label="{{localize "DOS100.physical.quantity"}}" /></td>
+              <td><button type="button" class="icon-button" data-action="deletePatternRow" data-index="{{this.index}}" aria-label="{{localize "DOS100.workbench.deleteRow"}}"><i class="fa-solid fa-trash" inert></i></button></td>
+            </tr>
+          {{else}}
+            <tr><td colspan="4" class="dense-table-empty-state">{{localize "DOS100.workbench.noRows"}}</td></tr>
+          {{/each}}
+        </tbody>
+      </table>
+
+      <div class="dos100-form-group">
+        <span>{{localize "DOS100.workbench.preview"}} ({{editor.previewCount}})</span>
+        <ol class="dos100-sequence" data-workbench-preview>
+          {{#each editor.preview}}<li data-tooltip="{{this.name}}">{{this.label}} ×{{this.quantity}}</li>{{/each}}
+        </ol>
+      </div>
+      {{#if editor.required.length}}
+        <table class="dense-table" data-workbench-required>
+          <thead><tr><th scope="col" class="dense-table-flexible">{{localize "DOS100.workbench.ammunition"}}</th><th scope="col">{{localize "DOS100.workbench.needed"}}</th><th scope="col">{{localize "DOS100.workbench.available"}}</th></tr></thead>
+          <tbody>
+            {{#each editor.required}}<tr><td class="dense-table-flexible">{{this.label}}</td><td>{{this.needed}}</td><td>{{this.available}}</td></tr>{{/each}}
+          </tbody>
+        </table>
+      {{/if}}
+      {{#if editor.stopped}}
+        <p class="dos100-hint" data-workbench-stopped>{{localize editor.stopped.reasonKey ammunition=editor.stopped.ammunition}}</p>
+      {{/if}}
+      <div class="dos100-button-row">
+        <button type="button" data-action="resetPattern">{{localize "DOS100.workbench.resetPattern"}}</button>
+        {{> control action="refill" control=editor.refill label="DOS100.workbench.refill"}}
+      </div>
+    </section>
+  {{/with}}
+
+  {{#if wb.magazines.length}}
+    <section class="dos100-workbench-magazines" data-workbench-magazines>
+      <h4 class="pc-section-heading">{{localize "DOS100.workbench.ownedMagazines"}}</h4>
+      <table class="dense-table">
+        <tbody>
+          {{#each wb.magazines}}
+            <tr data-magazine-row="{{this.id}}">
+              <td class="dense-table-flexible"><a data-action="openWorkbenchItem" data-identifier="{{this.id}}">{{this.name}}</a></td>
+              <td>{{this.count}} / {{this.capacity}}</td>
+              <td>{{localize this.storageLabelKey}}</td>
+              <td>{{this.patternSummary}}</td>
+              <td>{{> control action="installMagazine" identifier=this.id control=this.install label=this.actionLabelKey}}</td>
+            </tr>
+            {{#unless this.install.enabled}}
+              <tr class="dos100-reason-row"><td colspan="5" class="dos100-hint">{{localize this.install.reasonKey detail=this.install.reasonDetail}}</td></tr>
+            {{/unless}}
+          {{/each}}
+        </tbody>
+      </table>
+    </section>
+  {{/if}}
+
+  <section class="dos100-workbench-loose" data-workbench-loose>
+    <h4 class="pc-section-heading">{{localize "DOS100.workbench.looseAmmunition"}}</h4>
+    <table class="dense-table">
+      <tbody>
+        {{#each wb.loose}}
+          <tr data-loose-row="{{this.id}}">
+            <td class="dense-table-flexible"><a data-action="openWorkbenchItem" data-identifier="{{this.id}}">{{this.name}}</a> [{{this.abbreviation}}]</td>
+            <td>{{this.caliber}}</td>
+            <td data-loose-quantity>{{this.quantity}}</td>
+            <td>{{#if this.fill}}{{> control action="fillTank" identifier=this.id control=this.fill label="DOS100.workbench.fill"}}{{/if}}</td>
+          </tr>
+        {{else}}
+          <tr><td colspan="4" class="dense-table-empty-state">{{localize "DOS100.workbench.noCompatibleAmmunition"}}</td></tr>
+        {{/each}}
+      </tbody>
+    </table>
+  </section>
+
+{{/with}}
+
+  <footer class="dos100-workbench-footer">
+    {{#if lastOperation}}
+      <button type="button" data-action="undoOperation" data-tooltip="{{lastOperation.label}}">
+        <i class="fa-solid fa-rotate-left" inert></i> {{localize "DOS100.workbench.undo" label=lastOperation.label}}
+      </button>
+    {{/if}}
+  </footer>
+</div>

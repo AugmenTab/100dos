@@ -25,6 +25,8 @@ import { GearDataModel } from "./items/gear.js";
 import { AmmunitionDataModel } from "./items/ammunition.js";
 import { WeaponDataModel } from "./items/weapon.js";
 import { MagazineDataModel } from "./items/magazine.js";
+import { WeaponItemSheet } from "./sheets/items/weapon-sheet.js";
+import { MagazineItemSheet } from "./sheets/items/magazine-sheet.js";
 import { SkillDataModel } from "./items/skill.js";
 import { EducationDataModel } from "./items/education.js";
 import { TemplateDataModel } from "./items/template.js";
@@ -93,6 +95,11 @@ Hooks.once("init", (): void => {
     "systems/100dos/templates/actors/dialogs/education-delete.hbs",
     "systems/100dos/templates/actors/dialogs/skill-training-change.hbs",
     "systems/100dos/templates/items/education-shell.hbs",
+    "systems/100dos/templates/items/physical-fields.hbs",
+    "systems/100dos/templates/items/overrides-summary.hbs",
+    "systems/100dos/templates/items/weapon-details-fields.hbs",
+    "systems/100dos/templates/items/ammunition-details-fields.hbs",
+    "systems/100dos/templates/items/magazine-details-fields.hbs",
   ]);
 
   game.settings.register(game.system.id, "debugMode", {
@@ -177,6 +184,14 @@ Hooks.once("init", (): void => {
   });
   foundry.documents.collections.Items.registerSheet(game.system.id, AmmunitionItemSheet, {
     types: ["ammunition"],
+    makeDefault: true,
+  });
+  foundry.documents.collections.Items.registerSheet(game.system.id, WeaponItemSheet, {
+    types: ["weapon"],
+    makeDefault: true,
+  });
+  foundry.documents.collections.Items.registerSheet(game.system.id, MagazineItemSheet, {
+    types: ["magazine"],
     makeDefault: true,
   });
   foundry.documents.collections.Items.registerSheet(game.system.id, SkillItemSheet, {

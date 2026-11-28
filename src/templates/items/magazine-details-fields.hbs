@@ -1,0 +1,110 @@
+{{#with magazine as |magazine|}}
+<div class="dos100-magazine-details">
+  <div class="dos100-form-group">
+    <label for="{{@root.sheetId}}-nickname">{{localize "DOS100.item.nickname"}}</label>
+    <input type="text" id="{{@root.sheetId}}-nickname" name="system.nickname" value="{{@root.item.system.nickname}}" placeholder="{{@root.item.name}}" />
+  </div>
+  <div class="dos100-form-group">
+    <label for="{{@root.sheetId}}-family">{{localize "DOS100.magazine.family"}}</label>
+    <input type="text" id="{{@root.sheetId}}-family" name="system.family" value="{{@root.item.system.family}}" placeholder="{{localize "DOS100.magazine.familyHint"}}" />
+  </div>
+  <div class="dos100-form-group">
+    <label for="{{@root.sheetId}}-caliber">{{localize "DOS100.ammunition.caliber"}}</label>
+    <input type="text" id="{{@root.sheetId}}-caliber" name="system.caliber" value="{{@root.item.system.caliber}}" />
+  </div>
+  <div class="dos100-form-group">
+    <label for="{{@root.sheetId}}-capacity">{{localize "DOS100.magazine.capacity"}}</label>
+    <input type="number" id="{{@root.sheetId}}-capacity" name="system.capacity" value="{{magazine.capacity}}" min="1" step="1" />
+  </div>
+  <div class="dos100-form-group">
+    <label for="{{@root.sheetId}}-storage-type">{{localize "DOS100.magazine.storage.type"}}</label>
+    <select id="{{@root.sheetId}}-storage-type" data-storage-type {{#if magazine.storageLocked}}disabled data-tooltip="{{localize "DOS100.magazine.errors.typeChangePopulated"}}"{{/if}}>
+      {{#each magazine.storageOptions}}
+        <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{localize this.labelKey}}</option>
+      {{/each}}
+    </select>
+  </div>
+
+  {{#with magazine.placement.weapon as |weapon|}}
+    <div class="dos100-form-group" data-magazine-placement>
+      <span>{{#if weapon.internal}}{{localize "DOS100.magazine.lockedIn"}}{{else}}{{localize "DOS100.magazine.installedIn"}}{{/if}}</span>
+      <span>{{weapon.name}}</span>
+    </div>
+  {{/with}}
+
+  {{> "systems/100dos/templates/items/physical-fields.hbs" sheetId=@root.sheetId item=@root.item hasAssembled=@root.hasAssembled}}
+
+  <fieldset class="dos100-magazine-contents" data-contents>
+    <legend class="eyebrow-label">{{localize "DOS100.magazine.contents.label"}}</legend>
+    <p class="dos100-magazine-count" data-count>{{magazine.count}} / {{magazine.capacity}}</p>
+
+    {{#with magazine.discrete as |discrete|}}
+      <div class="dos100-form-group">
+        <span>{{localize "DOS100.magazine.contents.sequence"}}</span>
+        <ol class="dos100-sequence" data-sequence aria-label="{{localize "DOS100.magazine.contents.sequence"}}">
+          {{#each discrete.sequence}}
+            <li data-tooltip="{{this.name}}">{{this.label}} ×{{this.quantity}}</li>
+          {{else}}
+            <li class="dos100-hint">{{localize "DOS100.magazine.contents.empty"}}</li>
+          {{/each}}
+        </ol>
+      </div>
+      <div class="dos100-form-group">
+        <span>{{localize "DOS100.magazine.contents.pattern"}}</span>
+        <ol class="dos100-sequence" data-pattern>
+          {{#each discrete.pattern}}
+            <li data-tooltip="{{this.name}}">{{this.label}} ×{{this.quantity}}</li>
+          {{else}}
+            <li class="dos100-hint">{{localize "DOS100.magazine.contents.noPattern"}}</li>
+          {{/each}}
+        </ol>
+      </div>
+      <div class="dos100-button-row">
+        <button type="button" data-action="topUpMagazine" {{#unless discrete.canTopUp}}disabled{{/unless}}>{{localize "DOS100.workbench.topUp"}}</button>
+        <button type="button" data-action="refillMagazine" {{#unless magazine.placement.owned}}disabled{{/unless}}>{{localize "DOS100.workbench.refill"}}</button>
+        <button type="button" data-action="unloadMagazine" {{#unless discrete.canUnload}}disabled{{/unless}}>{{localize "DOS100.workbench.unload"}}</button>
+      </div>
+    {{/with}}
+
+    {{#with magazine.battery as |battery|}}
+      <div class="dos100-button-row">
+        <button type="button" data-action="rechargeMagazine" {{#unless battery.canRecharge}}disabled{{/unless}}>{{localize "DOS100.workbench.recharge"}}</button>
+      </div>
+    {{/with}}
+
+    {{#with magazine.tank as |tank|}}
+      <p data-tank-resource>{{#if tank.name}}{{tank.name}}{{else}}{{localize "DOS100.magazine.contents.empty"}}{{/if}}</p>
+      <div class="dos100-button-row">
+        <button type="button" data-action="refillMagazine" {{#unless magazine.placement.owned}}disabled{{/unless}}>{{localize "DOS100.workbench.fill"}}</button>
+        <button type="button" data-action="unloadMagazine" {{#unless tank.canDrain}}disabled{{/unless}}>{{localize "DOS100.workbench.drain"}}</button>
+      </div>
+    {{/with}}
+
+    {{#if magazine.ownershipHintKey}}
+      <p class="dos100-hint" data-ownership-hint>{{localize magazine.ownershipHintKey}}</p>
+    {{/if}}
+  </fieldset>
+
+  <fieldset class="dos100-reload-override">
+    <legend class="eyebrow-label">{{localize "DOS100.magazine.reloadOverride"}}</legend>
+    <label class="dos100-item-checkbox">
+      <input type="checkbox" data-toggle-reload-override {{#if magazine.reloadOverride.enabled}}checked{{/if}} />
+      {{localize "DOS100.magazine.reloadOverrideEnabled"}}
+    </label>
+    {{#if magazine.reloadOverride.enabled}}
+      <div class="dos100-form-group">
+        <select name="system.reloadTimeOverride.type" aria-label="{{localize "DOS100.overrides.editor.operation"}}">
+          {{#each magazine.reloadOverride.operationOptions}}
+            <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{localize this.labelKey}}</option>
+          {{/each}}
+        </select>
+        <input type="text" name="system.reloadTimeOverride.value" value="{{magazine.reloadOverride.value}}" aria-label="{{localize "DOS100.overrides.editor.value"}}" />
+      </div>
+    {{/if}}
+  </fieldset>
+
+  {{> "systems/100dos/templates/items/overrides-summary.hbs" summary=magazine.overridesSummary}}
+</div>
+{{/with}}
+
+<hr />
