@@ -26,6 +26,19 @@ lands on an Actor. Race, Soldier Type and Template no longer carry Actions
 or a Pinned flag; their Actions come from linked child Traits and
 Abilities. Item sheets keep their scroll position across re-renders.
 
+**Update (2026-11-28, `phase-02`): Weapons, Ammunition and Magazines.**
+Weapon and Magazine Item types now exist, and Ammunition is fully
+authorable (see docs/architecture.md, "Physical Items, Weapons, Magazines
+and ammunition"). Physical Items share Weight, Price, Carried and Equipped;
+`active` is now declared only by the types that have it. Ammunition is
+loaded, topped up, refilled, unloaded and swapped through planned, atomic,
+undoable inventory operations, from the Ammunition Workbench, the Magazine
+sheet and new PC Inventory tables. Actions gained Natural Attacks, formula
+dice counts, a range union (including Weapon-inherited ranges), firing
+modes with Charge, typed overrides and probabilistic outcomes. All of this
+is stored and validated only: nothing fires, reloads or applies an
+override yet.
+
 The short version: the **PC sheet and the Item editors are far along as
 authoring and record-keeping tools**, but **the system computes almost
 nothing**. `Dos100Actor.prepareDerivedData()` still dispatches to three empty
@@ -168,17 +181,21 @@ special rule or opposed test (see §4).
 
 ### Inventory (partial)
 
-- Armor, Gear and Ammunition rows, with carried and equipped toggles plus
-  edit, duplicate and delete.
+- Armor and Gear rows, with carried and equipped toggles plus edit,
+  duplicate and delete.
+- Weapons, Ammunition and Magazines tables: ammunition status, quantity
+  −/+, where a Magazine is installed, and the Ammunition Workbench. Deleting
+  a loaded Magazine offers to unload it first; a Weapon dropped from
+  another Actor brings its Magazine.
 - An encumbrance band display (`encumbranceBands()`, tested). It renders
   from values nothing sets, so in practice the bars are empty (§4).
 
 ### Infrastructure
 
 - Vite build, strict TypeScript, ESLint and Prettier.
-- 337 Vitest unit tests.
-- Two Playwright tiers: 90 browser-tier template tests, and 80 e2e tests
-  plus 3 player simulations against live Foundry.
+- 437 Vitest unit tests.
+- Two Playwright tiers: 94 browser-tier template tests, and 83 e2e tests
+  plus 4 player simulations against live Foundry.
 - Three typecheck configs: `typecheck`, `typecheck:e2e` and
   `typecheck:browser`.
 - Localization in `en.json`.
@@ -195,10 +212,10 @@ special rule or opposed test (see §4).
 | Record → XP / Finances | Ledgers display, but there's no Add-transaction modal and no delete. XP rows are only ever appended by Skill, Education and Ability XP prompts. **Finance rows have no creation path at all.** |
 | Combat, Medical, Settings, Spells | Placeholder pages ("This page doesn't have any content yet"). `spellSources` is an empty tab group extension point. |
 | Features | Templates, Abilities, Traits and Miscellaneous tables render owned Items. The Template Add button creates a blank Template and opens it; the Ability, Trait and Miscellaneous Add buttons are inert (no add flow, no Miscellaneous Item type). Row roll icons are inert. |
-| Inventory | Weapons, Equipment, Consumables, Miscellaneous and Containers tables render permanently empty (no such Item types). Row roll, quantity and gift/transfer buttons are inert. |
+| Inventory | Equipment, Consumables, Miscellaneous and Containers tables render permanently empty (no such Item types). Row roll and gift/transfer buttons are inert. |
 | Skills / Educations | Description popups and roll buttons are inert. |
 | Effects | Each status's rules/journal icon is inert. |
-| Armor / Gear / Ammunition Item sheets | Header only (image and name). None of their fields, including their Actions, can be edited from their own sheet. |
+| Armor / Gear Item sheets | Header only (image and name). None of their fields, including their Actions, can be edited from their own sheet. |
 | NPC / Vehicle | Name and type label only; no schema. |
 
 ---
@@ -265,7 +282,10 @@ should be derived, with no derivation anywhere in `src/`.
 - **The d100 roll-under test.** Degrees of success, crit thresholds (the
   settings exist), difficulty modifiers and a chat card.
 - **Attack, damage, special rules and opposed tests.** Fully authorable,
-  never executed.
+  never executed. This includes firing and round consumption, Reload Time,
+  firing modes and Charge, Attack/Damage Overrides, outcomes, Weapon range
+  inheritance, Breakpoint damage, Rail attachments and Vehicle Weapon
+  Points.
 - **Statuses.** They toggle, but carry no Changes and have no mechanical
   effect.
 
@@ -282,8 +302,8 @@ sheet's own placeholders:
 - **Item types.**
   - Named in the rules reference: spell. (Race, Soldier Type and Template
     now exist; Archetype was dropped.)
-  - Weapons, Equipment, Consumables, Containers and Miscellaneous (each
-    already has an empty Inventory table).
+  - Equipment, Consumables, Containers and Miscellaneous (each already has
+    an empty Inventory table).
 - **Actor fields from the rules reference.** Characteristic Active and
   Advanceable flags, Natural Armor, Hardpoints, Energy Shields, Size,
   Support Points, Blood Sugar/Strain.

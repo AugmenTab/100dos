@@ -170,9 +170,9 @@ Soldier Type. One data model covers both, with no setting-specific code. The
 planned single `archetype` Item type was dropped in favor of this model.
 
 **Item types.** All three build on `BaseItemData` (Changes, child links,
-tags, identifier, `active`) and share `CompositionItemSheet`. Unlike
-Ability, Trait and Effect (`AbstractItemData`), they carry no Actions and no
-Pinned flag. An Action a Race, Soldier Type or Template provides lives on a
+tags, identifier), add their own `active`, and share `CompositionItemSheet`.
+Unlike Ability, Trait and Effect (`ActionItemData`), they carry no Actions
+and no Pinned flag. An Action a Race, Soldier Type or Template provides lives on a
 linked child Trait or Ability, which has its own uses, recharge and pin, and
 which follows the parent's `active` state, so switching Race disables the
 old Race's racial Traits without removing them.
@@ -222,6 +222,73 @@ Template. The Characteristic increase from Advances is
 `5 * clamp(0, 5, sum of every source's count)`, without mutating the
 sources. An Actor with no resolved Base Characteristics, Size or anatomy is
 incomplete but may exist and be edited.
+
+---
+
+## Physical Items, Weapons, Magazines and ammunition
+
+**Item data layers.** `BaseItemData` is what every Item has: description,
+tags, identifier, Changes, grants. `active` is *not* in it: each type that
+has an activation state declares its own (`activeField(initial)`), so a
+physical Item never carries a meaningless `active`. `ActionItemData` adds
+Actions. `PhysicalItemData` (`physical-item.ts`) adds `carried`,
+`equipped`, Weight and Price. A physical Item's children follow its
+`equipped` state, an abstract Item's its `active` (`activationPath`).
+
+**Weight and Price** keep an authored `base` and derive `each`, `total` and
+`contributions` (`weight.ts`, `price.ts`). An assembly (a Weapon with its
+installed Magazine; a Magazine with its contents) opts into an extra
+derived `assembled` value. Contents count by the authored unit values
+stored in each ammunition snapshot.
+
+**Unions are validated ObjectFields.** Weapon classification, Action range,
+Weapon ammunition and Magazine storage are discriminated unions whose
+variants have different fields, so each is an `ObjectField` with a
+`validate` option running the pure `*Errors` function, and every write to
+one is a `ForcedReplacement` (a recursive merge would mix variants).
+Validation that needs more than one field (a Magazine's contents against
+its capacity and Caliber) is `Dos100Item.validateJoint`, because Foundry
+runs a Document's `validateJoint` on update through the dry-run
+`updateSource`, and skips a TypeDataModel's.
+
+**One authoritative installation link.** A Weapon's
+`system.ammunition.magazineId` is the only record of which Magazine it
+holds. A Magazine stores no back-reference; "installed in" is derived
+(`weaponHolding`). `internal` Weapons own a locked Magazine document
+created when the Weapon lands on an Actor; `detachable` ones link any
+compatible owned Magazine (family and Caliber only, never capacity).
+`reconcileWeaponLink` runs on every Weapon creation, so a duplicated or
+transferred Weapon never shares its original's Magazine.
+
+**Ammunition is copied into storage, not referenced.** Loading stores an
+`AmmunitionSnapshot` of the authored definition (no ids, quantity or
+derived state) in the Magazine, and a run-length sequence of rounds
+pointing at it. Snapshots are compared canonically (sorted keys, set
+arrays sorted) so an unloaded round merges back into an equivalent loose
+stack, or a stack is reconstructed when none exists. A Magazine's
+`pattern` (entries plus a cycle `position`) is what Refill builds from
+and Top-Up continues backward from.
+
+**Inventory transactions** (`src/module/inventory/`). Every ammunition
+operation is a pure planner over plain views of the Actor's Items
+(`planners.ts`) returning a plan: creates, updates, deletes, and the
+*expectations* (values the plan assumed) that make it safe to apply.
+`commitPlan` re-checks the expectations, records the before-state, and
+applies the whole plan with one atomic `foundry.documents.modifyBatch`
+(created ids pre-generated with `keepId`). Anything stale fails before
+writing. The check runs on the committing client, so a write from another
+client landing between the check and the batch isn't detected: Foundry has
+no server-side compare-and-set. The batch itself is still all-or-nothing,
+and a per-Actor lock stops one client racing itself. The record makes Undo a plan of its own, whose expectations are
+the recorded after-state, so it never overwrites a later change. History is
+in memory per client (20 entries). The Workbench, the Magazine sheet and
+the PC sheet's delete flow all go through these planners, so they apply
+the same rules and explain refusals the same way.
+
+**Caliber** is a display string compared in normalized form
+(`normalizeCaliber`): case and whitespace ignored, multiplication signs
+unified, an implicit `mm` on multi-dimensional designations. No aliases are
+inferred.
 
 ---
 
