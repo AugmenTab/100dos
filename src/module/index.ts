@@ -23,6 +23,8 @@ import { TraitDataModel } from "./items/trait.js";
 import { ArmorDataModel } from "./items/armor.js";
 import { GearDataModel } from "./items/gear.js";
 import { AmmunitionDataModel } from "./items/ammunition.js";
+import { WeaponDataModel } from "./items/weapon.js";
+import { MagazineDataModel } from "./items/magazine.js";
 import { SkillDataModel } from "./items/skill.js";
 import { EducationDataModel } from "./items/education.js";
 import { TemplateDataModel } from "./items/template.js";
@@ -146,6 +148,8 @@ Hooks.once("init", (): void => {
   CONFIG.Item.dataModels["armor"] = ArmorDataModel;
   CONFIG.Item.dataModels["gear"] = GearDataModel;
   CONFIG.Item.dataModels["ammunition"] = AmmunitionDataModel;
+  CONFIG.Item.dataModels["weapon"] = WeaponDataModel;
+  CONFIG.Item.dataModels["magazine"] = MagazineDataModel;
   CONFIG.Item.dataModels["skill"] = SkillDataModel;
   CONFIG.Item.dataModels["education"] = EducationDataModel;
   CONFIG.Item.dataModels["template"] = TemplateDataModel;
