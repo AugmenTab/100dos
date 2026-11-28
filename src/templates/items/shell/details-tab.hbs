@@ -7,6 +7,12 @@
   aria-labelledby="{{sheetId}}-primary-tab-details"
 >
 
+  {{!-- A physical type's own properties lead; an abstract type's follow
+        its Actions. --}}
+  {{#if typeDetailsFirst}}
+    {{> (lookup . "typeDetailsPartial")}}
+  {{/if}}
+
   {{#if hasActions}}
   {{!-- Actions --}}
   <div class="dense-table-wrap">
@@ -150,9 +156,9 @@
   </div>
   {{/if}}
 
-  {{#if typeDetailsPartial}}
+  {{#if typeDetailsPartial}}{{#unless typeDetailsFirst}}
     {{> (lookup . "typeDetailsPartial")}}
-  {{/if}}
+  {{/unless}}{{/if}}
 
   <hr />
 

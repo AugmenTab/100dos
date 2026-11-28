@@ -1,24 +1,29 @@
-import { type Actions, actionsField } from "./action.js";
-import { type Weight, weightField } from "./weight.js";
+import { type Actions, actionsField, migrateActionsSource } from "./action.js";
+import { type PhysicalItemData, derivePhysical, gameLocalize, migratePhysicalSource, physicalItemFields, quantityField } from "./physical-item.js";
 
-const { BooleanField, NumberField } = foundry.data.fields;
-
-export type GearData = {
-  carried: boolean;
-  equipped: boolean;
+// Gear's own design is a later phase; it carries only the shared physical
+// structures, its existing quantity, and Actions.
+export type GearData = PhysicalItemData & {
   quantity: number;
-  weight: Weight;
   actions: Actions;
 };
 
 export class GearDataModel extends foundry.abstract.TypeDataModel {
   static override defineSchema() {
     return {
-      carried: new BooleanField({ required: true, initial: true }),
-      equipped: new BooleanField({ required: true, initial: false }),
-      quantity: new NumberField({ required: true, initial: 1, integer: true, min: 0 }),
-      weight: weightField(),
+      ...physicalItemFields(),
+      quantity: quantityField(),
       actions: actionsField(),
     };
+  }
+
+  static override migrateData(source: Record<string, unknown>): Record<string, unknown> {
+    migrateActionsSource(source["actions"]);
+    return super.migrateData(migratePhysicalSource(source));
+  }
+
+  override prepareDerivedData(): void {
+    const system = this as unknown as GearData;
+    derivePhysical(system, system.quantity, gameLocalize);
   }
 }

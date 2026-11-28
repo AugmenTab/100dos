@@ -1,0 +1,68 @@
+import { type Weight, deriveWeightValue, migrateWeightSource, weightField } from "./weight.js";
+import { type Price, derivePrice, priceField } from "./price.js";
+
+// The physical properties every inventory object shares. `equipped` serves
+// a physical Item the way `active` serves an abstract one: it is what
+// granted child Traits and Abilities follow. Quantity is deliberately not
+// here — Weapons and Magazines are individually mutable objects with no
+// quantity; stackable types add their own.
+export type PhysicalItemData = {
+  carried: boolean;
+  equipped: boolean;
+  weight: Weight;
+  price: Price;
+};
+
+export function physicalItemFields(options: { assembled?: boolean } = {}) {
+  const { BooleanField } = foundry.data.fields;
+  return {
+    carried: new BooleanField({ required: true, initial: true }),
+    equipped: new BooleanField({ required: true, initial: false }),
+    weight: weightField(options),
+    price: priceField(options),
+  };
+}
+
+export function quantityField() {
+  const { NumberField } = foundry.data.fields;
+  return new NumberField({ required: true, initial: 1, integer: true, min: 0 });
+}
+
+export const BASE_WEIGHT_LABEL = "DOS100.weight.base";
+export const BASE_PRICE_LABEL = "DOS100.price.base";
+
+// Derives the non-authored parts of an Item's Weight and Price in place, for
+// prepareDerivedData. `quantity` is 1 for types without one.
+export function derivePhysical(
+  system: { weight: Weight; price: Price },
+  quantity: number,
+  localize: (key: string) => string = (key) => key,
+): void {
+  for (const track of ["felt", "actual"] as const) {
+    Object.assign(system.weight[track], deriveWeightValue(system.weight[track].base, quantity, localize(BASE_WEIGHT_LABEL)));
+  }
+  Object.assign(system.price, derivePrice(system.price.base, localize(BASE_PRICE_LABEL)));
+}
+
+export function gameLocalize(key: string): string {
+  return typeof game !== "undefined" && game.i18n ? game.i18n.localize(key) : key;
+}
+
+// Brings a physical Item's source up to date: weight gains `base`.
+export function migratePhysicalSource(source: Record<string, unknown>): Record<string, unknown> {
+  migrateWeightSource(source["weight"]);
+  return source;
+}
+
+// Item types that are physical inventory objects.
+export const PHYSICAL_ITEM_TYPES = new Set(["weapon", "ammunition", "magazine", "armor", "gear"]);
+
+// The field an Item's granted children follow: `equipped` for physical
+// Items, `active` for everything else that has activation.
+export function activationPath(type: string): "system.equipped" | "system.active" {
+  return PHYSICAL_ITEM_TYPES.has(type) ? "system.equipped" : "system.active";
+}
+
+export function activationState(type: string, system: { active?: boolean; equipped?: boolean }): boolean | undefined {
+  return PHYSICAL_ITEM_TYPES.has(type) ? system.equipped : system.active;
+}

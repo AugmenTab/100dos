@@ -3,6 +3,7 @@ import { type Actions, type UsagePeriod, shouldRecharge } from "../items/action.
 import { CHARACTERISTIC_IDS } from "../characteristic.js";
 import { uniqueIdentifier } from "../identifier.js";
 import { EXCLUSIVE_ITEM_TYPES, exclusiveActivationUpdates } from "../exclusive-activation.js";
+import { activationPath, activationState } from "../items/physical-item.js";
 
 // Character-composition Item types: built on the shared BaseItemData
 // (Changes, child links, activation) without Actions, and not themselves
@@ -110,11 +111,14 @@ export class Dos100Item extends Item {
   protected override _onUpdate(data: object, options: object, userId: string): void {
     super._onUpdate(data, options, userId);
     if (game.user?.id !== userId || !this.actor) return;
-    if (!foundry.utils.hasProperty(data, "system.active")) return;
+    // Children follow their parent's activation: `active` for an abstract
+    // Item, `equipped` for a physical one.
+    const path = activationPath(this.type);
+    if (!foundry.utils.hasProperty(data, path)) return;
     this._enforceExclusiveActivation();
     const childIds = this.getFlag(game.system.id, "childItemIds") as string[] | undefined;
     if (!childIds?.length) return;
-    const active = (this.system as { active?: boolean }).active;
+    const active = activationState(this.type, this.system as { active?: boolean; equipped?: boolean });
     // Children are always linkable types, which all carry `active`.
     const targets = childIds.flatMap(id => {
       const item = this.actor!.items.get(id);
@@ -162,8 +166,9 @@ export class Dos100Item extends Item {
         name: g.name,
         type: g.type,
         ...(g.img ? { img: g.img } : {}),
-        // A child starts in its parent's active state, as it would after any later toggle.
-        system: g.kind === "child" ? { ...g.system, active: (this.system as { active?: boolean }).active } : g.system,
+        // A child starts in its parent's activation state (active, or
+        // equipped for a physical Item), as it would after any later toggle.
+        system: g.kind === "child" ? { ...g.system, active: activationState(this.type, this.system as { active?: boolean; equipped?: boolean }) ?? true } : g.system,
         flags: { [sysId]: { grantedBy: this.id, _grantSlot: i } },
       })),
     );

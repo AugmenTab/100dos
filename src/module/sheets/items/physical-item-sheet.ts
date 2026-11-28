@@ -1,0 +1,49 @@
+import type { AttackOverrides } from "../../items/overrides.js";
+import { type Weight, actualWeightUpdate } from "../../items/weight.js";
+import { AbstractItemSheet } from "./abstract-item-sheet.js";
+import { OverrideEditorDialog } from "./override-editor-dialog.js";
+
+// The shared sheet for physical inventory Items (Weapon, Ammunition,
+// Magazine): AbstractItemSheet's layout, tabs, Changes and Links, with the
+// shared physical fields (Weight, Price) in Details.
+export abstract class PhysicalItemSheet extends AbstractItemSheet {
+  static override DEFAULT_OPTIONS: Record<string, unknown> = {
+    actions: {
+      editAttackOverrides: PhysicalItemSheet.prototype._onEditAttackOverrides,
+    },
+  };
+
+  // Ammunition and Magazines contribute Attack Overrides; one editor.
+  protected async _onEditAttackOverrides(_event: PointerEvent, _target: HTMLElement): Promise<void> {
+    const current = (this.item.system as { attackOverrides?: AttackOverrides }).attackOverrides;
+    if (current === undefined) return;
+    const result = await OverrideEditorDialog.prompt(current, "attack");
+    if (result === null) return;
+    await this.item.update({ "system.attackOverrides": foundry.data.operators.ForcedReplacement.create(result) });
+  }
+
+  protected override get _hasActions(): boolean {
+    return false;
+  }
+
+  // Inputs whose value isn't a plain field write: they are handled here
+  // and kept out of the form submit.
+  protected _bindChange<T extends HTMLElement & { value: string }>(selector: string, handler: (element: T) => Promise<unknown>): void {
+    for (const element of Array.from(this.element.querySelectorAll<T>(selector))) {
+      element.addEventListener("change", (event) => {
+        event.stopImmediatePropagation();
+        void handler(element);
+      });
+    }
+  }
+
+  override _onRender(context: Record<string, unknown>, options: Record<string, unknown>): void {
+    super._onRender(context, options);
+    this._bindChange<HTMLInputElement>("input[data-weight-actual]", async (input) => {
+      const base = Number(input.value);
+      if (!Number.isFinite(base) || base < 0) return this.render();
+      const weight = (this.item.system as { weight: Weight }).weight;
+      return this.item.update(actualWeightUpdate(weight, base));
+    });
+  }
+}

@@ -6,6 +6,7 @@ import { type ChangeData, type ConditionalChangeData, type ChangeTarget, type Co
 import { resolveTargetLabel, type ActorContext } from "../../change-targets.js";
 import { ChangeEditorDialog } from "./change-editor-dialog.js";
 import { TagsEditorDialog } from "./tags-editor-dialog.js";
+import { PHYSICAL_ITEM_TYPES, activationState } from "../../items/physical-item.js";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ItemSheetV2 } = foundry.applications.sheets;
@@ -135,11 +136,17 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
       // own auto-registered TYPES.Item.<type> label (see system.json's
       // documentTypes.Item and en.json's TYPES.Item block) rather than a
       // second, duplicate DOS100.<type>.name key.
-      nameClass: (item.system as { active?: boolean }).active === false ? "depleted" : "",
+      // Physical Items aren't "depleted" by being unequipped.
+      nameClass: !PHYSICAL_ITEM_TYPES.has(item.type) && activationState(item.type, item.system as { active?: boolean }) === false ? "depleted" : "",
+      isPhysical: PHYSICAL_ITEM_TYPES.has(item.type),
+      hasAssembled: typeof (item.system as { weight?: { assembled?: unknown } }).weight?.assembled === "number",
+      quantityEditable: typeof (item.system as { quantity?: unknown }).quantity === "number",
+      hasActive: "active" in (item.system as object),
       itemTypeLabel: game.i18n.localize(`TYPES.Item.${item.type}`),
       showCombatTab: this._showCombatTab,
       hasActions: this._hasActions,
       typeDetailsPartial: this._typeDetailsPartial,
+      typeDetailsFirst: this._typeDetailsPartial !== null && PHYSICAL_ITEM_TYPES.has(item.type),
       grantSource,
       usagePeriods: USAGE_PERIODS,
       childItems: grantRows("child") ?? childIds.flatMap(id => { const r = toRow(id); return r ? [r] : []; }),
@@ -173,14 +180,14 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
         activation: { type: "passive", cost: null },
         type: "other",
         target: "",
-        range: { type: "none", value: "" },
+        range: { type: "none" },
         area: "",
         duration: { type: "na", value: "" },
         concentration: false,
         dismissible: false,
         uses: { per: "unlimited", value: 0, max: 0, formula: "", itemCost: { value: 0, formula: "", perAttack: false }, actionCost: { value: 0, formula: "", perAttack: false } },
         attack: { name: "", held: "default", characteristic: "wfm", bonus: "", critical: { success: critSuccess, failure: critFailure } },
-        damage: { dice: { count: 0, die: "d10" }, base: "", pierce: "", types: ["universal"] },
+        damage: { dice: { count: "0", die: "d10" }, base: "", pierce: "", types: ["universal"], specialDamageBonus: "" },
       },
     });
   }

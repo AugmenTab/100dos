@@ -9,10 +9,21 @@
     {{/if}}
 
     <div class="dos100-item-checkboxes">
-      <label class="dos100-item-checkbox">
-        <input type="checkbox" name="system.active" {{#if item.system.active}}checked{{/if}} />
-        {{localize "DOS100.item.active"}}
-      </label>
+      {{#if isPhysical}}
+        <label class="dos100-item-checkbox">
+          <input type="checkbox" name="system.carried" {{#if item.system.carried}}checked{{/if}} />
+          {{localize "DOS100.item.carried"}}
+        </label>
+        <label class="dos100-item-checkbox">
+          <input type="checkbox" name="system.equipped" {{#if item.system.equipped}}checked{{/if}} />
+          {{localize "DOS100.item.equipped"}}
+        </label>
+      {{else if hasActive}}
+        <label class="dos100-item-checkbox">
+          <input type="checkbox" name="system.active" {{#if item.system.active}}checked{{/if}} />
+          {{localize "DOS100.item.active"}}
+        </label>
+      {{/if}}
       {{#if hasActions}}
         <label class="dos100-item-checkbox">
           <input type="checkbox" name="system.actions.pinned" {{#if item.system.actions.pinned}}checked{{/if}} />
