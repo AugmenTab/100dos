@@ -11,6 +11,12 @@ import {
   type EncumbranceBand,
   type EncumbranceThreshold,
 } from "../../../src/module/encumbrance.js";
+import {
+  type InventoryItem,
+  ammunitionRows,
+  magazineRows,
+  weaponRows,
+} from "../../../src/module/sheets/actors/weapon-inventory-context.js";
 
 function zeroThreshold(): EncumbranceThreshold {
   return { value: 0, contributions: [] };
@@ -21,7 +27,11 @@ export function buildInventoryContext(overrides: {
   encumbranceBands?: EncumbranceBand[];
   financesCarried?: number;
   thresholds?: { carry?: number; lift?: number; push?: number };
+  // Weapons, Ammunition and Magazines, rendered through the same pure row
+  // builders PcActorSheet uses.
+  items?: InventoryItem[];
 } = {}) {
+  const items = overrides.items ?? [];
   return {
     sheetId: "browser-tier-sheet",
     tabs: { primary: { inventory: { active: true } } },
@@ -45,6 +55,8 @@ export function buildInventoryContext(overrides: {
     encumbranceBands: overrides.encumbranceBands ?? [],
     armorItems: [],
     gearItems: [],
-    ammunitionItems: [],
+    weaponItems: weaponRows(items),
+    ammunitionItems: ammunitionRows(items),
+    magazineItems: magazineRows(items),
   };
 }

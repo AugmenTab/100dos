@@ -5,12 +5,18 @@
 // real-Foundry, as already classified.
 import { expect, test } from "@playwright/test";
 import { buildInventoryContext } from "./support/inventory-context.js";
+import { ammo, detachable, loaded } from "../../src/module/inventory/test-fixtures.js";
 import { renderPage } from "./support/render.js";
 
 const PARTIALS = [
   "actors/pc/inventory/table-with-actions.hbs",
   "actors/pc/inventory/table-with-slot.hbs",
   "actors/pc/inventory/table-simple.hbs",
+  "actors/pc/inventory/table-weapons.hbs",
+  "actors/pc/inventory/table-ammunition.hbs",
+  "actors/pc/inventory/table-magazines.hbs",
+  "actors/pc/inventory/physical-cells.hbs",
+  "actors/pc/inventory/row-controls.hbs",
 ];
 
 function renderInventory(overrides: Parameters<typeof buildInventoryContext>[0] = {}): string {
@@ -44,13 +50,14 @@ test("fly renders no bars when the Actor has no Flight movement mode (thresholds
   await expect(page.locator(".pc-encumbrance-bar-fill")).toHaveCount(0);
 });
 
-test("Item-type-less Inventory sections (Weapons, Equipment, Consumables, Miscellaneous, Containers) render their own localized empty state", async ({
+test("empty Inventory sections render their own localized empty state", async ({
   page,
 }) => {
   await page.setContent(renderInventory());
 
   for (const [region, message] of [
     ["Weapons", "No Weapons recorded yet."],
+    ["Magazines", "No Magazines recorded yet."],
     ["Equipment", "No Equipment recorded yet."],
     ["Consumables", "No Consumables recorded yet."],
     ["Miscellaneous", "No Miscellaneous Items recorded yet."],
@@ -80,4 +87,40 @@ test("the carrying-capacity section remains usable, without overflow, at represe
     const overflow = await encumbranceSection.evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(overflow).toBeLessThanOrEqual(2);
   }
+});
+
+test("Weapons, Ammunition and Magazines show display names, ammunition status, and where each Magazine is", async ({ page }) => {
+  const physical = { carried: true, equipped: false, weight: { actual: { total: 3.4 }, felt: { total: 3.4 } } };
+  const fmj = ammo("fmj", "Full Metal Jacket", 40, { abbreviation: "FMJ" });
+  await page.setContent(
+    renderInventory({
+      items: [
+        { id: "w1", name: "MA5B Assault Rifle", img: "", type: "weapon", system: { ...physical, nickname: "Betty", ammunition: detachable("m1") } },
+        { id: "w2", name: "M90 Shotgun", img: "", type: "weapon", system: { ...physical, nickname: "", ammunition: { type: "internal", magazineId: "m2", magazine: { name: "", caliber: "8 gauge", capacity: 6, storageType: "tube" } } } },
+        { id: "w3", name: "Combat Knife", img: "", type: "weapon", system: { ...physical, nickname: "", ammunition: { type: "none" } } },
+        { id: "m1", name: "32-Round Box", img: "", type: "magazine", system: { ...physical, nickname: "", caliber: "9mm", capacity: 32, storage: loaded([[fmj, 12]]) } },
+        { id: "m2", name: "M90 Tube", img: "", type: "magazine", system: { ...physical, nickname: "", caliber: "8 gauge", capacity: 6, storage: loaded([]) } },
+        { id: "a1", name: "Full Metal Jacket", img: "", type: "ammunition", system: { ...physical, ...fmj.system } },
+      ],
+    }),
+  );
+
+  const weapons = page.getByRole("region", { name: "Weapons" });
+  await expect(weapons.locator('[data-item-row="w1"]')).toContainText("Betty");
+  await expect(weapons.locator('[data-item-row="w1"] [data-ammunition-status]')).toHaveText("12 / 32");
+  await expect(weapons.locator('[data-item-row="w3"] [data-ammunition-status]')).toContainText("Uses no ammunition");
+  // Only Weapons that hold ammunition offer the Workbench.
+  await expect(weapons.locator('[data-item-row="w3"] [data-action="openWorkbench"]')).toHaveCount(0);
+  await expect(weapons.locator('[data-item-row="w1"] [data-action="openWorkbench"]')).toHaveCount(1);
+
+  const magazines = page.getByRole("region", { name: "Magazines" });
+  await expect(magazines.locator('[data-item-row="m1"] [data-installed-in]')).toContainText("Betty");
+  await expect(magazines.locator('[data-item-row="m1"] [data-contents]')).toHaveText("12 / 32");
+  // A locked internal Magazine can't be duplicated or deleted on its own.
+  await expect(magazines.locator('[data-item-row="m2"] [data-action="deleteItem"]')).toHaveCount(0);
+  await expect(magazines.locator('[data-item-row="m1"] [data-action="deleteItem"]')).toHaveCount(1);
+
+  const ammunition = page.getByRole("region", { name: "Ammunition" });
+  await expect(ammunition.locator('[data-item-row="a1"]')).toContainText("Full Metal Jacket [FMJ]");
+  await expect(ammunition.locator('[data-item-row="a1"] [data-quantity]')).toContainText("40");
 });

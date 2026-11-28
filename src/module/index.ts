@@ -100,6 +100,11 @@ Hooks.once("init", (): void => {
     "systems/100dos/templates/items/weapon-details-fields.hbs",
     "systems/100dos/templates/items/ammunition-details-fields.hbs",
     "systems/100dos/templates/items/magazine-details-fields.hbs",
+    "systems/100dos/templates/actors/pc/inventory/table-weapons.hbs",
+    "systems/100dos/templates/actors/pc/inventory/table-ammunition.hbs",
+    "systems/100dos/templates/actors/pc/inventory/table-magazines.hbs",
+    "systems/100dos/templates/actors/pc/inventory/physical-cells.hbs",
+    "systems/100dos/templates/actors/pc/inventory/row-controls.hbs",
   ]);
 
   game.settings.register(game.system.id, "debugMode", {

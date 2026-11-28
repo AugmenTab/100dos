@@ -36,6 +36,12 @@ import { type Actions } from "../../items/action.js";
 import { type EffectData } from "../../items/effect.js";
 import { type StatusId, STATUS_IDS } from "../../status.js";
 import { EXCLUSIVE_ITEM_TYPES, exclusiveActivationUpdates, selectedItemId } from "../../exclusive-activation.js";
+import { displayName } from "../../display-name.js";
+import { runInventoryOperation } from "../../inventory/actor-inventory.js";
+import { planDrain, planUnload } from "../../inventory/planners.js";
+import { type WeaponAmmunition, installedMagazineId } from "../../items/weapon-ammunition.js";
+import { AmmunitionWorkbench } from "../workbench/ammunition-workbench.js";
+import { ammunitionRows, duplicateData, magazineRows, storedContentsAtRisk, weaponRows } from "./weapon-inventory-context.js";
 
 declare global {
   interface Game {
@@ -116,6 +122,9 @@ const CREATABLE_ITEM_NAMES: Record<string, string> = {
   template: "DOS100.features.templates.newName",
   race: "DOS100.pc.dashboard.identity.race.newName",
   soldierType: "DOS100.pc.dashboard.identity.soldierType.newName",
+  weapon: "DOS100.inventory.weapons.newName",
+  ammunition: "DOS100.inventory.ammunition.newName",
+  magazine: "DOS100.inventory.magazines.newName",
 };
 
 // Item types acquired through the XP acquisition dialog when dropped onto
@@ -174,6 +183,8 @@ export class PcActorSheet extends Dos100ActorSheet {
       duplicateItem: PcActorSheet.prototype.onDuplicateItem,
       deleteItem: PcActorSheet.prototype.onDeleteItem,
       createEffect: PcActorSheet.prototype.onCreateEffect,
+      openWorkbench: PcActorSheet.prototype.onOpenWorkbench,
+      adjustQuantity: PcActorSheet.prototype.onAdjustQuantity,
     },
   };
 
@@ -234,13 +245,15 @@ export class PcActorSheet extends Dos100ActorSheet {
       abilityItems: this.itemActionsRows(items, "ability"),
       traitItems: this.itemActionsRows(items, "trait"),
       miscellaneousItems: [],
-      // Inventory's Weapons, Equipment, Consumables, Miscellaneous, and
-      // Containers sections have no implemented Item type yet, so they
-      // stay wireframe-empty (no rows= passed to their partial in
+      // Inventory's Equipment, Consumables, Miscellaneous, and Containers
+      // sections have no implemented Item type yet, so they stay
+      // wireframe-empty (no rows= passed to their partial in
       // inventory.hbs) until one does.
       armorItems: this.itemActionsRows(items, "armor"),
       gearItems: this.itemActionsRows(items, "gear"),
-      ammunitionItems: this.inventoryItemRows(items, "ammunition"),
+      weaponItems: weaponRows(Array.from(this.actor.items)),
+      ammunitionItems: ammunitionRows(Array.from(this.actor.items)),
+      magazineItems: magazineRows(Array.from(this.actor.items)),
       encumbranceBands: this.encumbranceBands(),
       // Render context, not persisted data: which movement modes this Actor
       // currently has available. "land" (system.movement.base) is always
@@ -941,17 +954,89 @@ export class PcActorSheet extends Dos100ActorSheet {
     item?.sheet?.render(true);
   }
 
+  // A duplicate never duplicates owned ammunition: a Magazine copy starts
+  // empty, and a Weapon copy reconciles its own Magazine link (a copied
+  // internal-storage Weapon gets a fresh, empty internal Magazine).
   private async onDuplicateItem(event: PointerEvent, target: HTMLElement): Promise<void> {
     const itemId = target.dataset.itemId;
     const item = itemId ? this.actor.items.get(itemId) : undefined;
     if (!item) return;
-    await this.actor.createEmbeddedDocuments("Item", [item.toObject()]);
+    await this.actor.createEmbeddedDocuments("Item", [duplicateData(item.type, item.toObject() as Record<string, unknown>)]);
   }
 
+  // Deleting something that holds ammunition says so first: Unload &
+  // Delete returns the contents to loose stacks; Delete discards them.
   private async onDeleteItem(event: PointerEvent, target: HTMLElement): Promise<void> {
     const itemId = target.dataset.itemId;
     const item = itemId ? this.actor.items.get(itemId) : undefined;
-    await item?.delete();
+    if (!item) return;
+    const risk = storedContentsAtRisk(item, Array.from(this.actor.items));
+    if (!risk) {
+      await item.delete();
+      return;
+    }
+    const choice = await foundry.applications.api.DialogV2.wait({
+      window: { title: game.i18n.format("DOS100.inventory.deleteLoaded.title", { name: displayName(item) }) },
+      content: `<p>${foundry.utils.escapeHTML(game.i18n.format("DOS100.inventory.deleteLoaded.content", { name: displayName(item), count: String(risk.count) }))}</p>`,
+      buttons: [
+        { action: "unload", label: game.i18n.localize("DOS100.inventory.deleteLoaded.unload"), default: true },
+        { action: "delete", label: game.i18n.localize("DOS100.inventory.deleteLoaded.delete") },
+        { action: "cancel", label: game.i18n.localize("DOS100.dialog.cancel") },
+      ],
+      rejectClose: false,
+    });
+    if (choice === "unload") {
+      const magazine = this.actor.items.get(risk.magazineId);
+      const tank = (magazine?.system as { storage?: { type: string } } | undefined)?.storage?.type === "tank";
+      const unloaded = await runInventoryOperation(this.actor, `${game.i18n.localize("DOS100.workbench.unload")}: ${displayName(item)}`, (view) =>
+        tank ? planDrain(view, risk.magazineId) : planUnload(view, risk.magazineId));
+      if (!unloaded) return;
+      await this.actor.items.get(item.id)?.delete();
+    } else if (choice === "delete") {
+      await item.delete();
+    }
+  }
+
+  private async onOpenWorkbench(event: PointerEvent, target: HTMLElement): Promise<void> {
+    const itemId = target.dataset.itemId;
+    const item = itemId ? this.actor.items.get(itemId) : undefined;
+    if (item) await AmmunitionWorkbench.open(item as Dos100Item);
+  }
+
+  private async onAdjustQuantity(event: PointerEvent, target: HTMLElement): Promise<void> {
+    const itemId = target.dataset.itemId;
+    const delta = Number(target.dataset.delta);
+    const item = itemId ? this.actor.items.get(itemId) : undefined;
+    const quantity = (item?.system as { quantity?: number } | undefined)?.quantity;
+    if (!item || quantity === undefined || !Number.isInteger(delta)) return;
+    await item.update({ "system.quantity": Math.max(0, quantity + delta) });
+  }
+
+  // A Weapon dropped from another Actor brings the Magazine it holds —
+  // its locked internal one, or an installed detachable one — in one
+  // creation, with fresh ids and the link pointing at the copy. A locked
+  // internal Magazine can't be dropped on its own.
+  private async _onDropWeaponOrMagazine(item: Item): Promise<boolean> {
+    const source = item.parent;
+    if (!source) return false;
+    if (item.type === "magazine") {
+      if ((item as Dos100Item).holdingWeapon && ((item as Dos100Item).holdingWeapon!.system as { ammunition: WeaponAmmunition }).ammunition.type === "internal") {
+        ui.notifications?.warn(game.i18n.localize("DOS100.magazine.errors.transferInternal"));
+        return true;
+      }
+      return false;
+    }
+    const ammunition = (item.system as { ammunition: WeaponAmmunition }).ammunition;
+    const magazineId = installedMagazineId(ammunition);
+    const magazine = magazineId ? source.items.get(magazineId) : undefined;
+    if (!magazine) return false;
+    const weaponData = item.toObject() as Record<string, unknown>;
+    const magazineData = magazine.toObject() as Record<string, unknown>;
+    weaponData["_id"] = foundry.utils.randomID();
+    magazineData["_id"] = foundry.utils.randomID();
+    foundry.utils.setProperty(weaponData, "system.ammunition.magazineId", magazineData["_id"]);
+    await this.actor.createEmbeddedDocuments("Item", [magazineData, weaponData], { keepId: true });
+    return true;
   }
 
   // Hooks in below core's _onDrop, so its dropActorSheetData hook still
@@ -973,6 +1058,10 @@ export class PcActorSheet extends Dos100ActorSheet {
       case "education":
         await this._onDropEducation(item);
         return null;
+      case "weapon":
+      case "magazine":
+        if (await this._onDropWeaponOrMagazine(item)) return null;
+        return super._onDropItem(event, item);
       default:
         return super._onDropItem(event, item);
     }
