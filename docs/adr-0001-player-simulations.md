@@ -125,6 +125,19 @@ Each journey lists its beats, with **(pending)** marking beats the system can't 
 10. **(pending)** Make a Skill test.
 11. **(pending)** Rest to recover Wounds and Fatigue.
 
+**`player-manages-ammunition.sim.ts`: a player loads, swaps and replenishes Magazines between fights.**
+1. Open the character from the Actors directory.
+2. Pick up a rifle, two Magazines and two kinds of rounds by dragging them onto Inventory.
+3. Open the rifle's Ammunition Workbench and install the first Magazine.
+4. Set a two-FMJ, one-Tracer loading pattern and Refill, confirming what will load.
+5. Load the spare Magazine from its own Workbench.
+6. **(pending)** Fire three rounds in a fight.
+7. The fight spends three rounds (through the API: firing doesn't exist yet).
+8. Swap the rifle to the full spare.
+9. Inspect the first Magazine and Top it Up along its pattern.
+10. Unload it back into the pack.
+11. Check every round is accounted for: what was fired is gone, nothing duplicated.
+
 ### Designed, to build as their features land
 
 **A player levels up between sessions.** It becomes writable once XP totals and Characteristic derivation exist.

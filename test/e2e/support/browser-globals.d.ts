@@ -47,6 +47,7 @@ interface E2EActorDocument {
     get(id: string): E2EItemDocument | undefined;
     getName(name: string): E2EItemDocument | undefined;
     map<T>(fn: (item: E2EItemDocument) => T): T[];
+    filter(fn: (item: E2EItemDocument) => boolean): E2EItemDocument[];
   };
   getFlag(scope: string, key: string): unknown;
   update(data: Record<string, unknown>): Promise<unknown>;
