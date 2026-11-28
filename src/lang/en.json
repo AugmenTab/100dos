@@ -12,6 +12,8 @@
       "armor": "Armor",
       "gear": "Gear",
       "ammunition": "Ammunition",
+      "weapon": "Weapon",
+      "magazine": "Magazine",
       "skill": "Skill",
       "education": "Education",
       "template": "Template",
@@ -23,6 +25,284 @@
     "actor": {
       "name": "Name"
     },
+    "dialog": {
+      "save": "Save",
+      "cancel": "Cancel"
+    },
+    "weight": {
+      "base": "Base"
+    },
+    "price": {
+      "base": "Base"
+    },
+    "physical": {
+      "label": "Physical",
+      "quantity": "Quantity",
+      "actualWeight": "Weight (kgs)",
+      "feltWeight": "Felt Weight (kgs)",
+      "price": "Price (cR)",
+      "assembled": "Assembled",
+      "assembledHint": "Includes the installed Magazine and its contents."
+    },
+    "breakpoints": {
+      "label": "Breakpoints",
+      "value": "Current",
+      "max": "Maximum",
+      "condition": {
+        "intact": "Intact",
+        "cracked": "Cracked",
+        "damaged": "Damaged",
+        "severelyDamaged": "Severely Damaged",
+        "destroyed": "Destroyed"
+      }
+    },
+    "weapon": {
+      "category": {
+        "label": "Weapon Category",
+        "axe": "Axe",
+        "dagger": "Dagger",
+        "firearm": "Firearm",
+        "fist": "Fist",
+        "mace": "Mace",
+        "poleWeapon": "Pole Weapon",
+        "sword": "Sword",
+        "flexible": "Flexible",
+        "archery": "Archery",
+        "otherProjectile": "Other Projectile",
+        "grenade": "Grenade",
+        "ordnance": "Ordnance",
+        "cannon": "Cannon",
+        "siege": "Siege",
+        "shield": "Shield",
+        "poweredMelee": "Powered Melee",
+        "utility": "Utility",
+        "trap": "Trap",
+        "biological": "Biological",
+        "other": "Other"
+      },
+      "type": {
+        "label": "Weapon Type",
+        "axe": "Axe",
+        "pick": "Pick",
+        "scythe": "Scythe",
+        "sickle": "Sickle",
+        "dagger": "Dagger",
+        "knife": "Knife",
+        "concealable": "Concealable",
+        "pistol": "Pistol",
+        "shotgun": "Shotgun",
+        "rifle": "Rifle",
+        "carbine": "Carbine",
+        "smg": "SMG",
+        "lmg": "LMG",
+        "mg": "MG",
+        "hmg": "HMG",
+        "sniperRifle": "Sniper Rifle",
+        "railgun": "Railgun",
+        "energyWeapon": "Energy Weapon",
+        "beam": "Beam",
+        "chemicalSprayer": "Chemical Sprayer",
+        "grenadeLauncher": "Grenade Launcher",
+        "rocketLauncher": "Rocket Launcher",
+        "missileLauncher": "Missile Launcher",
+        "mortarLauncher": "Mortar Launcher",
+        "fistWeapon": "Fist Weapon",
+        "mace": "Mace",
+        "staff": "Staff",
+        "hammer": "Hammer",
+        "club": "Club",
+        "polearm": "Polearm",
+        "spear": "Spear",
+        "sword": "Sword",
+        "flail": "Flail",
+        "whip": "Whip",
+        "chainWeapon": "Chain Weapon",
+        "bow": "Bow",
+        "crossbow": "Crossbow",
+        "sling": "Sling",
+        "blowgun": "Blowgun",
+        "grenade": "Grenade",
+        "satchelCharge": "Satchel Charge",
+        "demolitionCharge": "Demolition Charge",
+        "shapedCharge": "Shaped Charge",
+        "landmine": "Landmine",
+        "ordnance": "Ordnance",
+        "cannon": "Cannon",
+        "mortarCannon": "Mortar Cannon",
+        "autocannon": "Autocannon",
+        "coilgun": "Coilgun",
+        "energyCannon": "Energy Cannon",
+        "siegeWeapon": "Siege Weapon",
+        "physicalShield": "Physical Shield",
+        "chainsaw": "Chainsaw",
+        "saw": "Saw",
+        "shovel": "Shovel",
+        "taser": "Taser",
+        "trap": "Trap",
+        "biologicalWeapon": "Biological Weapon",
+        "other": "Other"
+      },
+      "wielding": {
+        "label": "Wielding",
+        "dualWield": "Dual-Wield",
+        "oneHanded": "One-Handed",
+        "twoHanded": "Two-Handed",
+        "heavy": "Heavy"
+      },
+      "vehicleWeaponPoints": "Vehicle Weapon Points",
+      "rails": {
+        "label": "Rails",
+        "enabled": "Has Rails",
+        "suggest": "Suggest from Type and Wielding",
+        "upper": "Upper",
+        "lower": "Lower",
+        "left": "Left",
+        "right": "Right"
+      },
+      "range": {
+        "label": "Range",
+        "optimal": "Optimal Range",
+        "min": "Minimum",
+        "max": "Maximum",
+        "reach": "Reach",
+        "reachValue": "Reach (m)"
+      },
+      "ammunition": {
+        "label": "Ammunition",
+        "type": "Ammunition Storage",
+        "typeLocked": "Eject the installed Magazine before changing the storage.",
+        "types": {
+          "none": "None",
+          "internal": "Internal Magazine",
+          "detachable": "Detachable Magazines"
+        },
+        "internalName": "Internal Magazine Name",
+        "internalOwnedHint": "This Weapon's internal Magazine is its own Item; edit it there.",
+        "families": "Magazine Families",
+        "familiesHint": "Comma-separated, e.g. STANAG, drum",
+        "installed": "Installed Magazine"
+      },
+      "reloadTime": {
+        "label": "Reload Time",
+        "enabled": "Has a Reload Time",
+        "base": "Base Reload Time"
+      }
+    },
+    "ammunition": {
+      "caliber": "Caliber",
+      "caliberHint": "e.g. 7.62x51mm, 12 Gauge, Plasma",
+      "abbreviation": "Abbreviation"
+    },
+    "magazine": {
+      "family": "Family",
+      "familyHint": "e.g. STANAG",
+      "capacity": "Capacity",
+      "installedIn": "Installed in",
+      "lockedIn": "Internal to",
+      "reloadOverride": "Reload Time Override",
+      "reloadOverrideEnabled": "Overrides the Weapon's Reload Time",
+      "storage": {
+        "type": "Storage Type",
+        "types": {
+          "magazine": "Magazine",
+          "belt": "Belt",
+          "tube": "Tube",
+          "battery": "Battery",
+          "tank": "Tank"
+        }
+      },
+      "contents": {
+        "label": "Contents",
+        "sequence": "Loaded (next round first)",
+        "pattern": "Loading Pattern",
+        "empty": "Empty",
+        "noPattern": "No pattern set"
+      },
+      "hints": {
+        "needsOwner": "Loading and unloading need the Magazine to be owned by an Actor."
+      },
+      "errors": {
+        "typeChangePopulated": "Empty the Magazine before changing its storage type.",
+        "deleteInternal": "An internal Magazine can't be deleted on its own; it goes with its Weapon.",
+        "transferInternal": "An internal Magazine can't be moved on its own; move its Weapon instead."
+      }
+    },
+    "overrides": {
+      "attack": "Attack Overrides",
+      "edit": "Edit Overrides",
+      "none": "None",
+      "operation": {
+        "inherit": "Inherit",
+        "add": "Add",
+        "scale": "Scale",
+        "set": "Set"
+      },
+      "target": {
+        "diceCount": "Dice Count",
+        "die": "Die",
+        "baseDamage": "Base Damage",
+        "pierce": "Pierce",
+        "specialDamage": "Special Damage",
+        "damageTypes": "Damage Types",
+        "toHit": "To Hit",
+        "rangeMin": "Range Minimum",
+        "rangeMax": "Range Maximum"
+      },
+      "editor": {
+        "title": "Edit Overrides",
+        "target": "Target",
+        "operation": "Operation",
+        "value": "Value",
+        "operationFor": "Operation: {target}",
+        "valueFor": "Value: {target}",
+        "damageTypesHint": "Leave all unchecked to inherit the Attack's Damage Types."
+      }
+    },
+    "workbench": {
+      "title": "Ammunition Workbench",
+      "open": "Ammunition Workbench",
+      "openFor": "Ammunition Workbench: {name}",
+      "needsOwner": "The Ammunition Workbench needs an Item owned by an Actor.",
+      "installedMagazine": "Installed Magazine",
+      "lockedMagazine": "Internal Magazine",
+      "ownedMagazines": "Other Magazines",
+      "looseAmmunition": "Compatible Ammunition",
+      "patternEditor": "Loading Pattern",
+      "ammunition": "Ammunition",
+      "reorder": "Drag to reorder",
+      "addRow": "Add Pattern Row",
+      "deleteRow": "Delete Pattern Row",
+      "noRows": "No rows yet. Add one to build a pattern.",
+      "preview": "Refill Preview",
+      "needed": "Needed",
+      "available": "Available",
+      "stoppedUnavailable": "Loading stops when {ammunition} runs out.",
+      "resetPattern": "Reset to Stored Pattern",
+      "noMagazine": "No Magazine is installed. Install one below.",
+      "noStorage": "This Item has no ammunition storage.",
+      "noCompatibleAmmunition": "No compatible ammunition is in the inventory.",
+      "topUp": "Top-Up",
+      "refill": "Refill",
+      "unload": "Unload",
+      "install": "Install",
+      "eject": "Eject",
+      "swap": "Swap",
+      "recharge": "Recharge",
+      "fill": "Fill",
+      "drain": "Drain",
+      "undo": "Undo: {label}",
+      "confirm": {
+        "loaded": "{count} rounds will be loaded.",
+        "returned": "{count} rounds currently loaded will be returned to inventory.",
+        "stopped": "Loading stops when {ammunition} runs out."
+      },
+      "reasons": {
+        "noAmmunition": "This Weapon uses no ammunition.",
+        "internal": "This Weapon has an internal Magazine.",
+        "family": "Not an accepted Magazine family.",
+        "caliber": "Caliber doesn't match."
+      }
+    },
     "identifierValidation": {
       "invalid": "Identifier \"{identifier}\" may only contain letters, numbers, hyphens, and underscores.",
       "reserved": "Identifier \"{identifier}\" is reserved for a Characteristic."
@@ -30,6 +310,9 @@
     "item": {
       "name": "Name",
       "active": "Active",
+      "carried": "Carried",
+      "equipped": "Equipped",
+      "nickname": "Nickname",
       "pinned": "Pinned",
       "combatTab": "Combat Tab",
       "tags": "Tags",
@@ -147,10 +430,13 @@
       "specialRulesDialog": {
         "title": "Special Rules",
         "save": "Save",
+        "value": "Value",
         "mode": {
           "inherit": "Inherit",
           "disabled": "Disabled",
-          "override": "Override"
+          "override": "Override",
+          "add": "Add",
+          "scale": "Scale"
         }
       },
       "opposedTestDialog": {
@@ -726,7 +1012,50 @@
       "weapons": {
         "label": "Weapons",
         "empty": "No Weapons recorded yet.",
-        "add": "Add Weapon"
+        "add": "Add Weapon",
+        "newName": "New Weapon",
+        "noAmmunition": "Uses no ammunition",
+        "noMagazine": "No Magazine"
+      },
+      "magazines": {
+        "label": "Magazines",
+        "empty": "No Magazines recorded yet.",
+        "add": "Add Magazine",
+        "newName": "New Magazine"
+      },
+      "deleteLoaded": {
+        "title": "Delete {name}",
+        "content": "{name} holds {count} stored. Unload it first to return the ammunition to your inventory, or delete it with its contents.",
+        "unload": "Unload & Delete",
+        "delete": "Delete with Contents"
+      },
+      "errors": {
+        "notFound": "That Item no longer exists. {detail}",
+        "wrongType": "That Item can't be used for this. {detail}",
+        "notDiscrete": "This storage doesn't hold individual rounds.",
+        "notBattery": "This storage isn't a Battery.",
+        "notTank": "This storage isn't a Tank.",
+        "noPattern": "No loading pattern is set. Refill once to set one.",
+        "emptyPattern": "Add at least one row to the loading pattern.",
+        "invalidPattern": "Every pattern row needs compatible ammunition and a whole-number quantity of at least 1.",
+        "incompatibleCaliber": "{detail} doesn't match the required Caliber.",
+        "incompatibleFamily": "{detail} isn't an accepted Magazine family for this Weapon.",
+        "incompatibleTank": "The Tank already holds a different resource. Drain it before filling with {detail}.",
+        "internalMagazine": "This Weapon's Magazine is internal and can't be removed or replaced. {detail}",
+        "notDetachable": "This Weapon doesn't take detachable Magazines.",
+        "noAmmunitionStorage": "This Weapon uses no ammunition.",
+        "alreadyInstalled": "That Magazine is already installed.",
+        "installedElsewhere": "That Magazine is installed in {detail}. Eject it there first.",
+        "nothingInstalled": "No Magazine is installed.",
+        "full": "Already full.",
+        "empty": "Already empty.",
+        "insufficient": "Not enough ammunition available. {detail}",
+        "invalidAmount": "That amount isn't valid.",
+        "nothingToDo": "Nothing to change.",
+        "stale": "The inventory changed before this could be applied. Nothing was changed; try again.",
+        "permission": "You don't have permission to change this Actor's inventory.",
+        "busy": "Another ammunition operation on this Actor is still running.",
+        "irreversible": "This operation failed partway and couldn't be confirmed as rolled back. Check the inventory. {detail}"
       },
       "armorShields": {
         "label": "Armor / Shields",
@@ -751,7 +1080,8 @@
       "ammunition": {
         "label": "Ammunition",
         "empty": "No Ammunition recorded yet.",
-        "add": "Add Ammunition"
+        "add": "Add Ammunition",
+        "newName": "New Ammunition"
       },
       "miscellaneous": {
         "label": "Miscellaneous",
@@ -765,6 +1095,8 @@
       },
       "table": {
         "slot": "Slot",
+        "ammunition": "Ammunition",
+        "installedIn": "Installed In",
         "carried": "Carried",
         "equipped": "Equipped",
         "weight": "Weight",
@@ -889,6 +1221,7 @@
       "type": {
         "label": "Action Type",
         "meleeAttack": "Melee Attack",
+        "naturalAttack": "Natural Attack",
         "rangedAttack": "Ranged Attack",
         "thrownAttack": "Thrown Attack",
         "healing": "Healing",
@@ -916,11 +1249,18 @@
       "dismissible": "Dismissible",
       "range": {
         "label": "Range",
+        "value": "Range Value",
+        "reach": "Reach",
+        "optimal": "Optimal Range",
+        "inherited": "Inherited from Weapon",
+        "nothingToInherit": "The Weapon defines no range for this Attack to inherit.",
         "types": {
+          "weapon": "Weapon",
           "none": "None",
           "personal": "Personal",
           "touch": "Touch",
           "melee": "Melee",
+          "optimal": "Optimal Range",
           "meters": "Meters",
           "special": "Special",
           "seeText": "See Text",
@@ -968,7 +1308,7 @@
         "bonus": "Attack Bonus",
         "held": {
           "label": "Held",
-          "default": "Default",
+          "default": "Any",
           "oneHanded": "One-Handed",
           "twoHanded": "Two-Handed"
         },
@@ -1025,6 +1365,7 @@
         "overheat": "Overheat",
         "penetrating": "Penetrating",
         "rechargeRate": "Recharge Rate",
+        "shortRangePenalty": "Short-Range Penalty",
         "singleUse": "Single Use",
         "slow": "Slow",
         "spike": "Spike",
@@ -1034,6 +1375,40 @@
         "stun": "Stun",
         "tranquilize": "Tranquilize",
         "vehicleLock": "Vehicle Lock"
+      },
+      "firing": {
+        "label": "Firing Modes",
+        "type": "Firing Type",
+        "parameter": "Rate / Duration",
+        "rate": "Rate",
+        "duration": "Duration",
+        "charge": "Charge",
+        "requiresCharge": "Requires Charge",
+        "add": "Add Firing Mode",
+        "delete": "Delete Firing Mode",
+        "empty": "No firing modes configured.",
+        "types": {
+          "automatic": "Automatic",
+          "burst": "Burst",
+          "drawback": "Drawback",
+          "flintlock": "Flintlock",
+          "pumpAction": "Pump-Action",
+          "semiAutomatic": "Semi-Automatic",
+          "special": "Special",
+          "sustained": "Sustained"
+        }
+      },
+      "outcomes": {
+        "label": "Outcomes",
+        "ordinary": "Ordinary outcome",
+        "outcomeLabel": "Outcome",
+        "probability": "Chance (%)",
+        "overrides": "Damage Overrides",
+        "add": "Add Outcome",
+        "edit": "Edit Outcome Overrides",
+        "delete": "Delete Outcome",
+        "new": "New Outcome",
+        "overCommitted": "Outcome chances can't total more than 100%."
       },
       "opposedTest": {
         "label": "Opposed Tests",

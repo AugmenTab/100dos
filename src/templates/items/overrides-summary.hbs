@@ -1,0 +1,9 @@
+<div class="dos100-form-group dos100-overrides-summary" data-overrides>
+  <span>{{localize "DOS100.overrides.attack"}}</span>
+  <div>
+    {{#each summary}}<span class="dos100-pill" data-pill="neutral">{{this}}</span> {{else}}<span class="dos100-hint">{{localize "DOS100.overrides.none"}}</span>{{/each}}
+    <button type="button" class="icon-button" data-action="editAttackOverrides" aria-label="{{localize "DOS100.overrides.edit"}}">
+      <i class="fa-solid fa-pen-to-square" inert></i>
+    </button>
+  </div>
+</div>

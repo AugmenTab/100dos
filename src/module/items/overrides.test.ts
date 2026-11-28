@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+import { attackOverridesErrors, damageOverridesErrors, numericOverrideRows, overridesFromEditor, summarizeOverrides } from "./overrides.js";
+import { applySpecialRuleOverride, specialRuleModes, specialRulesErrors } from "./special-rules.js";
+
+const identity = (key: string) => key;
+
+describe("Special Rule overrides", () => {
+  it("adds to an absent numeric rule as though it were zero", () => {
+    expect(applySpecialRuleOverride(null, { mode: "add", formula: "2" }, 2)).toBe(2);
+    expect(applySpecialRuleOverride(3, { mode: "add", formula: "2" }, 2)).toBe(5);
+  });
+
+  it("never establishes a rule by scaling", () => {
+    expect(applySpecialRuleOverride(null, { mode: "scale", formula: "2" }, 2)).toBeNull();
+    expect(applySpecialRuleOverride(3, { mode: "scale", formula: "2" }, 2)).toBe(6);
+  });
+
+  it("disables and overrides", () => {
+    expect(applySpecialRuleOverride(3, { mode: "disabled" })).toBeNull();
+    expect(applySpecialRuleOverride(null, { mode: "override" })).toBe(true);
+    expect(applySpecialRuleOverride(3, { mode: "override", formula: "7" }, 7)).toBe(7);
+  });
+
+  it("offers add and scale only for valued rules", () => {
+    expect(specialRuleModes("blast")).toContain("add");
+    expect(specialRuleModes("headshot")).not.toContain("add");
+    expect(specialRuleModes("shortRangePenalty")).not.toContain("scale");
+  });
+
+  it("rejects add on a boolean rule and unknown rules", () => {
+    expect(specialRulesErrors({ headshot: { mode: "add", formula: "1" } }, "r")).not.toEqual([]);
+    expect(specialRulesErrors({ nope: { mode: "disabled" } }, "r")).not.toEqual([]);
+    expect(specialRulesErrors({ blast: { mode: "scale", formula: "2" } }, "r")).toEqual([]);
+  });
+});
+
+describe("overridesFromEditor", () => {
+  it("keeps only complete rows the scope allows", () => {
+    const result = overridesFromEditor({
+      numeric: {
+        "dice.count": { operation: "add", value: "1" },
+        pierce: { operation: "set", value: " " },
+        toHit: { operation: "add", value: "5" },
+        baseDamage: { operation: "inherit", value: "9" },
+      },
+      die: "d5",
+    }, "damage");
+    expect(result).toEqual({ dice: { count: { type: "add", value: "1" }, die: "d5" } });
+  });
+
+  it("allows to-hit and range in attack scope", () => {
+    const result = overridesFromEditor({ numeric: { toHit: { operation: "add", value: "5" }, "range.max": { operation: "scale", value: "2" } } }, "attack");
+    expect(result).toEqual({ toHit: { type: "add", value: "5" }, range: { max: { type: "scale", value: "2" } } });
+    expect(numericOverrideRows(result, "attack").find((row) => row.id === "toHit")).toMatchObject({ operation: "add", value: "5" });
+  });
+});
+
+describe("validation and summary", () => {
+  it("rejects attack-only targets in damage scope", () => {
+    expect(damageOverridesErrors({ toHit: { type: "add", value: "1" } }, "o")).not.toEqual([]);
+    expect(attackOverridesErrors({ toHit: { type: "add", value: "1" } }, "o")).toEqual([]);
+    expect(attackOverridesErrors({ pierce: { type: "add" } }, "o")).not.toEqual([]);
+  });
+
+  it("summarizes each override on one line", () => {
+    expect(summarizeOverrides({ pierce: { type: "add", value: "2" }, specialRules: { headshot: { mode: "disabled" } } }, identity))
+      .toEqual(["DOS100.overrides.target.pierce +2", "− DOS100.action.specialRules.headshot"]);
+  });
+});

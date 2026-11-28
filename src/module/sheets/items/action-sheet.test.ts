@@ -48,23 +48,35 @@ describe("buildActionUpdates", () => {
     expect(updates[`system.actions.items.${ACTION_ID}.area`]).toBe("All creatures within the cloud");
   });
 
-  it("persists range.value for value-bearing range types", () => {
+  it("writes a value-bearing range whole, with its value", () => {
     for (const type of ["meters", "special"] as const) {
       const updates = buildActionUpdates(ACTION_ID, { "range.type": type, "range.value": "10" });
-      expect(updates[`system.actions.items.${ACTION_ID}.range.value`], type).toBe("10");
+      expect(updates[`system.actions.items.${ACTION_ID}.range`], type).toEqual({ type, value: "10" });
     }
   });
 
-  it("clears range.value when switching to a range type without a value field", () => {
-    for (const type of ["none", "personal", "touch", "melee", "seeText", "unlimited"] as const) {
+  it("drops the value when switching to a range type without one", () => {
+    for (const type of ["none", "personal", "touch", "seeText", "unlimited"] as const) {
       const updates = buildActionUpdates(ACTION_ID, { "range.type": type, "range.value": "10" });
-      expect(updates[`system.actions.items.${ACTION_ID}.range.value`], type).toBe("");
+      expect(updates[`system.actions.items.${ACTION_ID}.range`], type).toEqual({ type });
     }
   });
 
-  it("does not clear range.value when range.type is absent from form data", () => {
+  it("writes melee reach and optimal min/max as their own variants", () => {
+    const melee = buildActionUpdates(ACTION_ID, { "range.type": "melee", "range.reach": "2", "range.value": "10" });
+    expect(melee[`system.actions.items.${ACTION_ID}.range`]).toEqual({ type: "melee", reach: "2" });
+    const optimal = buildActionUpdates(ACTION_ID, { "range.type": "optimal", "range.min": "5", "range.max": "50" });
+    expect(optimal[`system.actions.items.${ACTION_ID}.range`]).toEqual({ type: "optimal", range: { min: "5", max: "50" } });
+  });
+
+  it("falls back to none for a weapon range off a Weapon", () => {
+    const updates = buildActionUpdates(ACTION_ID, { "range.type": "weapon" });
+    expect(updates[`system.actions.items.${ACTION_ID}.range`]).toEqual({ type: "none" });
+  });
+
+  it("does not write the range when range.type is absent from form data", () => {
     const updates = buildActionUpdates(ACTION_ID, { target: "self" });
-    expect(`system.actions.items.${ACTION_ID}.range.value` in updates).toBe(false);
+    expect(Object.keys(updates).some((key) => key.includes(".range"))).toBe(false);
   });
 
   it("persists duration.value for timed and special duration types", () => {

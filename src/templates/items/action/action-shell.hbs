@@ -66,10 +66,15 @@
         <input type="text" id="{{sheetId}}-target" name="target" value="{{action.target}}" />
       </div>
 
+      {{!-- Each range variant exposes only its own fields; the sheet
+            hides the others and the submit keeps only the chosen one. --}}
       <div class="dos100-form-group">
         <label for="{{sheetId}}-range-type">{{localize "DOS100.action.range.label"}}</label>
         <div>
-          <input type="text" id="{{sheetId}}-range-value" name="range.value" value="{{action.range.value}}" />
+          <input type="text" id="{{sheetId}}-range-value" name="range.value" value="{{rangeData.value}}" data-range-field="value"
+                 aria-label="{{localize "DOS100.action.range.value"}}" />
+          <input type="text" id="{{sheetId}}-range-reach" name="range.reach" value="{{rangeData.reach}}" data-range-field="reach"
+                 aria-label="{{localize "DOS100.action.range.reach"}}" placeholder="0" />
           <select id="{{sheetId}}-range-type" name="range.type">
             {{#each rangeTypes}}
               <option value="{{value}}" {{#if selected}}selected{{/if}}>{{localize label}}</option>
@@ -77,6 +82,20 @@
           </select>
         </div>
       </div>
+      <div class="dos100-form-group" data-range-field="optimal">
+        <label for="{{sheetId}}-range-min">{{localize "DOS100.action.range.optimal"}}</label>
+        <div>
+          <input type="text" id="{{sheetId}}-range-min" name="range.min" value="{{rangeData.min}}" aria-label="{{localize "DOS100.weapon.range.min"}}" />
+          <span aria-hidden="true">–</span>
+          <input type="text" name="range.max" value="{{rangeData.max}}" aria-label="{{localize "DOS100.weapon.range.max"}}" />
+        </div>
+      </div>
+      {{#if inheritedRange}}
+        <div class="dos100-form-group" data-range-field="weapon">
+          <span>{{localize "DOS100.action.range.inherited"}}</span>
+          <span class="dos100-readonly" data-inherited-range>{{inheritedRange}}</span>
+        </div>
+      {{/if}}
 
       <div class="dos100-form-group">
         <label for="{{sheetId}}-area">{{localize "DOS100.action.area"}}</label>
@@ -291,6 +310,60 @@
             <output class="dos100-slider-value">{{attackData.critical.failure}}</output>
           </div>
         </div>
+
+        {{!-- Firing Modes: ranged Attacks only. Each row is one variant of
+              the firing union; only its own parameter is shown. --}}
+        <div class="dense-table-wrap dos100-firing-modes" data-firing-modes>
+          <table class="dense-table">
+            <thead>
+              <tr>
+                <th scope="col" class="dense-table-flexible">{{localize "DOS100.action.firing.label"}}</th>
+                <th scope="col">{{localize "DOS100.action.firing.parameter"}}</th>
+                <th scope="col">{{localize "DOS100.action.firing.charge"}}</th>
+                <th scope="col">
+                  <button type="button" class="icon-button" data-action="addFiringMode" aria-label="{{localize "DOS100.action.firing.add"}}">
+                    <i class="fa-solid fa-plus" inert></i>
+                  </button>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {{#each firingModes}}
+                <tr data-firing-mode="{{this.id}}">
+                  <td class="dense-table-flexible">
+                    <select data-firing-type aria-label="{{localize "DOS100.action.firing.type"}}">
+                      {{#each this.typeOptions}}
+                        <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{localize this.labelKey}}</option>
+                      {{/each}}
+                    </select>
+                  </td>
+                  <td>
+                    {{#if this.parameterLabelKey}}
+                      <input type="text" data-firing-parameter value="{{this.parameter}}" aria-label="{{localize this.parameterLabelKey}}" placeholder="{{localize this.parameterLabelKey}}" />
+                    {{else}}
+                      <span aria-hidden="true">—</span>
+                    {{/if}}
+                  </td>
+                  <td>
+                    <span class="dos100-inline">
+                      <input type="checkbox" data-firing-charged {{#if this.charged}}checked{{/if}} aria-label="{{localize "DOS100.action.firing.requiresCharge"}}" />
+                      {{#if this.charged}}
+                        <input type="text" data-firing-charge value="{{this.charge}}" aria-label="{{localize "DOS100.action.firing.charge"}}" />
+                      {{/if}}
+                    </span>
+                  </td>
+                  <td>
+                    <button type="button" class="icon-button" data-action="deleteFiringMode" data-identifier="{{this.id}}" aria-label="{{localize "DOS100.action.firing.delete"}}"><i class="fa-solid fa-trash" inert></i></button>
+                  </td>
+                </tr>
+              {{else}}
+                <tr>
+                  <td colspan="4" class="dense-table-empty-state">{{localize "DOS100.action.firing.empty"}}</td>
+                </tr>
+              {{/each}}
+            </tbody>
+          </table>
+        </div>
       </fieldset>
 
       <hr />
@@ -308,7 +381,7 @@
           {{localize "DOS100.action.damage.dice.label"}}
         </label>
         <div>
-          <input type="number" id="{{sheetId}}-damage-dice-count" name="damage.dice.count" value="{{damageData.dice.count}}" min="0" step="1" />
+          <input type="text" id="{{sheetId}}-damage-dice-count" name="damage.dice.count" value="{{damageData.dice.count}}" />
           <select name="damage.dice.die">
             {{#each diceTypes}}
               <option value="{{value}}" {{#if selected}}selected{{/if}}>{{localize label}}</option>
@@ -361,6 +434,54 @@
             {{/each}}
           </ul>
         {{/if}}
+      </div>
+
+      {{!-- Probabilistic outcomes: Attacks only. Mutually exclusive
+            alternatives to the ordinary outcome, which keeps whatever
+            probability remains. --}}
+      <div class="dos100-outcomes-section" data-outcomes>
+        <hr />
+        <div class="dense-table-wrap">
+          <table class="dense-table">
+            <thead>
+              <tr>
+                <th scope="col" class="dense-table-flexible">{{localize "DOS100.action.outcomes.label"}}</th>
+                <th scope="col">{{localize "DOS100.action.outcomes.probability"}}</th>
+                <th scope="col">{{localize "DOS100.action.outcomes.overrides"}}</th>
+                <th scope="col">
+                  <button type="button" class="icon-button" data-action="addOutcome" aria-label="{{localize "DOS100.action.outcomes.add"}}">
+                    <i class="fa-solid fa-plus" inert></i>
+                  </button>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="dos100-outcome-ordinary">
+                <td class="dense-table-flexible">{{localize "DOS100.action.outcomes.ordinary"}}</td>
+                <td data-ordinary-probability>{{outcomes.ordinary}}%</td>
+                <td>—</td>
+                <td></td>
+              </tr>
+              {{#each outcomes.rows}}
+                <tr data-outcome="{{this.id}}">
+                  <td class="dense-table-flexible">
+                    <input type="text" data-outcome-label value="{{this.label}}" aria-label="{{localize "DOS100.action.outcomes.outcomeLabel"}}" />
+                  </td>
+                  <td>
+                    <input type="number" data-outcome-probability value="{{this.probability}}" min="0" max="100" step="any" aria-label="{{localize "DOS100.action.outcomes.probability"}}" />
+                  </td>
+                  <td>
+                    {{#each this.summary}}<span class="dos100-pill" data-pill="neutral">{{this}}</span>{{else}}—{{/each}}
+                  </td>
+                  <td>
+                    <button type="button" class="icon-button" data-action="editOutcome" data-identifier="{{this.id}}" aria-label="{{localize "DOS100.action.outcomes.edit"}}"><i class="fa-solid fa-pen-to-square" inert></i></button>
+                    <button type="button" class="icon-button" data-action="deleteOutcome" data-identifier="{{this.id}}" aria-label="{{localize "DOS100.action.outcomes.delete"}}"><i class="fa-solid fa-trash" inert></i></button>
+                  </td>
+                </tr>
+              {{/each}}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       <div class="dos100-opposed-tests-section">

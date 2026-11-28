@@ -2,26 +2,24 @@
   <ul>
     {{#each rows}}
       <li data-rule-id-row="{{id}}">
-        <select name="mode-{{id}}">
-          <option value="inherit" {{#if (eq mode "inherit")}}selected{{/if}}>{{localize "DOS100.item.specialRulesDialog.mode.inherit"}}</option>
-          <option value="disabled" {{#if (eq mode "disabled")}}selected{{/if}}>{{localize "DOS100.item.specialRulesDialog.mode.disabled"}}</option>
-          <option value="override" {{#if (eq mode "override")}}selected{{/if}}>{{localize "DOS100.item.specialRulesDialog.mode.override"}}</option>
+        <select name="mode-{{id}}" aria-label="{{localize name}}">
+          {{#each modes}}
+            <option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{localize this.labelKey}}</option>
+          {{/each}}
         </select>
         <span>{{localize name}}</span>
-        {{#if hasValue}}
-          <input
-            type="text"
-            value="{{formula}}"
-            placeholder="{{placeholder}}"
-            {{#if formulaDisabled}}disabled{{else}}required{{/if}}
-          />
-        {{else}}
-          <span></span>
-        {{/if}}
+        <input
+          type="text"
+          value="{{formula}}"
+          aria-label="{{localize "DOS100.item.specialRulesDialog.value"}}"
+          {{#unless hasValue}}hidden{{/unless}}
+          {{#unless formulaEnabled}}disabled{{/unless}}
+        />
       </li>
     {{/each}}
   </ul>
   <footer>
+    <button type="button" data-action="cancelDialog">{{localize "DOS100.dialog.cancel"}}</button>
     <button type="button" data-action="saveAndClose">{{localize "DOS100.item.specialRulesDialog.save"}}</button>
   </footer>
 </div>

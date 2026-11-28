@@ -66,7 +66,8 @@ test("the GM prepares a Trait, an attack Ability and an Effect for the session",
       activation: { type: "full" },
       uses: { per: "encounter", value: 1 },
       attack: { name: "Strike", characteristic: "str", bonus: "10" },
-      damage: { dice: { count: 2, die: "d10" }, base: "5", pierce: "2" },
+      // The dice count is a formula, stored as a string.
+      damage: { dice: { count: "2", die: "d10" }, base: "5", pierce: "2" },
     });
     expect((saved.system.changes as { computed: unknown[] }).computed).toMatchObject([
       { mode: "add", formula: "10", target: "allCharacteristicTests" },
