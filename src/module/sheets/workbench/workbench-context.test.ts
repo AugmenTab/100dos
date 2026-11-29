@@ -29,6 +29,26 @@ describe("pattern editor options", () => {
   });
 });
 
+describe("workbenchContext opened on a Magazine", () => {
+  it("lists detachable Weapons to install into or swap with, and explains the rest", () => {
+    const v = view({
+      magazines: [magazine("spare", loaded([])), magazine("held", loaded([])), magazine("drum", loaded([]), { family: "drum" })],
+      weapons: [weapon("empty", detachable(null)), weapon("busy", detachable("held")), weapon("pistol", detachable(null, ["glock"]))],
+    });
+    const rows = workbenchContext(v, "spare", []).weapons;
+    expect(rows.map((r) => [r.id, r.install.enabled, r.actionLabelKey, r.holding])).toEqual([
+      ["busy", true, "DOS100.workbench.swap", "held"],
+      ["empty", true, "DOS100.workbench.install", null],
+      ["pistol", false, "DOS100.workbench.install", null],
+    ]);
+    expect(rows[2]!.install.reasonKey).not.toBeNull();
+    // Opened on a Weapon, the list is empty: that side lists Magazines.
+    expect(workbenchContext(v, "empty", []).weapons).toEqual([]);
+    // The Magazine's own holder isn't offered.
+    expect(workbenchContext(v, "held", []).weapons.map((r) => r.id)).toEqual(["empty", "pistol"]);
+  });
+});
+
 describe("workbenchContext", () => {
   it("previews the Refill and explains where loading stops", () => {
     const m = magazine("m", loaded([]), { capacity: 6 });

@@ -37,6 +37,7 @@ export class AmmunitionWorkbench extends HandlebarsApplicationMixin(foundry.appl
     actions: {
       openWorkbenchItem: AmmunitionWorkbench.prototype._onOpenItem,
       installMagazine: AmmunitionWorkbench.prototype._onInstall,
+      installIntoWeapon: AmmunitionWorkbench.prototype._onInstallIntoWeapon,
       ejectMagazine: AmmunitionWorkbench.prototype._onEject,
       topUp: AmmunitionWorkbench.prototype._onTopUp,
       refill: AmmunitionWorkbench.prototype._onRefill,
@@ -170,6 +171,19 @@ export class AmmunitionWorkbench extends HandlebarsApplicationMixin(foundry.appl
     return super.close(options);
   }
 
+  // Runs an operation and re-renders once it has finished. The document
+  // hooks re-render as soon as the writes arrive, but when another client
+  // executes the plan its reply (and so the Undo record) comes after
+  // them; this render is the one that shows Undo.
+  async #operate(
+    label: string,
+    planner: Parameters<typeof runInventoryOperation>[2],
+    confirm?: Parameters<typeof runInventoryOperation>[3],
+  ): Promise<void> {
+    const result = await runInventoryOperation(this.#actor, label, planner, confirm);
+    if (result.ok && this.rendered) await this.render();
+  }
+
   #label(key: string): string {
     return `${game.i18n.localize(key)}: ${displayName(this.#item)}`;
   }
@@ -183,17 +197,30 @@ export class AmmunitionWorkbench extends HandlebarsApplicationMixin(foundry.appl
     const id = target.dataset.identifier;
     if (!id) return;
     const swapping = this.#magazineId() !== null;
-    await runInventoryOperation(this.#actor, this.#label(swapping ? "DOS100.workbench.swap" : "DOS100.workbench.install"), (view) =>
+    await this.#operate(this.#label(swapping ? "DOS100.workbench.swap" : "DOS100.workbench.install"), (view) =>
       swapping ? planSwap(view, this.#item.id, id) : planInstall(view, this.#item.id, id));
   }
 
+  // Opened on a Magazine: puts it into the chosen Weapon, swapping out
+  // what that Weapon holds. The same planners as the Weapon's side.
+  protected async _onInstallIntoWeapon(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const weaponId = target.dataset.identifier;
+    const weapon = weaponId ? this.#actor.items.get(weaponId) : undefined;
+    if (!weapon) return;
+    const swapping = installedMagazineId((weapon.system as { ammunition: WeaponAmmunition }).ammunition) !== null;
+    await this.#operate(
+      `${game.i18n.localize(swapping ? "DOS100.workbench.swap" : "DOS100.workbench.install")}: ${displayName(weapon)}`,
+      (view) => (swapping ? planSwap(view, weapon.id, this.#item.id) : planInstall(view, weapon.id, this.#item.id)),
+    );
+  }
+
   protected async _onEject(_event: PointerEvent, _target: HTMLElement): Promise<void> {
-    await runInventoryOperation(this.#actor, this.#label("DOS100.workbench.eject"), (view) => planEject(view, this.#item.id));
+    await this.#operate(this.#label("DOS100.workbench.eject"), (view) => planEject(view, this.#item.id));
   }
 
   protected async _onTopUp(_event: PointerEvent, _target: HTMLElement): Promise<void> {
     const id = this.#magazineId();
-    if (id) await runInventoryOperation(this.#actor, this.#label("DOS100.workbench.topUp"), (view) => planTopUp(view, id));
+    if (id) await this.#operate(this.#label("DOS100.workbench.topUp"), (view) => planTopUp(view, id));
   }
 
   // Refill replaces the contents from the draft pattern, after the player
@@ -202,8 +229,7 @@ export class AmmunitionWorkbench extends HandlebarsApplicationMixin(foundry.appl
     const id = this.#magazineId();
     if (!id) return;
     const draft = this.#currentDraft();
-    await runInventoryOperation(
-      this.#actor,
+    await this.#operate(
       this.#label("DOS100.workbench.refill"),
       (view) => {
         const magazine = view.magazines.find((m) => m.id === id);
@@ -229,23 +255,23 @@ export class AmmunitionWorkbench extends HandlebarsApplicationMixin(foundry.appl
 
   protected async _onUnload(_event: PointerEvent, _target: HTMLElement): Promise<void> {
     const id = this.#magazineId();
-    if (id) await runInventoryOperation(this.#actor, this.#label("DOS100.workbench.unload"), (view) => planUnload(view, id));
+    if (id) await this.#operate(this.#label("DOS100.workbench.unload"), (view) => planUnload(view, id));
   }
 
   protected async _onRecharge(_event: PointerEvent, _target: HTMLElement): Promise<void> {
     const id = this.#magazineId();
-    if (id) await runInventoryOperation(this.#actor, this.#label("DOS100.workbench.recharge"), (view) => planRecharge(view, id));
+    if (id) await this.#operate(this.#label("DOS100.workbench.recharge"), (view) => planRecharge(view, id));
   }
 
   protected async _onFill(_event: PointerEvent, target: HTMLElement): Promise<void> {
     const id = this.#magazineId();
     const stackId = target.dataset.identifier;
-    if (id && stackId) await runInventoryOperation(this.#actor, this.#label("DOS100.workbench.fill"), (view) => planFill(view, id, stackId));
+    if (id && stackId) await this.#operate(this.#label("DOS100.workbench.fill"), (view) => planFill(view, id, stackId));
   }
 
   protected async _onDrain(_event: PointerEvent, _target: HTMLElement): Promise<void> {
     const id = this.#magazineId();
-    if (id) await runInventoryOperation(this.#actor, this.#label("DOS100.workbench.drain"), (view) => planDrain(view, id));
+    if (id) await this.#operate(this.#label("DOS100.workbench.drain"), (view) => planDrain(view, id));
   }
 
   protected async _onAddPatternRow(_event: PointerEvent, _target: HTMLElement): Promise<void> {

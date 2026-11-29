@@ -151,6 +151,9 @@ export type WorkbenchContext = {
   weapon: { id: string; name: string; type: string; caliber: string; families: string } | null;
   magazine: MagazinePanel | null;
   magazines: { id: string; name: string; count: number; capacity: number; storageLabelKey: string; patternSummary: string; install: Control; actionLabelKey: string }[];
+  // Opened on a Magazine: the owned detachable Weapons it could go into,
+  // each with Install (or Swap, replacing what that Weapon holds) or why not.
+  weapons: { id: string; name: string; holding: string | null; install: Control; actionLabelKey: string }[];
   loose: { id: string; name: string; abbreviation: string; caliber: string; quantity: number; fill: Control | null }[];
   editor: {
     options: { key: string; label: string; abbreviation: string; available: number }[];
@@ -231,6 +234,24 @@ export function workbenchContext(view: InventoryView, targetId: string, draft: D
         .sort((a, b) => Number(b.install.enabled) - Number(a.install.enabled) || a.name.localeCompare(b.name))
     : [];
 
+  // The same validation (installBlocker) as installing from the Weapon.
+  const weapons = !weapon && magazine && !internal
+    ? view.weapons
+        .filter((w) => w.system.ammunition.type === "detachable" && w.id !== holder?.id)
+        .map((w) => {
+          const current = installedMagazineId(w.system.ammunition);
+          const held = current ? view.magazines.find((m) => m.id === current) : undefined;
+          return {
+            id: w.id,
+            name: displayName(w),
+            holding: held ? displayName(held) : null,
+            install: control(installBlocker(view, w.id, magazine.id)),
+            actionLabelKey: current ? "DOS100.workbench.swap" : "DOS100.workbench.install",
+          };
+        })
+        .sort((a, b) => Number(b.install.enabled) - Number(a.install.enabled) || a.name.localeCompare(b.name))
+    : [];
+
   const caliber = magazine?.system.caliber ?? weaponPanel?.caliber ?? "";
   const loose = view.ammunition
     .filter((stack) => caliber !== "" && calibersMatch(stack.system.caliber, caliber))
@@ -284,6 +305,7 @@ export function workbenchContext(view: InventoryView, targetId: string, draft: D
     weapon: weaponPanel,
     magazine: magazinePanel,
     magazines,
+    weapons,
     loose,
     editor,
     emptyKey: !magazine

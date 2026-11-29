@@ -147,6 +147,26 @@
     </section>
   {{/if}}
 
+  {{#if wb.weapons.length}}
+    <section class="dos100-workbench-weapons" data-workbench-weapons>
+      <h4 class="pc-section-heading">{{localize "DOS100.workbench.ownedWeapons"}}</h4>
+      <table class="dense-table">
+        <tbody>
+          {{#each wb.weapons}}
+            <tr data-weapon-row="{{this.id}}">
+              <td class="dense-table-flexible"><a data-action="openWorkbenchItem" data-identifier="{{this.id}}">{{this.name}}</a></td>
+              <td>{{#if this.holding}}{{this.holding}}{{else}}<span class="dos100-hint">{{localize "DOS100.workbench.holdsNothing"}}</span>{{/if}}</td>
+              <td>{{> control action="installIntoWeapon" identifier=this.id control=this.install label=this.actionLabelKey}}</td>
+            </tr>
+            {{#unless this.install.enabled}}
+              <tr class="dos100-reason-row"><td colspan="3" class="dos100-hint">{{localize this.install.reasonKey detail=this.install.reasonDetail}}</td></tr>
+            {{/unless}}
+          {{/each}}
+        </tbody>
+      </table>
+    </section>
+  {{/if}}
+
   <section class="dos100-workbench-loose" data-workbench-loose>
     <h4 class="pc-section-heading">{{localize "DOS100.workbench.looseAmmunition"}}</h4>
     <table class="dense-table">
