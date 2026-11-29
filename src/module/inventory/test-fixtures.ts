@@ -44,7 +44,7 @@ export function loaded(runs: [AmmunitionView, number][], pattern: [AmmunitionVie
 }
 
 export function weapon(id: string, ammunition: WeaponAmmunition): WeaponView {
-  return { id, name: id, system: { ammunition } };
+  return { id, name: id, system: { ammunition }, source: { _id: id, type: "weapon", system: { ammunition } } };
 }
 
 export function detachable(magazineId: string | null, families = ["stanag"], caliber = "9mm"): WeaponAmmunition {

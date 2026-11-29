@@ -42,6 +42,17 @@ declare class FilePicker {
   browse(path?: string): Promise<unknown>;
 }
 
+declare class User {
+  readonly id: string;
+  readonly name: string;
+  readonly active: boolean;
+  readonly isGM: boolean;
+  // Sends a query registered in CONFIG.queries to this User's client and
+  // resolves its handler's result. Rejects when the handler throws, the
+  // timeout passes, or this User disconnects.
+  query(name: string, data: object, options?: { timeout?: number }): Promise<unknown>;
+}
+
 declare const game: Game;
 
 declare function fromUuid<T = unknown>(uuid: string): Promise<T | null>;
@@ -116,6 +127,7 @@ declare class Actor {
   readonly img: string;
   readonly system: object;
   readonly items: Collection<Item>;
+  testUserPermission(user: User, permission: "NONE" | "LIMITED" | "OBSERVER" | "OWNER", options?: { exact?: boolean }): boolean;
   // Live Set of currently-active status ids, derived from this Actor's
   // embedded ActiveEffect documents — not our own Item type of the same
   // conceptual name. See status.ts.
@@ -178,6 +190,8 @@ declare const CONFIG: {
     dataModels: Record<string, typeof foundry.abstract.TypeDataModel>;
   };
   statusEffects: { id: string; name: string; img: string }[];
+  // Handlers for User#query, by name; `user` is the querying User.
+  queries: Record<string, (data: unknown, context: { user: User; timeout?: number }) => Promise<unknown>>;
 };
 
 
@@ -318,6 +332,7 @@ declare namespace foundry {
         static TABS: Record<string, ApplicationTabsConfiguration>;
         get id(): string;
         get element(): HTMLElement;
+        get rendered(): boolean;
         tabGroups: Record<string, string | null>;
         render(force?: boolean, options?: Record<string, unknown>): Promise<this>;
         close(options?: Record<string, unknown>): Promise<this>;

@@ -38,16 +38,10 @@ import { type StatusId, STATUS_IDS } from "../../status.js";
 import { EXCLUSIVE_ITEM_TYPES, exclusiveActivationUpdates, selectedItemId } from "../../exclusive-activation.js";
 import { displayName } from "../../display-name.js";
 import { runInventoryOperation } from "../../inventory/actor-inventory.js";
-import { planDrain, planUnload } from "../../inventory/planners.js";
+import { planUnloadAndDelete } from "../../inventory/planners.js";
 import { type WeaponAmmunition, installedMagazineId } from "../../items/weapon-ammunition.js";
 import { AmmunitionWorkbench } from "../workbench/ammunition-workbench.js";
 import { ammunitionRows, duplicateData, magazineRows, storedContentsAtRisk, weaponRows } from "./weapon-inventory-context.js";
-
-declare global {
-  interface Game {
-    users: { get(id: string): { name: string } | undefined };
-  }
-}
 
 export type DrCategory = {
   type: BodyLocationType;
@@ -986,12 +980,18 @@ export class PcActorSheet extends Dos100ActorSheet {
       rejectClose: false,
     });
     if (choice === "unload") {
-      const magazine = this.actor.items.get(risk.magazineId);
-      const tank = (magazine?.system as { storage?: { type: string } } | undefined)?.storage?.type === "tank";
-      const unloaded = await runInventoryOperation(this.actor, `${game.i18n.localize("DOS100.workbench.unload")}: ${displayName(item)}`, (view) =>
-        tank ? planDrain(view, risk.magazineId) : planUnload(view, risk.magazineId));
-      if (!unloaded) return;
-      await this.actor.items.get(item.id)?.delete();
+      // One operation: the contents come back and the Item goes, or
+      // neither happens. Like any deletion it isn't offered for Undo: the
+      // deleted Item's Workbench closes with it, and recreating a Weapon
+      // re-runs its Magazine lifecycle, so the reversal couldn't be
+      // promised.
+      await runInventoryOperation(
+        this.actor,
+        `${game.i18n.localize("DOS100.inventory.deleteLoaded.unload")}: ${displayName(item)}`,
+        (view) => planUnloadAndDelete(view, item.id),
+        undefined,
+        { record: false },
+      );
     } else if (choice === "delete") {
       await item.delete();
     }

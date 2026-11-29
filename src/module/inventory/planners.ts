@@ -24,6 +24,7 @@ import {
 } from "../items/storage.js";
 import {
   type WeaponAmmunition,
+  installedMagazineId,
   magazineIncompatibility,
   weaponHolding,
 } from "../items/weapon-ammunition.js";
@@ -65,6 +66,7 @@ export type WeaponView = {
   id: string;
   name: string;
   system: { ammunition: WeaponAmmunition };
+  source: Record<string, unknown>;
 };
 
 export type InventoryView = {
@@ -338,6 +340,48 @@ export function planDrain(view: InventoryView, magazineId: string): PlanResult {
   const pool = new AmmunitionPool(view, target.system.caliber);
   pool.give(storage.ammunition, storage.value);
   return planOk(assemble("drain", target, { type: "tank", ammunition: null, value: 0 }, pool, {}));
+}
+
+// ── Unload & Delete ──────────────────────────────────────────────────────
+
+// Deleting a loaded Magazine, or a Weapon with a loaded internal one,
+// after returning the contents to loose inventory — as one operation, so
+// the contents are never returned without the deletion or deleted
+// without being returned, and its reversal restores the Item with its
+// contents. The deleted Magazine isn't updated first: its recorded source
+// is its loaded state. A detachable Magazine's holder loses its link in
+// the same operation.
+export function planUnloadAndDelete(view: InventoryView, itemId: string): PlanResult {
+  const weapon = view.weapons.find((w) => w.id === itemId);
+  const magazineId = weapon ? installedMagazineId(weapon.system.ammunition) : itemId;
+  if (weapon && weapon.system.ammunition.type !== "internal") return planErr("notDetachable");
+  if (!magazineId) return planErr("nothingInstalled");
+  const found = magazine(view, magazineId);
+  if (!found.ok) return found;
+  const target = found.value;
+  const unloaded = target.system.storage.type === "tank" ? planDrain(view, magazineId) : planUnload(view, magazineId);
+  if (!unloaded.ok) return unloaded;
+  const plan = unloaded.value;
+  const holder = weapon ? null : weaponHolding(view.weapons, magazineId);
+  if (holder && holder.system.ammunition.type === "internal") return planErr("internalMagazine");
+  const holderUpdates = holder && holder.system.ammunition.type === "detachable"
+    ? [{ _id: holder.id, set: { "system.ammunition": { ...holder.system.ammunition, magazineId: null } } }]
+    : [];
+  return planOk({
+    ...plan,
+    kind: "unloadAndDelete",
+    updates: [...plan.updates.filter((u) => u._id !== magazineId), ...holderUpdates],
+    deletes: [
+      ...plan.deletes,
+      { _id: target.id, data: target.source },
+      ...(weapon ? [{ _id: weapon.id, data: weapon.source }] : []),
+    ],
+    expectations: [
+      ...plan.expectations,
+      ...holderUpdates.map((u) => ({ _id: u._id, values: { "system.ammunition": holder!.system.ammunition } })),
+      ...(weapon ? [{ _id: weapon.id, values: { "system.ammunition": weapon.system.ammunition } }] : []),
+    ],
+  });
 }
 
 // ── Tank fill ────────────────────────────────────────────────────────────

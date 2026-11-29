@@ -33,10 +33,32 @@ import { TemplateDataModel } from "./items/template.js";
 import { RaceDataModel } from "./items/race.js";
 import { SoldierTypeDataModel } from "./items/soldier-type.js";
 import { registerStatusEffects } from "./status.js";
+import { inventoryView } from "./inventory/actor-inventory.js";
+import { setCommitBarrier } from "./inventory/commit.js";
+import {
+  clearHistory,
+  operationHistory,
+  registerInventoryExecutor,
+  setExecutorMode,
+  submitPlan,
+  undoLast,
+} from "./inventory/executor.js";
+import * as planners from "./inventory/planners.js";
+import { snapshotAmmunition } from "./items/ammunition-snapshot.js";
 
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+// The system's public surface on `game.dos100`, for macros and tests.
+// Future registries: setting profiles, change targets, formula helpers, etc.
 interface Dos100System {
-  // Future registries: setting profiles, change targets, formula helpers, etc.
+  inventory: {
+    view: typeof inventoryView;
+    submit: typeof submitPlan;
+    undoLast: typeof undoLast;
+    history: typeof operationHistory;
+    planners: typeof planners;
+    snapshot: typeof snapshotAmmunition;
+    // Seams for reproducing concurrency under test; not for play.
+    testing: { setExecutorMode: typeof setExecutorMode; setCommitBarrier: typeof setCommitBarrier };
+  };
 }
 
 declare global {
@@ -220,8 +242,20 @@ Hooks.once("init", (): void => {
     makeDefault: true,
   });
 
+  registerInventoryExecutor();
+
   debug("Initializing");
-  game.dos100 = {};
+  game.dos100 = {
+    inventory: {
+      view: inventoryView,
+      submit: submitPlan,
+      undoLast,
+      history: operationHistory,
+      planners,
+      snapshot: snapshotAmmunition,
+      testing: { setExecutorMode, setCommitBarrier },
+    },
+  };
 });
 
 Hooks.once("setup", (): void => {
@@ -261,4 +295,10 @@ Hooks.on("combatStart", (combat: unknown): void => {
 
 Hooks.on("deleteCombat", (combat: unknown): void => {
   void rechargeEncounterUses(combat as Combat);
+});
+
+// An Actor's inventory operations can't be undone once it's gone; drop
+// this client's record of them.
+Hooks.on("deleteActor", (actor: unknown): void => {
+  clearHistory((actor as Actor).id);
 });

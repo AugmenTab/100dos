@@ -1,36 +1,11 @@
-import {
-  type InventoryPlan,
-  type OperationRecord,
-  type PlanResult,
-  failedExpectations,
-  planErr,
-  planOk,
-  recordPlan,
-  reversalPlan,
-} from "./plan.js";
+import { DELETE_INTERNAL_MAGAZINE } from "../documents/item.js";
+import { executePlan } from "./execute.js";
+import { type InventoryPlan, type OperationRecord, type PlanResult, planErr } from "./plan.js";
 
 // Paths holding a discriminated union or a keyed table, which must be
 // replaced whole: a deep merge would leave the previous variant's fields
 // (or removed snapshots) behind.
 const REPLACED_PATHS = new Set(["system.storage", "system.ammunition"]);
-
-// One operation at a time per Actor in this client, so two quick clicks
-// can't both plan against the same state. Across clients, the
-// precondition check right before the batch is what catches a stale plan;
-// a write landing between that check and the batch is a known limitation
-// (see docs/architecture.md).
-const busy = new Set<string>();
-
-const HISTORY_LIMIT = 20;
-const history = new Map<string, OperationRecord[]>();
-
-export function operationHistory(actorId: string): readonly OperationRecord[] {
-  return history.get(actorId) ?? [];
-}
-
-function source(actor: Actor, id: string): Record<string, unknown> | undefined {
-  return actor.items.get(id)?.toObject();
-}
 
 function batchOperations(actor: Actor, plan: InventoryPlan): object[] {
   const operations: object[] = [];
@@ -51,66 +26,59 @@ function batchOperations(actor: Actor, plan: InventoryPlan): object[] {
     });
   }
   if (plan.deletes.length > 0) {
-    operations.push({ action: "delete", documentName: "Item", parent: actor, ids: plan.deletes.map((d) => d._id) });
+    operations.push({
+      action: "delete",
+      documentName: "Item",
+      parent: actor,
+      ids: plan.deletes.map((d) => d._id),
+      // Unload & Delete removes a Weapon together with its locked
+      // internal Magazine, which may otherwise only go with its Weapon.
+      ...(plan.kind === "unloadAndDelete" ? { [DELETE_INTERNAL_MAGAZINE]: true } : {}),
+    });
   }
   return operations;
 }
 
-// Validates a plan against the Actor's live Items and applies it as one
-// batched request, which Foundry applies entirely or not at all. On
-// success the operation is recorded for reversal (unless `record` is
-// false, as for a reversal itself).
-export async function commitPlan(
-  actor: Actor,
-  plan: InventoryPlan,
-  label: string,
-  options: { record?: boolean } = {},
-): Promise<PlanResult<OperationRecord>> {
-  if (!actor.isOwner) return planErr("permission");
-  if (busy.has(actor.id)) return planErr("busy");
-  busy.add(actor.id);
-  try {
-    const failures = failedExpectations(plan, (id) => source(actor, id));
-    if (failures.length > 0) return planErr("stale", failures.join("; "));
-    const record = recordPlan(plan, (id) => source(actor, id), {
-      id: foundry.utils.randomID(),
-      actorId: actor.id,
-      label,
-      timestamp: Date.now(),
-    });
-    const operations = batchOperations(actor, plan);
-    if (operations.length === 0) return planErr("nothingToDo");
-    try {
-      await foundry.documents.modifyBatch(operations);
-    } catch (error) {
-      // The batch is all-or-nothing; confirm nothing landed rather than
-      // assume it, and say so plainly either way.
-      const untouched = failedExpectations(plan, (id) => source(actor, id)).length === 0;
-      return planErr(untouched ? "stale" : "irreversible", `${String(error)}${untouched ? "" : " (inventory may be partially changed)"}`);
-    }
-    if (options.record !== false) {
-      const records = [...(history.get(actor.id) ?? []), record].slice(-HISTORY_LIMIT);
-      history.set(actor.id, records);
-    }
-    return planOk(record);
-  } finally {
-    busy.delete(actor.id);
-  }
+// Operations on one Actor run one at a time, in arrival order. On the
+// executing client (see executor.ts) every inventory operation for the
+// Actor passes through here, so the validation and write of one can't
+// interleave with another's.
+const queues = new Map<string, Promise<unknown>>();
+
+function serialized<T>(actorId: string, task: () => Promise<T>): Promise<T> {
+  const previous = queues.get(actorId) ?? Promise.resolve();
+  const next = previous.then(task, task);
+  const settled = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  queues.set(actorId, settled);
+  void settled.then(() => {
+    if (queues.get(actorId) === settled) queues.delete(actorId);
+  });
+  return next;
 }
 
-// Reverses the Actor's most recent recorded operation, if nothing it
-// touched has changed since. A rejected reversal leaves the record in
-// place and changes nothing.
-export async function undoLast(actor: Actor): Promise<PlanResult<OperationRecord>> {
-  const records = history.get(actor.id) ?? [];
-  const last = records[records.length - 1];
-  if (!last) return planErr("nothingToDo");
-  const result = await commitPlan(actor, reversalPlan(last), last.label, { record: false });
-  if (result.ok) history.set(actor.id, records.slice(0, -1));
-  return result.ok ? planOk(last) : result;
+// Test seam: awaited after validation and before the write.
+let barrier: (() => Promise<void>) | null = null;
+export function setCommitBarrier(next: (() => Promise<void>) | null): void {
+  barrier = next;
 }
 
-// Forgets recorded operations, e.g. when the Actor is deleted.
-export function clearHistory(actorId: string): void {
-  history.delete(actorId);
+// Validates a plan against the Actor's live Items on this client, writes
+// it as one batch, and reads the outcome back (see executePlan).
+export function commitPlan(actor: Actor, plan: InventoryPlan, label: string): Promise<PlanResult<OperationRecord>> {
+  if (!actor.isOwner) return Promise.resolve(planErr("permission"));
+  return serialized(actor.id, () =>
+    executePlan(plan, { actorId: actor.id, label }, {
+      lookup: (id) => actor.items.get(id)?.toObject(),
+      apply: async (next) => {
+        const operations = batchOperations(actor, next);
+        if (operations.length > 0) await foundry.documents.modifyBatch(operations);
+      },
+      newId: () => foundry.utils.randomID(),
+      now: () => Date.now(),
+      ...(barrier ? { beforeApply: barrier } : {}),
+    }),
+  );
 }

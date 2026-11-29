@@ -1,7 +1,7 @@
 import type { Dos100Item } from "../../documents/item.js";
 import { displayName } from "../../display-name.js";
 import { inventoryView, localizeInventoryError, runInventoryOperation } from "../../inventory/actor-inventory.js";
-import { operationHistory, undoLast } from "../../inventory/commit.js";
+import { operationHistory, undoLast } from "../../inventory/executor.js";
 import type { InventoryPlan } from "../../inventory/plan.js";
 import {
   planDrain,

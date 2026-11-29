@@ -1,8 +1,10 @@
 // The transactional model for inventory operations that touch several
 // Items: an operation is first *planned* as data (no Document is touched),
 // *validated* against the live documents just before commit, *committed*
-// as one all-or-nothing batch, and *recorded* so it can later be reversed.
-// Everything here is pure; committing lives in commit.ts.
+// as one Foundry batch, *verified* by reading the outcome back (a batch
+// is not reliably all-or-nothing; see landedRecord), and *recorded* so it
+// can later be reversed. Everything here is pure; executing lives in
+// execute.ts, the Foundry side in commit.ts and executor.ts.
 
 export type OperationKind =
   | "refill"
@@ -14,7 +16,9 @@ export type OperationKind =
   | "recharge"
   | "fill"
   | "drain"
-  | "reversal";
+  | "unloadAndDelete"
+  | "reversal"
+  | "compensation";
 
 // A creation, with its id chosen at planning time so the plan (and its
 // reversal) can refer to it before it exists.
@@ -85,7 +89,17 @@ export type InventoryErrorReason =
   | "stale"
   | "permission"
   | "busy"
-  | "irreversible";
+  // Foundry refused the write; nothing changed.
+  | "rejected"
+  // Part of the write landed and was undone again; nothing changed.
+  | "rolledBack"
+  // Part of the write landed and couldn't be undone.
+  | "irreversible"
+  // The executing client didn't confirm the outcome (it disconnected or
+  // timed out); the change may or may not have been applied.
+  | "unconfirmed"
+  // A request to the executing client was malformed.
+  | "invalidRequest";
 
 export type InventoryError = { reason: InventoryErrorReason; detail?: string };
 
@@ -94,7 +108,8 @@ export const INVENTORY_ERROR_LABELS: Record<InventoryErrorReason, string> = Obje
     "notFound", "wrongType", "notDiscrete", "notBattery", "notTank", "noPattern", "emptyPattern", "invalidPattern",
     "incompatibleCaliber", "incompatibleFamily", "incompatibleTank", "internalMagazine", "notDetachable",
     "noAmmunitionStorage", "alreadyInstalled", "installedElsewhere", "nothingInstalled", "full", "empty",
-    "insufficient", "invalidAmount", "nothingToDo", "stale", "permission", "busy", "irreversible",
+    "insufficient", "invalidAmount", "nothingToDo", "stale", "permission", "busy", "rejected", "rolledBack",
+    "irreversible", "unconfirmed", "invalidRequest",
   ] as InventoryErrorReason[]).map((reason) => [reason, `DOS100.inventory.errors.${reason}`]),
 ) as Record<InventoryErrorReason, string>;
 
@@ -217,6 +232,85 @@ export function reversalPlan(record: OperationRecord): InventoryPlan {
     ],
     summary: EMPTY_SUMMARY,
   };
+}
+
+// ── Outcome ──────────────────────────────────────────────────────────────
+
+// How much of a recorded operation is visible in the current state. A
+// Foundry batch can land partially: the server dry-runs each operation
+// separately and then applies them one at a time, stopping at the first
+// that fails, without undoing the earlier ones; and a server-side
+// rejection is reported to the client as a notification, not an
+// exception. So what happened is read back from the documents rather
+// than inferred from the call.
+//
+// An updated path whose before and after values are equal says nothing
+// about whether the write landed, so it isn't counted either way.
+export type AppliedState = "applied" | "none" | "partial";
+
+export function landedRecord(
+  record: OperationRecord,
+  lookup: (id: string) => Record<string, unknown> | undefined,
+): { state: AppliedState; landed: OperationRecord } {
+  let decisive = 0;
+  let landedCount = 0;
+  const creates = record.creates.filter((c) => {
+    decisive++;
+    const landed = lookup(c._id) !== undefined;
+    if (landed) landedCount++;
+    return landed;
+  });
+  const deletes = record.deletes.filter((d) => {
+    decisive++;
+    const landed = lookup(d._id) === undefined;
+    if (landed) landedCount++;
+    return landed;
+  });
+  const updates = record.updates.flatMap((u) => {
+    const source = lookup(u._id);
+    const paths = Object.keys(u.after).filter((path) => {
+      if (sameValue(u.before[path], u.after[path])) return false;
+      decisive++;
+      const landed = source !== undefined && sameValue(getPath(source, path), u.after[path]);
+      if (landed) landedCount++;
+      return landed;
+    });
+    if (paths.length === 0) return [];
+    const pick = (values: Record<string, unknown>) => Object.fromEntries(paths.map((path) => [path, values[path]]));
+    return [{ _id: u._id, before: pick(u.before), after: pick(u.after) }];
+  });
+  const state: AppliedState = landedCount === decisive ? "applied" : landedCount === 0 ? "none" : "partial";
+  return { state, landed: { ...record, creates, updates, deletes } };
+}
+
+// The plan that undoes the part of an operation that landed, after a
+// partial failure. It is the reversal of exactly that part.
+export function compensationPlan(landed: OperationRecord): InventoryPlan {
+  return { ...reversalPlan(landed), kind: "compensation" };
+}
+
+// ── Request validation ───────────────────────────────────────────────────
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+const isId = (value: unknown): value is string => typeof value === "string" && value !== "";
+
+// Whether an untrusted value (a plan sent to the executing client) has the
+// shape of an InventoryPlan. It doesn't judge whether the plan is wise —
+// the expectations and Foundry's own validation do that — only that it
+// can be executed without misbehaving.
+export function isInventoryPlan(value: unknown): value is InventoryPlan {
+  if (!isObject(value) || typeof value["kind"] !== "string") return false;
+  const { creates, updates, deletes, expectations, summary } = value;
+  const listOf = (list: unknown, ok: (entry: Record<string, unknown>) => boolean) =>
+    Array.isArray(list) && list.every((entry) => isObject(entry) && isId(entry["_id"]) && ok(entry));
+  return (
+    listOf(creates, (c) => isObject(c["data"])) &&
+    listOf(updates, (u) => isObject(u["set"])) &&
+    listOf(deletes, (d) => isObject(d["data"])) &&
+    listOf(expectations, (e) => (e["absent"] === undefined || typeof e["absent"] === "boolean") && (e["values"] === undefined || isObject(e["values"]))) &&
+    isObject(summary)
+  );
 }
 
 // The paths of a created document a reversal checks are unchanged.

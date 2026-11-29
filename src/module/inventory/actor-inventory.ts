@@ -1,7 +1,7 @@
 import type { AmmunitionData } from "../items/ammunition.js";
 import type { MagazineData } from "../items/magazine.js";
 import type { WeaponData } from "../items/weapon.js";
-import { commitPlan } from "./commit.js";
+import { submitPlan } from "./executor.js";
 import { INVENTORY_ERROR_LABELS, type InventoryPlan, type OperationRecord, type PlanResult } from "./plan.js";
 import type { AmmunitionView, InventoryView, MagazineView, WeaponView } from "./planners.js";
 
@@ -16,7 +16,7 @@ export function inventoryView(actor: Actor): InventoryView {
     .map((item) => ({ id: item.id, name: item.name, system: item.system as MagazineData, source: item.toObject() }));
   const weapons: WeaponView[] = items
     .filter((item) => item.type === "weapon")
-    .map((item) => ({ id: item.id, name: item.name, system: item.system as WeaponData }));
+    .map((item) => ({ id: item.id, name: item.name, system: item.system as WeaponData, source: item.toObject() }));
   return { ammunition, magazines, weapons, newId: () => foundry.utils.randomID() };
 }
 
@@ -34,6 +34,7 @@ export async function runInventoryOperation(
   label: string,
   planner: (view: InventoryView) => PlanResult,
   confirm?: (plan: InventoryPlan) => Promise<boolean>,
+  options: { record?: boolean } = {},
 ): Promise<PlanResult<OperationRecord>> {
   const planned = planner(inventoryView(actor));
   if (!planned.ok) {
@@ -41,7 +42,7 @@ export async function runInventoryOperation(
     return planned;
   }
   if (confirm && !(await confirm(planned.value))) return { ok: false, error: { reason: "nothingToDo", detail: "cancelled" } };
-  const result = await commitPlan(actor, planned.value, label);
+  const result = await submitPlan(actor, planned.value, label, options);
   if (!result.ok) ui.notifications?.warn(localizeInventoryError(result.error));
   return result;
 }

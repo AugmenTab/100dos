@@ -1,0 +1,143 @@
+import { describe, expect, it } from "vitest";
+import { type ExecuteDeps, executePlan } from "./execute.js";
+import { type InventoryPlan, compensationPlan, isInventoryPlan, landedRecord, recordPlan } from "./plan.js";
+
+type Docs = Record<string, Record<string, unknown>>;
+
+// An in-memory Actor whose writes land in full, not at all, or only for
+// the first `landing` of the plan's operations (creates, then updates, then
+// deletes — Foundry's order), like a batch the server stops partway.
+function world(initial: Docs, behaviour: { landing?: number; throws?: boolean; failCompensation?: boolean } = {}) {
+  const docs: Docs = structuredClone(initial);
+  let calls = 0;
+  const deps: ExecuteDeps = {
+    lookup: (id) => (docs[id] ? structuredClone(docs[id]) : undefined),
+    apply: async (plan) => {
+      calls++;
+      const compensating = plan.kind === "compensation";
+      if (compensating && behaviour.failCompensation) throw new Error("compensation refused");
+      const landing = compensating ? 3 : (behaviour.landing ?? 3);
+      const steps = [
+        () => plan.creates.forEach((c) => (docs[c._id] = structuredClone(c.data))),
+        () =>
+          plan.updates.forEach((u) => {
+            for (const [path, value] of Object.entries(u.set)) {
+              const [root, key] = path.split(".") as [string, string];
+              ((docs[u._id]![root] ??= {}) as Record<string, unknown>)[key] = structuredClone(value);
+            }
+          }),
+        () => plan.deletes.forEach((d) => delete docs[d._id]),
+      ];
+      steps.slice(0, landing).forEach((step) => step());
+      if (behaviour.throws) throw new Error("server said no");
+    },
+    newId: () => "rec",
+    now: () => 0,
+  };
+  return { docs, deps, calls: () => calls };
+}
+
+const initial: Docs = {
+  stack: { _id: "stack", system: { quantity: 30 } },
+  mag: { _id: "mag", system: { storage: { type: "battery", value: 0 } } },
+};
+
+// Loads 20 of the 30 into the Magazine, creating a leftover stack.
+const plan: InventoryPlan = {
+  kind: "refill",
+  creates: [{ _id: "leftover", data: { _id: "leftover", system: { quantity: 1 } } }],
+  updates: [
+    { _id: "stack", set: { "system.quantity": 10 } },
+    { _id: "mag", set: { "system.storage": { type: "battery", value: 20 } } },
+  ],
+  deletes: [],
+  expectations: [
+    { _id: "stack", values: { "system.quantity": 30 } },
+    { _id: "mag", values: { "system.storage": { type: "battery", value: 0 } } },
+    { _id: "leftover", absent: true },
+  ],
+  summary: { loaded: 20, returned: 0, stopped: null },
+};
+const meta = { actorId: "actor", label: "Load" };
+
+describe("executePlan", () => {
+  it("succeeds only when the whole write is visible", async () => {
+    const { deps, docs } = world(initial);
+    const result = await executePlan(plan, meta, deps);
+    expect(result.ok).toBe(true);
+    expect(docs["stack"]!["system"]).toEqual({ quantity: 10 });
+  });
+
+  it("refuses a stale plan without writing", async () => {
+    const { deps, calls } = world({ ...initial, stack: { _id: "stack", system: { quantity: 10 } } });
+    expect(await executePlan(plan, meta, deps)).toMatchObject({ ok: false, error: { reason: "stale" } });
+    expect(calls()).toBe(0);
+  });
+
+  it("reports a refused write that returned normally as rejected, not success", async () => {
+    // Foundry surfaces a server-side rejection as a notification; the
+    // batch call itself resolves.
+    const { deps } = world(initial, { landing: 0 });
+    expect(await executePlan(plan, meta, deps)).toMatchObject({ ok: false, error: { reason: "rejected" } });
+  });
+
+  it("reports a thrown write that changed nothing as rejected, with the error", async () => {
+    const { deps } = world(initial, { landing: 0, throws: true });
+    expect(await executePlan(plan, meta, deps)).toMatchObject({ ok: false, error: { reason: "rejected", detail: "server said no" } });
+  });
+
+  it("rolls back a partially applied write", async () => {
+    const { deps, docs } = world(initial, { landing: 1 });
+    expect(await executePlan(plan, meta, deps)).toMatchObject({ ok: false, error: { reason: "rolledBack" } });
+    expect(docs).toEqual(initial);
+  });
+
+  it("says so when a partial write can't be rolled back", async () => {
+    const { deps, docs } = world(initial, { landing: 1, failCompensation: true });
+    expect(await executePlan(plan, meta, deps)).toMatchObject({ ok: false, error: { reason: "irreversible" } });
+    expect(docs["leftover"]).toBeDefined();
+  });
+
+  it("serializes nothing itself: two plans against the same state both pass validation", async () => {
+    // Why a single executor is needed: each validation sees 30 rounds.
+    const { deps, docs } = world(initial);
+    const second: InventoryPlan = { ...plan, creates: [], expectations: plan.expectations.slice(0, 1), updates: [{ _id: "stack", set: { "system.quantity": 10 } }] };
+    await executePlan(plan, meta, deps);
+    // Run in order, the second is stale — the executor's queue is what
+    // guarantees this order across clients.
+    expect(await executePlan(second, meta, deps)).toMatchObject({ ok: false, error: { reason: "stale" } });
+    expect(docs["stack"]!["system"]).toEqual({ quantity: 10 });
+  });
+});
+
+describe("landedRecord", () => {
+  const record = recordPlan(plan, (id) => initial[id], { id: "r", actorId: "a", label: "x", timestamp: 0 });
+
+  it("classifies applied, none and partial", () => {
+    expect(landedRecord(record, (id) => initial[id]).state).toBe("none");
+    const after: Docs = { ...initial, leftover: {}, stack: { system: { quantity: 10 } }, mag: { system: { storage: { type: "battery", value: 20 } } } };
+    expect(landedRecord(record, (id) => after[id]).state).toBe("applied");
+    const half: Docs = { ...initial, leftover: {} };
+    const partial = landedRecord(record, (id) => half[id]);
+    expect(partial.state).toBe("partial");
+    expect(partial.landed.creates.map((c) => c._id)).toEqual(["leftover"]);
+    expect(partial.landed.updates).toEqual([]);
+    expect(compensationPlan(partial.landed).deletes.map((d) => d._id)).toEqual(["leftover"]);
+  });
+
+  it("ignores paths whose value doesn't change", () => {
+    const same = recordPlan({ ...plan, creates: [], updates: [{ _id: "stack", set: { "system.quantity": 30 } }] }, (id) => initial[id], { id: "r", actorId: "a", label: "x", timestamp: 0 });
+    expect(landedRecord(same, (id) => initial[id]).state).toBe("applied");
+  });
+});
+
+describe("isInventoryPlan", () => {
+  it("accepts a plan and rejects malformed requests", () => {
+    expect(isInventoryPlan(plan)).toBe(true);
+    expect(isInventoryPlan(JSON.parse(JSON.stringify(plan)))).toBe(true);
+    expect(isInventoryPlan({ ...plan, updates: [{ set: {} }] })).toBe(false);
+    expect(isInventoryPlan({ ...plan, creates: "x" })).toBe(false);
+    expect(isInventoryPlan({ ...plan, expectations: [{ _id: "a", absent: "yes" }] })).toBe(false);
+    expect(isInventoryPlan(null)).toBe(false);
+  });
+});

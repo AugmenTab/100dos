@@ -12,6 +12,7 @@ import {
   planSwap,
   planTopUp,
   planUnload,
+  planUnloadAndDelete,
 } from "./planners.js";
 import { ammo, detachable, loaded, magazine, snap, view, weapon } from "./test-fixtures.js";
 
@@ -140,6 +141,36 @@ describe("planUnload and planDrain", () => {
     const plan = ok(planDrain(v, "t"));
     expect(plan.updates[0]!.set["system.storage"]).toEqual({ type: "tank", ammunition: null, value: 0 });
     expect(plan.updates).toContainEqual({ _id: "fuel", set: { "system.quantity": 30 } });
+  });
+});
+
+describe("planUnloadAndDelete", () => {
+  const box = magazine("m", loaded([[fmj, 3]]), { capacity: 10 });
+
+  it("returns the contents and deletes the loaded Magazine in one plan, clearing its holder's link", () => {
+    const v = view({ ammunition: [fmj], magazines: [box], weapons: [weapon("w", detachable("m"))] });
+    const plan = ok(planUnloadAndDelete(v, "m"));
+    expect(plan.kind).toBe("unloadAndDelete");
+    expect(plan.updates).toEqual([
+      { _id: "fmj", set: { "system.quantity": 23 } },
+      { _id: "w", set: { "system.ammunition": detachable(null) } },
+    ]);
+    // The Magazine is deleted as it was, loaded, so undoing restores it full.
+    expect(plan.deletes).toEqual([{ _id: "m", data: box.source }]);
+    expect(plan.expectations).toContainEqual({ _id: "w", values: { "system.ammunition": detachable("m") } });
+  });
+
+  it("deletes a Weapon together with its loaded internal Magazine", () => {
+    const internal = { type: "internal" as const, magazine: { name: "", caliber: "9mm", capacity: 10, storageType: "magazine" as const }, magazineId: "m" };
+    const v = view({ ammunition: [fmj], magazines: [box], weapons: [weapon("w", internal)] });
+    const plan = ok(planUnloadAndDelete(v, "w"));
+    expect(plan.deletes.map((d) => d._id)).toEqual(["m", "w"]);
+    expect(planUnloadAndDelete(v, "m")).toMatchObject({ ok: false, error: { reason: "internalMagazine" } });
+  });
+
+  it("refuses an empty Magazine rather than deleting it as an Unload", () => {
+    const v = view({ magazines: [magazine("e", loaded([]))] });
+    expect(planUnloadAndDelete(v, "e")).toMatchObject({ ok: false, error: { reason: "empty" } });
   });
 });
 

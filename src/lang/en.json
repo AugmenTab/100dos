@@ -1025,7 +1025,7 @@
       },
       "deleteLoaded": {
         "title": "Delete {name}",
-        "content": "{name} holds {count} stored. Unload it first to return the ammunition to your inventory, or delete it with its contents.",
+        "content": "{name} holds {count} stored. Unload & Delete returns it to your inventory, then deletes {name}. Delete with Contents destroys the stored ammunition along with {name}. Neither can be undone.",
         "unload": "Unload & Delete",
         "delete": "Delete with Contents"
       },
@@ -1055,7 +1055,11 @@
         "stale": "The inventory changed before this could be applied. Nothing was changed; try again.",
         "permission": "You don't have permission to change this Actor's inventory.",
         "busy": "Another ammunition operation on this Actor is still running.",
-        "irreversible": "This operation failed partway and couldn't be confirmed as rolled back. Check the inventory. {detail}"
+        "rejected": "Foundry refused the change. Nothing was changed. {detail}",
+        "rolledBack": "The change failed partway and was rolled back. Nothing was changed. {detail}",
+        "irreversible": "This operation failed partway and couldn't be confirmed as rolled back. Check the inventory. {detail}",
+        "unconfirmed": "The GM's client didn't confirm this change, so it may or may not have been applied. Check the inventory before trying again. {detail}",
+        "invalidRequest": "The inventory request was malformed and was ignored."
       },
       "armorShields": {
         "label": "Armor / Shields",

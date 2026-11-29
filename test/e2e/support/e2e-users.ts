@@ -12,7 +12,16 @@ export function e2eGmUserLabel(lane: number): string {
 }
 
 /**
- * Idempotently ensures one dedicated GM-role User per lane exists in the
+ * A Player-role User per lane, for the few tests that need a second,
+ * non-GM client alongside the lane's GM (see support/second-client.ts).
+ */
+export function e2ePlayerUserLabel(lane: number): string {
+  return `[E2E] Player ${lane}`;
+}
+
+/**
+ * Idempotently ensures one dedicated GM-role User, and one Player-role
+ * User, per lane exists in the
  * dedicated test world. Concurrent Playwright workers each join as their
  * own User (see support/session.ts) instead of sharing one authenticated
  * session — joining as the same User from multiple concurrent connections
@@ -26,22 +35,26 @@ export function e2eGmUserLabel(lane: number): string {
  */
 export async function ensureE2eGmUsers(page: Page): Promise<void> {
   const password = process.env.FOUNDRY_E2E_GM_PASSWORD ?? "";
-  const labels = Array.from({ length: E2E_GM_USER_COUNT }, (_, lane) => e2eGmUserLabel(lane));
+  const lanes = Array.from({ length: E2E_GM_USER_COUNT }, (_, lane) => lane);
+  const wanted = [
+    ...lanes.map((lane) => ({ name: e2eGmUserLabel(lane), role: "GAMEMASTER" as const })),
+    ...lanes.map((lane) => ({ name: e2ePlayerUserLabel(lane), role: "PLAYER" as const })),
+  ];
 
   await page.evaluate(
-    async ({ labels, password }) => {
+    async ({ wanted, password }) => {
       const existing = new Set(game.users.map((u) => u.name));
-      const missing = labels.filter((label) => !existing.has(label));
+      const missing = wanted.filter((user) => !existing.has(user.name));
       if (missing.length === 0) return;
 
       await User.create(
-        missing.map((name) => ({
+        missing.map(({ name, role }) => ({
           name,
-          role: CONST.USER_ROLES.GAMEMASTER,
+          role: CONST.USER_ROLES[role],
           password,
         })),
       );
     },
-    { labels, password },
+    { wanted, password },
   );
 }
