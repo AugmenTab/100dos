@@ -328,7 +328,7 @@ So the read-back classifies every outcome: applied; rejected (nothing
 landed); or partial, which is compensated by reversing what landed, and
 reported as rolled back, or as irreversible if that fails. Routing to one
 executor is what makes the expectation check meaningful across clients.
-Its limits, accepted for the alpha: with no GM connected, plans run on the
+Its limits, accepted by the owner for the alpha (Phase 02-R): with no GM connected, plans run on the
 requesting client unserialized; writes that don't go through the executor
 (hand edits, other modules) can still interleave; and if the executor
 disconnects mid-request, the outcome is reported as unconfirmed and isn't
