@@ -114,6 +114,7 @@ interface E2EInventoryApi {
   };
   testing: {
     setExecutorMode(mode: "auto" | "local"): void;
+    setExecutorUser(userId: string | null): void;
     setCommitBarrier(barrier: (() => Promise<void>) | null): void;
   };
 }

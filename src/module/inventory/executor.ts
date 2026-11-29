@@ -47,8 +47,19 @@ export function setExecutorMode(next: ExecutorMode): void {
   mode = next;
 }
 
+// A test seam: pins the executor to one connected User instead of the
+// designated GM. The E2E suite runs one GM per worker in one world, so
+// without this every worker's operations would go to whichever worker's
+// GM sorts first, coupling otherwise independent tests.
+let pinnedExecutorId: string | null = null;
+export function setExecutorUser(userId: string | null): void {
+  pinnedExecutorId = userId;
+}
+
 export function inventoryExecutor(): User | null {
-  return mode === "local" ? null : game.users.activeGM;
+  if (mode === "local") return null;
+  const pinned = pinnedExecutorId ? game.users.get(pinnedExecutorId) : undefined;
+  return pinned?.active ? pinned : game.users.activeGM;
 }
 
 type CommitRequest = { actorId: string; plan: InventoryPlan; label: string };

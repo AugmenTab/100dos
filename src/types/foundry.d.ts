@@ -333,6 +333,8 @@ declare namespace foundry {
         get id(): string;
         get element(): HTMLElement;
         get rendered(): boolean;
+        static RENDER_STATES: Readonly<Record<"ERROR" | "CLOSING" | "CLOSED" | "NONE" | "RENDERING" | "RENDERED", number>>;
+        get state(): number;
         tabGroups: Record<string, string | null>;
         render(force?: boolean, options?: Record<string, unknown>): Promise<this>;
         close(options?: Record<string, unknown>): Promise<this>;

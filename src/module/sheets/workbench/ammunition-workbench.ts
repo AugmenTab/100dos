@@ -174,14 +174,18 @@ export class AmmunitionWorkbench extends HandlebarsApplicationMixin(foundry.appl
   // Runs an operation and re-renders once it has finished. The document
   // hooks re-render as soon as the writes arrive, but when another client
   // executes the plan its reply (and so the Undo record) comes after
-  // them; this render is the one that shows Undo.
+  // them; this render is the one that shows Undo. It's needed locally
+  // too: a hook render can still be in progress when the operation
+  // returns, having read the history before the record was added, so
+  // "still rendering" counts as open (a queued render runs after it).
   async #operate(
     label: string,
     planner: Parameters<typeof runInventoryOperation>[2],
     confirm?: Parameters<typeof runInventoryOperation>[3],
   ): Promise<void> {
     const result = await runInventoryOperation(this.#actor, label, planner, confirm);
-    if (result.ok && this.rendered) await this.render();
+    const { RENDERING } = foundry.applications.api.ApplicationV2.RENDER_STATES;
+    if (result.ok && this.state >= RENDERING) await this.render();
   }
 
   #label(key: string): string {

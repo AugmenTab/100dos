@@ -1,6 +1,6 @@
 import { devices, type Browser, type Page } from "@playwright/test";
 import { SYSTEM_ID } from "./constants.js";
-import { e2ePlayerUserLabel } from "./e2e-users.js";
+import { e2eGmUserLabel, e2ePlayerUserLabel } from "./e2e-users.js";
 import { joinAsUser } from "./foundry-session.js";
 
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL ?? "http://foundry-test:30000";
@@ -24,5 +24,11 @@ export async function openPlayerClient(browser: Browser, lane: number): Promise<
     timeout: 60_000,
   });
   const userId = await page.evaluate(() => game.user!.id);
+  // The lane's own GM executes this client's inventory operations, not
+  // whichever worker's GM Foundry designates (see session.ts).
+  await page.evaluate((gmName) => {
+    const gm = game.users.find((u) => u.name === gmName);
+    game.dos100.inventory.testing.setExecutorUser(gm?.id ?? null);
+  }, e2eGmUserLabel(lane));
   return { page, userId, close: () => context.close() };
 }

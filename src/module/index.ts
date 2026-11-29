@@ -40,6 +40,7 @@ import {
   operationHistory,
   registerInventoryExecutor,
   setExecutorMode,
+  setExecutorUser,
   submitPlan,
   undoLast,
 } from "./inventory/executor.js";
@@ -57,7 +58,7 @@ interface Dos100System {
     planners: typeof planners;
     snapshot: typeof snapshotAmmunition;
     // Seams for reproducing concurrency under test; not for play.
-    testing: { setExecutorMode: typeof setExecutorMode; setCommitBarrier: typeof setCommitBarrier };
+    testing: { setExecutorMode: typeof setExecutorMode; setExecutorUser: typeof setExecutorUser; setCommitBarrier: typeof setCommitBarrier };
   };
 }
 
@@ -253,7 +254,7 @@ Hooks.once("init", (): void => {
       history: operationHistory,
       planners,
       snapshot: snapshotAmmunition,
-      testing: { setExecutorMode, setCommitBarrier },
+      testing: { setExecutorMode, setExecutorUser, setCommitBarrier },
     },
   };
 });
