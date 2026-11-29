@@ -115,10 +115,11 @@
       </select>
     </div>
 
+    {{!-- The internal Magazine definition is authored only while the
+          Weapon is unowned. Once owned, the actual Magazine (below) is
+          authoritative and is edited on its own sheet. --}}
     {{#with weapon.ammunition.internal as |internal|}}
-      {{#if weapon.ammunition.status.owned}}
-        <p class="dos100-hint">{{localize "DOS100.weapon.ammunition.internalOwnedHint"}}</p>
-      {{else}}
+      <div data-internal-definition>
         <div class="dos100-form-group">
           <label for="{{@root.sheetId}}-int-name">{{localize "DOS100.weapon.ammunition.internalName"}}</label>
           <input type="text" id="{{@root.sheetId}}-int-name" name="system.ammunition.magazine.name" value="{{internal.name}}" placeholder="{{@root.item.name}}" />
@@ -139,8 +140,11 @@
             {{/each}}
           </select>
         </div>
-      {{/if}}
+      </div>
     {{/with}}
+    {{#if weapon.ammunition.internalMissing}}
+      <p class="dos100-hint" data-internal-missing>{{localize "DOS100.weapon.ammunition.internalMissing"}}</p>
+    {{/if}}
 
     {{#with weapon.ammunition.detachable as |detachable|}}
       <div class="dos100-form-group">
@@ -153,13 +157,27 @@
       </div>
     {{/with}}
 
+    {{!-- Read from the actual Magazine; re-rendered when it changes. --}}
     {{#with weapon.ammunition.status.magazine as |magazine|}}
-      <div class="dos100-form-group" data-installed-magazine>
-        <span>{{localize "DOS100.weapon.ammunition.installed"}}</span>
-        <div>
-          <a data-action="openMagazine" data-identifier="{{magazine.id}}">{{magazine.name}}</a>
-          <span>{{magazine.count}} / {{magazine.capacity}}</span>
+      <div class="dos100-installed-magazine" data-installed-magazine>
+        <div class="dos100-form-group">
+          <span>{{localize "DOS100.weapon.ammunition.installed"}}</span>
+          <div>
+            <a data-action="openMagazine" data-identifier="{{magazine.id}}" data-magazine-name>{{magazine.name}}</a>
+            <span data-magazine-count>{{magazine.count}} / {{magazine.capacity}}</span>
+          </div>
         </div>
+        <div class="dos100-form-group">
+          <span>{{localize "DOS100.ammunition.caliber"}}</span>
+          <span data-magazine-caliber>{{magazine.caliber}}</span>
+        </div>
+        <div class="dos100-form-group">
+          <span>{{localize "DOS100.magazine.storage.type"}}</span>
+          <span data-magazine-storage>{{localize @root.weapon.ammunition.magazineStorageKey}}</span>
+        </div>
+        <button type="button" class="dos100-button-secondary" data-action="openMagazine" data-identifier="{{magazine.id}}">
+          <i class="fa-solid fa-up-right-from-square" inert></i> {{localize "DOS100.weapon.ammunition.openMagazine"}}
+        </button>
       </div>
     {{/with}}
 

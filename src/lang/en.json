@@ -178,7 +178,8 @@
           "detachable": "Detachable Magazines"
         },
         "internalName": "Internal Magazine Name",
-        "internalOwnedHint": "This Weapon's internal Magazine is its own Item; edit it there.",
+        "internalMissing": "This Weapon's internal Magazine is missing.",
+        "openMagazine": "Open Magazine",
         "families": "Magazine Families",
         "familiesHint": "Comma-separated, e.g. STANAG, drum",
         "installed": "Installed Magazine"

@@ -43,6 +43,20 @@ describe("weaponContext", () => {
     expect(context.ammunition.canOpenWorkbench).toBe(false);
     expect(weaponContext(weapon, { owned: true, magazine: null }).ammunition.canOpenWorkbench).toBe(true);
   });
+
+  it("offers the internal definition only while unowned; owned, it presents the actual Magazine", () => {
+    const internal = {
+      ...weapon,
+      ammunition: { type: "internal" as const, magazine: { name: "Tube", caliber: "12ga", capacity: 6, storageType: "tube" as const }, magazineId: "m" },
+    };
+    expect(weaponContext(internal, { owned: false, magazine: null }).ammunition).toMatchObject({ internal: { name: "Tube", capacity: 6 }, internalMissing: false });
+    const actual = { id: "m", name: "Long Tube", count: 2, capacity: 8, caliber: "12 ga", storageType: "tube" as const };
+    const owned = weaponContext(internal, { owned: true, magazine: actual }).ammunition;
+    expect(owned.internal).toBeNull();
+    expect(owned).toMatchObject({ internalMissing: false, canOpenWorkbench: true, magazineStorageKey: "DOS100.magazine.storage.types.tube" });
+    expect(hasKey(owned.magazineStorageKey!)).toBe(true);
+    expect(weaponContext(internal, { owned: true, magazine: null }).ammunition).toMatchObject({ internal: null, internalMissing: true });
+  });
 });
 
 describe("magazineContext", () => {

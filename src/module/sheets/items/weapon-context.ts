@@ -7,7 +7,7 @@ import {
   weaponTypesFor,
 } from "../../items/weapon-classification.js";
 import { type WeaponAmmunition, WEAPON_AMMUNITION_TYPES } from "../../items/weapon-ammunition.js";
-import { STORAGE_TYPES } from "../../items/storage.js";
+import { STORAGE_TYPES, type StorageType } from "../../items/storage.js";
 import { RAIL_LOCATIONS, WIELDING_TYPES, type WeaponRails, type WieldingType, suggestedRails } from "../../items/wielding.js";
 import type { WeaponRange, ReloadTime } from "../../items/weapon.js";
 
@@ -27,10 +27,10 @@ export type WeaponSystem = {
 };
 
 // What the sheet knows about the Weapon's ammunition beyond its own data:
-// the installed or locked Magazine, when owned.
+// the installed or locked Magazine, when owned, read from that Magazine.
 export type WeaponAmmunitionStatus = {
   owned: boolean;
-  magazine: { id: string; name: string; count: number; capacity: number } | null;
+  magazine: { id: string; name: string; count: number; capacity: number; caliber: string; storageType: StorageType } | null;
 };
 
 export type WeaponContext = {
@@ -44,9 +44,14 @@ export type WeaponContext = {
   ammunition: {
     type: WeaponAmmunition["type"];
     typeOptions: Option[];
+    // The authorable instantiation definition: only on an unowned Weapon.
     internal: { name: string; caliber: string; capacity: number; storageOptions: Option[] } | null;
+    // An owned internal Weapon whose Magazine can't be found.
+    internalMissing: boolean;
     detachable: { caliber: string; families: string } | null;
     status: WeaponAmmunitionStatus;
+    // The actual Magazine's storage type label.
+    magazineStorageKey: string | null;
     canOpenWorkbench: boolean;
   };
 };
@@ -84,7 +89,10 @@ export function weaponContext(system: WeaponSystem, status: WeaponAmmunitionStat
     ammunition: {
       type: ammunition.type,
       typeOptions: options(WEAPON_AMMUNITION_TYPES, ammunition.type),
-      internal: ammunition.type === "internal"
+      // Once owned, the actual Magazine is authoritative and the
+      // definition it was made from is no longer presented: editing it
+      // would change nothing.
+      internal: ammunition.type === "internal" && !status.owned
         ? {
             name: ammunition.magazine.name,
             caliber: ammunition.magazine.caliber,
@@ -92,8 +100,10 @@ export function weaponContext(system: WeaponSystem, status: WeaponAmmunitionStat
             storageOptions: options(STORAGE_TYPES, ammunition.magazine.storageType),
           }
         : null,
+      internalMissing: ammunition.type === "internal" && status.owned && status.magazine === null,
       detachable: ammunition.type === "detachable" ? { caliber: ammunition.caliber, families: ammunition.families.join(", ") } : null,
       status,
+      magazineStorageKey: status.magazine ? STORAGE_TYPES[status.magazine.storageType] : null,
       canOpenWorkbench: status.owned && ammunition.type !== "none",
     },
   };

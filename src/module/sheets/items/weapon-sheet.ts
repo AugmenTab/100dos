@@ -50,8 +50,36 @@ export class WeaponItemSheet extends PhysicalItemSheet {
     const data = magazine.system as MagazineData;
     return {
       owned: true,
-      magazine: { id: magazine.id, name: displayName(magazine), count: storedCount(data.storage), capacity: data.capacity },
+      magazine: {
+        id: magazine.id,
+        name: displayName(magazine),
+        count: storedCount(data.storage),
+        capacity: data.capacity,
+        caliber: data.caliber,
+        storageType: data.storage.type,
+      },
     };
+  }
+
+  // The Weapon presents its Magazine's properties, so it re-renders when
+  // that Magazine is edited, replaced or deleted.
+  #magazineHooks: [string, number][] = [];
+
+  #watchMagazine(): void {
+    if (this.#magazineHooks.length > 0) return;
+    const onChange = (doc: unknown): void => {
+      const item = doc as Item;
+      const actor = this.item.actor;
+      if (!actor || item.parent?.id !== actor.id || item.id === this.item.id) return;
+      if (item.type === "magazine") void this.render();
+    };
+    for (const hook of ["createItem", "updateItem", "deleteItem"]) this.#magazineHooks.push([hook, Hooks.on(hook, onChange)]);
+  }
+
+  override async close(options?: Record<string, unknown>): Promise<this> {
+    for (const [hook, id] of this.#magazineHooks) Hooks.off(hook, id);
+    this.#magazineHooks = [];
+    return super.close(options);
   }
 
   override async _prepareContext(options: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -63,6 +91,7 @@ export class WeaponItemSheet extends PhysicalItemSheet {
 
   override _onRender(context: Record<string, unknown>, options: Record<string, unknown>): void {
     super._onRender(context, options);
+    if (this.item.actor) this.#watchMagazine();
     const system = () => this.weaponSystem;
     const replace = (path: string, value: unknown) =>
       this.item.update({ [path]: foundry.data.operators.ForcedReplacement.create(value) });
