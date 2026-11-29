@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { breakpointCondition, breakpointsMaxUpdate } from "./breakpoints.js";
-import { derivePrice } from "./price.js";
+import { derivePrice, migratePriceSource } from "./price.js";
+import { inventoryValue, magazineAssembled, weaponAssembled } from "./assembled.js";
+import { ammo, loaded } from "../inventory/test-fixtures.js";
 import { actualWeightUpdate, deriveWeightValue, migrateWeightSource } from "./weight.js";
 import { displayName } from "../display-name.js";
 import { changeWeaponCategory, changeWeaponType, weaponClassificationErrors } from "./weapon-classification.js";
@@ -22,8 +24,49 @@ describe("weight", () => {
 });
 
 describe("price", () => {
-  it("derives the total from the base", () => {
-    expect(derivePrice(25, "Base")).toMatchObject({ contributions: [{ label: "Base", value: 25 }] });
+  it("derives the unit price and the stack total, like weight", () => {
+    // Base 2 and no modifications yet: each 2; 50 of them are worth 100.
+    expect(derivePrice(2, 50, "Base")).toEqual({ each: 2, total: 100, contributions: [{ label: "Base", value: 2 }] });
+    // A non-stacking Item: each and total agree.
+    expect(derivePrice(25, 1, "Base")).toMatchObject({ each: 25, total: 25 });
+    // Quantity changes move only the total.
+    expect(derivePrice(2, 0, "Base")).toMatchObject({ each: 2, total: 0 });
+  });
+
+  it("keeps a Phase 02 authored base and drops its stale derived value, idempotently", () => {
+    const source = { base: 12, value: 12, contributions: [] };
+    expect(migratePriceSource(source)).toEqual({ base: 12, contributions: [] });
+    expect(migratePriceSource(migratePriceSource({ base: 12, value: 3 }))).toEqual({ base: 12 });
+    expect(migratePriceSource(undefined)).toBeUndefined();
+  });
+});
+
+describe("assembled value", () => {
+  const fmj = ammo("f", "FMJ", 10, { weight: 0.01, price: 2 });
+  const box = { weight: { actual: { base: 0.5 } }, price: { base: 10 }, storage: loaded([[fmj, 3]]) };
+
+  it("adds a Magazine's contents, and a Weapon's installed Magazine", () => {
+    const magazine = magazineAssembled(box);
+    expect(magazine.weight).toBeCloseTo(0.53);
+    expect(magazine.price).toBe(16);
+    const weapon = weaponAssembled({ weight: { actual: { base: 3 } }, price: { base: 100 } }, box);
+    expect(weapon.weight).toBeCloseTo(3.53);
+    expect(weapon.price).toBe(116);
+    expect(weaponAssembled({ weight: { actual: { base: 3 } }, price: { base: 100 } }, null)).toEqual({ weight: 3, price: 100 });
+  });
+
+  it("counts loaded ammunition exactly once in owned value, never via assembled figures", () => {
+    // A 100 Weapon holding a 10 Magazine with 3 rounds at 2, and 7 loose
+    // rounds at 2 (one stack): 100 + 10 + 6 + 14 = 130, however the rounds
+    // are split between the stack and the Magazine.
+    const items = [
+      { type: "weapon", system: { price: { total: 100, assembled: 116 } } },
+      { type: "magazine", system: { ...box, price: { total: 10, assembled: 16 } } },
+      { type: "ammunition", system: { price: { total: 14 } } },
+    ];
+    expect(inventoryValue(items)).toBe(130);
+    const unloaded = [items[0]!, { type: "magazine", system: { ...box, storage: loaded([]), price: { total: 10, assembled: 10 } } }, { type: "ammunition", system: { price: { total: 20 } } }];
+    expect(inventoryValue(unloaded)).toBe(130);
   });
 });
 

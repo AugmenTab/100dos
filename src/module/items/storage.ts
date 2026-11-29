@@ -186,8 +186,10 @@ export function pruneSnapshots<S extends RoundStorage>(storage: S): S {
 
 // ── Contents accounting ──────────────────────────────────────────────────
 
-// The authored unit actual weight and price of everything stored, summed.
-// Batteries hold no physical ammunition.
+// The unit actual weight and price of everything stored, summed. A
+// snapshot keeps only authored unit values, and with no modifications
+// yet the derived unit value equals the authored one. Batteries hold no
+// physical ammunition.
 export function contentsTotals(storage: AmmunitionStorage): { weight: number; feltWeight: number; price: number } {
   const totals = { weight: 0, feltWeight: 0, price: 0 };
   const add = (snapshot: AmmunitionSnapshot | undefined | null, quantity: number): void => {

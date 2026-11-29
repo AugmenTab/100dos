@@ -3,7 +3,8 @@ import { attackOverridesField } from "./ammunition.js";
 import { type Caliber } from "./caliber.js";
 import { type AttackOverrides, type NumericOverride, numericOverrideErrors } from "./overrides.js";
 import { type PhysicalItemData, derivePhysical, gameLocalize, migratePhysicalSource, physicalItemFields } from "./physical-item.js";
-import { type AmmunitionStorage, contentsTotals, emptyStorage, storageErrors, storageJointErrors } from "./storage.js";
+import { type AmmunitionStorage, emptyStorage, storageErrors, storageJointErrors } from "./storage.js";
+import { magazineAssembled } from "./assembled.js";
 import type { AssembledPrice } from "./price.js";
 import type { AssembledWeight } from "./weight.js";
 
@@ -79,11 +80,9 @@ export class MagazineDataModel extends foundry.abstract.TypeDataModel {
   override prepareDerivedData(): void {
     const system = this as unknown as MagazineData;
     derivePhysical(system, 1, gameLocalize);
-    // Informational: the Magazine with its contents. Its contents are
-    // owned through it and appear nowhere else, so this is still each
-    // object counted once.
-    const contents = contentsTotals(system.storage);
-    system.weight.assembled = system.weight.actual.each + contents.weight;
-    system.price.assembled = system.price.value + contents.price;
+    // Informational: the Magazine with its contents (see assembled.ts).
+    const assembled = magazineAssembled(system);
+    system.weight.assembled = assembled.weight;
+    system.price.assembled = assembled.price;
   }
 }

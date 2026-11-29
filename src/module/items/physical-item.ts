@@ -1,5 +1,5 @@
 import { type Weight, deriveWeightValue, migrateWeightSource, weightField } from "./weight.js";
-import { type Price, derivePrice, priceField } from "./price.js";
+import { type Price, derivePrice, migratePriceSource, priceField } from "./price.js";
 
 // The physical properties every inventory object shares. `equipped` serves
 // a physical Item the way `active` serves an abstract one: it is what
@@ -41,16 +41,18 @@ export function derivePhysical(
   for (const track of ["felt", "actual"] as const) {
     Object.assign(system.weight[track], deriveWeightValue(system.weight[track].base, quantity, localize(BASE_WEIGHT_LABEL)));
   }
-  Object.assign(system.price, derivePrice(system.price.base, localize(BASE_PRICE_LABEL)));
+  Object.assign(system.price, derivePrice(system.price.base, quantity, localize(BASE_PRICE_LABEL)));
 }
 
 export function gameLocalize(key: string): string {
   return typeof game !== "undefined" && game.i18n ? game.i18n.localize(key) : key;
 }
 
-// Brings a physical Item's source up to date: weight gains `base`.
+// Brings a physical Item's source up to date: weight gains `base`; price
+// loses its Phase 02 derived `value`.
 export function migratePhysicalSource(source: Record<string, unknown>): Record<string, unknown> {
   migrateWeightSource(source["weight"]);
+  migratePriceSource(source["price"]);
   return source;
 }
 

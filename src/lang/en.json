@@ -41,6 +41,7 @@
       "actualWeight": "Weight (kgs)",
       "feltWeight": "Felt Weight (kgs)",
       "price": "Price (cR)",
+      "priceTotal": "Stack Value (cR)",
       "assembled": "Assembled",
       "assembledHint": "Includes the installed Magazine and its contents."
     },

@@ -27,6 +27,13 @@
     <label for="{{sheetId}}-price">{{localize "DOS100.physical.price"}}</label>
     <input type="number" id="{{sheetId}}-price" name="system.price.base" value="{{item.system.price.base}}" min="0" step="any" />
   </div>
+  {{#if quantityEditable}}
+    {{!-- A stack's value: the derived unit price times its quantity. --}}
+    <div class="dos100-form-group">
+      <span>{{localize "DOS100.physical.priceTotal"}}</span>
+      <span data-price-total>{{localizeNumber item.system.price.total}}</span>
+    </div>
+  {{/if}}
   {{#if hasAssembled}}
     <div class="dos100-form-group dos100-assembled">
       <span>{{localize "DOS100.physical.assembled"}}</span>

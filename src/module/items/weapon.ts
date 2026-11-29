@@ -2,7 +2,8 @@ import { type ActionItemData, actionItemFields, migrateActionItemSource } from "
 import { type Breakpoints, breakpointsField } from "./breakpoints.js";
 import { type PhysicalItemData, derivePhysical, gameLocalize, migratePhysicalSource, physicalItemFields } from "./physical-item.js";
 import type { AssembledPrice } from "./price.js";
-import { contentsTotals, type AmmunitionStorage } from "./storage.js";
+import { weaponAssembled } from "./assembled.js";
+import type { MagazineData } from "./magazine.js";
 import type { WeaponRange } from "./action.js";
 import { DEFAULT_WEAPON_CLASSIFICATION, type WeaponClassification, weaponClassificationErrors } from "./weapon-classification.js";
 import { type WeaponAmmunition, installedMagazineId, weaponAmmunitionErrors } from "./weapon-ammunition.js";
@@ -96,15 +97,10 @@ export class WeaponDataModel extends foundry.abstract.TypeDataModel {
     // Magazine and that Magazine's contents. Read from the Magazine's own
     // authored data so preparation order doesn't matter. Every object is
     // still counted once, by its own Item, for inventory.
-    system.weight.assembled = system.weight.actual.each;
-    system.price.assembled = system.price.value;
     const magazineId = installedMagazineId(system.ammunition);
     const magazine = magazineId ? this.parent?.parent?.items.get(magazineId) : undefined;
-    if (magazine?.type === "magazine") {
-      const data = magazine.system as { weight: { actual: { base: number } }; price: { base: number }; storage: AmmunitionStorage };
-      const contents = contentsTotals(data.storage);
-      system.weight.assembled += data.weight.actual.base + contents.weight;
-      system.price.assembled += data.price.base + contents.price;
-    }
+    const assembled = weaponAssembled(system, magazine?.type === "magazine" ? (magazine.system as MagazineData) : null);
+    system.weight.assembled = assembled.weight;
+    system.price.assembled = assembled.price;
   }
 }
