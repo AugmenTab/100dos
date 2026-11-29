@@ -69,7 +69,10 @@ export class WeaponDataModel extends foundry.abstract.TypeDataModel {
           },
           { required: true, nullable: true, initial: null },
         ),
-        reach: new StringField({ required: true, nullable: true, initial: null }),
+        // Not `required`: Foundry turns a required blank-allowed string's
+        // null initial into "", which reads as "has Reach" on every new
+        // Weapon. Absent or null both mean no Reach.
+        reach: new StringField({ required: false, nullable: true, initial: null }),
       }),
       ammunition: new ObjectField({
         required: true,

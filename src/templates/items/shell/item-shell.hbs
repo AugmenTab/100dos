@@ -8,6 +8,10 @@
       <p class="dos100-item-grant-source">{{grantSource.name}} ({{grantSource.typeLabel}})</p>
     {{/if}}
 
+    {{#if isPhysical}}
+      {{> "systems/100dos/templates/items/shell/physical-sidebar.hbs"}}
+    {{/if}}
+
     <div class="dos100-item-checkboxes">
       {{#if isPhysical}}
         <label class="dos100-item-checkbox">

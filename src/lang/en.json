@@ -36,14 +36,17 @@
       "base": "Base"
     },
     "physical": {
-      "label": "Physical",
       "quantity": "Quantity",
       "actualWeight": "Weight (kgs)",
       "feltWeight": "Felt Weight (kgs)",
-      "price": "Price (cR)",
-      "priceTotal": "Stack Value (cR)",
-      "assembled": "Assembled",
-      "assembledHint": "Includes the installed Magazine and its contents."
+      "feltWeightHint": "Follows Weight unless set separately.",
+      "price": "Price",
+      "weightStack": "Stack: {value} kgs",
+      "priceStack": "Stack Value: {value}",
+      "weightAssembled": "Assembled: {value} kgs",
+      "priceAssembled": "Assembled: {value}",
+      "assembledHint": "Includes the installed Magazine and its contents.",
+      "assembledHintMagazine": "Includes its contents."
     },
     "breakpoints": {
       "label": "Breakpoints",
@@ -165,6 +168,7 @@
         "optimal": "Optimal Range",
         "min": "Minimum",
         "max": "Maximum",
+        "optimalValue": "Optimal Range (m)",
         "reach": "Reach",
         "reachValue": "Reach (m)"
       },

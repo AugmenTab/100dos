@@ -33,22 +33,7 @@
     </select>
   </div>
 
-  {{> "systems/100dos/templates/items/physical-fields.hbs" sheetId=@root.sheetId item=@root.item hasAssembled=@root.hasAssembled}}
-
-  <fieldset class="dos100-breakpoints">
-    <legend class="eyebrow-label">{{localize "DOS100.breakpoints.label"}}</legend>
-    <div class="dos100-form-group">
-      <label for="{{@root.sheetId}}-bp-max">{{localize "DOS100.breakpoints.max"}}</label>
-      <input type="number" id="{{@root.sheetId}}-bp-max" data-breakpoints-max value="{{weapon.breakpoints.max}}" min="0" step="1" />
-    </div>
-    <div class="dos100-form-group">
-      <label for="{{@root.sheetId}}-bp-value">{{localize "DOS100.breakpoints.value"}}</label>
-      <div>
-        <input type="number" id="{{@root.sheetId}}-bp-value" name="system.breakpoints.value" value="{{weapon.breakpoints.value}}" min="0" max="{{weapon.breakpoints.max}}" step="1" />
-        <span class="dos100-breakpoints-condition" data-condition>{{localize weapon.breakpoints.conditionKey}}</span>
-      </div>
-    </div>
-  </fieldset>
+  {{> "systems/100dos/templates/items/physical-fields.hbs" sheetId=@root.sheetId item=@root.item}}
 
   <div class="dos100-form-group">
     <label for="{{@root.sheetId}}-vwp">{{localize "DOS100.weapon.vehicleWeaponPoints"}}</label>
@@ -84,12 +69,14 @@
     </label>
     {{#if weapon.range.hasOptimal}}
       <div class="dos100-form-group">
-        <label for="{{@root.sheetId}}-range-min">{{localize "DOS100.weapon.range.min"}}</label>
-        <input type="text" id="{{@root.sheetId}}-range-min" name="system.range.optimal.min" value="{{weapon.range.min}}" />
-      </div>
-      <div class="dos100-form-group">
-        <label for="{{@root.sheetId}}-range-max">{{localize "DOS100.weapon.range.max"}}</label>
-        <input type="text" id="{{@root.sheetId}}-range-max" name="system.range.optimal.max" value="{{weapon.range.max}}" />
+        <label for="{{@root.sheetId}}-range-min">{{localize "DOS100.weapon.range.optimalValue"}}</label>
+        <div>
+          <input type="text" id="{{@root.sheetId}}-range-min" name="system.range.optimal.min" value="{{weapon.range.min}}"
+            placeholder="{{localize "DOS100.weapon.range.min"}}" aria-label="{{localize "DOS100.weapon.range.min"}}" />
+          <span aria-hidden="true">–</span>
+          <input type="text" id="{{@root.sheetId}}-range-max" name="system.range.optimal.max" value="{{weapon.range.max}}"
+            placeholder="{{localize "DOS100.weapon.range.max"}}" aria-label="{{localize "DOS100.weapon.range.max"}}" />
+        </div>
       </div>
     {{/if}}
     <label class="dos100-item-checkbox">

@@ -1,4 +1,3 @@
-import { breakpointCondition, BREAKPOINT_CONDITIONS, type Breakpoints } from "../../items/breakpoints.js";
 import {
   WEAPON_CATEGORIES,
   type WeaponClassification,
@@ -18,7 +17,6 @@ export type WeaponSystem = {
   nickname: string;
   classification: WeaponClassification;
   wielding: WieldingType;
-  breakpoints: Breakpoints;
   vehicleWeaponPoints: number | null;
   rails: WeaponRails | null;
   range: WeaponRange;
@@ -37,7 +35,6 @@ export type WeaponContext = {
   categoryOptions: Option[];
   typeOptions: Option[];
   wieldingOptions: Option[];
-  breakpoints: { value: number; max: number; conditionKey: string };
   rails: { enabled: boolean; locations: { id: string; labelKey: string; value: number }[]; canSuggest: boolean };
   range: { hasOptimal: boolean; min: string; max: string; hasReach: boolean; reach: string };
   reloadTime: { enabled: boolean; base: string };
@@ -68,11 +65,6 @@ export function weaponContext(system: WeaponSystem, status: WeaponAmmunitionStat
     categoryOptions: WEAPON_CATEGORIES.map((value) => ({ value, labelKey: weaponCategoryLabel(value), selected: value === classification.category })),
     typeOptions: weaponTypesFor(classification.category).map((value) => ({ value, labelKey: weaponTypeLabel(value), selected: value === classification.type })),
     wieldingOptions: options(WIELDING_TYPES, system.wielding),
-    breakpoints: {
-      value: system.breakpoints.value,
-      max: system.breakpoints.max,
-      conditionKey: BREAKPOINT_CONDITIONS[breakpointCondition(system.breakpoints)],
-    },
     rails: {
       enabled: system.rails !== null,
       locations: RAIL_LOCATIONS.map((id) => ({ id, labelKey: `DOS100.weapon.rails.${id}`, value: system.rails?.[id] ?? 0 })),

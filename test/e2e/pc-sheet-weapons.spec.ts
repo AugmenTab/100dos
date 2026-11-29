@@ -56,6 +56,11 @@ test("Weapon, Magazine and Ammunition sheets open on Details and persist their d
   const weapon = page.locator(`#${await openItemSheet(page, actorId, ids["weapon"]!)}`);
   await openTab(weapon, "details");
   await expect(weapon.locator("select[data-weapon-category]")).toHaveValue("firearm");
+  // A new Weapon has no range until one is authored (Foundry would
+  // otherwise initialize Reach to "", which reads as "has Reach").
+  expect((await system(ids["weapon"]!))["range"]).toEqual({ optimal: null, reach: null });
+  await expect(weapon.locator("input[data-toggle-reach]")).not.toBeChecked();
+  await expect(weapon.locator("input[data-toggle-optimal]")).not.toBeChecked();
   await weapon.locator("select[data-weapon-category]").selectOption("sword");
   await expect.poll(async () => (await system(ids["weapon"]!))["classification"]).toEqual({ category: "sword", type: "sword" });
   await weapon.locator("input[data-breakpoints-max]").fill("300");

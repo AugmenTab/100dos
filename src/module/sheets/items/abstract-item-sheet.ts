@@ -7,6 +7,7 @@ import { resolveTargetLabel, type ActorContext } from "../../change-targets.js";
 import { ChangeEditorDialog } from "./change-editor-dialog.js";
 import { TagsEditorDialog } from "./tags-editor-dialog.js";
 import { PHYSICAL_ITEM_TYPES, activationState } from "../../items/physical-item.js";
+import { physicalSidebarContext } from "./physical-sidebar-context.js";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ItemSheetV2 } = foundry.applications.sheets;
@@ -139,8 +140,7 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
       // Physical Items aren't "depleted" by being unequipped.
       nameClass: !PHYSICAL_ITEM_TYPES.has(item.type) && activationState(item.type, item.system as { active?: boolean }) === false ? "depleted" : "",
       isPhysical: PHYSICAL_ITEM_TYPES.has(item.type),
-      hasAssembled: typeof (item.system as { weight?: { assembled?: unknown } }).weight?.assembled === "number",
-      quantityEditable: typeof (item.system as { quantity?: unknown }).quantity === "number",
+      ...physicalSidebarContext(item.type, item.system as object),
       hasActive: "active" in (item.system as object),
       itemTypeLabel: game.i18n.localize(`TYPES.Item.${item.type}`),
       showCombatTab: this._showCombatTab,

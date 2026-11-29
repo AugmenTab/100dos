@@ -1,11 +1,13 @@
-// The shared physical fields as Item sheets render them: authored unit
-// values are inputs; derived and assembled figures are read-only.
+// The physical properties as Item sheets render them: authored unit values
+// are sidebar inputs, derived stack and assembled figures are in each
+// row's tooltip, and only Felt Weight stays in Details.
 import { expect, test } from "@playwright/test";
 import { renderPage } from "./support/render.js";
+import { physicalSidebarContext } from "../../src/module/sheets/items/physical-sidebar-context.js";
 import { type WeaponAmmunitionStatus, type WeaponSystem, weaponContext } from "../../src/module/sheets/items/weapon-context.js";
 
-function physical(system: Record<string, unknown>, flags: { quantityEditable?: boolean; hasAssembled?: boolean }): string {
-  return renderPage("items/physical-fields.hbs", { sheetId: "s", item: { system }, ...flags });
+function sidebar(type: string, system: Record<string, unknown>): string {
+  return renderPage("items/shell/physical-sidebar.hbs", { sheetId: "s", item: { system }, ...physicalSidebarContext(type, system) });
 }
 
 const weight = (base: number, quantity = 1) => ({
@@ -13,17 +15,36 @@ const weight = (base: number, quantity = 1) => ({
   felt: { base, each: base, total: base * quantity },
 });
 
-test("a stack shows its authored unit price and its derived total value", async ({ page }) => {
-  await page.setContent(physical({ quantity: 50, weight: weight(0.01, 50), price: { base: 2, each: 2, total: 100 } }, { quantityEditable: true }));
+test("a stack's sidebar edits unit Quantity, Weight and Price, and gives the stack totals in tooltips", async ({ page }) => {
+  await page.setContent(sidebar("ammunition", { quantity: 50, weight: weight(0.01, 50), price: { base: 2, each: 2, total: 100 } }));
+  await expect(page.locator('input[name="system.quantity"]')).toHaveValue("50");
+  await expect(page.locator("input[data-weight-actual]")).toHaveValue("0.01");
   await expect(page.locator('input[name="system.price.base"]')).toHaveValue("2");
-  await expect(page.locator("[data-price-total]")).toHaveText("100");
+  await expect(page.locator("[data-weight-breakdown]")).toHaveAttribute("data-tooltip", "Stack: 0.5 kgs");
+  await expect(page.locator("[data-price-breakdown]")).toHaveAttribute("data-tooltip", "Stack Value: 100");
+  await expect(page.locator("[data-breakpoints]")).toHaveCount(0);
+  await expect(page.locator("body")).not.toContainText("cR");
+});
+
+test("a Weapon's sidebar has no Quantity, gives assembled figures in tooltips, and holds its Breakpoints", async ({ page }) => {
+  await page.setContent(sidebar("weapon", {
+    weight: { ...weight(3), assembled: 3.5 },
+    price: { base: 100, each: 100, total: 100, assembled: 116 },
+    breakpoints: { value: 100, max: 200 },
+  }));
+  await expect(page.locator('input[name="system.quantity"]')).toHaveCount(0);
+  await expect(page.locator("[data-price-breakdown]")).toHaveAttribute("data-tooltip", "Assembled: 116 — Includes the installed Magazine and its contents.");
+  await expect(page.locator("[data-weight-breakdown]")).toHaveAttribute("aria-label", "Assembled: 3.5 kgs");
+  const breakpoints = page.locator("[data-breakpoints]");
+  await expect(breakpoints.locator('input[name="system.breakpoints.value"]')).toHaveValue("100");
+  await expect(breakpoints.locator("input[data-breakpoints-max]")).toHaveValue("200");
+  await expect(breakpoints.locator("[data-condition]")).toHaveText("Damaged");
 });
 
 const shotgun: WeaponSystem = {
   nickname: "",
   classification: { category: "firearm", type: "shotgun" },
   wielding: "twoHanded",
-  breakpoints: { value: 100, max: 100 },
   vehicleWeaponPoints: null,
   rails: null,
   range: { optimal: null, reach: null },
@@ -35,10 +56,18 @@ function weaponDetails(status: WeaponAmmunitionStatus): string {
   const system = { ...shotgun, weight: weight(3), price: { base: 100, each: 100, total: 100 } };
   return renderPage(
     "items/weapon-details-fields.hbs",
-    { sheetId: "w", item: { name: "Shotgun", system }, weapon: weaponContext(shotgun, status), hasAssembled: false },
+    { sheetId: "w", item: { name: "Shotgun", system }, weapon: weaponContext(shotgun, status) },
     { partials: ["items/physical-fields.hbs"] },
   );
 }
+
+test("Weapon Details keeps Felt Weight, not the sidebar's properties", async ({ page }) => {
+  await page.setContent(weaponDetails({ owned: false, magazine: null }));
+  await expect(page.locator('input[name="system.weight.felt.base"]')).toHaveValue("3");
+  for (const moved of ['input[name="system.price.base"]', "input[data-weight-actual]", "input[data-breakpoints-max]", '[name="system.breakpoints.value"]']) {
+    await expect(page.locator(moved), moved).toHaveCount(0);
+  }
+});
 
 test("an internal Magazine is authored on the unowned Weapon and presented from the actual Magazine once owned", async ({ page }) => {
   await page.setContent(weaponDetails({ owned: false, magazine: null }));
@@ -60,10 +89,4 @@ test("an internal Magazine is authored on the unowned Weapon and presented from 
 
   await page.setContent(weaponDetails({ owned: true, magazine: null }));
   await expect(page.locator("[data-internal-missing]")).toHaveText("This Weapon's internal Magazine is missing.");
-});
-
-test("a non-stacking assembled Item shows no stack total, only its assembled figures", async ({ page }) => {
-  await page.setContent(physical({ weight: { ...weight(3), assembled: 3.5 }, price: { base: 100, each: 100, total: 100, assembled: 116 } }, { hasAssembled: true }));
-  await expect(page.locator("[data-price-total]")).toHaveCount(0);
-  await expect(page.locator("[data-assembled-summary]")).toContainText("116");
 });

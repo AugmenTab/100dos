@@ -4,6 +4,7 @@ import { ammo, loaded } from "../../inventory/test-fixtures.js";
 import { normalizeFamily } from "../../items/magazine-family.js";
 import { magazineContext } from "./magazine-context.js";
 import { overrideEditorContext } from "./override-editor-context.js";
+import { physicalSidebarContext } from "./physical-sidebar-context.js";
 import { weaponContext } from "./weapon-context.js";
 
 const en = JSON.parse(readFileSync("src/lang/en.json", "utf8")) as unknown;
@@ -22,6 +23,24 @@ const weapon = {
   reloadTime: null,
 };
 
+describe("physicalSidebarContext", () => {
+  it("shows a stack's quantity, an assembly's parts, and a Weapon's Breakpoints condition", () => {
+    const weight = { actual: { base: 3 }, felt: { base: 3 } };
+    const rifle = physicalSidebarContext("weapon", { ...weapon, weight: { ...weight, assembled: 3.5 } });
+    expect(rifle).toEqual({
+      quantityEditable: false,
+      hasAssembled: true,
+      assembledHintKey: "DOS100.physical.assembledHint",
+      breakpoints: { value: 100, max: 200, conditionKey: "DOS100.breakpoints.condition.damaged" },
+    });
+    expect(physicalSidebarContext("magazine", { weight: { ...weight, assembled: 3 } }).assembledHintKey).toBe("DOS100.physical.assembledHintMagazine");
+    expect(physicalSidebarContext("ammunition", { quantity: 40, weight })).toEqual({
+      quantityEditable: true, hasAssembled: false, assembledHintKey: null, breakpoints: null,
+    });
+    for (const key of [rifle.assembledHintKey!, rifle.breakpoints!.conditionKey, "DOS100.physical.assembledHintMagazine"]) expect(hasKey(key), key).toBe(true);
+  });
+});
+
 describe("weaponContext", () => {
   it("offers only the category's types, and resolvable labels", () => {
     const context = weaponContext(weapon, { owned: true, magazine: null });
@@ -30,13 +49,12 @@ describe("weaponContext", () => {
     const keys = [
       ...context.categoryOptions, ...context.typeOptions, ...context.wieldingOptions, ...context.ammunition.typeOptions,
     ].map((o) => o.labelKey);
-    keys.push(context.breakpoints.conditionKey, ...context.rails.locations.map((l) => l.labelKey));
+    keys.push(...context.rails.locations.map((l) => l.labelKey));
     for (const key of keys) expect(hasKey(key), key).toBe(true);
   });
 
-  it("derives the condition, the optional sections, and the Workbench entry point", () => {
+  it("derives the optional sections and the Workbench entry point", () => {
     const context = weaponContext(weapon, { owned: false, magazine: null });
-    expect(context.breakpoints.conditionKey).toBe("DOS100.breakpoints.condition.damaged");
     expect(context.rails).toMatchObject({ enabled: false, canSuggest: true });
     expect(context.range).toMatchObject({ hasOptimal: true, min: "5", hasReach: false });
     expect(context.ammunition.detachable).toEqual({ caliber: "7.62x51mm", families: "MA5, drum" });
