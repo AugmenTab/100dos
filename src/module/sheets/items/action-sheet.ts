@@ -597,6 +597,7 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
     _form: HTMLFormElement,
     formData: { object: Record<string, unknown> },
   ): Promise<void> {
+    const typeBefore = this.#action.type;
     await this.#item.update(
       buildActionUpdates(this.#actionId, formData.object, {
         onWeapon: this.#item.type === "weapon",
@@ -604,6 +605,13 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       }),
       { render: false },
     );
+    // Field edits don't re-render (focus stays where the user is typing),
+    // but the Action type decides which sections, range options and
+    // inherited range the sheet shows, so a type change must.
+    if (this.#action.type !== typeBefore) {
+      this.#saveScrollTop();
+      await this.render();
+    }
   }
 
   get #action(): ActionData {
