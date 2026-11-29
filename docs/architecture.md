@@ -334,6 +334,19 @@ requesting client unserialized; writes that don't go through the executor
 disconnects mid-request, the outcome is reported as unconfirmed and isn't
 retried.
 
+**The requester computes; the executor only checks and writes.** Planning
+(views, planners, snapshot matching, sequences) runs on the requesting
+client, and the executor receives a finished plan. Its work is the
+permission check, the queue, comparing expectations against the Items
+the plan touches, one batch write, and reading those Items back, so its
+cost grows with the documents written, not with the operation's logic.
+Anything routed through the executor later (attacks spending ammunition,
+transfers, trades) follows the same rule: rolls, formula evaluation and
+Change application happen on the requester, and only the resulting
+multi-document write, with its expectations, goes to the executor. This
+keeps the GM's client from becoming the table's calculator; its real
+cost to players is latency, since they wait on its connection.
+
 The record makes Undo a plan of its own, whose expectations are the
 recorded after-state, so it never overwrites a later change. History is
 in memory on the requesting client (20 entries per Actor), cleared when
