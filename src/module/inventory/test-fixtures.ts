@@ -10,7 +10,7 @@ export function ammo(id: string, name: string, quantity: number, overrides: { ca
     identifier: "",
     description: "",
     tags: [],
-    changes: [],
+    changes: { computed: [], conditional: [] },
     grants: [],
     caliber: overrides.caliber ?? "9mm",
     abbreviation: overrides.abbreviation ?? "",

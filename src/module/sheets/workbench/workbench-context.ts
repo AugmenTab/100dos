@@ -54,13 +54,23 @@ function blocked(error: InventoryError["reason"], detail = ""): Control {
 // choose: loose stacks (grouped by equivalence, quantities summed) and
 // the definitions already in the Magazine's storage or pattern.
 export function ammunitionOptions(view: InventoryView, magazine: MagazineView): AmmunitionOption[] {
+  // Grouped by canonical definition. An option's key is its fingerprint,
+  // suffixed if a non-equivalent definition already holds it, so a
+  // fingerprint collision can't make two choices share a key.
   const options = new Map<string, AmmunitionOption>();
+  const keys = new Set<string>();
   const add = (snapshot: AmmunitionSnapshot, available: number, label: string): void => {
     const canonical = canonicalSnapshot(snapshot);
-    const key = snapshotFingerprint(snapshot);
     const existing = options.get(canonical);
-    if (existing) existing.available += available;
-    else options.set(canonical, { key, snapshot, label, abbreviation: ammunitionAbbreviation(snapshot), available });
+    if (existing) {
+      existing.available += available;
+      return;
+    }
+    const base = snapshotFingerprint(snapshot);
+    let key = base;
+    for (let n = 2; keys.has(key); n++) key = `${base}-${n}`;
+    keys.add(key);
+    options.set(canonical, { key, snapshot, label, abbreviation: ammunitionAbbreviation(snapshot), available });
   };
   for (const stack of view.ammunition) {
     if (calibersMatch(stack.system.caliber, magazine.system.caliber)) add(snapshotAmmunition(stack), stack.system.quantity, stack.name);
@@ -83,7 +93,11 @@ export function initialDraft(magazine: MagazineView, options: AmmunitionOption[]
   if (isDiscreteStorage(storage) && storage.pattern) {
     return storage.pattern.entries.flatMap((entry) => {
       const snapshot = storage.ammunition[entry.ammunitionId];
-      return snapshot ? [{ key: snapshotFingerprint(snapshot), quantity: entry.quantity }] : [];
+      // Resolved through the options by canonical equality, never by
+      // recomputing a fingerprint.
+      const canonical = snapshot ? canonicalSnapshot(snapshot) : null;
+      const option = options.find((o) => canonicalSnapshot(o.snapshot) === canonical);
+      return option ? [{ key: option.key, quantity: entry.quantity }] : [];
     });
   }
   const first = options.find((o) => o.available > 0) ?? options[0];
