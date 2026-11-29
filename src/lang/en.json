@@ -226,7 +226,7 @@
       "errors": {
         "typeChangePopulated": "Empty the Magazine before changing its storage type.",
         "deleteInternal": "An internal Magazine can't be deleted on its own; it goes with its Weapon.",
-        "transferInternal": "An internal Magazine can't be moved on its own; move its Weapon instead."
+        "copyInternal": "An internal Magazine can't be copied to another Actor on its own; copy its Weapon instead."
       }
     },
     "overrides": {

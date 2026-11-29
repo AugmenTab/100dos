@@ -1021,7 +1021,7 @@ export class PcActorSheet extends Dos100ActorSheet {
     if (!source) return false;
     if (item.type === "magazine") {
       if ((item as Dos100Item).holdingWeapon && ((item as Dos100Item).holdingWeapon!.system as { ammunition: WeaponAmmunition }).ammunition.type === "internal") {
-        ui.notifications?.warn(game.i18n.localize("DOS100.magazine.errors.transferInternal"));
+        ui.notifications?.warn(game.i18n.localize("DOS100.magazine.errors.copyInternal"));
         return true;
       }
       return false;
