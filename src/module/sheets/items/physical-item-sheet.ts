@@ -5,7 +5,8 @@ import { OverrideEditorDialog } from "./override-editor-dialog.js";
 
 // The shared sheet for physical inventory Items (Weapon, Ammunition,
 // Magazine): AbstractItemSheet's layout, tabs, Changes and Links, with the
-// shared physical fields (Weight, Price) in Details.
+// shared physical fields (Quantity, Weight, Felt Weight, Price,
+// Breakpoints) in the sidebar.
 export abstract class PhysicalItemSheet extends AbstractItemSheet {
   static override DEFAULT_OPTIONS: Record<string, unknown> = {
     actions: {

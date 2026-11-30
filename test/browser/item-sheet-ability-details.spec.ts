@@ -30,6 +30,19 @@ test("Ability Details uses the shared abstract implementation", async ({ page })
   await expect(detailsPanel.locator('select[name="system.actions.uses.per"]')).toBeVisible();
 });
 
+test("the Ability's own fields lead the Details tab, one rule before Actions and one before Advanced", async ({ page }) => {
+  await page.setContent(renderDetails());
+
+  const detailsPanel = page.locator('.tab[data-group="primary"][data-tab="details"].active');
+  const order = await detailsPanel.evaluate((panel) => {
+    const at = (selector: string) => Array.from(panel.querySelectorAll("*")).indexOf(panel.querySelector(selector)!);
+    return { xpCost: at('[name="system.xpCost"]'), actions: at("table.dense-table"), advanced: at(".dos100-item-advanced") };
+  });
+  expect(order.xpCost).toBeLessThan(order.actions);
+  expect(order.actions).toBeLessThan(order.advanced);
+  await expect(detailsPanel.locator(":scope > hr")).toHaveCount(2);
+});
+
 test("XP Cost renders as a numeric input bound to system.xpCost", async ({ page }) => {
   await page.setContent(renderDetails({ system: { xpCost: 5 } }));
 

@@ -8,9 +8,5 @@
     <input type="text" id="{{sheetId}}-abbreviation" name="system.abbreviation" value="{{item.system.abbreviation}}" placeholder="{{ammunition.abbreviationFallback}}" />
   </div>
 
-  {{> "systems/100dos/templates/items/physical-fields.hbs" sheetId=sheetId item=item}}
-
   {{> "systems/100dos/templates/items/overrides-summary.hbs" summary=ammunition.overridesSummary}}
 </div>
-
-<hr />

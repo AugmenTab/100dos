@@ -45,8 +45,7 @@
       "priceStack": "Stack Value: {value}",
       "weightAssembled": "Assembled: {value} kgs",
       "priceAssembled": "Assembled: {value}",
-      "assembledHint": "Includes the installed Magazine and its contents.",
-      "assembledHintMagazine": "Includes its contents."
+      "assembledHint": "Includes everything installed in, attached to, or stored in it."
     },
     "breakpoints": {
       "label": "Breakpoints",

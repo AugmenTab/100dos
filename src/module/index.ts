@@ -118,7 +118,6 @@ Hooks.once("init", (): void => {
     "systems/100dos/templates/actors/dialogs/education-delete.hbs",
     "systems/100dos/templates/actors/dialogs/skill-training-change.hbs",
     "systems/100dos/templates/items/education-shell.hbs",
-    "systems/100dos/templates/items/physical-fields.hbs",
     "systems/100dos/templates/items/shell/physical-sidebar.hbs",
     "systems/100dos/templates/items/overrides-summary.hbs",
     "systems/100dos/templates/items/weapon-details-fields.hbs",

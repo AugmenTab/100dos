@@ -24,20 +24,17 @@ const weapon = {
 };
 
 describe("physicalSidebarContext", () => {
-  it("shows a stack's quantity, an assembly's parts, and a Weapon's Breakpoints condition", () => {
+  it("shows a stack's quantity, whether there are assembled figures, and a Weapon's Breakpoints condition", () => {
     const weight = { actual: { base: 3 }, felt: { base: 3 } };
-    const rifle = physicalSidebarContext("weapon", { ...weapon, weight: { ...weight, assembled: 3.5 } });
+    const rifle = physicalSidebarContext({ ...weapon, weight: { ...weight, assembled: 3.5 } });
     expect(rifle).toEqual({
       quantityEditable: false,
       hasAssembled: true,
-      assembledHintKey: "DOS100.physical.assembledHint",
       breakpoints: { value: 100, max: 200, conditionKey: "DOS100.breakpoints.condition.damaged" },
     });
-    expect(physicalSidebarContext("magazine", { weight: { ...weight, assembled: 3 } }).assembledHintKey).toBe("DOS100.physical.assembledHintMagazine");
-    expect(physicalSidebarContext("ammunition", { quantity: 40, weight })).toEqual({
-      quantityEditable: true, hasAssembled: false, assembledHintKey: null, breakpoints: null,
-    });
-    for (const key of [rifle.assembledHintKey!, rifle.breakpoints!.conditionKey, "DOS100.physical.assembledHintMagazine"]) expect(hasKey(key), key).toBe(true);
+    expect(physicalSidebarContext({ weight: { ...weight, assembled: 3 } }).hasAssembled).toBe(true);
+    expect(physicalSidebarContext({ quantity: 40, weight })).toEqual({ quantityEditable: true, hasAssembled: false, breakpoints: null });
+    for (const key of [rifle.breakpoints!.conditionKey, "DOS100.physical.assembledHint"]) expect(hasKey(key), key).toBe(true);
   });
 });
 

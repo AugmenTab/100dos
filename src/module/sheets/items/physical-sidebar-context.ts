@@ -6,18 +6,14 @@ import { BREAKPOINT_CONDITIONS, breakpointCondition, type Breakpoints } from "..
 export type PhysicalSidebarContext = {
   quantityEditable: boolean;
   hasAssembled: boolean;
-  // Which parts the assembled figures include, by type.
-  assembledHintKey: string | null;
   breakpoints: { value: number; max: number; conditionKey: string } | null;
 };
 
-export function physicalSidebarContext(type: string, system: object): PhysicalSidebarContext {
+export function physicalSidebarContext(system: object): PhysicalSidebarContext {
   const data = system as { quantity?: unknown; weight?: { assembled?: unknown }; breakpoints?: Breakpoints };
-  const hasAssembled = typeof data.weight?.assembled === "number";
   return {
     quantityEditable: typeof data.quantity === "number",
-    hasAssembled,
-    assembledHintKey: !hasAssembled ? null : type === "magazine" ? "DOS100.physical.assembledHintMagazine" : "DOS100.physical.assembledHint",
+    hasAssembled: typeof data.weight?.assembled === "number",
     breakpoints: data.breakpoints
       ? { value: data.breakpoints.value, max: data.breakpoints.max, conditionKey: BREAKPOINT_CONDITIONS[breakpointCondition(data.breakpoints)] }
       : null,

@@ -32,8 +32,6 @@
     </div>
   {{/with}}
 
-  {{> "systems/100dos/templates/items/physical-fields.hbs" sheetId=@root.sheetId item=@root.item}}
-
   <fieldset class="dos100-magazine-contents" data-contents>
     <legend class="eyebrow-label">{{localize "DOS100.magazine.contents.label"}}</legend>
     <p class="dos100-magazine-count" data-count>{{magazine.count}} / {{magazine.capacity}}</p>
@@ -106,5 +104,3 @@
   {{> "systems/100dos/templates/items/overrides-summary.hbs" summary=magazine.overridesSummary}}
 </div>
 {{/with}}
-
-<hr />
