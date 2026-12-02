@@ -89,7 +89,7 @@ test("the carrying-capacity section remains usable, without overflow, at represe
   }
 });
 
-test("Weapons, Ammunition and Magazines show display names, ammunition status, and where each Magazine is", async ({ page }) => {
+test("Weapons, Ammunition and Magazines show their names, and where each Magazine is", async ({ page }) => {
   const physical = { carried: true, equipped: false, weight: { actual: { total: 3.4 }, felt: { total: 3.4 } } };
   const fmj = ammo("fmj", "Full Metal Jacket", 40, { abbreviation: "FMJ" });
   await page.setContent(
@@ -106,15 +106,17 @@ test("Weapons, Ammunition and Magazines show display names, ammunition status, a
   );
 
   const weapons = page.getByRole("region", { name: "Weapons" });
-  await expect(weapons.locator('[data-item-row="w1"]')).toContainText("Betty");
-  await expect(weapons.locator('[data-item-row="w1"] [data-ammunition-status]')).toHaveText("12 / 32");
-  await expect(weapons.locator('[data-item-row="w3"] [data-ammunition-status]')).toContainText("Uses no ammunition");
+  // The inventory names Items as what they are, never by nickname.
+  await expect(weapons.locator('[data-item-row="w1"]')).toContainText("MA5B Assault Rifle");
+  await expect(page.getByText("Betty")).toHaveCount(0);
+  // Ammunition status belongs to the Combat tab, not the Inventory.
+  await expect(weapons.locator("[data-ammunition-status]")).toHaveCount(0);
   // Only Weapons that hold ammunition offer the Workbench.
   await expect(weapons.locator('[data-item-row="w3"] [data-action="openWorkbench"]')).toHaveCount(0);
   await expect(weapons.locator('[data-item-row="w1"] [data-action="openWorkbench"]')).toHaveCount(1);
 
   const magazines = page.getByRole("region", { name: "Magazines" });
-  await expect(magazines.locator('[data-item-row="m1"] [data-installed-in]')).toContainText("Betty");
+  await expect(magazines.locator('[data-item-row="m1"] [data-installed-in]')).toContainText("MA5B Assault Rifle");
   await expect(magazines.locator('[data-item-row="m1"] [data-contents]')).toHaveText("12 / 32");
   // A locked internal Magazine can't be duplicated or deleted on its own.
   await expect(magazines.locator('[data-item-row="m2"] [data-action="deleteItem"]')).toHaveCount(0);

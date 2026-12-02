@@ -79,7 +79,8 @@ test("a player loads, swaps and replenishes Magazines between fights", async ({ 
       await pc.acquire(name, "none", "inventory");
       await expect(inventory.locator("tr", { hasText: name })).toHaveCount(1);
     }
-    await expect(inventory.getByRole("region", { name: "Weapons" }).locator("tr", { hasText: rifle })).toContainText("No Magazine");
+    // Nothing is installed in the rifle yet.
+    await expect(inventory.getByRole("region", { name: "Magazines" }).locator("tr", { hasText: boxA }).locator("[data-installed-in]")).not.toContainText(rifle);
   });
 
   await table.beat("open the rifle's Workbench and install Box A", async () => {
@@ -139,7 +140,9 @@ test("a player loads, swaps and replenishes Magazines between fights", async ({ 
     await openWorkbench(rifle);
     await workbench.locator("tr", { hasText: boxB }).getByRole("button", { name: "Swap" }).click();
     await expect.poll(installed).toBe(boxB);
-    await expect(inventory.getByRole("region", { name: "Weapons" }).locator("tr", { hasText: rifle })).toContainText("6 / 6");
+    const boxBRow = inventory.getByRole("region", { name: "Magazines" }).locator("tr", { hasText: boxB });
+    await expect(boxBRow.locator("[data-installed-in]")).toContainText(rifle);
+    await expect(boxBRow.locator("[data-contents]")).toHaveText("6 / 6");
     await closeWorkbench();
   });
 

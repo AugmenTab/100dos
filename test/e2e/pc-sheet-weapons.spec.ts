@@ -67,6 +67,23 @@ test("Weapon, Magazine and Ammunition sheets open on Details and persist their d
   await weapon.locator("input[data-breakpoints-max]").press("Tab");
   await expect.poll(async () => (await system(ids["weapon"]!))["breakpoints"]).toEqual({ value: 300, max: 300 });
 
+  // Reload Time is a timed base or Single Loading, never both: switching
+  // replaces it whole, and a base can't be written onto Single Loading.
+  await weapon.locator("input[data-toggle-reload]").check();
+  await expect.poll(async () => (await system(ids["weapon"]!))["reloadTime"]).toEqual({ type: "time", base: "" });
+  await weapon.locator('input[name="system.reloadTime.base"]').fill("2");
+  await weapon.locator('input[name="system.reloadTime.base"]').press("Tab");
+  await expect.poll(async () => (await system(ids["weapon"]!))["reloadTime"]).toEqual({ type: "time", base: "2" });
+  await weapon.locator("input[data-toggle-single-loading]").check();
+  await expect.poll(async () => (await system(ids["weapon"]!))["reloadTime"]).toEqual({ type: "singleLoading" });
+  await expect(weapon.locator('input[name="system.reloadTime.base"]')).toHaveCount(0);
+  await page.evaluate(async ({ actorId, id }) => {
+    await game.actors.get(actorId)!.items.get(id)!.update({ "system.reloadTime.base": "2" }).catch(() => undefined);
+  }, { actorId, id: ids["weapon"]! });
+  expect((await system(ids["weapon"]!))["reloadTime"]).toEqual({ type: "singleLoading" });
+  await weapon.locator("input[data-toggle-single-loading]").uncheck();
+  await expect.poll(async () => (await system(ids["weapon"]!))["reloadTime"]).toEqual({ type: "time", base: "" });
+
   // Magazine: an empty storage can change type, replaced whole.
   const magazine = page.locator(`#${await openItemSheet(page, actorId, ids["magazine"]!)}`);
   await openTab(magazine, "details");
@@ -120,6 +137,9 @@ test("an internal-storage Weapon owns a locked Magazine through creation, duplic
   const links = items.filter((i) => i.type === "weapon").map((w) => (w.system["ammunition"] as { magazineId: string | null }).magazineId);
   expect(new Set(links).size).toBe(2);
   expect(links).not.toContain(null);
+  // The copy is named and identified as one, as Foundry's own Duplicate does.
+  const identifiers = items.filter((i) => i.type === "weapon").map((w) => [w.name, w.system["identifier"]]);
+  expect(identifiers).toEqual(expect.arrayContaining([["[E2E] Shotgun", "e2eShotgun"], ["[E2E] Shotgun (Copy)", "e2eShotgunCopy"]]));
 
   // The Magazines table marks them locked: no Delete control.
   const magazines = sheet.getByRole("region", { name: "Magazines" });
@@ -177,7 +197,7 @@ test("the Workbench installs a Magazine, Refills it from a confirmed pattern, an
   expect(quantity(items, "[E2E] FMJ")).toBe(37);
   // The emptied Tracer stack is deleted, not left at zero.
   expect(items.some((i) => i.name === "[E2E] Tracer")).toBe(false);
-  await expect(sheet.getByRole("region", { name: "Weapons" }).locator(`[data-item-row="${ids["[E2E] Rifle"]}"] [data-ammunition-status]`)).toHaveText("5 / 10");
+  await expect(sheet.getByRole("region", { name: "Magazines" }).locator(`[data-item-row="${ids["[E2E] Box"]}"] [data-contents]`)).toHaveText("5 / 10");
 
   // A Magazine can't be shrunk below what it holds (Item.validateJoint
   // runs on updates).

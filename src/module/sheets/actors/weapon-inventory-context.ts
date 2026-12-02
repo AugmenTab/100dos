@@ -1,7 +1,6 @@
-import { displayName } from "../../display-name.js";
 import { ammunitionAbbreviation } from "../../items/ammunition-snapshot.js";
 import { type AmmunitionStorage, STORAGE_TYPES, emptyStorage, isDiscreteStorage, storedCount } from "../../items/storage.js";
-import { type WeaponAmmunition, installedMagazineId, weaponHolding } from "../../items/weapon-ammunition.js";
+import { type WeaponAmmunition, weaponHolding } from "../../items/weapon-ammunition.js";
 
 type Physical = { carried: boolean; equipped: boolean; weight: { actual: { total: number }; felt: { total: number } } };
 
@@ -18,9 +17,6 @@ export type WeaponRow = {
   name: string;
   img: string;
   system: Physical;
-  // "12 / 32" with the Magazine's name, or a status key when there is none.
-  ammunition: { count: number; capacity: number; magazine: string } | null;
-  ammunitionStatusKey: string | null;
   hasWorkbench: boolean;
 };
 
@@ -54,27 +50,20 @@ function weaponsOf(items: InventoryItem[]): { id: string; name: string; system: 
     .map((item) => ({ id: item.id, name: item.name, system: item.system as { ammunition: WeaponAmmunition; nickname?: string } }));
 }
 
-// Weapons with their ammunition status, by preferred display name.
+// Weapons by name. The inventory lists Items as what they are, so a
+// nickname (used in play) never stands in for the name here, and a
+// duplicate's "(Copy)" always shows. Their ammunition is shown on the
+// Combat tab, not here; the Workbench opens for any that use it.
 export function weaponRows(items: InventoryItem[]): WeaponRow[] {
-  const magazines = new Map(items.filter((i) => i.type === "magazine").map((i) => [i.id, i]));
   return items
     .filter((item) => item.type === "weapon")
-    .map((item) => {
-      const ammunition = (item.system as { ammunition: WeaponAmmunition }).ammunition;
-      const magazineId = installedMagazineId(ammunition);
-      const magazine = magazineId ? magazines.get(magazineId) : undefined;
-      const data = magazine?.system as { capacity: number; storage: AmmunitionStorage } | undefined;
-      return {
-        id: item.id,
-        name: displayName(item),
-        img: item.img,
-        system: item.system as Physical,
-        ammunition: magazine && data ? { count: storedCount(data.storage), capacity: data.capacity, magazine: displayName(magazine) } : null,
-        ammunitionStatusKey:
-          ammunition.type === "none" ? "DOS100.inventory.weapons.noAmmunition" : magazine ? null : "DOS100.inventory.weapons.noMagazine",
-        hasWorkbench: ammunition.type !== "none",
-      };
-    })
+    .map((item) => ({
+      id: item.id,
+      name: item.name,
+      img: item.img,
+      system: item.system as Physical,
+      hasWorkbench: (item.system as { ammunition: WeaponAmmunition }).ammunition.type !== "none",
+    }))
     .sort(byName);
 }
 
@@ -83,7 +72,7 @@ export function ammunitionRows(items: InventoryItem[]): AmmunitionRow[] {
     .filter((item) => item.type === "ammunition")
     .map((item) => {
       const system = item.system as AmmunitionRow["system"] & { abbreviation: string };
-      return { id: item.id, name: displayName(item), img: item.img, system, abbreviation: ammunitionAbbreviation(system) };
+      return { id: item.id, name: item.name, img: item.img, system, abbreviation: ammunitionAbbreviation(system) };
     })
     .sort(byName);
 }
@@ -98,12 +87,12 @@ export function magazineRows(items: InventoryItem[]): MagazineRow[] {
       const internal = holder?.system.ammunition.type === "internal";
       return {
         id: item.id,
-        name: displayName(item),
+        name: item.name,
         img: item.img,
         system,
         count: storedCount(system.storage),
         storageLabelKey: STORAGE_TYPES[system.storage.type],
-        weapon: holder ? { name: displayName(holder), internal } : null,
+        weapon: holder ? { name: holder.name, internal } : null,
         locked: internal,
       };
     })
@@ -113,10 +102,14 @@ export function magazineRows(items: InventoryItem[]): MagazineRow[] {
 // Creation data for duplicating an owned Item without duplicating owned
 // ammunition: a Magazine copy starts empty (its pattern kept, so it can
 // be loaded the same way); a Weapon copy's Magazine link is reconciled by
-// the new Weapon itself (see reconcileWeaponLink).
-export function duplicateData(type: string, source: Record<string, unknown>): Record<string, unknown> {
+// the new Weapon itself (see reconcileWeaponLink). Like Foundry's own
+// Duplicate, the copy is renamed and records its source, which gives it
+// an identifier of its own (see Dos100Item._preCreateOperation).
+export function duplicateData(type: string, source: Record<string, unknown>, copyName: string, sourceUuid: string): Record<string, unknown> {
   const copy = JSON.parse(JSON.stringify(source)) as Record<string, unknown>;
   delete copy["_id"];
+  copy["name"] = copyName;
+  copy["_stats"] = { ...(copy["_stats"] as Record<string, unknown> | undefined), duplicateSource: sourceUuid };
   if (type === "magazine") {
     const system = copy["system"] as { storage: AmmunitionStorage };
     const storage = system.storage;

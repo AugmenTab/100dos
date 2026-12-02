@@ -37,7 +37,7 @@ export type WeaponContext = {
   wieldingOptions: Option[];
   rails: { enabled: boolean; locations: { id: string; labelKey: string; value: number }[]; canSuggest: boolean };
   range: { hasOptimal: boolean; min: string; max: string; hasReach: boolean; reach: string };
-  reloadTime: { enabled: boolean; base: string };
+  reloadTime: { enabled: boolean; base: string; singleLoading: boolean };
   ammunition: {
     type: WeaponAmmunition["type"];
     typeOptions: Option[];
@@ -77,7 +77,11 @@ export function weaponContext(system: WeaponSystem, status: WeaponAmmunitionStat
       hasReach: system.range.reach !== null,
       reach: system.range.reach ?? "",
     },
-    reloadTime: { enabled: system.reloadTime !== null, base: system.reloadTime?.base ?? "" },
+    reloadTime: {
+      enabled: system.reloadTime !== null,
+      base: system.reloadTime?.type === "time" ? system.reloadTime.base : "",
+      singleLoading: system.reloadTime?.type === "singleLoading",
+    },
     ammunition: {
       type: ammunition.type,
       typeOptions: options(WEAPON_AMMUNITION_TYPES, ammunition.type),

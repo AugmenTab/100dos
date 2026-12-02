@@ -58,13 +58,26 @@ const shotgun: WeaponSystem = {
   reloadTime: null,
 };
 
-function weaponDetails(status: WeaponAmmunitionStatus): string {
-  const system = { ...shotgun, weight: weight(3), price: { base: 100, each: 100, total: 100 } };
+function weaponDetails(status: WeaponAmmunitionStatus, overrides: Partial<WeaponSystem> = {}): string {
+  const authored = { ...shotgun, ...overrides };
+  const system = { ...authored, weight: weight(3), price: { base: 100, each: 100, total: 100 } };
   return renderPage(
     "items/weapon-details-fields.hbs",
-    { sheetId: "w", item: { name: "Shotgun", system }, weapon: weaponContext(shotgun, status) },
+    { sheetId: "w", item: { name: "Shotgun", system }, weapon: weaponContext(authored, status) },
   );
 }
+
+test("a Single Loading Weapon has no Base Reload Time", async ({ page }) => {
+  const unowned = { owned: false, magazine: null };
+  await page.setContent(weaponDetails(unowned, { reloadTime: { type: "time", base: "2" } }));
+  const singleLoading = page.locator("input[data-toggle-single-loading]");
+  await expect(singleLoading).not.toBeChecked();
+  await expect(page.locator('input[name="system.reloadTime.base"]')).toHaveValue("2");
+
+  await page.setContent(weaponDetails(unowned, { reloadTime: { type: "singleLoading" } }));
+  await expect(singleLoading).toBeChecked();
+  await expect(page.locator('input[name="system.reloadTime.base"]')).toHaveCount(0);
+});
 
 test("Weapon Details holds none of the sidebar's physical properties", async ({ page }) => {
   await page.setContent(weaponDetails({ owned: false, magazine: null }));
@@ -88,8 +101,14 @@ test("an internal Magazine is authored on the unowned Weapon and presented from 
   await expect(installed.locator("[data-magazine-count]")).toHaveText("2 / 8");
   await expect(installed.locator("[data-magazine-caliber]")).toHaveText("12 ga");
   await expect(installed.locator("[data-magazine-storage]")).toHaveText("Tube");
-  await expect(installed.locator('button[data-action="openMagazine"]')).toHaveAttribute("data-identifier", "m");
+  // Open Magazine and Open Workbench share one row.
+  const openMagazine = page.locator('button[data-action="openMagazine"]');
+  await expect(openMagazine).toHaveAttribute("data-identifier", "m");
   await expect(page.locator('[data-action="openWorkbench"]')).toHaveCount(1);
+  const magazineBox = await openMagazine.boundingBox();
+  const workbenchBox = await page.locator('[data-action="openWorkbench"]').boundingBox();
+  expect(Math.abs(magazineBox!.y - workbenchBox!.y)).toBeLessThan(2);
+  expect(magazineBox!.x).toBeLessThan(workbenchBox!.x);
 
   await page.setContent(weaponDetails({ owned: true, magazine: null }));
   await expect(page.locator("[data-internal-missing]")).toHaveText("This Weapon's internal Magazine is missing.");

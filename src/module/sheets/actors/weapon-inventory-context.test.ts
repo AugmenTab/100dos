@@ -15,18 +15,17 @@ const items: InventoryItem[] = [
 ];
 
 describe("weaponRows", () => {
-  it("shows display names and ammunition status", () => {
+  it("shows names, never nicknames, and a Workbench only for Weapons that use ammunition", () => {
     const rows = weaponRows(items);
-    expect(rows.map((r) => r.name)).toEqual(["Betty", "Club", "Shotgun"]);
-    expect(rows[0]).toMatchObject({ ammunition: { count: 12, capacity: 30, magazine: "Box" }, hasWorkbench: true });
-    expect(rows[1]).toMatchObject({ ammunitionStatusKey: "DOS100.inventory.weapons.noAmmunition", hasWorkbench: false });
+    expect(rows.map((r) => r.name)).toEqual(["Club", "Rifle", "Shotgun"]);
+    expect(rows.map((r) => r.hasWorkbench)).toEqual([false, true, true]);
   });
 });
 
 describe("magazineRows", () => {
   it("derives where each Magazine is from the Weapons' links", () => {
     const rows = magazineRows(items);
-    expect(rows.find((r) => r.id === "m1")).toMatchObject({ weapon: { name: "Betty", internal: false }, locked: false });
+    expect(rows.find((r) => r.id === "m1")).toMatchObject({ weapon: { name: "Rifle", internal: false }, locked: false });
     expect(rows.find((r) => r.id === "m2")).toMatchObject({ weapon: { name: "Shotgun", internal: true }, locked: true });
   });
 });
@@ -34,8 +33,11 @@ describe("magazineRows", () => {
 describe("duplicateData", () => {
   it("empties a duplicated Magazine but keeps its pattern", () => {
     const source = { _id: "m1", name: "Box", type: "magazine", system: { storage: loaded([[fmj, 12]], [[fmj, 1]], 0) } };
-    const copy = duplicateData("magazine", source);
+    const copy = duplicateData("magazine", source, "Box (Copy)", "Actor.a.Item.m1");
     expect(copy["_id"]).toBeUndefined();
+    // Renamed, and marked as a duplicate the way Foundry's Duplicate does.
+    expect(copy["name"]).toBe("Box (Copy)");
+    expect(copy["_stats"]).toEqual({ duplicateSource: "Actor.a.Item.m1" });
     const storage = (copy["system"] as { storage: DiscreteStorage }).storage;
     expect(storage.sequence).toEqual([]);
     expect(storage.pattern).not.toBeNull();

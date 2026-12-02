@@ -56,6 +56,7 @@ declare class User {
 declare const game: Game;
 
 declare function fromUuid<T = unknown>(uuid: string): Promise<T | null>;
+declare function fromUuidSync<T = unknown>(uuid: string): T | null;
 
 declare const ui: {
   notifications?: {
@@ -156,6 +157,8 @@ declare class Item {
   readonly name: string;
   readonly img: string;
   readonly system: object;
+  // Set by Foundry's Duplicate (clone with addSource) to the original's uuid.
+  readonly _stats: { duplicateSource: string | null };
   readonly actor: Actor | null;
   readonly sheet: { render(force?: boolean): unknown } | null;
   prepareData(): void;
@@ -216,7 +219,8 @@ declare namespace foundry {
     class TypeDataModel {
       static defineSchema(): Record<string, foundry.data.fields.DataField>;
       // Converts a source object from an older shape. Must return the source.
-      static migrateData(source: Record<string, unknown>): Record<string, unknown>;
+      // Also runs on update diffs, which arrive with `partial: true`.
+      static migrateData(source: Record<string, unknown>, options?: { partial?: boolean }): Record<string, unknown>;
       // The owning Document (an Item for Item system data).
       readonly parent: Item;
       prepareBaseData(): void;

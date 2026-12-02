@@ -955,7 +955,8 @@ export class PcActorSheet extends Dos100ActorSheet {
     const itemId = target.dataset.itemId;
     const item = itemId ? this.actor.items.get(itemId) : undefined;
     if (!item) return;
-    await this.actor.createEmbeddedDocuments("Item", [duplicateData(item.type, item.toObject() as Record<string, unknown>)]);
+    const copyName = game.i18n.format("DOCUMENT.CopyOf", { name: item.name });
+    await this.actor.createEmbeddedDocuments("Item", [duplicateData(item.type, item.toObject() as Record<string, unknown>, copyName, item.uuid)]);
   }
 
   // Deleting something that holds ammunition says so first: Unload &

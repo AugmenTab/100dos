@@ -8,14 +8,12 @@ import type { WeaponRange } from "./action.js";
 import { DEFAULT_WEAPON_CLASSIFICATION, type WeaponClassification, weaponClassificationErrors } from "./weapon-classification.js";
 import { type WeaponAmmunition, installedMagazineId, weaponAmmunitionErrors } from "./weapon-ammunition.js";
 import type { AssembledWeight } from "./weight.js";
+import { type ReloadTime, migrateReloadTime, reloadTimeErrors } from "./reload-time.js";
 import { type WeaponRails, type WieldingType } from "./wielding.js";
 
 export type { WeaponRange };
 
-// The authored base reload time, in Half Actions, as a formula.
-export type ReloadTime = {
-  base: string;
-};
+export type { ReloadTime } from "./reload-time.js";
 
 // The physical object and the properties its Actions share. Its attacks
 // are its Actions.
@@ -82,15 +80,23 @@ export class WeaponDataModel extends foundry.abstract.TypeDataModel {
           if (errors.length > 0) throw new Error(errors.join("; "));
         },
       }),
-      reloadTime: new SchemaField(
-        { base: new StringField({ required: true, initial: "" }) },
-        { required: true, nullable: true, initial: null },
-      ),
+      reloadTime: new ObjectField({
+        required: true,
+        nullable: true,
+        initial: null,
+        validate: (value: unknown) => {
+          const errors = reloadTimeErrors(value);
+          if (errors.length > 0) throw new Error(errors.join("; "));
+        },
+      }),
     };
   }
 
-  static override migrateData(source: Record<string, unknown>): Record<string, unknown> {
-    return super.migrateData(migratePhysicalSource(migrateActionItemSource(source)));
+  static override migrateData(source: Record<string, unknown>, options?: { partial?: boolean }): Record<string, unknown> {
+    // Only whole stored data can be in the old shape: an update diff's
+    // `{ base }` is a partial write, which validation must judge as is.
+    if (!options?.partial && "reloadTime" in source) source["reloadTime"] = migrateReloadTime(source["reloadTime"]);
+    return super.migrateData(migratePhysicalSource(migrateActionItemSource(source)), options);
   }
 
   override prepareDerivedData(): void {

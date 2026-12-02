@@ -8,7 +8,7 @@ import {
   installedMagazineId,
   parseFamilies,
 } from "../../items/weapon-ammunition.js";
-import type { WeaponData } from "../../items/weapon.js";
+import type { ReloadTime, WeaponData } from "../../items/weapon.js";
 import type { MagazineData } from "../../items/magazine.js";
 import { EMPTY_RAILS, suggestedRails } from "../../items/wielding.js";
 import { displayName } from "../../display-name.js";
@@ -118,7 +118,11 @@ export class WeaponItemSheet extends PhysicalItemSheet {
     this._bindToggle("input[data-toggle-rails]", "system.rails", () => ({ ...EMPTY_RAILS }));
     this._bindToggle("input[data-toggle-optimal]", "system.range.optimal", () => ({ min: "", max: "" }));
     this._bindToggle("input[data-toggle-reach]", "system.range.reach", () => "");
-    this._bindToggle("input[data-toggle-reload]", "system.reloadTime", () => ({ base: "" }));
+    this._bindToggle("input[data-toggle-reload]", "system.reloadTime", (): ReloadTime => ({ type: "time", base: "" }));
+    // Replaced whole, so a timed Weapon's base never survives into Single
+    // Loading (the two are exclusive; see ReloadTime).
+    this._bindChange<HTMLInputElement>("input[data-toggle-single-loading]", async (input) =>
+      replace("system.reloadTime", input.checked ? { type: "singleLoading" } satisfies ReloadTime : { type: "time", base: "" } satisfies ReloadTime));
   }
 
   // A checkbox that switches a nullable property between null (not

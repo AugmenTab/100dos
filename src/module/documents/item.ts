@@ -5,6 +5,7 @@ import { uniqueIdentifier } from "../identifier.js";
 import { EXCLUSIVE_ITEM_TYPES, exclusiveActivationUpdates } from "../exclusive-activation.js";
 import { activationPath, activationState } from "../items/physical-item.js";
 import { magazineJointErrors, type MagazineData } from "../items/magazine.js";
+import { reloadTimeErrors } from "../items/reload-time.js";
 import { storageTypeChangeError, type AmmunitionStorage } from "../items/storage.js";
 import {
   type WeaponAmmunition,
@@ -42,6 +43,17 @@ export function toCamelCase(str: string): string {
   return words[0].toLowerCase() + words.slice(1).map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join("");
 }
 
+// Whether an Item being created is a duplicate that still carries its
+// original's identifier. Foundry's Duplicate and the PC sheet's both
+// record the original in _stats.duplicateSource; once renamed or
+// re-identified, a former duplicate dropped elsewhere keeps what it has.
+function isFreshDuplicate(document: Item, identifier: string): boolean {
+  const sourceUuid = document._stats?.duplicateSource;
+  if (!sourceUuid) return false;
+  const source = fromUuidSync<Item>(sourceUuid);
+  return (source?.system as { identifier?: string } | undefined)?.identifier === identifier;
+}
+
 export class Dos100Item extends Item {
   // Joint validation that needs more than one field. Foundry runs this on
   // creation and, through the client's dry-run update, on every update —
@@ -50,6 +62,12 @@ export class Dos100Item extends Item {
     super.validateJoint(data);
     if (data["type"] === "magazine" && data["system"]) {
       const errors = magazineJointErrors(data["system"] as MagazineData);
+      if (errors.length > 0) throw new Error(errors.join("; "));
+    }
+    // The field's own validator doesn't stop a dotted write merging a base
+    // into Single Loading; checking the merged Reload Time here does.
+    if (data["type"] === "weapon" && data["system"]) {
+      const errors = reloadTimeErrors((data["system"] as { reloadTime?: unknown }).reloadTime ?? null);
       if (errors.length > 0) throw new Error(errors.join("; "));
     }
   }
@@ -113,7 +131,9 @@ export class Dos100Item extends Item {
     for (const document of documents) {
       if (!IDENTIFIER_ITEM_TYPES.has(document.type)) continue;
       const existing = (document.system as { identifier?: string }).identifier;
-      if (existing) {
+      // A fresh duplicate ("Rifle (Copy)") takes an identifier from its own
+      // name ("rifleCopy") rather than sharing its original's.
+      if (existing && !isFreshDuplicate(document, existing)) {
         taken.add(existing);
         continue;
       }

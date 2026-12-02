@@ -160,16 +160,22 @@
           <span>{{localize "DOS100.magazine.storage.type"}}</span>
           <span data-magazine-storage>{{localize @root.weapon.ammunition.magazineStorageKey}}</span>
         </div>
-        <button type="button" class="dos100-button-secondary" data-action="openMagazine" data-identifier="{{magazine.id}}">
-          <i class="fa-solid fa-up-right-from-square" inert></i> {{localize "DOS100.weapon.ammunition.openMagazine"}}
-        </button>
       </div>
     {{/with}}
 
+    {{!-- An installed Magazine implies an owned Weapon, so the row is only
+          ever needed when the Workbench can open. --}}
     {{#if weapon.ammunition.canOpenWorkbench}}
-      <button type="button" class="dos100-button-secondary" data-action="openWorkbench">
-        <i class="fa-solid fa-screwdriver-wrench" inert></i> {{localize "DOS100.workbench.open"}}
-      </button>
+      <div class="dos100-button-row">
+        {{#with weapon.ammunition.status.magazine as |magazine|}}
+          <button type="button" class="dos100-button-secondary" data-action="openMagazine" data-identifier="{{magazine.id}}">
+            <i class="fa-solid fa-up-right-from-square" inert></i> {{localize "DOS100.weapon.ammunition.openMagazine"}}
+          </button>
+        {{/with}}
+        <button type="button" class="dos100-button-secondary" data-action="openWorkbench">
+          <i class="fa-solid fa-screwdriver-wrench" inert></i> {{localize "DOS100.workbench.open"}}
+        </button>
+      </div>
     {{/if}}
   </fieldset>
 
@@ -180,10 +186,18 @@
       {{localize "DOS100.weapon.reloadTime.enabled"}}
     </label>
     {{#if weapon.reloadTime.enabled}}
-      <div class="dos100-form-group">
-        <label for="{{@root.sheetId}}-reload">{{localize "DOS100.weapon.reloadTime.base"}}</label>
-        <input type="text" id="{{@root.sheetId}}-reload" name="system.reloadTime.base" value="{{weapon.reloadTime.base}}" />
-      </div>
+      <label class="dos100-item-checkbox" data-tooltip="{{localize "DOS100.weapon.reloadTime.singleLoadingHint"}}">
+        <input type="checkbox" data-toggle-single-loading {{#if weapon.reloadTime.singleLoading}}checked{{/if}} />
+        {{localize "DOS100.weapon.reloadTime.singleLoading"}}
+      </label>
+      {{!-- A Single Loading Weapon reloads round by round: it has no base
+            time, and switching discards one rather than hiding it. --}}
+      {{#unless weapon.reloadTime.singleLoading}}
+        <div class="dos100-form-group">
+          <label for="{{@root.sheetId}}-reload">{{localize "DOS100.weapon.reloadTime.base"}}</label>
+          <input type="text" id="{{@root.sheetId}}-reload" name="system.reloadTime.base" value="{{weapon.reloadTime.base}}" />
+        </div>
+      {{/unless}}
     {{/if}}
   </fieldset>
 </div>
