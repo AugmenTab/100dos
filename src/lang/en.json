@@ -1419,7 +1419,8 @@
         "edit": "Edit Outcome Overrides",
         "delete": "Delete Outcome",
         "new": "New Outcome",
-        "overCommitted": "Outcome chances can't total more than 100%."
+        "overCommitted": "Outcome chances can't total more than 100%.",
+        "chanceNotPositive": "An outcome's chance must be more than 0%."
       },
       "opposedTest": {
         "label": "Opposed Tests",

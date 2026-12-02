@@ -73,6 +73,12 @@
   gap: var(--spacer-16, 1rem);
 }
 
+// An Outcome's Damage Overrides pills wrap within their column instead of
+// widening the table into a horizontal scroll.
+[data-outcomes] .dense-table td.dense-table-flexible {
+  white-space: normal;
+}
+
 .dos100-action-tab-panels {
   display: flex;
   flex-direction: column;

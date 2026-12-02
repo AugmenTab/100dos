@@ -470,8 +470,8 @@
                   <td>
                     <input type="number" data-outcome-probability value="{{this.probability}}" min="0" max="100" step="any" aria-label="{{localize "DOS100.action.outcomes.probability"}}" />
                   </td>
-                  <td>
-                    {{#each this.summary}}<span class="dos100-pill" data-pill="neutral">{{this}}</span>{{else}}—{{/each}}
+                  <td class="dense-table-flexible">
+                    {{#each this.summary}}<span class="dos100-pill" data-pill="neutral">{{this}}</span> {{else}}—{{/each}}
                   </td>
                   <td>
                     <button type="button" class="icon-button" data-action="editOutcome" data-identifier="{{this.id}}" aria-label="{{localize "DOS100.action.outcomes.edit"}}"><i class="fa-solid fa-pen-to-square" inert></i></button>

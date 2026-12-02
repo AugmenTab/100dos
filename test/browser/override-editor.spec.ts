@@ -14,7 +14,7 @@ function editor(scope: "attack" | "damage"): string {
   return renderPage("items/dialogs/override-editor.hbs", { editor: overrideEditorContext(overrides, scope, (key) => key) }, { wrapperClass: "override-editor-dialog" });
 }
 
-test("the Override editor fits its dialog, with Cancel and Save side by side", async ({ page }) => {
+test("the Override editor fits its dialog, with Save and Cancel side by side", async ({ page }) => {
   await page.setContent(editor("attack"));
   await page.addStyleTag({ content: `.override-editor-dialog { width: ${CONTENT_WIDTH}px; }` });
 

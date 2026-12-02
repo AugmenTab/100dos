@@ -213,6 +213,24 @@ test("a Weapon Action's range, Firing Modes and Outcomes persist, and an incompa
   await expect.poll(async () => (await outcomes())[0]?.overrides).toEqual({ baseDamage: { type: "add", value: "5" } });
   await outcome(1).locator('[data-action="deleteOutcome"]').click();
   await expect(ordinary).toHaveText("40%");
+  // A single chance over 100%, or not above 0%, is refused with a warning
+  // too, without losing the scroll position. Earlier warnings are cleared
+  // so each check sees its own.
+  const notifications = page.locator("#notifications");
+  const panels = editor.locator(".dos100-action-tab-panels");
+  const scrollTop = () => panels.evaluate((el) => el.scrollTop);
+  await outcome(0).locator("input[data-outcome-probability]").scrollIntoViewIfNeeded();
+  const scrolled = await scrollTop();
+  expect(scrolled).toBeGreaterThan(0);
+  for (const [entered, warning] of [["101", "Outcome chances can't total more than 100%."], ["0", "An outcome's chance must be more than 0%."]] as const) {
+    await page.evaluate(() => ui.notifications?.clear());
+    await outcome(0).locator("input[data-outcome-probability]").fill(entered);
+    await outcome(0).locator("input[data-outcome-probability]").press("Tab");
+    await expect(notifications).toContainText(warning);
+    await expect(ordinary).toHaveText("40%");
+    await expect(outcome(0).locator("input[data-outcome-probability]")).toHaveValue("60");
+    await expect.poll(scrollTop).toBe(scrolled);
+  }
 
   // Everything persists across closing and reopening.
   await closeApps(page, "action-sheet");
@@ -223,9 +241,13 @@ test("a Weapon Action's range, Firing Modes and Outcomes persist, and an incompa
   await expect(editor.locator("tr[data-outcome]").first()).toContainText(/5/);
 
   // A melee Action inherits the Weapon's Reach instead, keeping the
-  // inherited representation.
+  // inherited representation. Switching type also selects that type's
+  // usual characteristic: Warfare Ranged becomes Warfare Melee.
+  const characteristic = async () => ((await action())["attack"] as { characteristic: string }).characteristic;
+  expect(await characteristic()).toBe("wfr");
   await editor.locator('select[name="type"]').selectOption({ label: "Melee Attack" });
   await expect.poll(async () => (await action())["type"]).toBe("meleeAttack");
+  expect(await characteristic()).toBe("wfm");
   await tab("usage");
   await expect(editor.locator("[data-inherited-range]")).toHaveText("Reach 2");
   expect((await action())["range"]).toEqual({ type: "weapon" });

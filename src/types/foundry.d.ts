@@ -62,6 +62,7 @@ declare const ui: {
     warn(message: string): void;
     error(message: string): void;
     info(message: string): void;
+    clear(): void;
   };
 };
 

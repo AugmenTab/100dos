@@ -336,8 +336,13 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       syncAttackSection(actionTypeSelect.value);
       syncDamageSection(actionTypeSelect.value);
       syncSpecialRulesSection(actionTypeSelect.value);
+      const characteristicSelect = this.element.querySelector<HTMLSelectElement>('[name="attack.characteristic"]');
       actionTypeSelect.addEventListener("change", () => {
         syncAttackSection(actionTypeSelect.value);
+        // Choosing an Attack type selects its usual characteristic; the
+        // form submits after this listener, so the choice is saved with it.
+        const defaultCharacteristic = ATTACK_CHARACTERISTIC_DEFAULTS[actionTypeSelect.value as ActionType];
+        if (characteristicSelect !== null && defaultCharacteristic !== undefined) characteristicSelect.value = defaultCharacteristic;
         syncDamageSection(actionTypeSelect.value);
         syncSpecialRulesSection(actionTypeSelect.value);
       });
@@ -663,6 +668,7 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
     // with a stack trace.
     if (ordinaryOutcomeProbability(outcomes) < 0) {
       ui.notifications?.warn(game.i18n.localize("DOS100.action.outcomes.overCommitted"));
+      this.#saveScrollTop();
       await this.render();
       return false;
     }
@@ -682,10 +688,19 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       const label = row.querySelector<HTMLInputElement>("input[data-outcome-label]");
       label?.addEventListener("change", edit((outcome) => ({ ...outcome, label: label.value.trim() || outcome.label })));
       const probability = row.querySelector<HTMLInputElement>("input[data-outcome-probability]");
-      probability?.addEventListener("change", edit((outcome) => {
+      // A chance over 100 reaches #writeOutcomes, whose total check
+      // explains the refusal; anything not above 0 is refused here.
+      probability?.addEventListener("change", (event) => {
         const value = Number(probability.value);
-        return Number.isFinite(value) && value > 0 && value <= 100 ? { ...outcome, probability: value } : outcome;
-      }));
+        if (!Number.isFinite(value) || value <= 0) {
+          event.stopPropagation();
+          ui.notifications?.warn(game.i18n.localize("DOS100.action.outcomes.chanceNotPositive"));
+          this.#saveScrollTop();
+          void this.render();
+          return;
+        }
+        edit((outcome) => ({ ...outcome, probability: value }))(event);
+      });
     }
   }
 
