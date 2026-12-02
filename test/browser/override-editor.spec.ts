@@ -25,7 +25,7 @@ test("the Override editor fits its dialog, with Cancel and Save side by side", a
   const cancel = await page.locator('[data-action="cancelDialog"]').boundingBox();
   const save = await page.locator('[data-action="saveOverrides"]').boundingBox();
   expect(Math.abs(cancel!.y - save!.y)).toBeLessThan(2);
-  expect(cancel!.x).toBeLessThan(save!.x);
+  expect(save!.x).toBeLessThan(cancel!.x);
 
   // Each numeric row's operation and value are side by side and usable.
   const pierce = page.locator('[data-override-target="pierce"]');

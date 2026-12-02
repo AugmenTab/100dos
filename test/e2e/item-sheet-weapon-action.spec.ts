@@ -49,6 +49,12 @@ test("the Override editor and its nested Special Rules editor save, change, remo
 
   // Add a numeric Override, with Special Rules authored in the nested editor.
   await open();
+  // Under Foundry's own styles, not just the system's: Save then Cancel
+  // share a row, as in every other dialog.
+  const saveBox = await editor.locator('[data-action="saveOverrides"]').boundingBox();
+  const cancelBox = await editor.locator('[data-action="cancelDialog"]').boundingBox();
+  expect(Math.abs(cancelBox!.y - saveBox!.y)).toBeLessThan(2);
+  expect(saveBox!.x).toBeLessThan(cancelBox!.x);
   await pierce.locator("select").selectOption({ label: "Add" });
   await pierce.locator("input").fill("2");
   await editor.locator('[data-action="editOverrideSpecialRules"]').click();

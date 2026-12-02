@@ -66,4 +66,19 @@ describe("validation and summary", () => {
     expect(summarizeOverrides({ pierce: { type: "add", value: "2" }, specialRules: { headshot: { mode: "disabled" } } }, identity))
       .toEqual(["DOS100.overrides.target.pierce +2", "− DOS100.action.specialRules.headshot"]);
   });
+
+  it("puts a special rule's operator and value in parentheses", () => {
+    const rules = {
+      acid: { mode: "override", formula: "2" },
+      blast: { mode: "add", formula: "2" },
+      cryo: { mode: "scale", formula: "2" },
+      headshot: { mode: "override" },
+    } as const;
+    expect(summarizeOverrides({ specialRules: rules }, identity)).toEqual([
+      "DOS100.action.specialRules.acid (=2)",
+      "DOS100.action.specialRules.blast (+2)",
+      "DOS100.action.specialRules.cryo (×2)",
+      "+ DOS100.action.specialRules.headshot",
+    ]);
+  });
 });

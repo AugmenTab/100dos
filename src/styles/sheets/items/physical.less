@@ -84,6 +84,12 @@
 
 .dos100-overrides-summary > div {
   flex-wrap: wrap;
+
+  // The row's gap spaces the pills; their own margin is for inline text
+  // and would lift them off the row's centre line.
+  > .dos100-pill {
+    margin: 0;
+  }
 }
 
 /* ── Ammunition Workbench ─────────────────────────────────────────────── */

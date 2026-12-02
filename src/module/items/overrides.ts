@@ -227,11 +227,11 @@ function specialRuleSummary(name: string, override: SpecialRuleOverride): string
     case "disabled":
       return `− ${name}`;
     case "override":
-      return override.formula ? `${name} = ${override.formula}` : `+ ${name}`;
+      return override.formula ? `${name} (=${override.formula})` : `+ ${name}`;
     case "add":
-      return `${name} +${override.formula}`;
+      return `${name} (+${override.formula})`;
     case "scale":
-      return `${name} ×${override.formula}`;
+      return `${name} (×${override.formula})`;
   }
 }
 
