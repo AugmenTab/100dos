@@ -77,7 +77,7 @@ test("Weapon, Magazine and Ammunition sheets open on Details and persist their d
   // Ammunition: plain fields persist; the abbreviation falls back to initials.
   const rounds = page.locator(`#${await openItemSheet(page, actorId, ids["ammunition"]!)}`);
   await openTab(rounds, "details");
-  await expect(rounds.locator('input[name="system.abbreviation"]')).toHaveAttribute("placeholder", "ER");
+  await expect(rounds.locator('input[name="system.abbreviation"]')).toHaveAttribute("placeholder", "S");
   await rounds.locator('input[name="system.caliber"]').fill("9 mm");
   await rounds.locator('input[name="system.caliber"]').press("Tab");
   await expect.poll(async () => (await system(ids["ammunition"]!))["caliber"]).toBe("9 mm");

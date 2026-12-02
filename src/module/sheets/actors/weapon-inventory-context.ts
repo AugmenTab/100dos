@@ -83,7 +83,7 @@ export function ammunitionRows(items: InventoryItem[]): AmmunitionRow[] {
     .filter((item) => item.type === "ammunition")
     .map((item) => {
       const system = item.system as AmmunitionRow["system"] & { abbreviation: string };
-      return { id: item.id, name: displayName(item), img: item.img, system, abbreviation: ammunitionAbbreviation({ name: item.name, abbreviation: system.abbreviation }) };
+      return { id: item.id, name: displayName(item), img: item.img, system, abbreviation: ammunitionAbbreviation(system) };
     })
     .sort(byName);
 }

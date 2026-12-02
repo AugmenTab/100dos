@@ -11,15 +11,14 @@ import {
 
 describe("ammunitionAbbreviation", () => {
   it("prefers the authored abbreviation", () => {
-    expect(ammunitionAbbreviation({ name: "Armor Piercing", abbreviation: "AP" })).toBe("AP");
+    expect(ammunitionAbbreviation({ abbreviation: "AP" })).toBe("AP");
   });
 
-  it("falls back to up to three initials, then ?", () => {
-    expect(ammunitionAbbreviation({ name: "full metal jacket round" })).toBe("FMJ");
-    expect(ammunitionAbbreviation({ name: "[Sim 0] Tracer" })).toBe("S0T");
-    expect(ammunitionAbbreviation({ name: "(armor-piercing)" })).toBe("A");
-    expect(ammunitionAbbreviation({ name: "" })).toBe("?");
-    expect(ammunitionAbbreviation(undefined)).toBe("?");
+  it("treats a missing or blank Abbreviation as S, for Standard, whatever the name", () => {
+    expect(ammunitionAbbreviation({ abbreviation: "" })).toBe("S");
+    expect(ammunitionAbbreviation({ abbreviation: "   " })).toBe("S");
+    expect(ammunitionAbbreviation({})).toBe("S");
+    expect(ammunitionAbbreviation(undefined)).toBe("S");
   });
 });
 

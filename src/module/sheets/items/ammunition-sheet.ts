@@ -1,5 +1,5 @@
 import type { AmmunitionData } from "../../items/ammunition.js";
-import { ammunitionAbbreviation } from "../../items/ammunition-snapshot.js";
+import { STANDARD_AMMUNITION_ABBREVIATION } from "../../items/ammunition-snapshot.js";
 import { summarizeOverrides } from "../../items/overrides.js";
 import { PhysicalItemSheet } from "./physical-item-sheet.js";
 
@@ -20,7 +20,7 @@ export class AmmunitionItemSheet extends PhysicalItemSheet {
     return {
       ...(await super._prepareContext(options)),
       ammunition: {
-        abbreviationFallback: ammunitionAbbreviation({ name: this.item.name }),
+        abbreviationFallback: STANDARD_AMMUNITION_ABBREVIATION,
         overridesSummary: summarizeOverrides(system.attackOverrides, (key) => game.i18n.localize(key)),
       },
     };

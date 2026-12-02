@@ -53,19 +53,15 @@ export function snapshotAmmunition(item: AmmunitionSource): AmmunitionSnapshot {
   };
 }
 
+// Ammunition with no authored Abbreviation is Standard ammunition.
+export const STANDARD_AMMUNITION_ABBREVIATION = "S";
+
 // The compact label for ammunition in a sequence: the authored
-// abbreviation, else the initials of the formal name (up to three; each
-// word's first letter or digit, so punctuation never becomes an initial),
-// else "?".
-export function ammunitionAbbreviation(ammunition: { name?: string | null; abbreviation?: string } | undefined | null): string {
+// Abbreviation, else "S" for Standard. (Abbreviation has other uses; the
+// Workbench is one reader of it.)
+export function ammunitionAbbreviation(ammunition: { abbreviation?: string } | undefined | null): string {
   const authored = ammunition?.abbreviation?.trim() ?? "";
-  if (authored !== "") return authored;
-  const initials = (ammunition?.name ?? "")
-    .split(/\s+/u)
-    .map((word) => word.match(/[\p{L}\p{N}]/u)?.[0]?.toUpperCase() ?? "")
-    .join("")
-    .slice(0, 3);
-  return initials || "?";
+  return authored !== "" ? authored : STANDARD_AMMUNITION_ABBREVIATION;
 }
 
 // ── Identity ─────────────────────────────────────────────────────────────

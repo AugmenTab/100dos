@@ -258,7 +258,7 @@ export function workbenchContext(view: InventoryView, targetId: string, draft: D
     .map((stack) => ({
       id: stack.id,
       name: stack.name,
-      abbreviation: ammunitionAbbreviation({ name: stack.name, abbreviation: stack.system.abbreviation }),
+      abbreviation: ammunitionAbbreviation(stack.system),
       caliber: stack.system.caliber,
       quantity: stack.system.quantity,
       fill: magazine?.system.storage.type === "tank" ? control(planFill(view, magazine.id, stack.id)) : null,
