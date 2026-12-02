@@ -781,6 +781,76 @@ input[type="range"].dos100-slider--fill-right {
   }
 }
 
+/* The typed Overrides editor: one row per target, with the operation
+   and value side by side; the non-numeric targets span both. */
+.override-editor-dialog {
+  .window-content {
+    padding: 0.75rem;
+  }
+
+  .dos100-override-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+
+    /* Fixed layout, so the header's column widths hold: dense-table's
+       shrink-to-fit cells would otherwise squeeze the value column. */
+    table {
+      table-layout: fixed;
+      width: 100%;
+    }
+
+    td {
+      vertical-align: middle;
+      white-space: normal;
+    }
+
+    td:not(.dense-table-flexible) {
+      > select,
+      > input[type="text"] {
+        width: 100%;
+        box-sizing: border-box;
+      }
+    }
+
+    /* Operation and value columns: wide enough for "Inherit" and a formula. */
+    thead th:nth-child(2) {
+      width: 9rem;
+    }
+
+    thead th:nth-child(3) {
+      width: 14rem;
+    }
+
+    fieldset.dos100-inline {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem 0.75rem;
+      border: none;
+      margin: 0;
+      padding: 0;
+
+      > label {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        white-space: nowrap;
+      }
+    }
+
+    .dos100-hint {
+      margin: 0.25rem 0 0;
+    }
+
+    footer {
+      display: flex;
+      gap: 0.5rem;
+      justify-content: flex-end;
+      padding-top: 0.25rem;
+    }
+  }
+}
+
 .damage-type-dialog {
   .window-content {
     padding: 0.75rem;

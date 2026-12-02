@@ -35,7 +35,7 @@ export class OverrideEditorDialog extends PromptDialog<AttackOverrides | null> {
 
   static override DEFAULT_OPTIONS = {
     classes: ["dos100", "override-editor-dialog"],
-    position: { width: 520 },
+    position: { width: 640 },
     window: { title: "DOS100.overrides.editor.title" },
     actions: {
       saveOverrides: OverrideEditorDialog.prototype._onSave,
