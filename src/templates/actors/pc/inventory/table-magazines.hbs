@@ -17,7 +17,9 @@
       </thead>
       <tbody>
         {{#each rows}}
-          <tr data-item-row="{{this.id}}"{{#if this.weapon}} class="dos100-installed"{{/if}}>
+          {{!-- A locked internal Magazine travels only with its Weapon. --}}
+          <tr data-item-row="{{this.id}}"{{#unless this.locked}} data-item-id="{{this.id}}"{{/unless}}
+            class="{{#if this.weapon}}dos100-installed{{/if}}{{#unless this.locked}} draggable{{/unless}}">
             <td class="dense-table-flexible">
               <div class="dense-table-name-inner">
                 <img class="dense-table-item-img" src="{{this.img}}" alt="" />

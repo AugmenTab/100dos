@@ -15,7 +15,7 @@
       </thead>
       <tbody>
         {{#each rows}}
-          <tr data-item-row="{{this.id}}">
+          <tr data-item-row="{{this.id}}" class="draggable" data-item-id="{{this.id}}">
             <td class="dense-table-flexible">
               <div class="dense-table-name-inner">
                 <img class="dense-table-item-img" src="{{this.img}}" alt="" />
@@ -23,12 +23,7 @@
               </div>
             </td>
             {{> "systems/100dos/templates/actors/pc/inventory/physical-cells.hbs"}}
-            <td>
-              {{#if this.hasWorkbench}}
-                <button type="button" class="icon-button" data-action="openWorkbench" data-item-id="{{this.id}}" aria-label="{{localize "DOS100.workbench.openFor" name=this.name}}"><i class="fa-solid fa-screwdriver-wrench" inert></i></button>
-              {{/if}}
-              {{> "systems/100dos/templates/actors/pc/inventory/row-controls.hbs"}}
-            </td>
+            <td>{{> "systems/100dos/templates/actors/pc/inventory/row-controls.hbs"}}</td>
           </tr>
         {{else}}
           <tr><td colspan="6" class="dense-table-empty-state">{{empty}}</td></tr>

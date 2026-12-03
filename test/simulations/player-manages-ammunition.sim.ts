@@ -4,7 +4,7 @@
 // doesn't exist yet, so the rounds a fight would spend are spent through
 // the API, in a beat that says so.
 import { type Locator } from "@playwright/test";
-import { PcSheetView } from "./support/sheets.js";
+import { ItemSheetView, PcSheetView } from "./support/sheets.js";
 import { expect, test } from "./support/table.js";
 
 type Item = { name: string; type: string; system: Record<string, unknown> };
@@ -57,8 +57,18 @@ test("a player loads, swaps and replenishes Magazines between fights", async ({ 
   let inventory!: Locator;
   const workbench = table.page.locator(".ammunition-workbench");
 
+  // A Magazine's Workbench opens from its Inventory row; the rifle's from
+  // its own sheet (until the Combat tab gives Weapons a quicker way).
   const openWorkbench = async (name: string): Promise<void> => {
-    await inventory.getByRole("button", { name: `Ammunition Workbench: ${name}` }).click();
+    if (name === rifle) {
+      await inventory.getByRole("button", { name: `Edit ${rifle}`, exact: true }).click();
+      const sheet = new ItemSheetView(table, await table.ownedItemSheet(hero, rifle));
+      const details = await sheet.tab("details");
+      await details.getByRole("button", { name: "Ammunition Workbench", exact: true }).click();
+      await table.close(sheet.root);
+    } else {
+      await inventory.getByRole("button", { name: `Ammunition Workbench: ${name}` }).click();
+    }
     await expect(workbench).toHaveCount(1);
   };
   const closeWorkbench = async (): Promise<void> => table.close(workbench);

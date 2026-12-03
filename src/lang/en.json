@@ -1115,8 +1115,7 @@
         "toggleCarried": "Toggle Carried: {name}",
         "toggleEquipped": "Toggle Equipped: {name}",
         "increaseQuantity": "Increase Quantity: {name}",
-        "decreaseQuantity": "Decrease Quantity: {name}",
-        "gift": "Gift: {name}"
+        "decreaseQuantity": "Decrease Quantity: {name}"
       },
       "bodySlot": {
         "armor": "Armor"

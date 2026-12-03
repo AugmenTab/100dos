@@ -203,10 +203,11 @@ special rule or opposed test (see §4).
   duplicate and delete.
 - Weapons, Ammunition and Magazines tables: ammunition status, quantity
   −/+, where a Magazine is installed, and the Ammunition Workbench (from a
-  Weapon or a Magazine). Deleting a loaded Magazine or internal Weapon
-  offers Unload & Delete or Delete with Contents; a Weapon dropped on
-  another Actor is copied with its Magazine. Copying isn't transferring:
-  gifting and trading aren't implemented.
+  Weapon's sheet or a Magazine's row). Deleting a loaded Magazine or
+  internal Weapon offers Unload & Delete or Delete with Contents. Inventory
+  rows drag to another Actor, and a Weapon dropped there is copied with its
+  Magazine. Copying isn't transferring: gifting and trading aren't
+  implemented, and gifting is to be planned as its own feature.
 - An encumbrance band display (`encumbranceBands()`, tested). It renders
   from values nothing sets, so in practice the bars are empty (§4).
 
@@ -233,7 +234,7 @@ special rule or opposed test (see §4).
 | Record → XP / Finances | Ledgers display, but there's no Add-transaction modal and no delete. XP rows are only ever appended by Skill, Education and Ability XP prompts. **Finance rows have no creation path at all.** |
 | Combat, Medical, Settings, Spells | Placeholder pages ("This page doesn't have any content yet"). `spellSources` is an empty tab group extension point. |
 | Features | Templates, Abilities, Traits and Miscellaneous tables render owned Items. The Template Add button creates a blank Template and opens it; the Ability, Trait and Miscellaneous Add buttons are inert (no add flow, no Miscellaneous Item type). Row roll icons are inert. |
-| Inventory | Equipment, Consumables, Miscellaneous and Containers tables render permanently empty (no such Item types). Row roll and gift/transfer buttons are inert. |
+| Inventory | Equipment, Consumables, Miscellaneous and Containers tables render permanently empty (no such Item types). Row roll buttons are inert. There is no gift control; gifting is a possible future feature. |
 | Skills / Educations | Description popups and roll buttons are inert. |
 | Effects | Each status's rules/journal icon is inert. |
 | Armor / Gear Item sheets | Header only (image and name). None of their fields, including their Actions, can be edited from their own sheet. |

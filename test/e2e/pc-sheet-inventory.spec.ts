@@ -158,12 +158,13 @@ test("Armor rows render Carried/Equipped toggles, quantity suffix, and depleted 
     )
     .toBe(false);
 
-  // Increase/decrease/gift stay visually present but inert; edit/duplicate/
-  // delete are the only functional Commands in this wireframe pass.
+  // Increase/decrease stay visually present but inert; edit/duplicate/
+  // delete are the only functional Commands in this wireframe pass. There
+  // is no gift control: gifting is a possible future feature.
   const commands = leatherRow.locator("td").last();
   await expect(commands.locator(".fa-plus")).toHaveAttribute("inert", "");
   await expect(commands.locator(".fa-minus")).toHaveAttribute("inert", "");
-  await expect(commands.locator(".fa-gift")).toHaveAttribute("inert", "");
+  await expect(commands.locator(".fa-gift")).toHaveCount(0);
   await expect(commands.locator('[data-action="editItem"]')).toHaveCount(1);
   await expect(commands.locator('[data-action="duplicateItem"]')).toHaveCount(1);
   await expect(commands.locator('[data-action="deleteItem"]')).toHaveCount(1);

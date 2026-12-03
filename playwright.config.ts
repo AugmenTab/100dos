@@ -29,6 +29,20 @@ export default defineConfig({
     {
       name: "chromium",
       testDir: "test/e2e",
+      testIgnore: "**/world-migration.spec.ts",
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
+      // Writes Phase 01 documents through the raw socket. Every client
+      // already connected builds them from the broadcast, where legacy
+      // Items can be dropped; later updates to those Items then throw
+      // "reading '_source'" in whichever unrelated test is running on that
+      // client. Real Phase 01 data only ever loads at world launch, so this
+      // runs alone, after everything else.
+      name: "world-migration",
+      testDir: "test/e2e",
+      testMatch: "**/world-migration.spec.ts",
+      dependencies: ["chromium", "simulations"],
       use: { ...devices["Desktop Chrome"] },
     },
     {

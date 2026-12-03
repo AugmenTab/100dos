@@ -17,7 +17,6 @@ export type WeaponRow = {
   name: string;
   img: string;
   system: Physical;
-  hasWorkbench: boolean;
 };
 
 export type AmmunitionRow = {
@@ -52,18 +51,12 @@ function weaponsOf(items: InventoryItem[]): { id: string; name: string; system: 
 
 // Weapons by name. The inventory lists Items as what they are, so a
 // nickname (used in play) never stands in for the name here, and a
-// duplicate's "(Copy)" always shows. Their ammunition is shown on the
-// Combat tab, not here; the Workbench opens for any that use it.
+// duplicate's "(Copy)" always shows. What a Weapon is loaded with, and
+// how it is worked on, belongs to the Combat tab.
 export function weaponRows(items: InventoryItem[]): WeaponRow[] {
   return items
     .filter((item) => item.type === "weapon")
-    .map((item) => ({
-      id: item.id,
-      name: item.name,
-      img: item.img,
-      system: item.system as Physical,
-      hasWorkbench: (item.system as { ammunition: WeaponAmmunition }).ammunition.type !== "none",
-    }))
+    .map((item) => ({ id: item.id, name: item.name, img: item.img, system: item.system as Physical }))
     .sort(byName);
 }
 

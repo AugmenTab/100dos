@@ -166,11 +166,26 @@ export class Dos100Item extends Item {
         return;
       case "instantiate": {
         if (ammunition.type !== "internal") return;
-        const [magazine] = await actor.createEmbeddedDocuments("Item", [internalMagazineCreateData(this.name, ammunition.magazine)]);
+        const data = internalMagazineCreateData(this.name, ammunition.magazine);
+        const copiedName = this._duplicatedMagazineName();
+        if (copiedName) data.name = copiedName;
+        const [magazine] = await actor.createEmbeddedDocuments("Item", [data]);
         if (magazine) await this.update({ "system.ammunition.magazineId": magazine.id });
         return;
       }
     }
+  }
+
+  // A Weapon duplicated on its own Actor names its new internal Magazine
+  // as a copy of the original's ("Tube (Copy)"), as the Weapon itself is.
+  // A Weapon arriving from elsewhere names it from its definition.
+  private _duplicatedMagazineName(): string | null {
+    const sourceUuid = this._stats?.duplicateSource;
+    const source = sourceUuid ? fromUuidSync<Item>(sourceUuid) : null;
+    if (!source || source.actor !== this.actor) return null;
+    const magazineId = installedMagazineId((source.system as { ammunition: WeaponAmmunition }).ammunition);
+    const original = magazineId ? this.actor?.items.get(magazineId) : undefined;
+    return original ? game.i18n.format("DOCUMENT.CopyOf", { name: original.name }) : null;
   }
 
   // Refuses edits that would silently destroy a Magazine's contents:

@@ -111,9 +111,18 @@ test("Weapons, Ammunition and Magazines show their names, and where each Magazin
   await expect(page.getByText("Betty")).toHaveCount(0);
   // Ammunition status belongs to the Combat tab, not the Inventory.
   await expect(weapons.locator("[data-ammunition-status]")).toHaveCount(0);
-  // Only Weapons that hold ammunition offer the Workbench.
-  await expect(weapons.locator('[data-item-row="w3"] [data-action="openWorkbench"]')).toHaveCount(0);
-  await expect(weapons.locator('[data-item-row="w1"] [data-action="openWorkbench"]')).toHaveCount(1);
+  // Weapons are worked on from their sheet (and later the Combat tab).
+  await expect(weapons.locator('[data-action="openWorkbench"]')).toHaveCount(0);
+
+  // Rows drag to other Actors through Foundry's ActorSheetV2, which drags
+  // `.draggable` elements by their data-item-id. A locked internal
+  // Magazine only travels with its Weapon.
+  for (const id of ["w1", "a1", "m1"]) {
+    await expect(page.locator(`[data-item-row="${id}"]`), id).toHaveClass(/\bdraggable\b/);
+    await expect(page.locator(`[data-item-row="${id}"]`), id).toHaveAttribute("data-item-id", id);
+  }
+  await expect(page.locator('[data-item-row="m2"]')).not.toHaveClass(/\bdraggable\b/);
+  await expect(page.locator('[data-item-row="m2"]')).not.toHaveAttribute("data-item-id", /./);
 
   const magazines = page.getByRole("region", { name: "Magazines" });
   await expect(magazines.locator('[data-item-row="m1"] [data-installed-in]')).toContainText("MA5B Assault Rifle");

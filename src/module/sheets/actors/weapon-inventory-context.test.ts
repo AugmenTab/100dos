@@ -15,10 +15,8 @@ const items: InventoryItem[] = [
 ];
 
 describe("weaponRows", () => {
-  it("shows names, never nicknames, and a Workbench only for Weapons that use ammunition", () => {
-    const rows = weaponRows(items);
-    expect(rows.map((r) => r.name)).toEqual(["Club", "Rifle", "Shotgun"]);
-    expect(rows.map((r) => r.hasWorkbench)).toEqual([false, true, true]);
+  it("shows names, never nicknames", () => {
+    expect(weaponRows(items).map((r) => r.name)).toEqual(["Club", "Rifle", "Shotgun"]);
   });
 });
 

@@ -140,6 +140,9 @@ test("an internal-storage Weapon owns a locked Magazine through creation, duplic
   // The copy is named and identified as one, as Foundry's own Duplicate does.
   const identifiers = items.filter((i) => i.type === "weapon").map((w) => [w.name, w.system["identifier"]]);
   expect(identifiers).toEqual(expect.arrayContaining([["[E2E] Shotgun", "e2eShotgun"], ["[E2E] Shotgun (Copy)", "e2eShotgunCopy"]]));
+  // So is its new internal Magazine, named from the original's Magazine.
+  await expect.poll(async () => (await inventory(page, actorId)).filter((i) => i.type === "magazine").map((m) => m.name).sort())
+    .toEqual(["[E2E] Shotgun", "[E2E] Shotgun (Copy)"]);
 
   // The Magazines table marks them locked: no Delete control.
   const magazines = sheet.getByRole("region", { name: "Magazines" });
@@ -171,7 +174,13 @@ test("the Workbench installs a Magazine, Refills it from a confirmed pattern, an
   const sheetId = await openPcSheet(page, actorId);
   const sheet = page.locator(`#${sheetId}`);
   await sheet.locator('[role="tab"][data-group="primary"][data-tab="inventory"]').click();
-  await sheet.getByRole("region", { name: "Weapons" }).locator(`[data-item-row="${ids["[E2E] Rifle"]}"] [data-action="openWorkbench"]`).click();
+  // A Weapon's Workbench opens from its own sheet; the Inventory row has none.
+  await expect(sheet.getByRole("region", { name: "Weapons" }).locator('[data-action="openWorkbench"]')).toHaveCount(0);
+  const rifleSheet = page.locator(`#${await openItemSheet(page, actorId, ids["[E2E] Rifle"]!)}`);
+  await openTab(rifleSheet, "details");
+  await rifleSheet.locator('[data-action="openWorkbench"]').click();
+  await rifleSheet.locator('.window-header [data-action="close"]').click();
+  await expect(rifleSheet).toHaveCount(0);
 
   const workbench = page.locator(".ammunition-workbench");
   await expect(workbench.locator("[data-workbench-empty]")).toBeVisible();
@@ -216,4 +225,8 @@ test("the Workbench installs a Magazine, Refills it from a confirmed pattern, an
   expect(quantity(items, "[E2E] FMJ")).toBe(40);
   expect(items.find((i) => i.id === ids["[E2E] Tracer"])?.system["quantity"]).toBe(2);
   expect(linkOf(items, "[E2E] Rifle")).toBe(ids["[E2E] Box"]);
+
+  // Leave nothing open over the sidebar for the next test on this worker.
+  await workbench.locator('.window-header [data-action="close"]').click();
+  await expect(workbench).toHaveCount(0);
 });

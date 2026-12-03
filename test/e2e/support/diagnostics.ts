@@ -32,7 +32,8 @@ export const test = base.extend<{ diagnostics: void }>({
           consoleErrors.push({ type: msg.type(), text: msg.text() });
       };
       const onPageError = (err: Error): void => {
-        pageErrors.push(err.message);
+        // The stack names the code that threw; the message alone rarely does.
+        pageErrors.push(err.stack ?? err.message);
       };
       const onRequestFailed = (request: Request): void => {
         if (request.url().includes("/systems/100dos/")) {

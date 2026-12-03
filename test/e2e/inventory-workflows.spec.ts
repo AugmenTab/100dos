@@ -101,7 +101,7 @@ test("the Workbench reorders a draft pattern by drag-and-drop, persists nothing 
   }, { actorId, rifleId: ids["[E2E] Rifle"]!, boxId: ids["[E2E] Box"]! });
 
   const sheet = await inventoryTab(page, actorId);
-  await sheet.getByRole("region", { name: "Weapons" }).locator(`[data-item-row="${ids["[E2E] Rifle"]}"] [data-action="openWorkbench"]`).click();
+  await sheet.getByRole("region", { name: "Magazines" }).locator(`[data-item-row="${ids["[E2E] Box"]}"] [data-action="openWorkbench"]`).click();
   const bench = workbench(page, ids["[E2E] Box"]!);
 
   // Draft F×2, T×1, then drag the Tracer row above the FMJ row.

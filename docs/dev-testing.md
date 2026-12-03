@@ -94,6 +94,16 @@ sidebar onward and run with the E2E suite (alone with
 [ADR 0001](adr-0001-player-simulations.md) for the technique, the philosophy
 and the catalog of journeys, including the ones still waiting on features.
 
+## The world-migration test
+
+`test/e2e/world-migration.spec.ts` is its own Playwright project,
+`world-migration`, which runs after `chromium` and `simulations` finish. It
+writes Phase 01 documents through the raw socket, and every client already
+connected builds them from the broadcast. Legacy Items can be dropped there,
+and later updates to them would then fail an unrelated test with "reading
+'_source'". Running it alone with `--project=world-migration` also runs the
+projects it depends on; add `--no-deps` to skip them.
+
 ## Future automated coverage
 
 Move a checklist item above into `test/e2e/` once its sheet grows real
