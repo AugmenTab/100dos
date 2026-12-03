@@ -47,6 +47,7 @@ interface E2EActorDocument {
     get(id: string): E2EItemDocument | undefined;
     getName(name: string): E2EItemDocument | undefined;
     map<T>(fn: (item: E2EItemDocument) => T): T[];
+    filter(fn: (item: E2EItemDocument) => boolean): E2EItemDocument[];
   };
   getFlag(scope: string, key: string): unknown;
   update(data: Record<string, unknown>): Promise<unknown>;
@@ -85,12 +86,43 @@ declare const User: {
 };
 
 declare const CONST: {
-  USER_ROLES: { GAMEMASTER: number };
+  USER_ROLES: { GAMEMASTER: number; PLAYER: number };
+  DOCUMENT_OWNERSHIP_LEVELS: { OWNER: number };
 };
+
+// The system's inventory API (game.dos100.inventory), typed only as far
+// as specs use it; results are inspected structurally.
+interface E2EPlanResult {
+  ok: boolean;
+  error?: { reason: string; detail?: string };
+  value?: unknown;
+}
+
+interface E2EInventoryView {
+  ammunition: { id: string; system: { quantity: number } }[];
+  magazines: { id: string }[];
+}
+
+interface E2EInventoryApi {
+  view(actor: E2EActorDocument): E2EInventoryView;
+  submit(actor: E2EActorDocument, plan: unknown, label: string): Promise<E2EPlanResult>;
+  undoLast(actor: E2EActorDocument): Promise<E2EPlanResult>;
+  history(actorId: string): unknown[];
+  snapshot(view: unknown): unknown;
+  planners: {
+    planRefill(view: E2EInventoryView, magazineId: string, pattern: { snapshot: unknown; quantity: number }[]): E2EPlanResult;
+  };
+  testing: {
+    setExecutorMode(mode: "auto" | "local"): void;
+    setExecutorUser(userId: string | null): void;
+    setCommitBarrier(barrier: (() => Promise<void>) | null): void;
+  };
+}
 
 declare const game: {
   ready: boolean;
   system: { id: string };
+  dos100: { inventory: E2EInventoryApi };
   user?: { id: string; isGM: boolean; name: string };
   users: E2EUserDocument[];
   actors: {
@@ -124,14 +156,18 @@ declare const ui: {
 };
 
 interface E2EApplication {
+  readonly element: HTMLElement | null;
   setPosition(position: { width?: number; height?: number; left?: number; top?: number }): void;
+  close(): Promise<unknown>;
 }
 
 declare const foundry: {
   utils: { randomID(): string };
+  documents: { modifyBatch(operations: object[]): Promise<unknown[][]> };
   applications: {
     instances: {
       get(id: string): E2EApplication | undefined;
+      values(): IterableIterator<E2EApplication>;
     };
   };
 };

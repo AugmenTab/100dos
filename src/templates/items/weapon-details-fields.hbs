@@ -1,0 +1,204 @@
+{{#with weapon as |weapon|}}
+<div class="dos100-weapon-details">
+
+  <div class="dos100-form-group">
+    <label for="{{@root.sheetId}}-nickname">{{localize "DOS100.item.nickname"}}</label>
+    <input type="text" id="{{@root.sheetId}}-nickname" name="system.nickname" value="{{@root.item.system.nickname}}" placeholder="{{@root.item.name}}" />
+  </div>
+
+  {{!-- Category and Type are dependent: the Type list is the Category's,
+        and choosing a Category keeps or resets the Type in one write. --}}
+  <div class="dos100-form-group">
+    <label for="{{@root.sheetId}}-category">{{localize "DOS100.weapon.category.label"}}</label>
+    <select id="{{@root.sheetId}}-category" data-weapon-category>
+      {{#each weapon.categoryOptions}}
+        <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{localize this.labelKey}}</option>
+      {{/each}}
+    </select>
+  </div>
+  <div class="dos100-form-group">
+    <label for="{{@root.sheetId}}-type">{{localize "DOS100.weapon.type.label"}}</label>
+    <select id="{{@root.sheetId}}-type" data-weapon-type>
+      {{#each weapon.typeOptions}}
+        <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{localize this.labelKey}}</option>
+      {{/each}}
+    </select>
+  </div>
+  <div class="dos100-form-group">
+    <label for="{{@root.sheetId}}-wielding">{{localize "DOS100.weapon.wielding.label"}}</label>
+    <select id="{{@root.sheetId}}-wielding" name="system.wielding">
+      {{#each weapon.wieldingOptions}}
+        <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{localize this.labelKey}}</option>
+      {{/each}}
+    </select>
+  </div>
+
+  <div class="dos100-form-group">
+    <label for="{{@root.sheetId}}-vwp">{{localize "DOS100.weapon.vehicleWeaponPoints"}}</label>
+    <input type="number" id="{{@root.sheetId}}-vwp" name="system.vehicleWeaponPoints" value="{{@root.item.system.vehicleWeaponPoints}}" min="0" step="1" placeholder="—" />
+  </div>
+
+  <fieldset class="dos100-rails">
+    <legend class="eyebrow-label">{{localize "DOS100.weapon.rails.label"}}</legend>
+    <label class="dos100-item-checkbox">
+      <input type="checkbox" data-toggle-rails {{#if weapon.rails.enabled}}checked{{/if}} />
+      {{localize "DOS100.weapon.rails.enabled"}}
+    </label>
+    {{#if weapon.rails.enabled}}
+      <div class="dos100-rails-grid">
+        {{#each weapon.rails.locations}}
+          <label class="dos100-rail">
+            <span>{{localize this.labelKey}}</span>
+            <input type="number" name="system.rails.{{this.id}}" value="{{this.value}}" min="0" step="1" />
+          </label>
+        {{/each}}
+      </div>
+    {{/if}}
+    {{#if weapon.rails.canSuggest}}
+      <button type="button" class="dos100-button-secondary" data-action="suggestRails">{{localize "DOS100.weapon.rails.suggest"}}</button>
+    {{/if}}
+  </fieldset>
+
+  <fieldset class="dos100-weapon-range">
+    <legend class="eyebrow-label">{{localize "DOS100.weapon.range.label"}}</legend>
+    <label class="dos100-item-checkbox">
+      <input type="checkbox" data-toggle-optimal {{#if weapon.range.hasOptimal}}checked{{/if}} />
+      {{localize "DOS100.weapon.range.optimal"}}
+    </label>
+    {{#if weapon.range.hasOptimal}}
+      <div class="dos100-form-group">
+        <label for="{{@root.sheetId}}-range-min">{{localize "DOS100.weapon.range.optimalValue"}}</label>
+        <div>
+          <input type="text" id="{{@root.sheetId}}-range-min" name="system.range.optimal.min" value="{{weapon.range.min}}"
+            placeholder="{{localize "DOS100.weapon.range.min"}}" aria-label="{{localize "DOS100.weapon.range.min"}}" />
+          <span aria-hidden="true">–</span>
+          <input type="text" id="{{@root.sheetId}}-range-max" name="system.range.optimal.max" value="{{weapon.range.max}}"
+            placeholder="{{localize "DOS100.weapon.range.max"}}" aria-label="{{localize "DOS100.weapon.range.max"}}" />
+        </div>
+      </div>
+    {{/if}}
+    <label class="dos100-item-checkbox">
+      <input type="checkbox" data-toggle-reach {{#if weapon.range.hasReach}}checked{{/if}} />
+      {{localize "DOS100.weapon.range.reach"}}
+    </label>
+    {{#if weapon.range.hasReach}}
+      <div class="dos100-form-group">
+        <label for="{{@root.sheetId}}-reach">{{localize "DOS100.weapon.range.reachValue"}}</label>
+        <input type="text" id="{{@root.sheetId}}-reach" name="system.range.reach" value="{{weapon.range.reach}}" />
+      </div>
+    {{/if}}
+  </fieldset>
+
+  <fieldset class="dos100-weapon-ammunition">
+    <legend class="eyebrow-label">{{localize "DOS100.weapon.ammunition.label"}}</legend>
+    <div class="dos100-form-group">
+      <label for="{{@root.sheetId}}-ammo-type">{{localize "DOS100.weapon.ammunition.type"}}</label>
+      <select id="{{@root.sheetId}}-ammo-type" data-ammunition-type {{#if weapon.ammunition.status.magazine}}disabled data-tooltip="{{localize "DOS100.weapon.ammunition.typeLocked"}}"{{/if}}>
+        {{#each weapon.ammunition.typeOptions}}
+          <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{localize this.labelKey}}</option>
+        {{/each}}
+      </select>
+    </div>
+
+    {{!-- The internal Magazine definition is authored only while the
+          Weapon is unowned. Once owned, the actual Magazine (below) is
+          authoritative and is edited on its own sheet. --}}
+    {{#with weapon.ammunition.internal as |internal|}}
+      <div data-internal-definition>
+        <div class="dos100-form-group">
+          <label for="{{@root.sheetId}}-int-name">{{localize "DOS100.weapon.ammunition.internalName"}}</label>
+          <input type="text" id="{{@root.sheetId}}-int-name" name="system.ammunition.magazine.name" value="{{internal.name}}" placeholder="{{@root.item.name}}" />
+        </div>
+        <div class="dos100-form-group">
+          <label for="{{@root.sheetId}}-int-caliber">{{localize "DOS100.ammunition.caliber"}}</label>
+          <input type="text" id="{{@root.sheetId}}-int-caliber" name="system.ammunition.magazine.caliber" value="{{internal.caliber}}" />
+        </div>
+        <div class="dos100-form-group">
+          <label for="{{@root.sheetId}}-int-capacity">{{localize "DOS100.magazine.capacity"}}</label>
+          <input type="number" id="{{@root.sheetId}}-int-capacity" name="system.ammunition.magazine.capacity" value="{{internal.capacity}}" min="1" step="1" />
+        </div>
+        <div class="dos100-form-group">
+          <label for="{{@root.sheetId}}-int-storage">{{localize "DOS100.magazine.storage.type"}}</label>
+          <select id="{{@root.sheetId}}-int-storage" name="system.ammunition.magazine.storageType">
+            {{#each internal.storageOptions}}
+              <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{localize this.labelKey}}</option>
+            {{/each}}
+          </select>
+        </div>
+      </div>
+    {{/with}}
+    {{#if weapon.ammunition.internalMissing}}
+      <p class="dos100-hint" data-internal-missing>{{localize "DOS100.weapon.ammunition.internalMissing"}}</p>
+    {{/if}}
+
+    {{#with weapon.ammunition.detachable as |detachable|}}
+      <div class="dos100-form-group">
+        <label for="{{@root.sheetId}}-det-caliber">{{localize "DOS100.ammunition.caliber"}}</label>
+        <input type="text" id="{{@root.sheetId}}-det-caliber" name="system.ammunition.caliber" value="{{detachable.caliber}}" />
+      </div>
+      <div class="dos100-form-group">
+        <label for="{{@root.sheetId}}-det-families">{{localize "DOS100.weapon.ammunition.families"}}</label>
+        <input type="text" id="{{@root.sheetId}}-det-families" data-ammunition-families value="{{detachable.families}}" placeholder="{{localize "DOS100.weapon.ammunition.familiesHint"}}" />
+      </div>
+    {{/with}}
+
+    {{!-- Read from the actual Magazine; re-rendered when it changes. --}}
+    {{#with weapon.ammunition.status.magazine as |magazine|}}
+      <div class="dos100-installed-magazine" data-installed-magazine>
+        <div class="dos100-form-group">
+          <span>{{localize "DOS100.weapon.ammunition.installed"}}</span>
+          <div>
+            <a data-action="openMagazine" data-identifier="{{magazine.id}}" data-magazine-name>{{magazine.name}}</a>
+            <span data-magazine-count>{{magazine.count}} / {{magazine.capacity}}</span>
+          </div>
+        </div>
+        <div class="dos100-form-group">
+          <span>{{localize "DOS100.ammunition.caliber"}}</span>
+          <span data-magazine-caliber>{{magazine.caliber}}</span>
+        </div>
+        <div class="dos100-form-group">
+          <span>{{localize "DOS100.magazine.storage.type"}}</span>
+          <span data-magazine-storage>{{localize @root.weapon.ammunition.magazineStorageKey}}</span>
+        </div>
+      </div>
+    {{/with}}
+
+    {{!-- An installed Magazine implies an owned Weapon, so the row is only
+          ever needed when the Workbench can open. --}}
+    {{#if weapon.ammunition.canOpenWorkbench}}
+      <div class="dos100-button-row">
+        {{#with weapon.ammunition.status.magazine as |magazine|}}
+          <button type="button" class="dos100-button-secondary" data-action="openMagazine" data-identifier="{{magazine.id}}">
+            <i class="fa-solid fa-up-right-from-square" inert></i> {{localize "DOS100.weapon.ammunition.openMagazine"}}
+          </button>
+        {{/with}}
+        <button type="button" class="dos100-button-secondary" data-action="openWorkbench">
+          <i class="fa-solid fa-screwdriver-wrench" inert></i> {{localize "DOS100.workbench.open"}}
+        </button>
+      </div>
+    {{/if}}
+  </fieldset>
+
+  <fieldset class="dos100-reload">
+    <legend class="eyebrow-label">{{localize "DOS100.weapon.reloadTime.label"}}</legend>
+    <label class="dos100-item-checkbox">
+      <input type="checkbox" data-toggle-reload {{#if weapon.reloadTime.enabled}}checked{{/if}} />
+      {{localize "DOS100.weapon.reloadTime.enabled"}}
+    </label>
+    {{#if weapon.reloadTime.enabled}}
+      <label class="dos100-item-checkbox" data-tooltip="{{localize "DOS100.weapon.reloadTime.singleLoadingHint"}}">
+        <input type="checkbox" data-toggle-single-loading {{#if weapon.reloadTime.singleLoading}}checked{{/if}} />
+        {{localize "DOS100.weapon.reloadTime.singleLoading"}}
+      </label>
+      {{!-- A Single Loading Weapon reloads round by round: it has no base
+            time, and switching discards one rather than hiding it. --}}
+      {{#unless weapon.reloadTime.singleLoading}}
+        <div class="dos100-form-group">
+          <label for="{{@root.sheetId}}-reload">{{localize "DOS100.weapon.reloadTime.base"}}</label>
+          <input type="text" id="{{@root.sheetId}}-reload" name="system.reloadTime.base" value="{{weapon.reloadTime.base}}" />
+        </div>
+      {{/unless}}
+    {{/if}}
+  </fieldset>
+</div>
+{{/with}}

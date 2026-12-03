@@ -5,6 +5,7 @@ describe("ACTION_TYPES", () => {
   it("contains exactly the expected action types in order", () => {
     expect(Object.keys(ACTION_TYPES)).toEqual([
       "meleeAttack",
+      "naturalAttack",
       "rangedAttack",
       "thrownAttack",
       "healing",
@@ -52,10 +53,12 @@ describe("COST_HIDDEN_TYPES", () => {
 describe("RANGE_TYPES", () => {
   it("contains exactly the expected range types in order", () => {
     expect(Object.keys(RANGE_TYPES)).toEqual([
+      "weapon",
       "none",
       "personal",
       "touch",
       "melee",
+      "optimal",
       "meters",
       "special",
       "seeText",
@@ -322,7 +325,7 @@ describe("normalizeDamageTypes", () => {
 describe("ActionDamage", () => {
   it("defaults damage types to [UD]", () => {
     const damage: ActionDamage = {
-      dice: { count: 0, die: "d5" },
+      dice: { count: "0", die: "d5" },
       base: "",
       pierce: "",
       types: ["universal"],
@@ -331,20 +334,20 @@ describe("ActionDamage", () => {
     expect(damage.types).toEqual(["universal"]);
   });
 
-  it("dice count may be 0", () => {
+  it("dice count is a formula, and may be 0", () => {
     const damage: ActionDamage = {
-      dice: { count: 0, die: "d10" },
+      dice: { count: "0", die: "d10" },
       base: "8",
       pierce: "",
       types: ["universal"],
       specialDamageBonus: "",
     };
-    expect(damage.dice.count).toBe(0);
+    expect(damage.dice.count).toBe("0");
   });
 
   it("includes specialDamageBonus defaulting to empty string", () => {
     const damage: ActionDamage = {
-      dice: { count: 1, die: "d10" },
+      dice: { count: "1", die: "d10" },
       base: "",
       pierce: "",
       types: ["universal"],
@@ -355,7 +358,7 @@ describe("ActionDamage", () => {
 
   it("accepts a formula string for specialDamageBonus", () => {
     const damage: ActionDamage = {
-      dice: { count: 1, die: "d10" },
+      dice: { count: "1", die: "d10" },
       base: "",
       pierce: "",
       types: ["universal"],
@@ -381,8 +384,8 @@ describe("DamageRollContext", () => {
 describe("SPECIAL_RULES", () => {
   const ids = Object.keys(SPECIAL_RULES) as SpecialRuleId[];
 
-  it("contains exactly 31 entries", () => {
-    expect(ids).toHaveLength(31);
+  it("contains exactly 32 entries", () => {
+    expect(ids).toHaveLength(32);
   });
 
   it("has 17 valued rules", () => {
@@ -393,10 +396,10 @@ describe("SPECIAL_RULES", () => {
     }
   });
 
-  it("has 14 boolean rules", () => {
+  it("has 15 boolean rules", () => {
     const booleans = ids.filter(id => !SPECIAL_RULES[id].hasValue);
-    expect(booleans).toHaveLength(14);
-    for (const id of ["cauterize", "hardlight", "headshot", "homing", "kinetic", "longBarrel", "nonlethal", "penetrating", "singleUse", "slow", "spike", "spread", "sticky", "vehicleLock"] as SpecialRuleId[]) {
+    expect(booleans).toHaveLength(15);
+    for (const id of ["cauterize", "hardlight", "headshot", "homing", "kinetic", "longBarrel", "nonlethal", "penetrating", "shortRangePenalty", "singleUse", "slow", "spike", "spread", "sticky", "vehicleLock"] as SpecialRuleId[]) {
       expect(SPECIAL_RULES[id]?.hasValue, id).toBe(false);
     }
   });

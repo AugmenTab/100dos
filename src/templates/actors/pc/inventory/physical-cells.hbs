@@ -1,0 +1,14 @@
+<td>
+  <button type="button" class="icon-button" data-action="toggleItemCarried" data-item-id="{{this.id}}" aria-pressed="{{this.system.carried}}"
+    aria-label="{{localize "DOS100.inventory.table.toggleCarried" name=this.name}}">
+    {{#if this.system.carried}}<i class="fa-solid fa-check" inert></i>{{else}}<i class="fa-solid fa-times" inert></i>{{/if}}
+  </button>
+</td>
+<td>
+  <button type="button" class="icon-button" data-action="toggleItemEquipped" data-item-id="{{this.id}}" aria-pressed="{{this.system.equipped}}"
+    aria-label="{{localize "DOS100.inventory.table.toggleEquipped" name=this.name}}">
+    {{#if this.system.equipped}}<i class="fa-solid fa-check" inert></i>{{else}}<i class="fa-solid fa-times" inert></i>{{/if}}
+  </button>
+</td>
+<td class="dense-table-value">{{localizeNumber this.system.weight.actual.total}} {{localize "DOS100.inventory.table.weightUnit"}}</td>
+<td class="dense-table-value">{{localizeNumber this.system.weight.felt.total}} {{localize "DOS100.inventory.table.weightUnit"}}</td>

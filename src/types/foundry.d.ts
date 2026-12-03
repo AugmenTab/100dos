@@ -42,15 +42,28 @@ declare class FilePicker {
   browse(path?: string): Promise<unknown>;
 }
 
+declare class User {
+  readonly id: string;
+  readonly name: string;
+  readonly active: boolean;
+  readonly isGM: boolean;
+  // Sends a query registered in CONFIG.queries to this User's client and
+  // resolves its handler's result. Rejects when the handler throws, the
+  // timeout passes, or this User disconnects.
+  query(name: string, data: object, options?: { timeout?: number }): Promise<unknown>;
+}
+
 declare const game: Game;
 
 declare function fromUuid<T = unknown>(uuid: string): Promise<T | null>;
+declare function fromUuidSync<T = unknown>(uuid: string): T | null;
 
 declare const ui: {
   notifications?: {
     warn(message: string): void;
     error(message: string): void;
     info(message: string): void;
+    clear(): void;
   };
 };
 
@@ -116,6 +129,7 @@ declare class Actor {
   readonly img: string;
   readonly system: object;
   readonly items: Collection<Item>;
+  testUserPermission(user: User, permission: "NONE" | "LIMITED" | "OBSERVER" | "OWNER", options?: { exact?: boolean }): boolean;
   // Live Set of currently-active status ids, derived from this Actor's
   // embedded ActiveEffect documents — not our own Item type of the same
   // conceptual name. See status.ts.
@@ -127,9 +141,9 @@ declare class Actor {
   prepareData(): void;
   prepareBaseData(): void;
   prepareDerivedData(): void;
-  createEmbeddedDocuments(type: string, data: object[]): Promise<Item[]>;
-  updateEmbeddedDocuments(type: string, data: object[]): Promise<Item[]>;
-  deleteEmbeddedDocuments(type: string, ids: string[]): Promise<Item[]>;
+  createEmbeddedDocuments(type: string, data: object[], options?: Record<string, unknown>): Promise<Item[]>;
+  updateEmbeddedDocuments(type: string, data: object[], options?: Record<string, unknown>): Promise<Item[]>;
+  deleteEmbeddedDocuments(type: string, ids: string[], options?: Record<string, unknown>): Promise<Item[]>;
   readonly sheet: { render(force?: boolean): unknown } | null;
   update(data: Record<string, unknown>, options?: { render?: boolean }): Promise<unknown>;
   toggleStatusEffect(statusId: string, options?: { active?: boolean }): Promise<unknown>;
@@ -143,6 +157,8 @@ declare class Item {
   readonly name: string;
   readonly img: string;
   readonly system: object;
+  // Set by Foundry's Duplicate (clone with addSource) to the original's uuid.
+  readonly _stats: { duplicateSource: string | null };
   readonly actor: Actor | null;
   readonly sheet: { render(force?: boolean): unknown } | null;
   prepareData(): void;
@@ -160,8 +176,12 @@ declare class Item {
     user: unknown,
   ): Promise<boolean | void>;
   protected _onCreate(data: object, options: object, userId: string): void;
+  protected _preUpdate(changes: Record<string, unknown>, options: object, user: unknown): Promise<boolean | void>;
   protected _onUpdate(data: object, options: object, userId: string): void;
+  protected _preDelete(options: Record<string, unknown>, user: unknown): Promise<boolean | void>;
   protected _onDelete(options: object, userId: string): void;
+  // Validation across fields; runs on creation and on every update.
+  static validateJoint(data: Record<string, unknown>): void;
 }
 
 declare const CONFIG: {
@@ -174,6 +194,8 @@ declare const CONFIG: {
     dataModels: Record<string, typeof foundry.abstract.TypeDataModel>;
   };
   statusEffects: { id: string; name: string; img: string }[];
+  // Handlers for User#query, by name; `user` is the querying User.
+  queries: Record<string, (data: unknown, context: { user: User; timeout?: number }) => Promise<unknown>>;
 };
 
 
@@ -191,15 +213,31 @@ declare namespace foundry {
     function escapeHTML(value: unknown): string;
     function hasProperty(object: object, key: string): boolean;
     function setProperty(object: object, key: string, value: unknown): boolean;
+    function getProperty(object: object, key: string): unknown;
   }
   namespace abstract {
     class TypeDataModel {
       static defineSchema(): Record<string, foundry.data.fields.DataField>;
+      // Converts a source object from an older shape. Must return the source.
+      // Also runs on update diffs, which arrive with `partial: true`.
+      static migrateData(source: Record<string, unknown>, options?: { partial?: boolean }): Record<string, unknown>;
+      // The owning Document (an Item for Item system data).
+      readonly parent: Item;
+      prepareBaseData(): void;
+      prepareDerivedData(): void;
     }
   }
   namespace data {
     namespace operators {
       class ForcedDeletion {}
+      // Replaces an object value wholesale on update, instead of the default
+      // recursive merge. Used for discriminated unions whose variants have
+      // different fields.
+      class ForcedReplacement<T = unknown> {
+        // Phantom: carries the replaced value's type.
+        readonly value: T;
+        static create<T>(value: T): ForcedReplacement<T>;
+      }
     }
     namespace fields {
       class DataField {}
@@ -238,7 +276,14 @@ declare namespace foundry {
         );
       }
       class ObjectField extends DataField {
-        constructor(options?: { required?: boolean; nullable?: boolean; initial?: object | null });
+        // `validate` runs on the merged value of every write; throwing
+        // rejects the write.
+        constructor(options?: {
+          required?: boolean;
+          nullable?: boolean;
+          initial?: object | null | (() => object | null);
+          validate?: (value: unknown) => void | boolean;
+        });
       }
       class TypedObjectField extends ObjectField {
         constructor(element: DataField, options?: { required?: boolean; nullable?: boolean; initial?: object | null });
@@ -246,6 +291,10 @@ declare namespace foundry {
     }
   }
   namespace documents {
+    // Applies several Document operations as one request: all succeed or
+    // none do. Operations can't reference each other's results, so created
+    // ids are chosen up front (keepId).
+    function modifyBatch(operations: object[]): Promise<unknown[][]>;
     namespace collections {
       class Actors {
         static registerSheet(
@@ -288,6 +337,9 @@ declare namespace foundry {
         static TABS: Record<string, ApplicationTabsConfiguration>;
         get id(): string;
         get element(): HTMLElement;
+        get rendered(): boolean;
+        static RENDER_STATES: Readonly<Record<"ERROR" | "CLOSING" | "CLOSED" | "NONE" | "RENDERING" | "RENDERED", number>>;
+        get state(): number;
         tabGroups: Record<string, string | null>;
         render(force?: boolean, options?: Record<string, unknown>): Promise<this>;
         close(options?: Record<string, unknown>): Promise<this>;
@@ -308,6 +360,17 @@ declare namespace foundry {
         _onClickTab(event: PointerEvent): void;
         _onFirstRender(context: Record<string, unknown>, options: Record<string, unknown>): Promise<void>;
         _onDrop(event: DragEvent): void | Promise<void>;
+      }
+      class DialogV2 extends ApplicationV2 {
+        // Resolves true for Yes, false for No or a dismissal.
+        static confirm(config: { window?: { title?: string }; content?: string; rejectClose?: boolean }): Promise<boolean>;
+        // Resolves the chosen button's action, or null when dismissed.
+        static wait(config: {
+          window?: { title?: string };
+          content?: string;
+          buttons: { action: string; label: string; icon?: string; default?: boolean }[];
+          rejectClose?: boolean;
+        }): Promise<string | null>;
       }
       // Provides _renderHTML and _replaceHTML via PARTS-based Handlebars rendering.
       // Typed as identity (returns T) so that extends expressions remain simple.

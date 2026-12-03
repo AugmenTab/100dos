@@ -1,11 +1,12 @@
 import { type Dos100Item } from "../../documents/item.js";
-import { ACTION_TYPES, ATTACK_ACTION_TYPES, ATTACK_CHARACTERISTIC_DEFAULTS, ACTIVATION_TYPES, COST_HIDDEN_TYPES, DAMAGE_DICE, DAMAGE_TYPE_TAGS, DURATION_TYPES, DURATION_VALUE_TYPES, HELD_TYPES, RANGE_TYPES, RANGE_VALUE_TYPES, SPECIAL_RULES, USAGE_PERIODS, type ActionAttack, type ActionDamage, type ActionDurationType, type ActionRangeType, type ActionSpecialRules, type ActionType, type Actions, type ActivationType, type DamageDie, type ItemRef, type OpposedTestOption, type SpecialRuleId, type SpecialRuleOverride } from "../../items/action.js";
+import { ACTION_TYPES, ATTACK_ACTION_TYPES, ATTACK_CHARACTERISTIC_DEFAULTS, ACTIVATION_TYPES, COST_HIDDEN_TYPES, DAMAGE_DICE, DAMAGE_TYPE_TAGS, DURATION_TYPES, DURATION_VALUE_TYPES, FIRING_ACTION_TYPES, HELD_TYPES, RANGE_TYPES, RANGE_VALUE_TYPES, SPECIAL_RULES, USAGE_PERIODS, availableRangeTypes, changeFiringType, isFiringTypeId, normalizeFiring, ordinaryOutcomeProbability, type ActionAttack, type ActionDamage, type ActionData, type ActionDurationType, type ActionOutcome, type ActionRangeType, type ActionSpecialRules, type ActionType, type Actions, type ActivationType, type DamageDie, type FiringMode, type FiringModes, type ItemRef, type OpposedTestOption, type SpecialRuleId, type SpecialRuleOverride, type WeaponRange } from "../../items/action.js";
 import { type SkillData } from "../../items/skill.js";
 import { CHARACTERISTIC_IDS } from "../../characteristic.js";
-import { buildActionUpdates, buildOpposedTestRows, deleteOpposedTestOption, reorderOpposedTestOptions } from "./action-updates.js";
+import { buildActionUpdates, buildOpposedTestRows, deleteOpposedTestOption, firingModeRows, inheritedRangeLabel, outcomeRows, rangeFormData, reorderOpposedTestOptions } from "./action-updates.js";
+import { OverrideEditorDialog } from "./override-editor-dialog.js";
 import { DamageTypeDialog } from "./damage-type-dialog.js";
 import { OpposedTestDialog } from "./opposed-test-dialog.js";
-import { SpecialRulesDialog } from "./special-rules-dialog.js";
+import { SpecialRulesDialog, specialRulesUpdate } from "./special-rules-dialog.js";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -34,6 +35,11 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       createOpposedTestEffect: ActionSheet.prototype._onCreateOpposedTestEffect,
       editOpposedTestEffect: ActionSheet.prototype._onEditOpposedTestEffect,
       deleteOpposedTestEffect: ActionSheet.prototype._onDeleteOpposedTestEffect,
+      addFiringMode: ActionSheet.prototype._onAddFiringMode,
+      deleteFiringMode: ActionSheet.prototype._onDeleteFiringMode,
+      addOutcome: ActionSheet.prototype._onAddOutcome,
+      editOutcome: ActionSheet.prototype._onEditOutcome,
+      deleteOutcome: ActionSheet.prototype._onDeleteOutcome,
     },
   };
 
@@ -76,11 +82,15 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       selected: value === action.activation.type,
     }));
     const rangeType = action.range?.type ?? "none";
-    const rangeTypes = Object.entries(RANGE_TYPES).map(([value, label]) => ({
+    const onWeapon = this.#item.type === "weapon";
+    const rangeTypes = availableRangeTypes(onWeapon, action.type).map((value) => ({
       value,
-      label,
+      label: RANGE_TYPES[value],
       selected: value === rangeType,
     }));
+    const inheritedRange = onWeapon
+      ? inheritedRangeLabel(action.type, (this.#item.system as { range: WeaponRange }).range, (key) => game.i18n.localize(key))
+      : null;
     const durationType = action.duration?.type ?? "na";
     const durationTypes = Object.entries(DURATION_TYPES).map(([value, label]) => ({
       value,
@@ -122,7 +132,7 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
 
     const damageData: ActionDamage = {
       dice: {
-        count: action.damage?.dice?.count ?? 0,
+        count: action.damage?.dice?.count ?? "0",
         die: action.damage?.dice?.die ?? "d10",
       },
       base: action.damage?.base ?? "",
@@ -150,11 +160,12 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       if (override.mode === "disabled") {
         return { label: `- ${displayName}`, variant: "destructive", tooltip: null as string | null };
       }
-      const formula = override.mode === "override" ? (override as { mode: "override"; formula?: string }).formula : undefined;
+      const formula = "formula" in override ? override.formula : undefined;
       if (entry?.hasValue === true && formula !== undefined && formula !== "") {
         const tooltip = formula.length > 12 ? formula : null;
         const display = formula.length > 12 ? `${formula.slice(0, 12)}…` : formula;
-        return { label: `+ ${displayName} (${display})`, variant: "neutral", tooltip };
+        const operator = override.mode === "add" ? "+" : override.mode === "scale" ? "×" : "";
+        return { label: `+ ${displayName} (${operator}${display})`, variant: "neutral", tooltip };
       }
       return { label: `+ ${displayName}`, variant: "neutral", tooltip: null as string | null };
     });
@@ -168,6 +179,10 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       action,
       activationTypes,
       rangeTypes,
+      rangeData: rangeFormData(action.range),
+      inheritedRange,
+      firingModes: firingModeRows(action.attack?.firingModes),
+      outcomes: outcomeRows(action.outcomes, (key) => game.i18n.localize(key)),
       durationTypes,
       actionTypes,
       usagePeriods,
@@ -217,20 +232,27 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       activationSelect.addEventListener("change", () => syncCostInput(activationSelect.value));
     }
 
+    // Each range variant shows only its own fields.
     const rangeSelect = this.element.querySelector<HTMLSelectElement>('[name="range.type"]');
-    const rangeValue = this.element.querySelector<HTMLInputElement>('[name="range.value"]');
-
-    const syncRangeValue = (type: string): void => {
-      if (rangeValue === null) return;
-      const hide = !RANGE_VALUE_TYPES.has(type as ActionRangeType);
-      rangeValue.hidden = hide;
-      rangeValue.disabled = hide;
+    const syncRangeFields = (type: string): void => {
+      const visible = new Set<string>(
+        RANGE_VALUE_TYPES.has(type as ActionRangeType) ? ["value"] : type === "melee" ? ["reach"] : type === "optimal" ? ["optimal"] : type === "weapon" ? ["weapon"] : [],
+      );
+      for (const el of Array.from(this.element.querySelectorAll<HTMLElement>("[data-range-field]"))) {
+        const show = visible.has(el.dataset.rangeField ?? "");
+        el.hidden = !show;
+        for (const input of [el, ...Array.from(el.querySelectorAll<HTMLElement>("input"))]) {
+          if (input instanceof HTMLInputElement) input.disabled = !show;
+        }
+      }
     };
-
     if (rangeSelect !== null) {
-      syncRangeValue(rangeSelect.value);
-      rangeSelect.addEventListener("change", () => syncRangeValue(rangeSelect.value));
+      syncRangeFields(rangeSelect.value);
+      rangeSelect.addEventListener("change", () => syncRangeFields(rangeSelect.value));
     }
+
+    this.#bindFiringModes();
+    this.#bindOutcomes();
 
     const durationSelect = this.element.querySelector<HTMLSelectElement>('[name="duration.type"]');
     const durationValue = this.element.querySelector<HTMLInputElement>('[name="duration.value"]');
@@ -279,11 +301,16 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
     const actionTypeSelect = this.element.querySelector<HTMLSelectElement>('[name="type"]');
     const attackSection = this.element.querySelector<HTMLFieldSetElement>('fieldset.dos100-attack-section');
 
+    const firingSection = this.element.querySelector<HTMLElement>("[data-firing-modes]");
+    const outcomesSection = this.element.querySelector<HTMLElement>("[data-outcomes]");
     const syncAttackSection = (type: string): void => {
-      if (attackSection === null) return;
       const show = ATTACK_ACTION_TYPES.has(type as ActionType);
-      attackSection.hidden = !show;
-      attackSection.disabled = !show;
+      if (attackSection !== null) {
+        attackSection.hidden = !show;
+        attackSection.disabled = !show;
+      }
+      if (firingSection !== null) firingSection.hidden = !FIRING_ACTION_TYPES.has(type as ActionType);
+      if (outcomesSection !== null) outcomesSection.hidden = !show;
     };
 
     const syncDamageSection = (type: string): void => {
@@ -309,8 +336,13 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       syncAttackSection(actionTypeSelect.value);
       syncDamageSection(actionTypeSelect.value);
       syncSpecialRulesSection(actionTypeSelect.value);
+      const characteristicSelect = this.element.querySelector<HTMLSelectElement>('[name="attack.characteristic"]');
       actionTypeSelect.addEventListener("change", () => {
         syncAttackSection(actionTypeSelect.value);
+        // Choosing an Attack type selects its usual characteristic; the
+        // form submits after this listener, so the choice is saved with it.
+        const defaultCharacteristic = ATTACK_CHARACTERISTIC_DEFAULTS[actionTypeSelect.value as ActionType];
+        if (characteristicSelect !== null && defaultCharacteristic !== undefined) characteristicSelect.value = defaultCharacteristic;
         syncDamageSection(actionTypeSelect.value);
         syncSpecialRulesSection(actionTypeSelect.value);
       });
@@ -502,8 +534,9 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
     const system = this.#item.system as { actions: Actions };
     const action = system.actions.items[this.#actionId];
     const current: ActionSpecialRules = { ...(action.specialRules ?? {}) };
-    const dialog = new SpecialRulesDialog(this.#item, this.#actionId, current);
-    await dialog.render(true);
+    const result = await SpecialRulesDialog.prompt(current);
+    if (result === null) return;
+    await this.#item.update(specialRulesUpdate(`system.actions.items.${this.#actionId}.specialRules`, result));
   }
 
   protected async _onAddOpposedTest(_event: PointerEvent, _target: HTMLElement): Promise<void> {
@@ -569,7 +602,133 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
     _form: HTMLFormElement,
     formData: { object: Record<string, unknown> },
   ): Promise<void> {
-    await this.#item.update(buildActionUpdates(this.#actionId, formData.object), { render: false });
+    const typeBefore = this.#action.type;
+    await this.#item.update(
+      buildActionUpdates(this.#actionId, formData.object, {
+        onWeapon: this.#item.type === "weapon",
+        replace: (value) => foundry.data.operators.ForcedReplacement.create(value),
+      }),
+      { render: false },
+    );
+    // Field edits don't re-render (focus stays where the user is typing),
+    // but the Action type decides which sections, range options and
+    // inherited range the sheet shows, so a type change must.
+    if (this.#action.type !== typeBefore) {
+      this.#saveScrollTop();
+      await this.render();
+    }
+  }
+
+  get #action(): ActionData {
+    return (this.#item.system as { actions: Actions }).actions.items[this.#actionId]!;
+  }
+
+  // ── Firing modes ───────────────────────────────────────────────────────
+
+  async #writeFiringModes(modes: FiringModes): Promise<void> {
+    this.#saveScrollTop();
+    await this.#item.update({ [`system.actions.items.${this.#actionId}.attack.firingModes`]: modes }, { render: false });
+    await this.render();
+  }
+
+  #bindFiringModes(): void {
+    for (const row of Array.from(this.element.querySelectorAll<HTMLElement>("tr[data-firing-mode]"))) {
+      const id = row.dataset.firingMode;
+      const edit = (fn: (mode: FiringMode) => FiringMode) => (event: Event): void => {
+        // These rows aren't form fields: keep the form's own submit out.
+        event.stopPropagation();
+        const modes = (this.#action.attack?.firingModes ?? []).map((mode) => (mode.id === id ? fn(mode) : mode));
+        void this.#writeFiringModes(modes);
+      };
+      const type = row.querySelector<HTMLSelectElement>("select[data-firing-type]");
+      type?.addEventListener("change", edit((mode) => (isFiringTypeId(type.value) ? changeFiringType(mode, type.value) : mode)));
+      const parameter = row.querySelector<HTMLInputElement>("input[data-firing-parameter]");
+      parameter?.addEventListener("change", edit((mode) => ({ ...mode, firing: normalizeFiring(mode.firing.type, parameter.value.trim()) })));
+      const charged = row.querySelector<HTMLInputElement>("input[data-firing-charged]");
+      charged?.addEventListener("change", edit((mode) => ({ ...mode, charge: charged.checked ? "1" : null })));
+      const charge = row.querySelector<HTMLInputElement>("input[data-firing-charge]");
+      charge?.addEventListener("change", edit((mode) => ({ ...mode, charge: charge.value.trim() })));
+    }
+  }
+
+  protected async _onAddFiringMode(_event: PointerEvent, _target: HTMLElement): Promise<void> {
+    const modes = this.#action.attack?.firingModes ?? [];
+    await this.#writeFiringModes([...modes, { id: foundry.utils.randomID(), firing: normalizeFiring("semiAutomatic", "1"), charge: null }]);
+  }
+
+  protected async _onDeleteFiringMode(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const id = target.dataset.identifier;
+    await this.#writeFiringModes((this.#action.attack?.firingModes ?? []).filter((mode) => mode.id !== id));
+  }
+
+  // ── Probabilistic outcomes ─────────────────────────────────────────────
+
+  async #writeOutcomes(outcomes: ActionOutcome[]): Promise<boolean> {
+    // Rejected here with an explanation rather than by schema validation
+    // with a stack trace.
+    if (ordinaryOutcomeProbability(outcomes) < 0) {
+      ui.notifications?.warn(game.i18n.localize("DOS100.action.outcomes.overCommitted"));
+      this.#saveScrollTop();
+      await this.render();
+      return false;
+    }
+    this.#saveScrollTop();
+    await this.#item.update({ [`system.actions.items.${this.#actionId}.outcomes`]: outcomes }, { render: false });
+    await this.render();
+    return true;
+  }
+
+  #bindOutcomes(): void {
+    for (const row of Array.from(this.element.querySelectorAll<HTMLElement>("tr[data-outcome]"))) {
+      const id = row.dataset.outcome;
+      const edit = (fn: (outcome: ActionOutcome) => ActionOutcome) => (event: Event): void => {
+        event.stopPropagation();
+        void this.#writeOutcomes((this.#action.outcomes ?? []).map((outcome) => (outcome.id === id ? fn(outcome) : outcome)));
+      };
+      const label = row.querySelector<HTMLInputElement>("input[data-outcome-label]");
+      label?.addEventListener("change", edit((outcome) => ({ ...outcome, label: label.value.trim() || outcome.label })));
+      const probability = row.querySelector<HTMLInputElement>("input[data-outcome-probability]");
+      // A chance over 100 reaches #writeOutcomes, whose total check
+      // explains the refusal; anything not above 0 is refused here.
+      probability?.addEventListener("change", (event) => {
+        const value = Number(probability.value);
+        if (!Number.isFinite(value) || value <= 0) {
+          event.stopPropagation();
+          ui.notifications?.warn(game.i18n.localize("DOS100.action.outcomes.chanceNotPositive"));
+          this.#saveScrollTop();
+          void this.render();
+          return;
+        }
+        edit((outcome) => ({ ...outcome, probability: value }))(event);
+      });
+    }
+  }
+
+  protected async _onAddOutcome(_event: PointerEvent, _target: HTMLElement): Promise<void> {
+    const outcomes = this.#action.outcomes ?? [];
+    const remaining = ordinaryOutcomeProbability(outcomes);
+    if (remaining <= 0) {
+      ui.notifications?.warn(game.i18n.localize("DOS100.action.outcomes.overCommitted"));
+      return;
+    }
+    await this.#writeOutcomes([
+      ...outcomes,
+      { id: foundry.utils.randomID(), label: game.i18n.localize("DOS100.action.outcomes.new"), probability: Math.min(25, remaining), overrides: {} },
+    ]);
+  }
+
+  protected async _onEditOutcome(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const id = target.dataset.identifier;
+    const outcome = (this.#action.outcomes ?? []).find((o) => o.id === id);
+    if (!outcome) return;
+    const result = await OverrideEditorDialog.prompt(outcome.overrides, "damage");
+    if (result === null) return;
+    await this.#writeOutcomes((this.#action.outcomes ?? []).map((o) => (o.id === id ? { ...o, overrides: result } : o)));
+  }
+
+  protected async _onDeleteOutcome(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const id = target.dataset.identifier;
+    await this.#writeOutcomes((this.#action.outcomes ?? []).filter((o) => o.id !== id));
   }
 
   #saveScrollTop(): void {

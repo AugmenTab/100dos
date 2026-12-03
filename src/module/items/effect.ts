@@ -1,4 +1,4 @@
-import { type AbstractItemData, abstractItemFields } from "./abstract-item.js";
+import { type ActionItemData, actionItemFields, activeField, migrateActionItemSource } from "./abstract-item.js";
 
 const { BooleanField, NumberField, SchemaField, StringField } = foundry.data.fields;
 
@@ -19,7 +19,8 @@ export type EffectDuration = {
   expiration: EffectExpiration | null;
 };
 
-export type EffectData = AbstractItemData & {
+export type EffectData = ActionItemData & {
+  active: boolean;
   duration: EffectDuration;
   stackingRule: StackingRule;
   // Whether the Effect itself should be removed from the Actor once its
@@ -48,8 +49,9 @@ export const STACKING_RULES: Record<StackingRule, string> = {
 export class EffectDataModel extends foundry.abstract.TypeDataModel {
   static override defineSchema() {
     return {
-      ...abstractItemFields(),
-      active: new BooleanField({ required: true, initial: false }),
+      ...actionItemFields(),
+      // An Effect starts inactive, unlike other abstract Items.
+      active: activeField(false),
       duration: new SchemaField({
         formula: new StringField({ required: true, initial: "" }),
         value: new NumberField({ required: true, initial: 0, integer: true, min: 0 }),
@@ -64,5 +66,9 @@ export class EffectDataModel extends foundry.abstract.TypeDataModel {
       stackingRule: new StringField({ required: true, initial: "replace" }),
       deleteOnExpire: new BooleanField({ required: true, initial: false }),
     };
+  }
+
+  static override migrateData(source: Record<string, unknown>): Record<string, unknown> {
+    return super.migrateData(migrateActionItemSource(source));
   }
 }

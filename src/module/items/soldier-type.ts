@@ -1,4 +1,4 @@
-import { type BaseItemData, baseItemFields } from "./abstract-item.js";
+import { type BaseItemData, activeField, baseItemFields } from "./abstract-item.js";
 import { type Advances, advancesField } from "../advances.js";
 import { type BaseCharacteristics, baseCharacteristicsField } from "../base-characteristics.js";
 import { type BaseMythicCharacteristics, baseMythicCharacteristicsField } from "../base-mythic-characteristics.js";
@@ -11,6 +11,7 @@ import { type Size, sizeField } from "../size.js";
 // optional "profile" structure — and a null one is backfilled by the
 // active Race, if any. Race takes precedence wherever both supply one.
 export type SoldierTypeData = BaseItemData & {
+  active: boolean;
   advances: Advances;
   xpCost: number;
   baseCharacteristics: BaseCharacteristics | null;
@@ -24,6 +25,7 @@ export class SoldierTypeDataModel extends foundry.abstract.TypeDataModel {
     const { NumberField } = foundry.data.fields;
     return {
       ...baseItemFields(),
+      active: activeField(true),
       advances: advancesField(),
       xpCost: new NumberField({ required: true, initial: 0, integer: true, min: 0 }),
       baseCharacteristics: baseCharacteristicsField(),

@@ -1,0 +1,65 @@
+{{!-- The physical properties every physical Item shares. Inputs are the
+     authored unit values; the derived stack and assembled figures are in
+     each row's info tooltip. --}}
+<hr />
+<div class="dos100-item-sidebar-fields" data-physical-sidebar>
+  {{#if quantityEditable}}
+    <label class="dos100-sidebar-field">
+      <span>{{localize "DOS100.physical.quantity"}}</span>
+      <input type="number" name="system.quantity" value="{{item.system.quantity}}" min="0" step="1" />
+    </label>
+  {{/if}}
+
+  <div class="dos100-sidebar-field">
+    <label for="{{sheetId}}-weight-actual">
+      {{localize "DOS100.physical.actualWeight"}}
+      {{#if quantityEditable}}
+        {{#with (localize "DOS100.physical.weightStack" value=(localizeNumber item.system.weight.actual.total)) as |breakdown|}}
+          <i class="fa-solid fa-circle-info" data-weight-breakdown data-tooltip="{{breakdown}}" aria-label="{{breakdown}}" role="img"></i>
+        {{/with}}
+      {{else if hasAssembled}}
+        {{#with (localize "DOS100.physical.weightAssembled" value=(localizeNumber item.system.weight.assembled)) as |breakdown|}}
+          <i class="fa-solid fa-circle-info" data-weight-breakdown data-tooltip="{{breakdown}} — {{localize "DOS100.physical.assembledHint"}}" aria-label="{{breakdown}}" role="img"></i>
+        {{/with}}
+      {{/if}}
+    </label>
+    <input type="number" id="{{sheetId}}-weight-actual" data-weight-actual value="{{item.system.weight.actual.base}}" min="0" step="any" />
+  </div>
+
+  {{!-- Follows Weight while the two are equal, so it's rarely authored separately. --}}
+  <label class="dos100-sidebar-field">
+    <span>{{localize "DOS100.physical.feltWeight"}}</span>
+    <input type="number" name="system.weight.felt.base" value="{{item.system.weight.felt.base}}" min="0" step="any"
+      data-tooltip="{{localize "DOS100.physical.feltWeightHint"}}" />
+  </label>
+
+  <div class="dos100-sidebar-field">
+    <label for="{{sheetId}}-price">
+      {{localize "DOS100.physical.price"}}
+      {{#if quantityEditable}}
+        {{#with (localize "DOS100.physical.priceStack" value=(localizeNumber item.system.price.total)) as |breakdown|}}
+          <i class="fa-solid fa-circle-info" data-price-breakdown data-tooltip="{{breakdown}}" aria-label="{{breakdown}}" role="img"></i>
+        {{/with}}
+      {{else if hasAssembled}}
+        {{#with (localize "DOS100.physical.priceAssembled" value=(localizeNumber item.system.price.assembled)) as |breakdown|}}
+          <i class="fa-solid fa-circle-info" data-price-breakdown data-tooltip="{{breakdown}} — {{localize "DOS100.physical.assembledHint"}}" aria-label="{{breakdown}}" role="img"></i>
+        {{/with}}
+      {{/if}}
+    </label>
+    <input type="number" id="{{sheetId}}-price" name="system.price.base" value="{{item.system.price.base}}" min="0" step="any" />
+  </div>
+
+  {{#with breakpoints as |breakpoints|}}
+    <div class="dos100-sidebar-field" data-breakpoints>
+      <span>{{localize "DOS100.breakpoints.label"}}</span>
+      <div class="dos100-sidebar-pair">
+        <input type="number" name="system.breakpoints.value" value="{{breakpoints.value}}" min="0" max="{{breakpoints.max}}" step="1"
+          aria-label="{{localize "DOS100.breakpoints.value"}}" />
+        <span aria-hidden="true">/</span>
+        <input type="number" data-breakpoints-max value="{{breakpoints.max}}" min="0" step="1"
+          aria-label="{{localize "DOS100.breakpoints.max"}}" />
+      </div>
+      <span class="dos100-breakpoints-condition" data-condition>{{localize breakpoints.conditionKey}}</span>
+    </div>
+  {{/with}}
+</div>

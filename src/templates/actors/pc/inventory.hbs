@@ -57,12 +57,11 @@
 
   <hr />
 
-  {{!-- TODO: no Weapons Item type exists yet — stays a full empty
-       wireframe (header/columns/Add/empty-state only). --}}
-  {{> "systems/100dos/templates/actors/pc/inventory/table-with-actions.hbs"
+  {{> "systems/100dos/templates/actors/pc/inventory/table-weapons.hbs"
     label=(localize "DOS100.inventory.weapons.label")
     empty=(localize "DOS100.inventory.weapons.empty")
     add=(localize "DOS100.inventory.weapons.add")
+    rows=weaponItems
   }}
 
   {{> "systems/100dos/templates/actors/pc/inventory/table-with-slot.hbs"
@@ -95,11 +94,18 @@
     rows=gearItems
   }}
 
-  {{> "systems/100dos/templates/actors/pc/inventory/table-simple.hbs"
+  {{> "systems/100dos/templates/actors/pc/inventory/table-ammunition.hbs"
     label=(localize "DOS100.inventory.ammunition.label")
     empty=(localize "DOS100.inventory.ammunition.empty")
     add=(localize "DOS100.inventory.ammunition.add")
     rows=ammunitionItems
+  }}
+
+  {{> "systems/100dos/templates/actors/pc/inventory/table-magazines.hbs"
+    label=(localize "DOS100.inventory.magazines.label")
+    empty=(localize "DOS100.inventory.magazines.empty")
+    add=(localize "DOS100.inventory.magazines.add")
+    rows=magazineItems
   }}
 
   {{!-- TODO: no Miscellaneous Item type exists yet — stays a full empty

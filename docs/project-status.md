@@ -26,6 +26,37 @@ lands on an Actor. Race, Soldier Type and Template no longer carry Actions
 or a Pinned flag; their Actions come from linked child Traits and
 Abilities. Item sheets keep their scroll position across re-renders.
 
+**Update (2026-11-28, `phase-02`): Weapons, Ammunition and Magazines.**
+Weapon and Magazine Item types now exist, and Ammunition is fully
+authorable (see docs/architecture.md, "Physical Items, Weapons, Magazines
+and ammunition"). Physical Items share Weight, Price, Carried and Equipped;
+`active` is now declared only by the types that have it. Ammunition is
+loaded, topped up, refilled, unloaded and swapped through planned,
+undoable inventory operations, from the Ammunition Workbench, the Magazine
+sheet and new PC Inventory tables. Actions gained Natural Attacks, formula
+dice counts, a range union (including Weapon-inherited ranges), firing
+modes with Charge, typed overrides and probabilistic outcomes. All of this
+is stored and validated only: nothing fires, reloads or applies an
+override yet.
+
+**Update (2026-11-29, `phase-02r`): Phase 02 remediation.**
+- **Transactions.** Foundry 14's batch write was verified not to be
+  atomic across operations. Inventory operations now go through one
+  executor (the active GM's client), read back what landed, and
+  compensate a partial write. Their guarantees and limits are in
+  docs/architecture.md.
+- **Data.** Price now has `each` and `total` like Weight. Ammunition
+  equivalence is an explicit projection, and fingerprint collisions can't
+  corrupt references.
+- **Interface.**
+  - An owned internal Weapon presents its actual Magazine.
+  - A Magazine's own Workbench can install or swap it into a Weapon.
+  - Unload & Delete is one operation, and isn't offered for Undo.
+  - Undo now appears after an operation another client executed.
+- **Live verification.** The editors, the inventory workflows,
+  cross-Actor copying and a Phase 01 world migration are now verified
+  against live Foundry.
+
 The short version: the **PC sheet and the Item editors are far along as
 authoring and record-keeping tools**, but **the system computes almost
 nothing**. `Dos100Actor.prepareDerivedData()` still dispatches to three empty
@@ -168,17 +199,27 @@ special rule or opposed test (see §4).
 
 ### Inventory (partial)
 
-- Armor, Gear and Ammunition rows, with carried and equipped toggles plus
-  edit, duplicate and delete.
+- Armor and Gear rows, with carried and equipped toggles plus edit,
+  duplicate and delete.
+- Weapons, Ammunition and Magazines tables, with Ammunition quantity −/+.
+  Ammunition status, where a Magazine is installed, and the Ammunition
+  Workbench are left to the future Combat tab; for now the Workbench opens
+  from a Weapon's sheet or a Magazine sheet's Refill. Deleting a loaded
+  Magazine or internal Weapon offers Unload & Delete or Delete with
+  Contents. Inventory rows drag to another Actor, and a Weapon dropped
+  there is copied with its Magazine. Copying isn't transferring: gifting
+  and trading aren't implemented, and gifting is to be planned as its own
+  feature.
 - An encumbrance band display (`encumbranceBands()`, tested). It renders
   from values nothing sets, so in practice the bars are empty (§4).
 
 ### Infrastructure
 
 - Vite build, strict TypeScript, ESLint and Prettier.
-- 337 Vitest unit tests.
-- Two Playwright tiers: 90 browser-tier template tests, and 80 e2e tests
-  plus 3 player simulations against live Foundry.
+- 465 Vitest unit tests.
+- Two Playwright tiers: 97 browser-tier template tests, and 96 live-Foundry
+  tests (e2e and player simulations), including a second-client race and
+  a Phase 01 world-migration fixture.
 - Three typecheck configs: `typecheck`, `typecheck:e2e` and
   `typecheck:browser`.
 - Localization in `en.json`.
@@ -195,10 +236,10 @@ special rule or opposed test (see §4).
 | Record → XP / Finances | Ledgers display, but there's no Add-transaction modal and no delete. XP rows are only ever appended by Skill, Education and Ability XP prompts. **Finance rows have no creation path at all.** |
 | Combat, Medical, Settings, Spells | Placeholder pages ("This page doesn't have any content yet"). `spellSources` is an empty tab group extension point. |
 | Features | Templates, Abilities, Traits and Miscellaneous tables render owned Items. The Template Add button creates a blank Template and opens it; the Ability, Trait and Miscellaneous Add buttons are inert (no add flow, no Miscellaneous Item type). Row roll icons are inert. |
-| Inventory | Weapons, Equipment, Consumables, Miscellaneous and Containers tables render permanently empty (no such Item types). Row roll, quantity and gift/transfer buttons are inert. |
+| Inventory | Equipment, Consumables, Miscellaneous and Containers tables render permanently empty (no such Item types). Row roll buttons are inert. There is no gift control; gifting is a possible future feature. |
 | Skills / Educations | Description popups and roll buttons are inert. |
 | Effects | Each status's rules/journal icon is inert. |
-| Armor / Gear / Ammunition Item sheets | Header only (image and name). None of their fields, including their Actions, can be edited from their own sheet. |
+| Armor / Gear Item sheets | Header only (image and name). None of their fields, including their Actions, can be edited from their own sheet. |
 | NPC / Vehicle | Name and type label only; no schema. |
 
 ---
@@ -228,8 +269,9 @@ should be derived, with no derivation anywhere in `src/`.
   Educations and Abilities, each purchase lands in the ledger, and
   "Available" still reads 0.
 - **Finances `received`, `spent` and `available`.** Same, from the ledger.
-  `finances.carried` is meant to be "the value of carried Items", but **no
-  Item type has a price or value field** to sum.
+  `finances.carried` is meant to be "the value of carried Items". Physical
+  Items now derive `price.total`, and `inventoryValue` (`assembled.ts`)
+  states how to count it once; nothing sums it onto the Actor yet.
 
 ### Physical
 
@@ -238,11 +280,12 @@ should be derived, with no derivation anywhere in `src/`.
 - **Damage Resistance.** Per-location values are stored only. **Armor Items
   have no protection values at all** (carried, equipped, quantity, weight,
   slot and actions only), so there's nothing to derive DR from yet.
-- **Item weight.** `weight.felt.total` and `actual.total` aren't derived
-  from `each` × `quantity`.
-- **Encumbrance.** `carried`, `felt` and `total` aren't summed from carried
-  Items, and the thresholds aren't derived from STR or TOU. The band display
-  works, but its inputs are always 0.
+- **Encumbrance.** Each Item derives its own weight totals, but `carried`,
+  `felt` and `total` aren't summed onto the Actor, and the thresholds
+  aren't derived from STR or TOU. The band display works, but its inputs
+  are always 0. The sum must follow effective carrying state: an
+  installed Magazine counts as carried with its Weapon (see
+  docs/architecture.md).
 
 ### Items and actions
 
@@ -265,7 +308,10 @@ should be derived, with no derivation anywhere in `src/`.
 - **The d100 roll-under test.** Degrees of success, crit thresholds (the
   settings exist), difficulty modifiers and a chat card.
 - **Attack, damage, special rules and opposed tests.** Fully authorable,
-  never executed.
+  never executed. This includes firing and round consumption, Reload Time,
+  firing modes and Charge, Attack/Damage Overrides, outcomes, Weapon range
+  inheritance, Breakpoint damage, Rail attachments and Vehicle Weapon
+  Points.
 - **Statuses.** They toggle, but carry no Changes and have no mechanical
   effect.
 
@@ -282,8 +328,8 @@ sheet's own placeholders:
 - **Item types.**
   - Named in the rules reference: spell. (Race, Soldier Type and Template
     now exist; Archetype was dropped.)
-  - Weapons, Equipment, Consumables, Containers and Miscellaneous (each
-    already has an empty Inventory table).
+  - Equipment, Consumables, Containers and Miscellaneous (each already has
+    an empty Inventory table).
 - **Actor fields from the rules reference.** Characteristic Active and
   Advanceable flags, Natural Armor, Hardpoints, Energy Shields, Size,
   Support Points, Blood Sugar/Strain.

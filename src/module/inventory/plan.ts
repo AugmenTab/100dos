@@ -1,0 +1,325 @@
+// The transactional model for inventory operations that touch several
+// Items: an operation is first *planned* as data (no Document is touched),
+// *validated* against the live documents just before commit, *committed*
+// as one Foundry batch, *verified* by reading the outcome back (a batch
+// is not reliably all-or-nothing; see landedRecord), and *recorded* so it
+// can later be reversed. Everything here is pure; executing lives in
+// execute.ts, the Foundry side in commit.ts and executor.ts.
+
+export type OperationKind =
+  | "refill"
+  | "topUp"
+  | "unload"
+  | "install"
+  | "eject"
+  | "swap"
+  | "recharge"
+  | "fill"
+  | "drain"
+  | "unloadAndDelete"
+  | "reversal"
+  | "compensation";
+
+// A creation, with its id chosen at planning time so the plan (and its
+// reversal) can refer to it before it exists.
+export type PlannedCreate = { _id: string; data: Record<string, unknown> };
+
+// An update replaces each listed path's value whole. Paths are dotted
+// Document paths ("system.quantity", "system.storage").
+export type PlannedUpdate = { _id: string; set: Record<string, unknown> };
+
+// A precondition: the document exists (or, with `absent`, doesn't) and
+// each listed path currently holds exactly the given value. A stale plan —
+// one made against state that has since changed — fails its checks
+// instead of spending the same ammunition twice.
+export type Expectation = { _id: string; absent?: boolean; values?: Record<string, unknown> };
+
+export type InventoryPlan = {
+  kind: OperationKind;
+  creates: PlannedCreate[];
+  updates: PlannedUpdate[];
+  // Deleted documents' full source, so a reversal can recreate them
+  // without depending on documents that no longer exist.
+  deletes: { _id: string; data: Record<string, unknown> }[];
+  expectations: Expectation[];
+  summary: OperationSummary;
+};
+
+// What the operation does, for confirmation dialogs and explanations.
+export type OperationSummary = {
+  // Rounds or units moved into storage, and back to loose inventory.
+  loaded: number;
+  returned: number;
+  // Why loading stopped short of capacity, when it did.
+  stopped: StopReason | null;
+};
+
+export type StopReason =
+  | { reason: "capacity" }
+  | { reason: "unavailable"; ammunition: string; position: number }
+  | { reason: "noPattern" };
+
+export const EMPTY_SUMMARY: OperationSummary = { loaded: 0, returned: 0, stopped: null };
+
+// ── Errors ───────────────────────────────────────────────────────────────
+
+export type InventoryErrorReason =
+  | "notFound"
+  | "wrongType"
+  | "notDiscrete"
+  | "notBattery"
+  | "notTank"
+  | "noPattern"
+  | "emptyPattern"
+  | "invalidPattern"
+  | "incompatibleCaliber"
+  | "incompatibleFamily"
+  | "incompatibleTank"
+  | "internalMagazine"
+  | "notDetachable"
+  | "noAmmunitionStorage"
+  | "alreadyInstalled"
+  | "installedElsewhere"
+  | "nothingInstalled"
+  | "full"
+  | "empty"
+  | "insufficient"
+  | "invalidAmount"
+  | "nothingToDo"
+  | "stale"
+  // An Undo refused because something the operation changed has changed
+  // again since; unlike "stale", retrying can't help.
+  | "undoStale"
+  | "permission"
+  | "busy"
+  // Foundry refused the write; nothing changed.
+  | "rejected"
+  // Part of the write landed and was undone again; nothing changed.
+  | "rolledBack"
+  // Part of the write landed and couldn't be undone.
+  | "irreversible"
+  // The executing client didn't confirm the outcome (it disconnected or
+  // timed out); the change may or may not have been applied.
+  | "unconfirmed"
+  // A submitted plan, or a request to the executing client, was malformed.
+  | "invalidRequest";
+
+export type InventoryError = { reason: InventoryErrorReason; detail?: string };
+
+export const INVENTORY_ERROR_LABELS: Record<InventoryErrorReason, string> = Object.fromEntries(
+  ([
+    "notFound", "wrongType", "notDiscrete", "notBattery", "notTank", "noPattern", "emptyPattern", "invalidPattern",
+    "incompatibleCaliber", "incompatibleFamily", "incompatibleTank", "internalMagazine", "notDetachable",
+    "noAmmunitionStorage", "alreadyInstalled", "installedElsewhere", "nothingInstalled", "full", "empty",
+    "insufficient", "invalidAmount", "nothingToDo", "stale", "undoStale", "permission", "busy", "rejected", "rolledBack",
+    "irreversible", "unconfirmed", "invalidRequest",
+  ] as InventoryErrorReason[]).map((reason) => [reason, `DOS100.inventory.errors.${reason}`]),
+) as Record<InventoryErrorReason, string>;
+
+export type PlanResult<T = InventoryPlan> = { ok: true; value: T } | { ok: false; error: InventoryError };
+
+export function planOk<T>(value: T): PlanResult<T> {
+  return { ok: true, value };
+}
+
+export function planErr(reason: InventoryErrorReason, detail?: string): PlanResult<never> {
+  return { ok: false, error: detail === undefined ? { reason } : { reason, detail } };
+}
+
+// ── Values and state ─────────────────────────────────────────────────────
+
+// Deterministic JSON for comparing stored values: object keys sorted,
+// array order kept.
+export function stableStringify(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+  if (value !== null && typeof value === "object") {
+    return `{${Object.keys(value)
+      .sort()
+      .filter((key) => (value as Record<string, unknown>)[key] !== undefined)
+      .map((key) => `${JSON.stringify(key)}:${stableStringify((value as Record<string, unknown>)[key])}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
+export function sameValue(a: unknown, b: unknown): boolean {
+  return stableStringify(a) === stableStringify(b);
+}
+
+export function getPath(source: unknown, path: string): unknown {
+  let current: unknown = source;
+  for (const key of path.split(".")) {
+    if (current === null || typeof current !== "object") return undefined;
+    current = (current as Record<string, unknown>)[key];
+  }
+  return current;
+}
+
+// The minimal view of a document the validator needs: its source.
+export type DocumentState = { _id: string; source: Record<string, unknown> };
+
+// Every expectation a plan's preconditions fail against current state.
+export function failedExpectations(plan: Pick<InventoryPlan, "expectations">, lookup: (id: string) => Record<string, unknown> | undefined): string[] {
+  const failures: string[] = [];
+  for (const expectation of plan.expectations) {
+    const source = lookup(expectation._id);
+    if (expectation.absent) {
+      if (source !== undefined) failures.push(`${expectation._id} already exists`);
+      continue;
+    }
+    if (source === undefined) {
+      failures.push(`${expectation._id} no longer exists`);
+      continue;
+    }
+    for (const [path, value] of Object.entries(expectation.values ?? {})) {
+      if (!sameValue(getPath(source, path), value)) failures.push(`${expectation._id}.${path} has changed`);
+    }
+  }
+  return failures;
+}
+
+// ── Records and reversal ─────────────────────────────────────────────────
+
+// What a committed operation did, self-contained: the values each updated
+// path held before and after, created documents' ids and data, and
+// deleted documents' full source.
+export type OperationRecord = {
+  id: string;
+  kind: OperationKind;
+  actorId: string;
+  label: string;
+  timestamp: number;
+  creates: PlannedCreate[];
+  updates: { _id: string; before: Record<string, unknown>; after: Record<string, unknown> }[];
+  deletes: { _id: string; data: Record<string, unknown> }[];
+};
+
+export function recordPlan(
+  plan: InventoryPlan,
+  lookup: (id: string) => Record<string, unknown> | undefined,
+  meta: { id: string; actorId: string; label: string; timestamp: number },
+): OperationRecord {
+  return {
+    ...meta,
+    kind: plan.kind,
+    creates: plan.creates,
+    updates: plan.updates.map(({ _id, set }) => ({
+      _id,
+      before: Object.fromEntries(Object.keys(set).map((path) => [path, structuredCloneSafe(getPath(lookup(_id), path))])),
+      after: set,
+    })),
+    deletes: plan.deletes,
+  };
+}
+
+function structuredCloneSafe<T>(value: T): T {
+  return value === undefined ? value : (JSON.parse(JSON.stringify(value)) as T);
+}
+
+// The plan that undoes a recorded operation. Its preconditions are the
+// recorded *after* state: if anything the operation touched has changed
+// since (the ammunition was fired, the stack edited), the reversal fails
+// as stale rather than overwrite that later change.
+export function reversalPlan(record: OperationRecord): InventoryPlan {
+  return {
+    kind: "reversal",
+    // Recreate what the operation deleted, with its original id.
+    creates: record.deletes.map(({ _id, data }) => ({ _id, data })),
+    updates: record.updates.map(({ _id, before }) => ({ _id, set: before })),
+    // Delete what it created — only if it is exactly as created.
+    deletes: record.creates.map(({ _id, data }) => ({ _id, data })),
+    expectations: [
+      ...record.deletes.map(({ _id }) => ({ _id, absent: true })),
+      ...record.updates.map(({ _id, after }) => ({ _id, values: after })),
+      ...record.creates.map(({ _id, data }) => ({ _id, values: createdValues(data) })),
+    ],
+    summary: EMPTY_SUMMARY,
+  };
+}
+
+// ── Outcome ──────────────────────────────────────────────────────────────
+
+// How much of a recorded operation is visible in the current state. A
+// Foundry batch can land partially: the server dry-runs each operation
+// separately and then applies them one at a time, stopping at the first
+// that fails, without undoing the earlier ones; and a server-side
+// rejection is reported to the client as a notification, not an
+// exception. So what happened is read back from the documents rather
+// than inferred from the call.
+//
+// An updated path whose before and after values are equal says nothing
+// about whether the write landed, so it isn't counted either way.
+export type AppliedState = "applied" | "none" | "partial";
+
+export function landedRecord(
+  record: OperationRecord,
+  lookup: (id: string) => Record<string, unknown> | undefined,
+): { state: AppliedState; landed: OperationRecord } {
+  let decisive = 0;
+  let landedCount = 0;
+  const creates = record.creates.filter((c) => {
+    decisive++;
+    const landed = lookup(c._id) !== undefined;
+    if (landed) landedCount++;
+    return landed;
+  });
+  const deletes = record.deletes.filter((d) => {
+    decisive++;
+    const landed = lookup(d._id) === undefined;
+    if (landed) landedCount++;
+    return landed;
+  });
+  const updates = record.updates.flatMap((u) => {
+    const source = lookup(u._id);
+    const paths = Object.keys(u.after).filter((path) => {
+      if (sameValue(u.before[path], u.after[path])) return false;
+      decisive++;
+      const landed = source !== undefined && sameValue(getPath(source, path), u.after[path]);
+      if (landed) landedCount++;
+      return landed;
+    });
+    if (paths.length === 0) return [];
+    const pick = (values: Record<string, unknown>) => Object.fromEntries(paths.map((path) => [path, values[path]]));
+    return [{ _id: u._id, before: pick(u.before), after: pick(u.after) }];
+  });
+  const state: AppliedState = landedCount === decisive ? "applied" : landedCount === 0 ? "none" : "partial";
+  return { state, landed: { ...record, creates, updates, deletes } };
+}
+
+// The plan that undoes the part of an operation that landed, after a
+// partial failure. It is the reversal of exactly that part.
+export function compensationPlan(landed: OperationRecord): InventoryPlan {
+  return { ...reversalPlan(landed), kind: "compensation" };
+}
+
+// ── Request validation ───────────────────────────────────────────────────
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+const isId = (value: unknown): value is string => typeof value === "string" && value !== "";
+
+// Whether an untrusted value (a plan sent to the executing client) has the
+// shape of an InventoryPlan. It doesn't judge whether the plan is wise —
+// the expectations and Foundry's own validation do that — only that it
+// can be executed without misbehaving.
+export function isInventoryPlan(value: unknown): value is InventoryPlan {
+  if (!isObject(value) || typeof value["kind"] !== "string") return false;
+  const { creates, updates, deletes, expectations, summary } = value;
+  const listOf = (list: unknown, ok: (entry: Record<string, unknown>) => boolean) =>
+    Array.isArray(list) && list.every((entry) => isObject(entry) && isId(entry["_id"]) && ok(entry));
+  return (
+    listOf(creates, (c) => isObject(c["data"])) &&
+    listOf(updates, (u) => isObject(u["set"])) &&
+    listOf(deletes, (d) => isObject(d["data"])) &&
+    listOf(expectations, (e) => (e["absent"] === undefined || typeof e["absent"] === "boolean") && (e["values"] === undefined || isObject(e["values"]))) &&
+    isObject(summary)
+  );
+}
+
+// The paths of a created document a reversal checks are unchanged.
+function createdValues(data: Record<string, unknown>): Record<string, unknown> {
+  const system = (data["system"] ?? {}) as Record<string, unknown>;
+  const values: Record<string, unknown> = {};
+  for (const key of ["quantity", "storage"]) if (key in system) values[`system.${key}`] = system[key];
+  return values;
+}

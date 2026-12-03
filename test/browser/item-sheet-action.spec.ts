@@ -22,6 +22,32 @@ test("Action sheet renders exactly three tabs: Description, Usage, Action", asyn
   expect(tabLabels).toEqual(["Description", "Usage", "Action"]);
 });
 
+test("an Outcome's Damage Overrides wrap within the Action sheet instead of widening the table", async ({ page }) => {
+  // This tier has no Foundry CSS, so the row's inputs render at the
+  // browser's default widths. What's checked is that more pills don't
+  // widen the table: they wrap onto further lines instead.
+  const render = async (summary: string[]) => {
+    const context = {
+      ...buildActionContext({}, "action"),
+      outcomes: { ordinary: 75, rows: [{ id: "o1", label: "Ricochet", probability: 25, summary }] },
+    };
+    await page.setContent(renderPage("items/action/action-shell.hbs", context, { partials: ACTION_SHELL_PARTIALS }));
+    // The sheet's position.width, less its window padding.
+    await page.addStyleTag({ content: ".dos100-action-sheet { width: 576px; }" });
+    return page.locator("[data-outcomes] .dense-table-wrap").evaluate((el) => el.scrollWidth);
+  };
+
+  // The baseline holds the widest pill alone: a wrapping column is never
+  // narrower than its widest pill.
+  const oneWidth = await render(["Damage Types = BD PD"]);
+  const manyWidth = await render(["Dice Count +1", "Base Damage +5", "Pierce +2", "Special Damage ×2", "Damage Types = BD PD", "Acid (+2)", "Blast (=4)"]);
+  expect(manyWidth).toBeLessThanOrEqual(oneWidth);
+  const pills = page.locator("[data-outcome] .dos100-pill");
+  const first = await pills.first().boundingBox();
+  const last = await pills.last().boundingBox();
+  expect(last!.y).toBeGreaterThan(first!.y);
+});
+
 test("Conditional Modifiers and Miscellaneous tabs are not present", async ({ page }) => {
   await page.setContent(renderSheet());
 

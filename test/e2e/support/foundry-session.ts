@@ -153,7 +153,7 @@ async function launchExistingWorld(page: Page): Promise<void> {
   }
 }
 
-async function joinAsUser(page: Page, userLabel: string): Promise<void> {
+export async function joinAsUser(page: Page, userLabel: string): Promise<void> {
   const form = page.locator("#join-game-form");
   // Foundry briefly disables user options in the join form while the world
   // is still initializing after a fresh start. Wait for the specific option

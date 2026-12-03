@@ -1,0 +1,262 @@
+import { describe, expect, it } from "vitest";
+import type { DiscreteStorage, TankStorage } from "../items/storage.js";
+import type { InventoryPlan, PlanResult } from "./plan.js";
+import {
+  installBlocker,
+  planDrain,
+  planEject,
+  planFill,
+  planInstall,
+  planRecharge,
+  planRefill,
+  planSwap,
+  planTopUp,
+  planUnload,
+  planUnloadAndDelete,
+} from "./planners.js";
+import { ammo, detachable, loaded, magazine, snap, view, weapon } from "./test-fixtures.js";
+
+function ok(result: PlanResult): InventoryPlan {
+  if (!result.ok) throw new Error(`expected a plan, got ${result.error.reason}`);
+  return result.value;
+}
+
+function storageOf(plan: InventoryPlan): DiscreteStorage {
+  return plan.updates[0]!.set["system.storage"] as DiscreteStorage;
+}
+
+// The loaded rounds as a flat list of snapshot names, head first.
+function names(storage: DiscreteStorage): string[] {
+  return storage.sequence.flatMap((run) => Array<string>(run.quantity).fill(storage.ammunition[run.ammunitionId]!.name));
+}
+
+const fmj = ammo("fmj", "Full Metal Jacket", 20);
+const tracer = ammo("tr", "Tracer", 5);
+
+describe("planRefill", () => {
+  it("loads the pattern repeatedly up to capacity", () => {
+    const v = view({ ammunition: [fmj, tracer], magazines: [magazine("m", loaded([]), { capacity: 7 })] });
+    const plan = ok(planRefill(v, "m", [{ snapshot: snap(fmj), quantity: 2 }, { snapshot: snap(tracer), quantity: 1 }]));
+    expect(names(storageOf(plan))).toEqual(["Full Metal Jacket", "Full Metal Jacket", "Tracer", "Full Metal Jacket", "Full Metal Jacket", "Tracer", "Full Metal Jacket"]);
+    expect(plan.summary).toMatchObject({ loaded: 7, stopped: { reason: "capacity" } });
+    // Loose stacks are reduced by exactly what was loaded.
+    expect(plan.updates).toContainEqual({ _id: "fmj", set: { "system.quantity": 15 } });
+    expect(plan.updates).toContainEqual({ _id: "tr", set: { "system.quantity": 3 } });
+  });
+
+  it("stops at the first unavailable entry rather than substituting", () => {
+    const few = ammo("tr", "Tracer", 1);
+    const v = view({ ammunition: [fmj, few], magazines: [magazine("m", loaded([]), { capacity: 10 })] });
+    const plan = ok(planRefill(v, "m", [{ snapshot: snap(fmj), quantity: 1 }, { snapshot: snap(few), quantity: 1 }]));
+    expect(names(storageOf(plan))).toEqual(["Full Metal Jacket", "Tracer", "Full Metal Jacket"]);
+    expect(plan.summary.stopped).toEqual({ reason: "unavailable", ammunition: "Tracer", position: 3 });
+    // An emptied stack is deleted, with its source kept for reversal.
+    expect(plan.deletes.map((d) => d._id)).toEqual(["tr"]);
+  });
+
+  it("counts the Magazine's current contents as available", () => {
+    const none = ammo("fmj", "Full Metal Jacket", 0);
+    const v = view({ ammunition: [none], magazines: [magazine("m", loaded([[none, 4]]), { capacity: 4 })] });
+    const plan = ok(planRefill(v, "m", [{ snapshot: snap(none), quantity: 1 }]));
+    expect(plan.summary.loaded).toBe(4);
+    expect(plan.summary.returned).toBe(0);
+  });
+
+  it("returns displaced contents to an equivalent loose stack", () => {
+    const v = view({ ammunition: [fmj, tracer], magazines: [magazine("m", loaded([[tracer, 3]]), { capacity: 2 })] });
+    const plan = ok(planRefill(v, "m", [{ snapshot: snap(fmj), quantity: 1 }]));
+    expect(plan.updates).toContainEqual({ _id: "tr", set: { "system.quantity": 8 } });
+    expect(plan.summary.returned).toBe(3);
+  });
+
+  it("reconstructs a stack when no equivalent loose stack exists", () => {
+    const v = view({ ammunition: [fmj], magazines: [magazine("m", loaded([[tracer, 2]]), { capacity: 2 })] });
+    const plan = ok(planRefill(v, "m", [{ snapshot: snap(fmj), quantity: 1 }]));
+    expect(plan.creates).toHaveLength(1);
+    expect(plan.creates[0]!.data).toMatchObject({ name: "Tracer", type: "ammunition", system: { quantity: 2 } });
+    expect(plan.expectations).toContainEqual({ _id: plan.creates[0]!._id, absent: true });
+  });
+
+  it("refuses an empty pattern, a bad quantity and an incompatible caliber", () => {
+    const v = view({ ammunition: [fmj], magazines: [magazine("m", loaded([]))] });
+    expect(planRefill(v, "m", [])).toMatchObject({ ok: false, error: { reason: "emptyPattern" } });
+    expect(planRefill(v, "m", [{ snapshot: snap(fmj), quantity: 0 }])).toMatchObject({ ok: false, error: { reason: "invalidPattern" } });
+    const shell = ammo("sh", "Buckshot", 5, { caliber: "12 gauge" });
+    expect(planRefill(v, "m", [{ snapshot: snap(shell), quantity: 1 }])).toMatchObject({ ok: false, error: { reason: "incompatibleCaliber" } });
+  });
+
+  it("persists the pattern with its phase at the start", () => {
+    const v = view({ ammunition: [fmj], magazines: [magazine("m", loaded([]), { capacity: 3 })] });
+    const storage = storageOf(ok(planRefill(v, "m", [{ snapshot: snap(fmj), quantity: 1 }])));
+    expect(storage.pattern?.position).toBe(0);
+    expect(storage.pattern?.entries).toHaveLength(1);
+  });
+});
+
+describe("planTopUp", () => {
+  it("prepends rounds walking the pattern backward from its phase", () => {
+    // Pattern F F T, fired 2 rounds from the head: phase 2, remaining T F F T F.
+    const storage = loaded([[tracer, 1], [fmj, 2], [tracer, 1], [fmj, 1]], [[fmj, 2], [tracer, 1]], 2);
+    const v = view({ ammunition: [fmj, tracer], magazines: [magazine("m", storage, { capacity: 7 })] });
+    const next = storageOf(ok(planTopUp(v, "m")));
+    expect(names(next)).toEqual(["Full Metal Jacket", "Full Metal Jacket", "Tracer", "Full Metal Jacket", "Full Metal Jacket", "Tracer", "Full Metal Jacket"]);
+    expect(next.pattern?.position).toBe(0);
+  });
+
+  it("never reorders or removes existing rounds", () => {
+    const storage = loaded([[tracer, 2]], [[fmj, 1]]);
+    const v = view({ ammunition: [fmj], magazines: [magazine("m", storage, { capacity: 4 })] });
+    const next = storageOf(ok(planTopUp(v, "m")));
+    expect(names(next).slice(-2)).toEqual(["Tracer", "Tracer"]);
+  });
+
+  it("explains why it can't run", () => {
+    const v = view({ ammunition: [fmj], magazines: [magazine("full", loaded([[fmj, 2]], [[fmj, 1]]), { capacity: 2 }), magazine("bare", loaded([]))] });
+    expect(planTopUp(v, "full")).toMatchObject({ ok: false, error: { reason: "full" } });
+    expect(planTopUp(v, "bare")).toMatchObject({ ok: false, error: { reason: "noPattern" } });
+    const dry = view({ magazines: [magazine("m", loaded([], [[fmj, 1]]))] });
+    expect(planTopUp(dry, "m")).toMatchObject({ ok: false, error: { reason: "insufficient" } });
+  });
+});
+
+describe("planUnload and planDrain", () => {
+  it("returns everything and keeps the pattern with its phase reset", () => {
+    const storage = loaded([[fmj, 3]], [[fmj, 1]], 0);
+    const v = view({ ammunition: [fmj], magazines: [magazine("m", storage)] });
+    const plan = ok(planUnload(v, "m"));
+    expect(storageOf(plan).sequence).toEqual([]);
+    expect(storageOf(plan).pattern).not.toBeNull();
+    expect(plan.updates).toContainEqual({ _id: "fmj", set: { "system.quantity": 23 } });
+  });
+
+  it("refuses an empty Magazine", () => {
+    const v = view({ magazines: [magazine("m", loaded([]))] });
+    expect(planUnload(v, "m")).toMatchObject({ ok: false, error: { reason: "empty" } });
+  });
+
+  it("drains a Tank back to a loose stack", () => {
+    const fuel = ammo("fuel", "Napalm", 0, { caliber: "fuel" });
+    const tank: TankStorage = { type: "tank", ammunition: snap(fuel), value: 30 };
+    const v = view({ ammunition: [fuel], magazines: [magazine("t", tank, { capacity: 50, caliber: "fuel" })] });
+    const plan = ok(planDrain(v, "t"));
+    expect(plan.updates[0]!.set["system.storage"]).toEqual({ type: "tank", ammunition: null, value: 0 });
+    expect(plan.updates).toContainEqual({ _id: "fuel", set: { "system.quantity": 30 } });
+  });
+
+  it("drains a Battery's charge to zero, returning nothing, and refuses an empty one", () => {
+    const v = view({ magazines: [magazine("b", { type: "battery", value: 7 }, { capacity: 10 }), magazine("e", { type: "battery", value: 0 })] });
+    const plan = ok(planUnload(v, "b"));
+    expect(plan.kind).toBe("drain");
+    expect(plan.updates).toEqual([{ _id: "b", set: { "system.storage": { type: "battery", value: 0 } } }]);
+    expect(plan.creates).toEqual([]);
+    expect(planDrain(v, "e")).toMatchObject({ ok: false, error: { reason: "empty" } });
+  });
+});
+
+describe("planUnloadAndDelete", () => {
+  const box = magazine("m", loaded([[fmj, 3]]), { capacity: 10 });
+
+  it("returns the contents and deletes the loaded Magazine in one plan, clearing its holder's link", () => {
+    const v = view({ ammunition: [fmj], magazines: [box], weapons: [weapon("w", detachable("m"))] });
+    const plan = ok(planUnloadAndDelete(v, "m"));
+    expect(plan.kind).toBe("unloadAndDelete");
+    expect(plan.updates).toEqual([
+      { _id: "fmj", set: { "system.quantity": 23 } },
+      { _id: "w", set: { "system.ammunition": detachable(null) } },
+    ]);
+    // The Magazine is deleted as it was, loaded, so undoing restores it full.
+    expect(plan.deletes).toEqual([{ _id: "m", data: box.source }]);
+    expect(plan.expectations).toContainEqual({ _id: "w", values: { "system.ammunition": detachable("m") } });
+  });
+
+  it("deletes a Weapon together with its loaded internal Magazine", () => {
+    const internal = { type: "internal" as const, magazine: { name: "", caliber: "9mm", capacity: 10, storageType: "magazine" as const }, magazineId: "m" };
+    const v = view({ ammunition: [fmj], magazines: [box], weapons: [weapon("w", internal)] });
+    const plan = ok(planUnloadAndDelete(v, "w"));
+    expect(plan.deletes.map((d) => d._id)).toEqual(["m", "w"]);
+    expect(planUnloadAndDelete(v, "m")).toMatchObject({ ok: false, error: { reason: "internalMagazine" } });
+  });
+
+  it("refuses an empty Magazine rather than deleting it as an Unload", () => {
+    const v = view({ magazines: [magazine("e", loaded([]))] });
+    expect(planUnloadAndDelete(v, "e")).toMatchObject({ ok: false, error: { reason: "empty" } });
+  });
+});
+
+describe("planFill", () => {
+  const fuel = ammo("fuel", "Napalm", 100, { caliber: "fuel" });
+  const other = ammo("gel", "Gel", 100, { caliber: "fuel" });
+
+  it("fills to capacity from one stack", () => {
+    const v = view({ ammunition: [fuel], magazines: [magazine("t", { type: "tank", ammunition: null, value: 0 }, { capacity: 40, caliber: "fuel" })] });
+    const plan = ok(planFill(v, "t", "fuel"));
+    expect(plan.updates[0]!.set["system.storage"]).toMatchObject({ value: 40, ammunition: { name: "Napalm" } });
+    expect(plan.updates).toContainEqual({ _id: "fuel", set: { "system.quantity": 60 } });
+  });
+
+  it("refuses a different resource while populated", () => {
+    const v = view({ ammunition: [fuel, other], magazines: [magazine("t", { type: "tank", ammunition: snap(fuel), value: 5 }, { capacity: 40, caliber: "fuel" })] });
+    expect(planFill(v, "t", "gel")).toMatchObject({ ok: false, error: { reason: "incompatibleTank" } });
+  });
+});
+
+describe("planRecharge", () => {
+  it("recharges a Battery to full without consuming ammunition", () => {
+    const v = view({ magazines: [magazine("b", { type: "battery", value: 3 }, { capacity: 10 })] });
+    const plan = ok(planRecharge(v, "b"));
+    expect(plan.updates).toEqual([{ _id: "b", set: { "system.storage": { type: "battery", value: 10 } } }]);
+    expect(plan.summary.loaded).toBe(7);
+  });
+
+  it("refuses a full Battery and an out-of-range value", () => {
+    const v = view({ magazines: [magazine("b", { type: "battery", value: 10 }, { capacity: 10 })] });
+    expect(planRecharge(v, "b")).toMatchObject({ ok: false, error: { reason: "nothingToDo" } });
+    expect(planRecharge(v, "b", 11)).toMatchObject({ ok: false, error: { reason: "invalidAmount" } });
+  });
+});
+
+describe("installation", () => {
+  const m1 = magazine("m1", loaded([[fmj, 3]]));
+  const m2 = magazine("m2", loaded([]));
+
+  it("installs by writing only the Weapon's link", () => {
+    const v = view({ magazines: [m1], weapons: [weapon("w", detachable(null))] });
+    const plan = ok(planInstall(v, "w", "m1"));
+    expect(plan.updates).toEqual([{ _id: "w", set: { "system.ammunition": detachable("m1") } }]);
+  });
+
+  it("refuses a Magazine installed in another Weapon", () => {
+    const v = view({ magazines: [m1], weapons: [weapon("w", detachable(null)), weapon("other", detachable("m1"))] });
+    expect(installBlocker(v, "w", "m1")).toMatchObject({ ok: false, error: { reason: "installedElsewhere", detail: "other" } });
+  });
+
+  it("refuses by family and by caliber, never by capacity", () => {
+    const wrongFamily = magazine("f", loaded([]), { family: "drum" });
+    const wrongCaliber = magazine("c", loaded([]), { caliber: "5.56x45mm" });
+    const big = magazine("b", loaded([]), { capacity: 999 });
+    const v = view({ magazines: [wrongFamily, wrongCaliber, big], weapons: [weapon("w", detachable(null))] });
+    expect(installBlocker(v, "w", "f")).toMatchObject({ ok: false, error: { reason: "incompatibleFamily" } });
+    expect(installBlocker(v, "w", "c")).toMatchObject({ ok: false, error: { reason: "incompatibleCaliber" } });
+    expect(installBlocker(v, "w", "b").ok).toBe(true);
+  });
+
+  it("refuses to install into an internal-storage Weapon", () => {
+    const internal = weapon("w", { type: "internal", magazineId: "m2", magazine: { name: "", caliber: "9mm", capacity: 5, storageType: "tube" } });
+    const v = view({ magazines: [m1, m2], weapons: [internal] });
+    expect(installBlocker(v, "w", "m1")).toMatchObject({ ok: false, error: { reason: "internalMagazine" } });
+    expect(planEject(v, "w")).toMatchObject({ ok: false, error: { reason: "internalMagazine" } });
+  });
+
+  it("ejects leaving the Magazine's contents untouched", () => {
+    const v = view({ magazines: [m1], weapons: [weapon("w", detachable("m1"))] });
+    const plan = ok(planEject(v, "w"));
+    expect(plan.updates).toEqual([{ _id: "w", set: { "system.ammunition": detachable(null) } }]);
+  });
+
+  it("swaps in one write and falls back to install when empty", () => {
+    const full = view({ magazines: [m1, m2], weapons: [weapon("w", detachable("m1"))] });
+    expect(ok(planSwap(full, "w", "m2"))).toMatchObject({ kind: "swap", updates: [{ _id: "w", set: { "system.ammunition": detachable("m2") } }] });
+    const empty = view({ magazines: [m1, m2], weapons: [weapon("w", detachable(null))] });
+    expect(ok(planSwap(empty, "w", "m2")).kind).toBe("install");
+  });
+});

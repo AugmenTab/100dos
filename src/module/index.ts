@@ -23,16 +23,43 @@ import { TraitDataModel } from "./items/trait.js";
 import { ArmorDataModel } from "./items/armor.js";
 import { GearDataModel } from "./items/gear.js";
 import { AmmunitionDataModel } from "./items/ammunition.js";
+import { WeaponDataModel } from "./items/weapon.js";
+import { MagazineDataModel } from "./items/magazine.js";
+import { WeaponItemSheet } from "./sheets/items/weapon-sheet.js";
+import { MagazineItemSheet } from "./sheets/items/magazine-sheet.js";
 import { SkillDataModel } from "./items/skill.js";
 import { EducationDataModel } from "./items/education.js";
 import { TemplateDataModel } from "./items/template.js";
 import { RaceDataModel } from "./items/race.js";
 import { SoldierTypeDataModel } from "./items/soldier-type.js";
 import { registerStatusEffects } from "./status.js";
+import { inventoryView } from "./inventory/actor-inventory.js";
+import { setCommitBarrier } from "./inventory/commit.js";
+import {
+  clearHistory,
+  operationHistory,
+  registerInventoryExecutor,
+  setExecutorMode,
+  setExecutorUser,
+  submitPlan,
+  undoLast,
+} from "./inventory/executor.js";
+import * as planners from "./inventory/planners.js";
+import { snapshotAmmunition } from "./items/ammunition-snapshot.js";
 
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+// The system's public surface on `game.dos100`, for macros and tests.
+// Future registries: setting profiles, change targets, formula helpers, etc.
 interface Dos100System {
-  // Future registries: setting profiles, change targets, formula helpers, etc.
+  inventory: {
+    view: typeof inventoryView;
+    submit: typeof submitPlan;
+    undoLast: typeof undoLast;
+    history: typeof operationHistory;
+    planners: typeof planners;
+    snapshot: typeof snapshotAmmunition;
+    // Seams for reproducing concurrency under test; not for play.
+    testing: { setExecutorMode: typeof setExecutorMode; setExecutorUser: typeof setExecutorUser; setCommitBarrier: typeof setCommitBarrier };
+  };
 }
 
 declare global {
@@ -91,6 +118,16 @@ Hooks.once("init", (): void => {
     "systems/100dos/templates/actors/dialogs/education-delete.hbs",
     "systems/100dos/templates/actors/dialogs/skill-training-change.hbs",
     "systems/100dos/templates/items/education-shell.hbs",
+    "systems/100dos/templates/items/shell/physical-sidebar.hbs",
+    "systems/100dos/templates/items/overrides-summary.hbs",
+    "systems/100dos/templates/items/weapon-details-fields.hbs",
+    "systems/100dos/templates/items/ammunition-details-fields.hbs",
+    "systems/100dos/templates/items/magazine-details-fields.hbs",
+    "systems/100dos/templates/actors/pc/inventory/table-weapons.hbs",
+    "systems/100dos/templates/actors/pc/inventory/table-ammunition.hbs",
+    "systems/100dos/templates/actors/pc/inventory/table-magazines.hbs",
+    "systems/100dos/templates/actors/pc/inventory/physical-cells.hbs",
+    "systems/100dos/templates/actors/pc/inventory/row-controls.hbs",
   ]);
 
   game.settings.register(game.system.id, "debugMode", {
@@ -146,6 +183,8 @@ Hooks.once("init", (): void => {
   CONFIG.Item.dataModels["armor"] = ArmorDataModel;
   CONFIG.Item.dataModels["gear"] = GearDataModel;
   CONFIG.Item.dataModels["ammunition"] = AmmunitionDataModel;
+  CONFIG.Item.dataModels["weapon"] = WeaponDataModel;
+  CONFIG.Item.dataModels["magazine"] = MagazineDataModel;
   CONFIG.Item.dataModels["skill"] = SkillDataModel;
   CONFIG.Item.dataModels["education"] = EducationDataModel;
   CONFIG.Item.dataModels["template"] = TemplateDataModel;
@@ -175,6 +214,14 @@ Hooks.once("init", (): void => {
     types: ["ammunition"],
     makeDefault: true,
   });
+  foundry.documents.collections.Items.registerSheet(game.system.id, WeaponItemSheet, {
+    types: ["weapon"],
+    makeDefault: true,
+  });
+  foundry.documents.collections.Items.registerSheet(game.system.id, MagazineItemSheet, {
+    types: ["magazine"],
+    makeDefault: true,
+  });
   foundry.documents.collections.Items.registerSheet(game.system.id, SkillItemSheet, {
     types: ["skill"],
     makeDefault: true,
@@ -196,8 +243,20 @@ Hooks.once("init", (): void => {
     makeDefault: true,
   });
 
+  registerInventoryExecutor();
+
   debug("Initializing");
-  game.dos100 = {};
+  game.dos100 = {
+    inventory: {
+      view: inventoryView,
+      submit: submitPlan,
+      undoLast,
+      history: operationHistory,
+      planners,
+      snapshot: snapshotAmmunition,
+      testing: { setExecutorMode, setExecutorUser, setCommitBarrier },
+    },
+  };
 });
 
 Hooks.once("setup", (): void => {
@@ -237,4 +296,10 @@ Hooks.on("combatStart", (combat: unknown): void => {
 
 Hooks.on("deleteCombat", (combat: unknown): void => {
   void rechargeEncounterUses(combat as Combat);
+});
+
+// An Actor's inventory operations can't be undone once it's gone; drop
+// this client's record of them.
+Hooks.on("deleteActor", (actor: unknown): void => {
+  clearHistory((actor as Actor).id);
 });

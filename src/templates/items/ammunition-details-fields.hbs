@@ -1,0 +1,12 @@
+<div class="dos100-ammunition-details">
+  <div class="dos100-form-group">
+    <label for="{{sheetId}}-caliber">{{localize "DOS100.ammunition.caliber"}}</label>
+    <input type="text" id="{{sheetId}}-caliber" name="system.caliber" value="{{item.system.caliber}}" placeholder="{{localize "DOS100.ammunition.caliberHint"}}" />
+  </div>
+  <div class="dos100-form-group">
+    <label for="{{sheetId}}-abbreviation">{{localize "DOS100.ammunition.abbreviation"}}</label>
+    <input type="text" id="{{sheetId}}-abbreviation" name="system.abbreviation" value="{{item.system.abbreviation}}" placeholder="{{ammunition.abbreviationFallback}}" />
+  </div>
+
+  {{> "systems/100dos/templates/items/overrides-summary.hbs" summary=ammunition.overridesSummary}}
+</div>

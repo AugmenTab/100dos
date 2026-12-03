@@ -1,4 +1,4 @@
-<tr>
+<tr class="draggable" data-item-id="{{this.item.id}}">
   <td class="dense-table-flexible">
     <div class="dense-table-name-inner">
       <img class="dense-table-item-img" src="{{this.item.img}}" alt="" />
@@ -87,12 +87,6 @@
       data-item-id="{{this.item.id}}"
       aria-label="{{localize "DOS100.item.table.duplicate" name=this.item.name}}"
     ><i class="fa-solid fa-copy" inert></i></button>
-    {{!-- TODO: not wired up yet — no gift/transfer flow exists. --}}
-    <button
-      type="button"
-      class="icon-button"
-      aria-label="{{localize "DOS100.inventory.table.gift" name=this.item.name}}"
-    ><i class="fa-solid fa-gift" inert></i></button>
     <button
       type="button"
       class="icon-button"

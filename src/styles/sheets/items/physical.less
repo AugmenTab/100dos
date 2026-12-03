@@ -1,0 +1,171 @@
+/* Phase 02: physical Item sheets (Weapon, Ammunition, Magazine), override
+   summaries, and the Ammunition Workbench. */
+
+.dos100-hint {
+  margin: 0.25rem 0;
+  font-size: var(--font-size-12, 0.75rem);
+  color: var(--color-text-subtle, #777);
+}
+
+.dos100-pill {
+  display: inline-block;
+  margin: 0 0.25rem 0.25rem 0;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  padding: 0.0625rem 0.5rem;
+  font-size: var(--font-size-11, 0.7rem);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.dos100-button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  padding: 0.375rem 0;
+
+  > button {
+    flex: 0 0 auto;
+    width: auto;
+  }
+}
+
+/* A compact, wrapping run-length list: "F ×2 · T ×1 · …". */
+.dos100-sequence {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  // Foundry core gives `ol li` a bottom margin except on the last child;
+  // in a stretched flex line that left the last pill taller. The gap
+  // spaces the pills instead.
+  > li {
+    margin: 0;
+    border: 1px solid var(--color-border-light-2, currentColor);
+    border-radius: 3px;
+    padding: 0 0.375rem;
+    font-size: var(--font-size-12, 0.75rem);
+    font-variant-numeric: tabular-nums;
+  }
+
+  > li.dos100-hint {
+    border: none;
+    padding: 0;
+  }
+}
+
+.dos100-weapon-details,
+.dos100-magazine-details,
+.dos100-ammunition-details {
+  fieldset {
+    margin: 0.5rem 0;
+    border: 1px solid var(--color-border-light-2, #ccc);
+    border-radius: 4px;
+    padding: 0.25rem 0.5rem 0.5rem;
+  }
+}
+
+.dos100-rails-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.5rem;
+}
+
+.dos100-rails > button {
+  margin-top: 0.5rem;
+}
+
+.dos100-magazine-count {
+  margin: 0.25rem 0;
+  font-size: var(--font-size-16, 1rem);
+  font-variant-numeric: tabular-nums;
+}
+
+.dos100-overrides-summary > div {
+  flex-wrap: wrap;
+
+  // The row's gap spaces the pills; their own margin is for inline text
+  // and would lift them off the row's centre line.
+  > .dos100-pill {
+    margin: 0;
+  }
+}
+
+/* ── Ammunition Workbench ─────────────────────────────────────────────── */
+
+.ammunition-workbench {
+  .window-content {
+    padding: 0;
+  }
+
+  .dos100-workbench-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    height: 100%;
+    overflow-y: auto;
+    padding: 0.75rem;
+  }
+
+  section {
+    border: 1px solid var(--color-border-light-2, #ccc);
+    border-radius: 4px;
+    padding: 0.5rem;
+  }
+
+  .dos100-workbench-weapon {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.75rem;
+
+    h3 {
+      margin: 0;
+    }
+  }
+
+  .dos100-workbench-pattern > .dos100-form-group {
+    margin: 0.5rem 0;
+  }
+
+  tr[data-pattern-row] {
+    cursor: grab;
+
+    select,
+    input[type="number"] {
+      width: 100%;
+    }
+
+    input[type="number"] {
+      max-width: 5rem;
+    }
+  }
+
+  .dos100-reason-row td {
+    padding-top: 0;
+  }
+
+  .dos100-workbench-footer {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  button[disabled] {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

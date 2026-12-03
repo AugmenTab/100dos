@@ -66,6 +66,7 @@ export function buildCompositionContext(
     item: { ...shell.item, type, system: { ...base, ...composition } },
     itemTypeLabel: LABELS[type],
     showCombatTab: false,
+    hasActive: true,
     hasActions: false,
     typeDetailsPartial: "systems/100dos/templates/items/composition-details-fields.hbs",
     composition: compositionContext(composition, MODES[type]),

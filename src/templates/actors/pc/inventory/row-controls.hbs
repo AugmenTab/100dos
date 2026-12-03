@@ -1,0 +1,5 @@
+<button type="button" class="icon-button" data-action="editItem" data-item-id="{{this.id}}" aria-label="{{localize "DOS100.item.table.edit" name=this.name}}"><i class="fa-solid fa-pen-to-square" inert></i></button>
+{{#unless this.locked}}
+  <button type="button" class="icon-button" data-action="duplicateItem" data-item-id="{{this.id}}" aria-label="{{localize "DOS100.item.table.duplicate" name=this.name}}"><i class="fa-solid fa-copy" inert></i></button>
+  <button type="button" class="icon-button" data-action="deleteItem" data-item-id="{{this.id}}" aria-label="{{localize "DOS100.item.table.delete" name=this.name}}"><i class="fa-solid fa-trash" inert></i></button>
+{{/unless}}

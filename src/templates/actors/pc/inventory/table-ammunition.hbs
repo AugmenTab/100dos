@@ -1,0 +1,42 @@
+<section aria-label="{{label}}" data-inventory-table="ammunition">
+  <div class="dense-table-wrap">
+    <table class="dense-table">
+      <thead>
+        <tr>
+          <th scope="col" class="dense-table-flexible">{{label}}</th>
+          <th scope="col">{{localize "DOS100.ammunition.caliber"}}</th>
+          <th scope="col">{{localize "DOS100.physical.quantity"}}</th>
+          <th scope="col">{{localize "DOS100.inventory.table.carried"}}</th>
+          <th scope="col">{{localize "DOS100.inventory.table.equipped"}}</th>
+          <th scope="col">{{localize "DOS100.inventory.table.weight"}}</th>
+          <th scope="col">{{localize "DOS100.inventory.table.feltWeight"}}</th>
+          <th scope="col">
+            <button type="button" class="icon-button" data-action="createOwnedItem" data-type="ammunition" aria-label="{{add}}"><i class="fa-solid fa-plus" inert></i></button>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {{#each rows}}
+          <tr data-item-row="{{this.id}}" class="draggable" data-item-id="{{this.id}}">
+            <td class="dense-table-flexible">
+              <div class="dense-table-name-inner">
+                <img class="dense-table-item-img" src="{{this.img}}" alt="" />
+                <span{{#if (eq this.system.quantity 0)}} class="depleted"{{/if}}>{{this.name}} [{{this.abbreviation}}]</span>
+              </div>
+            </td>
+            <td>{{this.system.caliber}}</td>
+            <td data-quantity>
+              <button type="button" class="icon-button" data-action="adjustQuantity" data-item-id="{{this.id}}" data-delta="-1" aria-label="{{localize "DOS100.inventory.table.decreaseQuantity" name=this.name}}"><i class="fa-solid fa-minus" inert></i></button>
+              <span>{{localizeNumber this.system.quantity}}</span>
+              <button type="button" class="icon-button" data-action="adjustQuantity" data-item-id="{{this.id}}" data-delta="1" aria-label="{{localize "DOS100.inventory.table.increaseQuantity" name=this.name}}"><i class="fa-solid fa-plus" inert></i></button>
+            </td>
+            {{> "systems/100dos/templates/actors/pc/inventory/physical-cells.hbs"}}
+            <td>{{> "systems/100dos/templates/actors/pc/inventory/row-controls.hbs"}}</td>
+          </tr>
+        {{else}}
+          <tr><td colspan="8" class="dense-table-empty-state">{{empty}}</td></tr>
+        {{/each}}
+      </tbody>
+    </table>
+  </div>
+</section>

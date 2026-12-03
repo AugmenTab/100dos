@@ -1,0 +1,60 @@
+<div class="dos100-override-editor" data-scope="{{editor.scope}}">
+  <table class="dense-table">
+    <thead>
+      <tr>
+        <th scope="col" class="dense-table-flexible">{{localize "DOS100.overrides.editor.target"}}</th>
+        <th scope="col">{{localize "DOS100.overrides.editor.operation"}}</th>
+        <th scope="col">{{localize "DOS100.overrides.editor.value"}}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{#each editor.numeric}}
+        <tr data-override-target="{{this.id}}">
+          <td class="dense-table-flexible">{{localize this.labelKey}}</td>
+          <td>
+            <select aria-label="{{localize "DOS100.overrides.editor.operationFor" target=(localize this.labelKey)}}">
+              {{#each this.operations}}
+                <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{localize this.labelKey}}</option>
+              {{/each}}
+            </select>
+          </td>
+          <td>
+            <input type="text" value="{{this.value}}" aria-label="{{localize "DOS100.overrides.editor.valueFor" target=(localize this.labelKey)}}" {{#unless this.valueEnabled}}disabled{{/unless}} />
+          </td>
+        </tr>
+      {{/each}}
+      <tr>
+        <td class="dense-table-flexible">{{localize "DOS100.overrides.target.die"}}</td>
+        <td colspan="2">
+          <select data-override-die aria-label="{{localize "DOS100.overrides.target.die"}}">
+            {{#each editor.dieOptions}}
+              <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{localize this.labelKey}}</option>
+            {{/each}}
+          </select>
+        </td>
+      </tr>
+      <tr>
+        <td class="dense-table-flexible">{{localize "DOS100.overrides.target.damageTypes"}}</td>
+        <td colspan="2">
+          <fieldset class="dos100-inline" aria-label="{{localize "DOS100.overrides.target.damageTypes"}}">
+            {{#each editor.damageTypes}}
+              <label><input type="checkbox" data-override-damage-type value="{{this.value}}" {{#if this.checked}}checked{{/if}} /> {{localize this.labelKey}}</label>
+            {{/each}}
+          </fieldset>
+          <p class="dos100-hint">{{localize "DOS100.overrides.editor.damageTypesHint"}}</p>
+        </td>
+      </tr>
+      <tr>
+        <td class="dense-table-flexible">{{localize "DOS100.action.specialRules.label"}}</td>
+        <td colspan="2">
+          {{#each editor.specialRulesSummary}}<span class="dos100-pill" data-pill="neutral">{{this}}</span> {{/each}}
+          <button type="button" class="icon-button" data-action="editOverrideSpecialRules" aria-label="{{localize "DOS100.action.specialRules.edit"}}"><i class="fa-solid fa-pen-to-square" inert></i></button>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+  <footer>
+    <button type="button" data-action="saveOverrides">{{localize "DOS100.dialog.save"}}</button>
+    <button type="button" data-action="cancelDialog">{{localize "DOS100.dialog.cancel"}}</button>
+  </footer>
+</div>

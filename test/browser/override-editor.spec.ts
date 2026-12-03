@@ -1,0 +1,37 @@
+// Browser-tier layout of the typed Overrides editor, rendered from the
+// same context its dialog builds (override-editor-dialog.ts), at the
+// dialog's own width. Saving and cancelling need Foundry and are e2e
+// (item-sheet-weapon-action.spec.ts).
+import { expect, test } from "@playwright/test";
+import { renderPage } from "./support/render.js";
+import { overrideEditorContext } from "../../src/module/sheets/items/override-editor-context.js";
+
+// The dialog's position.width, less its .window-content padding.
+const CONTENT_WIDTH = 640 - 2 * 12;
+
+function editor(scope: "attack" | "damage"): string {
+  const overrides = { pierce: { type: "add" as const, value: "2" }, damageTypes: ["piercing" as const] };
+  return renderPage("items/dialogs/override-editor.hbs", { editor: overrideEditorContext(overrides, scope, (key) => key) }, { wrapperClass: "override-editor-dialog" });
+}
+
+test("the Override editor fits its dialog, with Save and Cancel side by side", async ({ page }) => {
+  await page.setContent(editor("attack"));
+  await page.addStyleTag({ content: `.override-editor-dialog { width: ${CONTENT_WIDTH}px; }` });
+
+  const root = page.locator(".dos100-override-editor");
+  const overflow = await root.evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+
+  const cancel = await page.locator('[data-action="cancelDialog"]').boundingBox();
+  const save = await page.locator('[data-action="saveOverrides"]').boundingBox();
+  expect(Math.abs(cancel!.y - save!.y)).toBeLessThan(2);
+  expect(save!.x).toBeLessThan(cancel!.x);
+
+  // Each numeric row's operation and value are side by side and usable.
+  const pierce = page.locator('[data-override-target="pierce"]');
+  const select = await pierce.locator("select").boundingBox();
+  const input = await pierce.locator("input").boundingBox();
+  expect(Math.abs(select!.y - input!.y)).toBeLessThan(4);
+  expect(select!.width).toBeGreaterThanOrEqual(90);
+  expect(input!.width).toBeGreaterThanOrEqual(150);
+});

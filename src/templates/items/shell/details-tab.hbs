@@ -7,7 +7,15 @@
   aria-labelledby="{{sheetId}}-primary-tab-details"
 >
 
+  {{!-- Every type's own properties lead, then the shared Actions, then
+        Advanced. The shell draws the rules between sections, so a type's
+        partial has none at its edges. --}}
+  {{#if typeDetailsPartial}}
+    {{> (lookup . "typeDetailsPartial")}}
+  {{/if}}
+
   {{#if hasActions}}
+  {{#if typeDetailsPartial}}<hr />{{/if}}
   {{!-- Actions --}}
   <div class="dense-table-wrap">
     <table class="dense-table">
@@ -148,10 +156,6 @@
     </table>
   </div>
   </div>
-  {{/if}}
-
-  {{#if typeDetailsPartial}}
-    {{> (lookup . "typeDetailsPartial")}}
   {{/if}}
 
   <hr />

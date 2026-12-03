@@ -1,0 +1,179 @@
+{
+  "_comment": "A PC as the accepted Phase 01 baseline (c60b330) stored it: physical Items with { each, total } weight tracks and no Price; Actions with numeric damage dice counts and the single { type, value } range; abstract Items with their own active state. Each Action has the shape Phase 01's Add Action wrote. Written raw to a disposable world by test/e2e/world-migration.spec.ts.",
+  "name": "[E2E] Phase 01 PC",
+  "type": "pc",
+  "items": [
+    {
+      "_id": "legacyAbility001",
+      "name": "[E2E] Legacy Ability",
+      "type": "ability",
+      "system": {
+        "active": false,
+        "description": "<p>Authored before Phase 02.</p>",
+        "tags": ["legacy", "marksman"],
+        "identifier": "legacyAbility",
+        "changes": { "computed": [], "conditional": [] },
+        "grants": [],
+        "xpCost": 150,
+        "actions": {
+          "uses": { "per": "day", "value": 2, "max": 3, "formula": "" },
+          "pinned": true,
+          "notes": { "effectNotes": ["Steady aim."], "footnotes": [] },
+          "items": {
+            "legacyShot000001": {
+              "id": "legacyShot000001",
+              "img": "icons/svg/item-bag.svg",
+              "name": "Aimed Shot",
+              "identifier": "aimedShot",
+              "description": "",
+              "activation": { "type": "half", "cost": null },
+              "type": "rangedAttack",
+              "target": "One creature",
+              "range": { "type": "meters", "value": "30" },
+              "area": "",
+              "duration": { "type": "instantaneous", "value": "" },
+              "concentration": false,
+              "dismissible": false,
+              "uses": { "per": "unlimited", "value": 0, "max": 0, "formula": "", "itemCost": { "value": 0, "formula": "", "perAttack": false }, "actionCost": { "value": 1, "formula": "", "perAttack": false } },
+              "attack": { "name": "", "held": "twoHanded", "characteristic": "wfr", "bonus": "10", "critical": { "success": 5, "failure": 98 } },
+              "damage": { "dice": { "count": 3, "die": "d10" }, "base": "5", "pierce": "2", "types": ["piercing"] }
+            },
+            "legacyMelee00001": {
+              "id": "legacyMelee00001",
+              "img": "icons/svg/item-bag.svg",
+              "name": "Rifle Butt",
+              "identifier": "rifleButt",
+              "description": "",
+              "activation": { "type": "full", "cost": null },
+              "type": "meleeAttack",
+              "target": "",
+              "range": { "type": "melee", "value": "" },
+              "area": "",
+              "duration": { "type": "na", "value": "" },
+              "concentration": false,
+              "dismissible": false,
+              "uses": { "per": "unlimited", "value": 0, "max": 0, "formula": "", "itemCost": { "value": 0, "formula": "", "perAttack": false }, "actionCost": { "value": 0, "formula": "", "perAttack": false } },
+              "attack": { "name": "", "held": "default", "characteristic": "wfm", "bonus": "", "critical": { "success": 1, "failure": 100 } },
+              "damage": { "dice": { "count": 1, "die": "d5" }, "base": "", "pierce": "", "types": ["bludgeoning"] }
+            }
+          }
+        }
+      }
+    },
+    {
+      "_id": "legacyTrait00001",
+      "name": "[E2E] Legacy Trait",
+      "type": "trait",
+      "system": {
+        "active": true,
+        "description": "",
+        "tags": [],
+        "identifier": "legacyTrait",
+        "changes": { "computed": [], "conditional": [] },
+        "grants": [],
+        "actions": {
+          "uses": { "per": "unlimited", "value": 0, "max": 0, "formula": "" },
+          "pinned": false,
+          "notes": { "effectNotes": [], "footnotes": [] },
+          "items": {
+            "legacyTouch00001": {
+              "id": "legacyTouch00001",
+              "img": "icons/svg/item-bag.svg",
+              "name": "Lay On Hands",
+              "identifier": "layOnHands",
+              "description": "",
+              "activation": { "type": "full", "cost": null },
+              "type": "healing",
+              "target": "",
+              "range": { "type": "touch", "value": "" },
+              "area": "",
+              "duration": { "type": "na", "value": "" },
+              "concentration": false,
+              "dismissible": false,
+              "uses": { "per": "unlimited", "value": 0, "max": 0, "formula": "", "itemCost": { "value": 0, "formula": "", "perAttack": false }, "actionCost": { "value": 0, "formula": "", "perAttack": false } },
+              "attack": { "name": "", "held": "default", "characteristic": "wfm", "bonus": "", "critical": { "success": 1, "failure": 100 } },
+              "damage": { "dice": { "count": 2, "die": "d10" }, "base": "", "pierce": "", "types": ["universal"] }
+            }
+          }
+        }
+      }
+    },
+    {
+      "_id": "legacyEffect0001",
+      "name": "[E2E] Legacy Effect",
+      "type": "effect",
+      "system": {
+        "active": true,
+        "description": "",
+        "tags": ["rage"],
+        "identifier": "legacyEffect",
+        "changes": { "computed": [], "conditional": [] },
+        "grants": [],
+        "actions": { "uses": { "per": "unlimited", "value": 0, "max": 0, "formula": "" }, "items": {}, "pinned": false, "notes": { "effectNotes": [], "footnotes": [] } },
+        "duration": { "formula": "1d5", "value": 3, "unit": "round", "expiration": "endOfTurn" },
+        "stackingRule": "extend",
+        "deleteOnExpire": true
+      }
+    },
+    {
+      "_id": "legacyRope000001",
+      "name": "[E2E] Legacy Rope",
+      "type": "gear",
+      "system": {
+        "carried": true,
+        "equipped": true,
+        "quantity": 3,
+        "weight": { "felt": { "each": 0.5, "total": 1.5 }, "actual": { "each": 0.75, "total": 2.25 } },
+        "actions": {
+          "uses": { "per": "unlimited", "value": 0, "max": 0, "formula": "" },
+          "pinned": false,
+          "notes": { "effectNotes": [], "footnotes": [] },
+          "items": {
+            "legacyThrow00001": {
+              "id": "legacyThrow00001",
+              "img": "icons/svg/item-bag.svg",
+              "name": "Lasso",
+              "identifier": "lasso",
+              "description": "",
+              "activation": { "type": "half", "cost": null },
+              "type": "thrownAttack",
+              "target": "",
+              "range": { "type": "special", "value": "STR x 2" },
+              "area": "",
+              "duration": { "type": "na", "value": "" },
+              "concentration": false,
+              "dismissible": false,
+              "uses": { "per": "unlimited", "value": 0, "max": 0, "formula": "", "itemCost": { "value": 0, "formula": "", "perAttack": false }, "actionCost": { "value": 0, "formula": "", "perAttack": false } },
+              "attack": { "name": "", "held": "default", "characteristic": "wfm", "bonus": "", "critical": { "success": 1, "failure": 100 } },
+              "damage": { "dice": { "count": 0, "die": "d10" }, "base": "", "pierce": "", "types": ["universal"] }
+            }
+          }
+        }
+      }
+    },
+    {
+      "_id": "legacyPlate00001",
+      "name": "[E2E] Legacy Plate",
+      "type": "armor",
+      "system": {
+        "carried": true,
+        "equipped": true,
+        "quantity": 1,
+        "weight": { "felt": { "each": 10, "total": 10 }, "actual": { "each": 12, "total": 12 } },
+        "slot": "armor",
+        "actions": { "uses": { "per": "unlimited", "value": 0, "max": 0, "formula": "" }, "items": {}, "pinned": false, "notes": { "effectNotes": [], "footnotes": [] } }
+      }
+    },
+    {
+      "_id": "legacyRounds0001",
+      "name": "[E2E] Legacy Rounds",
+      "type": "ammunition",
+      "system": {
+        "carried": false,
+        "equipped": false,
+        "quantity": 40,
+        "weight": { "felt": { "each": 0.01, "total": 0.4 }, "actual": { "each": 0.01, "total": 0.4 } }
+      }
+    }
+  ]
+}

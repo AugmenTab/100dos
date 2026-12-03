@@ -124,6 +124,11 @@ export const test = base.extend<Record<never, never>, { foundryPage: Page; fixtu
         await ensureGameView(page, e2eGmUserLabel(fixtureLane));
         joined = true;
       });
+      // Every worker's GM is connected to the same world, and Foundry
+      // designates one of them to execute inventory operations for all.
+      // Keep each lane's operations on its own GM so workers stay
+      // independent (a second client in the lane pins the same GM).
+      await page.evaluate(() => game.dos100.inventory.testing.setExecutorUser(game.user!.id));
 
       // Foundry core sets `html:focus-within { scroll-behavior: smooth; }`
       // (foundry2.css), which is true throughout normal interactive test

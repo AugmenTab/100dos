@@ -3,6 +3,21 @@ import { type Actions, type UsagePeriod, shouldRecharge } from "../items/action.
 import { CHARACTERISTIC_IDS } from "../characteristic.js";
 import { uniqueIdentifier } from "../identifier.js";
 import { EXCLUSIVE_ITEM_TYPES, exclusiveActivationUpdates } from "../exclusive-activation.js";
+import { activationPath, activationState } from "../items/physical-item.js";
+import { magazineJointErrors, type MagazineData } from "../items/magazine.js";
+import { reloadTimeErrors } from "../items/reload-time.js";
+import { storageTypeChangeError, type AmmunitionStorage } from "../items/storage.js";
+import {
+  type WeaponAmmunition,
+  installedMagazineId,
+  internalMagazineCreateData,
+  reconcileWeaponLink,
+  weaponHolding,
+} from "../items/weapon-ammunition.js";
+
+// Deletion option that lets a locked internal Magazine be deleted: only
+// its Weapon's own deletion passes it.
+export const DELETE_INTERNAL_MAGAZINE = "dos100DeleteInternalMagazine";
 
 // Character-composition Item types: built on the shared BaseItemData
 // (Changes, child links, activation) without Actions, and not themselves
@@ -13,14 +28,14 @@ export const COMPOSITION_ITEM_TYPES = new Set(["template", "race", "soldierType"
 // Item types whose system data carries the shared Actions structure —
 // checked explicitly rather than duck-typed, since not every Item type
 // has (or will have) one.
-export const ACTIONS_ITEM_TYPES = new Set(["ability", "trait", "effect", "armor", "gear"]);
+export const ACTIONS_ITEM_TYPES = new Set(["ability", "trait", "effect", "armor", "gear", "weapon"]);
 
 // Item types that can be linked as children/supplements in the Link tab.
 export const ABSTRACT_ITEM_TYPES = new Set(["ability", "trait", "effect"]);
 
 // All item types that carry system.identifier and receive automatic seeding
 // on creation (superset of ABSTRACT_ITEM_TYPES).
-const IDENTIFIER_ITEM_TYPES = new Set([...ABSTRACT_ITEM_TYPES, ...COMPOSITION_ITEM_TYPES, "skill", "education"]);
+const IDENTIFIER_ITEM_TYPES = new Set([...ABSTRACT_ITEM_TYPES, ...COMPOSITION_ITEM_TYPES, "skill", "education", "weapon", "ammunition", "magazine"]);
 
 export function toCamelCase(str: string): string {
   const words = str.split(/[^a-zA-Z0-9]+/).filter(w => w.length > 0);
@@ -28,7 +43,35 @@ export function toCamelCase(str: string): string {
   return words[0].toLowerCase() + words.slice(1).map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join("");
 }
 
+// Whether an Item being created is a duplicate that still carries its
+// original's identifier. Foundry's Duplicate and the PC sheet's both
+// record the original in _stats.duplicateSource; once renamed or
+// re-identified, a former duplicate dropped elsewhere keeps what it has.
+function isFreshDuplicate(document: Item, identifier: string): boolean {
+  const sourceUuid = document._stats?.duplicateSource;
+  if (!sourceUuid) return false;
+  const source = fromUuidSync<Item>(sourceUuid);
+  return (source?.system as { identifier?: string } | undefined)?.identifier === identifier;
+}
+
 export class Dos100Item extends Item {
+  // Joint validation that needs more than one field. Foundry runs this on
+  // creation and, through the client's dry-run update, on every update —
+  // unlike a TypeDataModel's own validateJoint, which updates skip.
+  static override validateJoint(data: Record<string, unknown>): void {
+    super.validateJoint(data);
+    if (data["type"] === "magazine" && data["system"]) {
+      const errors = magazineJointErrors(data["system"] as MagazineData);
+      if (errors.length > 0) throw new Error(errors.join("; "));
+    }
+    // The field's own validator doesn't stop a dotted write merging a base
+    // into Single Loading; checking the merged Reload Time here does.
+    if (data["type"] === "weapon" && data["system"]) {
+      const errors = reloadTimeErrors((data["system"] as { reloadTime?: unknown }).reloadTime ?? null);
+      if (errors.length > 0) throw new Error(errors.join("; "));
+    }
+  }
+
   override prepareBaseData(): void {
     super.prepareBaseData();
   }
@@ -88,7 +131,9 @@ export class Dos100Item extends Item {
     for (const document of documents) {
       if (!IDENTIFIER_ITEM_TYPES.has(document.type)) continue;
       const existing = (document.system as { identifier?: string }).identifier;
-      if (existing) {
+      // A fresh duplicate ("Rifle (Copy)") takes an identifier from its own
+      // name ("rifleCopy") rather than sharing its original's.
+      if (existing && !isFreshDuplicate(document, existing)) {
         taken.add(existing);
         continue;
       }
@@ -102,19 +147,85 @@ export class Dos100Item extends Item {
     super._onCreate(data, options, userId);
     if (game.user?.id !== userId || !this.actor) return;
     this._enforceExclusiveActivation();
+    if (this.type === "weapon") void this._reconcileMagazineLink();
     const grants = (this.system as { grants?: GrantData[] }).grants;
     if (!grants?.length) return;
     void this._createGrants(grants);
   }
 
+  // A Weapon arriving on an Actor (acquired, duplicated, transferred) gets
+  // a coherent Magazine link: see reconcileWeaponLink.
+  private async _reconcileMagazineLink(): Promise<void> {
+    const actor = this.actor;
+    if (!actor) return;
+    const ammunition = (this.system as { ammunition: WeaponAmmunition }).ammunition;
+    const siblings = Array.from(actor.items).map((item) => ({ id: item.id, type: item.type, system: item.system }));
+    switch (reconcileWeaponLink(this.id, ammunition, siblings)) {
+      case "clear":
+        await this.update({ "system.ammunition.magazineId": null });
+        return;
+      case "instantiate": {
+        if (ammunition.type !== "internal") return;
+        const data = internalMagazineCreateData(this.name, ammunition.magazine);
+        const copiedName = this._duplicatedMagazineName();
+        if (copiedName) data.name = copiedName;
+        const [magazine] = await actor.createEmbeddedDocuments("Item", [data]);
+        if (magazine) await this.update({ "system.ammunition.magazineId": magazine.id });
+        return;
+      }
+    }
+  }
+
+  // A Weapon duplicated on its own Actor names its new internal Magazine
+  // as a copy of the original's ("Tube (Copy)"), as the Weapon itself is.
+  // A Weapon arriving from elsewhere names it from its definition.
+  private _duplicatedMagazineName(): string | null {
+    const sourceUuid = this._stats?.duplicateSource;
+    const source = sourceUuid ? fromUuidSync<Item>(sourceUuid) : null;
+    if (!source || source.actor !== this.actor) return null;
+    const magazineId = installedMagazineId((source.system as { ammunition: WeaponAmmunition }).ammunition);
+    const original = magazineId ? this.actor?.items.get(magazineId) : undefined;
+    return original ? game.i18n.format("DOCUMENT.CopyOf", { name: original.name }) : null;
+  }
+
+  // Refuses edits that would silently destroy a Magazine's contents:
+  // replacing a populated storage with another storage type. (Capacity
+  // and Caliber against contents are joint validation; see validateJoint.)
+  protected override async _preUpdate(changes: Record<string, unknown>, options: object, user: unknown): Promise<boolean | void> {
+    if ((await super._preUpdate(changes, options, user)) === false) return false;
+    if (this.type !== "magazine") return;
+    const next = foundry.utils.getProperty(changes, "system.storage") as AmmunitionStorage | undefined;
+    if (!next || typeof next !== "object" || !("type" in next)) return;
+    const reason = storageTypeChangeError((this.system as MagazineData).storage, next);
+    if (reason) {
+      ui.notifications?.warn(game.i18n.localize(reason));
+      return false;
+    }
+  }
+
+  // A locked internal Magazine can't be deleted on its own: it goes with
+  // its Weapon.
+  protected override async _preDelete(options: Record<string, unknown>, user: unknown): Promise<boolean | void> {
+    if ((await super._preDelete(options, user)) === false) return false;
+    if (this.type !== "magazine" || !this.actor || options[DELETE_INTERNAL_MAGAZINE] === true) return;
+    const holder = this.holdingWeapon;
+    if (holder && (holder.system as { ammunition: WeaponAmmunition }).ammunition.type === "internal") {
+      ui.notifications?.warn(game.i18n.localize("DOS100.magazine.errors.deleteInternal"));
+      return false;
+    }
+  }
+
   protected override _onUpdate(data: object, options: object, userId: string): void {
     super._onUpdate(data, options, userId);
     if (game.user?.id !== userId || !this.actor) return;
-    if (!foundry.utils.hasProperty(data, "system.active")) return;
+    // Children follow their parent's activation: `active` for an abstract
+    // Item, `equipped` for a physical one.
+    const path = activationPath(this.type);
+    if (!foundry.utils.hasProperty(data, path)) return;
     this._enforceExclusiveActivation();
     const childIds = this.getFlag(game.system.id, "childItemIds") as string[] | undefined;
     if (!childIds?.length) return;
-    const active = (this.system as { active?: boolean }).active;
+    const active = activationState(this.type, this.system as { active?: boolean; equipped?: boolean });
     // Children are always linkable types, which all carry `active`.
     const targets = childIds.flatMap(id => {
       const item = this.actor!.items.get(id);
@@ -125,10 +236,39 @@ export class Dos100Item extends Item {
 
   protected override _onDelete(options: object, userId: string): void {
     if (game.user?.id === userId && this.actor) {
+      const actor = this.actor;
       const childIds = this.getFlag(game.system.id, "childItemIds") as string[] | undefined;
-      if (childIds?.length) void this.actor.deleteEmbeddedDocuments("Item", childIds);
+      const deletions = [...(childIds ?? [])];
+      // A Weapon's locked internal Magazine goes with it; a detachable one
+      // stays owned (the Weapon's link to it simply disappears).
+      if (this.type === "weapon") {
+        const ammunition = (this.system as { ammunition: WeaponAmmunition }).ammunition;
+        const magazineId = installedMagazineId(ammunition);
+        if (ammunition.type === "internal" && magazineId && actor.items.get(magazineId)) deletions.push(magazineId);
+      }
+      const existing = deletions.filter((id) => actor.items.get(id));
+      if (existing.length) void actor.deleteEmbeddedDocuments("Item", existing, { [DELETE_INTERNAL_MAGAZINE]: true });
+      // A deleted detachable Magazine leaves no dangling installation link.
+      if (this.type === "magazine") {
+        const holder = weaponHolding(this._siblingWeapons(), this.id);
+        if (holder) void (actor.items.get(holder.id) as Item | undefined)?.update({ "system.ammunition.magazineId": null });
+      }
     }
     super._onDelete(options, userId);
+  }
+
+  private _siblingWeapons(): { id: string; system: { ammunition: WeaponAmmunition } }[] {
+    return Array.from(this.actor?.items ?? [])
+      .filter((item) => item.type === "weapon")
+      .map((item) => ({ id: item.id, system: item.system as { ammunition: WeaponAmmunition } }));
+  }
+
+  // For a Magazine: the Weapon it is installed in or locked to, derived
+  // from the Weapons' links (the Magazine stores no back-reference).
+  get holdingWeapon(): Dos100Item | null {
+    if (this.type !== "magazine" || !this.actor) return null;
+    const holder = weaponHolding(this._siblingWeapons(), this.id);
+    return holder ? ((this.actor.items.get(holder.id) as Dos100Item | undefined) ?? null) : null;
   }
 
   // When an exclusive-type Item (Race, Soldier Type) becomes active on an
@@ -162,8 +302,9 @@ export class Dos100Item extends Item {
         name: g.name,
         type: g.type,
         ...(g.img ? { img: g.img } : {}),
-        // A child starts in its parent's active state, as it would after any later toggle.
-        system: g.kind === "child" ? { ...g.system, active: (this.system as { active?: boolean }).active } : g.system,
+        // A child starts in its parent's activation state (active, or
+        // equipped for a physical Item), as it would after any later toggle.
+        system: g.kind === "child" ? { ...g.system, active: activationState(this.type, this.system as { active?: boolean; equipped?: boolean }) ?? true } : g.system,
         flags: { [sysId]: { grantedBy: this.id, _grantSlot: i } },
       })),
     );

@@ -1,25 +1,17 @@
 import { type Changes, changesField } from "../change.js";
-import { type Actions, actionsField } from "./action.js";
+import { type Actions, actionsField, migrateActionsSource } from "./action.js";
 import { type GrantData, grantsField } from "./grants.js";
 import { type Identifier } from "../identifier.js";
 
 export type { Identifier };
 export type Tag = string;
 
-// The data shape every abstract Item type shares (capabilities/features
-// rendered via AbstractItemSheet — Ability, Trait, and later ones; not
-// physical inventory objects, and not the eventual "stamp" types, which
-// will be treated differently). Effect already has this same shape
-// independently and is the next candidate to adopt it, once its own
-// sheet moves onto AbstractItemSheet — left alone here since that's a
-// separate migration with its own default-value question (its `active`
-// currently defaults to false, not true).
-//
-// The character-composition types (Template, Race, Soldier Type) share
-// everything but Actions: an Action a Race provides belongs on a linked
-// child Trait or Ability, which carries its own uses, recharge and pin.
+// The data every non-Stamp Item type shares: description, tags, its stable
+// identifier, its Changes, and the child/supplement Items it grants. It
+// carries no activation state of its own — abstract Items add `active`
+// (activeField), physical Items add `carried`/`equipped` (see
+// physical-item.ts), and nothing carries both.
 export type BaseItemData = {
-  active: boolean;
   description: string;
   tags: Tag[];
   identifier: Identifier;
@@ -27,14 +19,15 @@ export type BaseItemData = {
   grants: GrantData[];
 };
 
-export type AbstractItemData = BaseItemData & {
+// BaseItemData plus Actions. Not exclusive to abstract Items: Weapons carry
+// Actions too, and so do Armor and Gear.
+export type ActionItemData = BaseItemData & {
   actions: Actions;
 };
 
 export function baseItemFields() {
-  const { ArrayField, BooleanField, StringField } = foundry.data.fields;
+  const { ArrayField, StringField } = foundry.data.fields;
   return {
-    active: new BooleanField({ required: true, initial: true }),
     description: new StringField({ required: true, initial: "" }),
     tags: new ArrayField(new StringField({ required: true, blank: false })),
     identifier: new StringField({ required: true, initial: "" }),
@@ -43,9 +36,25 @@ export function baseItemFields() {
   };
 }
 
-export function abstractItemFields() {
+// Only Weapons may author an Action whose range is inherited from the
+// owning Weapon; every other Action-bearing type rejects it.
+export function actionItemFields(options: { weaponRange?: boolean } = {}) {
   return {
     ...baseItemFields(),
-    actions: actionsField(),
+    actions: actionsField(options),
   };
+}
+
+// Brings the Actions of an Action-bearing Item's source up to date. For a
+// TypeDataModel's migrateData.
+export function migrateActionItemSource(source: Record<string, unknown>): Record<string, unknown> {
+  migrateActionsSource(source["actions"]);
+  return source;
+}
+
+// The explicit activation field of an abstract Item. Its default differs by
+// type (an Effect starts inactive), so each type states it.
+export function activeField(initial: boolean) {
+  const { BooleanField } = foundry.data.fields;
+  return new BooleanField({ required: true, initial });
 }
