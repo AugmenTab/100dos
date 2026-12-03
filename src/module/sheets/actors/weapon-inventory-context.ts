@@ -1,5 +1,5 @@
 import { ammunitionAbbreviation } from "../../items/ammunition-snapshot.js";
-import { type AmmunitionStorage, STORAGE_TYPES, emptyStorage, isDiscreteStorage, storedCount } from "../../items/storage.js";
+import { type AmmunitionStorage, emptyStorage, isDiscreteStorage, storedCount } from "../../items/storage.js";
 import { type WeaponAmmunition, weaponHolding } from "../../items/weapon-ammunition.js";
 
 type Physical = { carried: boolean; equipped: boolean; weight: { actual: { total: number }; felt: { total: number } } };
@@ -31,13 +31,10 @@ export type MagazineRow = {
   id: string;
   name: string;
   img: string;
-  system: Physical & { caliber: string; capacity: number };
-  count: number;
-  storageLabelKey: string;
-  // Where it is: installed (detachable) or locked (internal) in a Weapon.
-  weapon: { name: string; internal: boolean } | null;
-  // A locked Magazine goes wherever its Weapon goes: it can't be
-  // duplicated or deleted on its own.
+  system: Physical;
+  // A Magazine locked (internal) in a Weapon goes wherever its Weapon
+  // goes: it can't be dragged, duplicated or deleted on its own. What a
+  // Magazine holds and which Weapon it's in belong to the Combat tab.
   locked: boolean;
 };
 
@@ -74,21 +71,13 @@ export function magazineRows(items: InventoryItem[]): MagazineRow[] {
   const weapons = weaponsOf(items);
   return items
     .filter((item) => item.type === "magazine")
-    .map((item) => {
-      const system = item.system as MagazineRow["system"] & { storage: AmmunitionStorage };
-      const holder = weaponHolding(weapons, item.id);
-      const internal = holder?.system.ammunition.type === "internal";
-      return {
-        id: item.id,
-        name: item.name,
-        img: item.img,
-        system,
-        count: storedCount(system.storage),
-        storageLabelKey: STORAGE_TYPES[system.storage.type],
-        weapon: holder ? { name: holder.name, internal } : null,
-        locked: internal,
-      };
-    })
+    .map((item) => ({
+      id: item.id,
+      name: item.name,
+      img: item.img,
+      system: item.system as Physical,
+      locked: weaponHolding(weapons, item.id)?.system.ammunition.type === "internal",
+    }))
     .sort(byName);
 }
 

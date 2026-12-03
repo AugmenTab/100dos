@@ -201,13 +201,15 @@ special rule or opposed test (see §4).
 
 - Armor and Gear rows, with carried and equipped toggles plus edit,
   duplicate and delete.
-- Weapons, Ammunition and Magazines tables: ammunition status, quantity
-  −/+, where a Magazine is installed, and the Ammunition Workbench (from a
-  Weapon's sheet or a Magazine's row). Deleting a loaded Magazine or
-  internal Weapon offers Unload & Delete or Delete with Contents. Inventory
-  rows drag to another Actor, and a Weapon dropped there is copied with its
-  Magazine. Copying isn't transferring: gifting and trading aren't
-  implemented, and gifting is to be planned as its own feature.
+- Weapons, Ammunition and Magazines tables, with Ammunition quantity −/+.
+  Ammunition status, where a Magazine is installed, and the Ammunition
+  Workbench are left to the future Combat tab; for now the Workbench opens
+  from a Weapon's sheet or a Magazine sheet's Refill. Deleting a loaded
+  Magazine or internal Weapon offers Unload & Delete or Delete with
+  Contents. Inventory rows drag to another Actor, and a Weapon dropped
+  there is copied with its Magazine. Copying isn't transferring: gifting
+  and trading aren't implemented, and gifting is to be planned as its own
+  feature.
 - An encumbrance band display (`encumbranceBands()`, tested). It renders
   from values nothing sets, so in practice the bars are empty (§4).
 

@@ -227,8 +227,11 @@ export class AmmunitionWorkbench extends HandlebarsApplicationMixin(foundry.appl
     if (id) await this.#operate(this.#label("DOS100.workbench.topUp"), (view) => planTopUp(view, id));
   }
 
-  // Refill replaces the contents from the draft pattern, after the player
-  // confirms what will be loaded and returned. Cancelling changes nothing.
+  // Refill replaces the contents from the draft pattern. When that returns
+  // rounds to the pack, the player first confirms what will be loaded and
+  // returned (cancelling changes nothing); an empty Magazine just loads,
+  // since there's nothing to lose and the editor already shows the
+  // preview and where loading stops.
   protected async _onRefill(_event: PointerEvent, _target: HTMLElement): Promise<void> {
     const id = this.#magazineId();
     if (!id) return;
@@ -246,6 +249,7 @@ export class AmmunitionWorkbench extends HandlebarsApplicationMixin(foundry.appl
 
   async #confirmRefill(plan: InventoryPlan): Promise<boolean> {
     const { loaded, returned, stopped } = plan.summary;
+    if (!returned) return true;
     const lines = [
       game.i18n.format("DOS100.workbench.confirm.loaded", { count: String(loaded) }),
       game.i18n.format("DOS100.workbench.confirm.returned", { count: String(returned) }),

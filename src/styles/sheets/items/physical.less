@@ -41,7 +41,11 @@
   padding: 0;
   list-style: none;
 
+  // Foundry core gives `ol li` a bottom margin except on the last child;
+  // in a stretched flex line that left the last pill taller. The gap
+  // spaces the pills instead.
   > li {
+    margin: 0;
     border: 1px solid var(--color-border-light-2, currentColor);
     border-radius: 3px;
     padding: 0 0.375rem;
@@ -123,6 +127,10 @@
     h3 {
       margin: 0;
     }
+  }
+
+  .dos100-workbench-pattern > .dos100-form-group {
+    margin: 0.5rem 0;
   }
 
   tr[data-pattern-row] {

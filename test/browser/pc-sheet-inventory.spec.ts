@@ -111,8 +111,9 @@ test("Weapons, Ammunition and Magazines show their names, and where each Magazin
   await expect(page.getByText("Betty")).toHaveCount(0);
   // Ammunition status belongs to the Combat tab, not the Inventory.
   await expect(weapons.locator("[data-ammunition-status]")).toHaveCount(0);
-  // Weapons are worked on from their sheet (and later the Combat tab).
-  await expect(weapons.locator('[data-action="openWorkbench"]')).toHaveCount(0);
+  // Weapons and Magazines are worked on from their sheets (and later the
+  // Combat tab): no Inventory row opens a Workbench.
+  await expect(page.locator('[data-action="openWorkbench"]')).toHaveCount(0);
 
   // Rows drag to other Actors through Foundry's ActorSheetV2, which drags
   // `.draggable` elements by their data-item-id. A locked internal
@@ -125,8 +126,8 @@ test("Weapons, Ammunition and Magazines show their names, and where each Magazin
   await expect(page.locator('[data-item-row="m2"]')).not.toHaveAttribute("data-item-id", /./);
 
   const magazines = page.getByRole("region", { name: "Magazines" });
-  await expect(magazines.locator('[data-item-row="m1"] [data-installed-in]')).toContainText("MA5B Assault Rifle");
-  await expect(magazines.locator('[data-item-row="m1"] [data-contents]')).toHaveText("12 / 32");
+  // Contents and the Weapon a Magazine is in belong to the Combat tab.
+  await expect(magazines.locator("[data-installed-in], [data-contents]")).toHaveCount(0);
   // A locked internal Magazine can't be duplicated or deleted on its own.
   await expect(magazines.locator('[data-item-row="m2"] [data-action="deleteItem"]')).toHaveCount(0);
   await expect(magazines.locator('[data-item-row="m1"] [data-action="deleteItem"]')).toHaveCount(1);

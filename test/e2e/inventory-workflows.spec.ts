@@ -86,6 +86,18 @@ async function closeWorkbenches(page: Page): Promise<void> {
   });
 }
 
+// Clicks a control on a Magazine's sheet (Details tab), then closes the
+// sheet. Its Refill, or a Tank's Fill, opens the Magazine's Workbench,
+// which then covers the sheet's close button.
+async function useMagazineSheet(page: Page, actorId: string, magazineId: string, action: string): Promise<void> {
+  const sheetId = await openItemSheet(page, actorId, magazineId);
+  const sheet = page.locator(`#${sheetId}`);
+  await openTab(sheet, "details");
+  await sheet.locator(`[data-action="${action}"]`).click();
+  await page.evaluate(async (id) => foundry.applications.instances.get(id)?.close(), sheetId);
+  await expect(sheet).toHaveCount(0);
+}
+
 async function inventoryTab(page: Page, actorId: string) {
   const sheet = page.locator(`#${await openPcSheet(page, actorId)}`);
   await sheet.locator('[role="tab"][data-group="primary"][data-tab="inventory"]').click();
@@ -100,8 +112,7 @@ test("the Workbench reorders a draft pattern by drag-and-drop, persists nothing 
     await game.actors.get(actorId)!.items.get(rifleId)!.update({ "system.ammunition.magazineId": boxId });
   }, { actorId, rifleId: ids["[E2E] Rifle"]!, boxId: ids["[E2E] Box"]! });
 
-  const sheet = await inventoryTab(page, actorId);
-  await sheet.getByRole("region", { name: "Magazines" }).locator(`[data-item-row="${ids["[E2E] Box"]}"] [data-action="openWorkbench"]`).click();
+  await useMagazineSheet(page, actorId, ids["[E2E] Box"]!, "refillMagazine");
   const bench = workbench(page, ids["[E2E] Box"]!);
 
   // Draft F×2, T×1, then drag the Tracer row above the FMJ row.
@@ -118,28 +129,31 @@ test("the Workbench reorders a draft pattern by drag-and-drop, persists nothing 
   // Loaded rounds aren't reorderable: only draft rows are draggable.
   await expect(bench.locator("[data-workbench-sequence] [draggable]")).toHaveCount(0);
 
-  // Nothing is persisted by editing the draft, nor by declining the Refill.
+  // Nothing is persisted by editing the draft.
   let all = await items(page, actorId);
   expect(storageOf(all, ids["[E2E] Box"]!)).toMatchObject({ sequence: [], pattern: null });
+
+  // The Box is empty, so Refill loads the reordered pattern unasked.
   await bench.locator('[data-action="refill"]').click();
-  const confirm = page.locator(".application.dialog").filter({ hasText: "10 rounds will be loaded." });
+  await expect.poll(async () => stored(await items(page, actorId), ids["[E2E] Box"]!)).toBe(10);
+  all = await items(page, actorId);
+  expect(sequenceOf(all, ids["[E2E] Box"]!)).toEqual(["T", "F", "F", "T", "F", "F", "T", "F", "F", "T"]);
+  expect([quantityOf(all, "[E2E] FMJ"), quantityOf(all, "[E2E] Tracer")]).toEqual([34, 6]);
+
+  // Refilling the loaded Box with FMJ alone would return its four
+  // Tracers, so it asks first, and declining changes nothing.
+  await bench.locator('[data-action="deletePatternRow"][data-index="0"]').click();
+  await bench.locator('[data-action="refill"]').click();
+  const confirm = page.locator(".application.dialog").filter({ hasText: "4 rounds currently loaded will be returned" });
   await confirm.locator('[data-action="no"]').click();
   await expect(confirm).toHaveCount(0);
-  all = await items(page, actorId);
-  expect(storageOf(all, ids["[E2E] Box"]!)).toMatchObject({ sequence: [], pattern: null });
-  expect(quantityOf(all, "[E2E] FMJ")).toBe(40);
-
-  // Confirming loads the reordered pattern.
-  await bench.locator('[data-action="refill"]').click();
-  await page.locator(".application.dialog").filter({ hasText: "10 rounds will be loaded." }).locator('[data-action="yes"]').click();
-  await expect.poll(async () => stored(await items(page, actorId), ids["[E2E] Box"]!)).toBe(10);
   all = await items(page, actorId);
   expect(sequenceOf(all, ids["[E2E] Box"]!)).toEqual(["T", "F", "F", "T", "F", "F", "T", "F", "F", "T"]);
   expect([quantityOf(all, "[E2E] FMJ"), quantityOf(all, "[E2E] Tracer")]).toEqual([34, 6]);
 
   // From the Spare Magazine's own Workbench, swap it into the Rifle: the
   // same operation as from the Weapon, and the Box stays owned and loaded.
-  await sheet.getByRole("region", { name: "Magazines" }).locator(`[data-item-row="${ids["[E2E] Spare"]}"] [data-action="openWorkbench"]`).click();
+  await useMagazineSheet(page, actorId, ids["[E2E] Spare"]!, "refillMagazine");
   const spare = workbench(page, ids["[E2E] Spare"]!);
   const row = spare.locator(`[data-weapon-row="${ids["[E2E] Rifle"]}"]`);
   await expect(row).toContainText("[E2E] Box");
@@ -158,21 +172,23 @@ test("Battery and Tank controls recharge, fill, refuse a different fuel, drain, 
     rounds("[E2E] Napalm", 30, "N", "Fuel"),
     rounds("[E2E] Promethium", 10, "P", "Fuel"),
   ]);
-  const sheet = await inventoryTab(page, actorId);
-  const magazines = sheet.getByRole("region", { name: "Magazines" });
   const charge = async () => storageOf(await items(page, actorId), ids["[E2E] Cell"]!)?.value;
   const tank = async () => storageOf(await items(page, actorId), ids["[E2E] Tank"]!);
 
-  // Battery: recharge restores full charge; Undo puts it back.
-  await magazines.locator(`[data-item-row="${ids["[E2E] Cell"]}"] [data-action="openWorkbench"]`).click();
-  const cell = workbench(page, ids["[E2E] Cell"]!);
-  await cell.locator('[data-action="recharge"]').click();
+  // Battery: recharge (from its sheet, which has no Workbench opener)
+  // restores full charge; Undo puts it back.
+  await useMagazineSheet(page, actorId, ids["[E2E] Cell"]!, "rechargeMagazine");
   await expect.poll(charge).toBe(100);
-  await cell.locator('[data-action="undoOperation"]').click();
+  const undone = await page.evaluate(async (actorId) => {
+    const result = await game.dos100.inventory.undoLast(game.actors.get(actorId)!);
+    return result.ok ? { ok: true } : { ok: false, error: JSON.stringify(result.error) };
+  }, actorId);
+  expect(undone.ok, JSON.stringify(undone)).toBe(true);
   await expect.poll(charge).toBe(20);
 
-  // Tank: fill from Napalm toward capacity, taking the whole stack.
-  await magazines.locator(`[data-item-row="${ids["[E2E] Tank"]}"] [data-action="openWorkbench"]`).click();
+  // Tank: its sheet's Fill opens the Workbench; fill from Napalm toward
+  // capacity, taking the whole stack.
+  await useMagazineSheet(page, actorId, ids["[E2E] Tank"]!, "refillMagazine");
   const fuel = workbench(page, ids["[E2E] Tank"]!);
   await fuel.locator(`[data-loose-row="${ids["[E2E] Napalm"]}"] [data-action="fillTank"]`).click();
   await expect.poll(async () => (await tank())?.value).toBe(30);

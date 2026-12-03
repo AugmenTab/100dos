@@ -57,26 +57,22 @@ test("a player loads, swaps and replenishes Magazines between fights", async ({ 
   let inventory!: Locator;
   const workbench = table.page.locator(".ammunition-workbench");
 
-  // A Magazine's Workbench opens from its Inventory row; the rifle's from
-  // its own sheet (until the Combat tab gives Weapons a quicker way).
+  // Until the Combat tab gives a quicker way, the Workbench opens from the
+  // Item's sheet: a Weapon's Ammunition Workbench button, or a Magazine's
+  // Refill.
   const openWorkbench = async (name: string): Promise<void> => {
-    if (name === rifle) {
-      await inventory.getByRole("button", { name: `Edit ${rifle}`, exact: true }).click();
-      const sheet = new ItemSheetView(table, await table.ownedItemSheet(hero, rifle));
-      const details = await sheet.tab("details");
-      await details.getByRole("button", { name: "Ammunition Workbench", exact: true }).click();
-      await table.close(sheet.root);
-    } else {
-      await inventory.getByRole("button", { name: `Ammunition Workbench: ${name}` }).click();
-    }
+    await inventory.getByRole("button", { name: `Edit ${name}`, exact: true }).click();
+    const sheet = new ItemSheetView(table, await table.ownedItemSheet(hero, name));
+    const details = await sheet.tab("details");
+    await details.getByRole("button", { name: name === rifle ? "Ammunition Workbench" : "Refill", exact: true }).click();
+    await table.close(sheet.root);
     await expect(workbench).toHaveCount(1);
   };
   const closeWorkbench = async (): Promise<void> => table.close(workbench);
-  const refill = async (rounds: number): Promise<void> => {
+  // Both Magazines are empty when refilled, so nothing is returned and
+  // Refill loads without asking.
+  const refill = async (): Promise<void> => {
     await workbench.getByRole("button", { name: "Refill", exact: true }).click();
-    const confirm = table.page.locator("dialog.application").filter({ hasText: `${rounds} rounds will be loaded.` });
-    await confirm.locator('[data-action="yes"]').click();
-    await expect(confirm).toHaveCount(0);
   };
 
   await table.beat("open the character from the Actors directory", async () => {
@@ -90,7 +86,7 @@ test("a player loads, swaps and replenishes Magazines between fights", async ({ 
       await expect(inventory.locator("tr", { hasText: name })).toHaveCount(1);
     }
     // Nothing is installed in the rifle yet.
-    await expect(inventory.getByRole("region", { name: "Magazines" }).locator("tr", { hasText: boxA }).locator("[data-installed-in]")).not.toContainText(rifle);
+    expect(await installed()).toBeNull();
   });
 
   await table.beat("open the rifle's Workbench and install Box A", async () => {
@@ -109,7 +105,7 @@ test("a player loads, swaps and replenishes Magazines between fights", async ({ 
     await workbench.getByRole("button", { name: "Add Pattern Row" }).click();
     await rows.nth(1).getByRole("combobox").selectOption({ label: `${tracer} [T]` });
     await expect(workbench.locator("[data-workbench-preview] li")).toHaveText(["F ×2", "T ×1", "F ×2", "T ×1"]);
-    await refill(6);
+    await refill();
     await expect.poll(() => loadedOf(boxA)).toEqual(["F", "F", "T", "F", "F", "T"]);
     expect(await loose(fmj)).toBe(26);
     expect(await loose(tracer)).toBe(8);
@@ -118,7 +114,7 @@ test("a player loads, swaps and replenishes Magazines between fights", async ({ 
 
   await table.beat("load the spare, Box B, with FMJ from its own Workbench", async () => {
     await openWorkbench(boxB);
-    await refill(6);
+    await refill();
     await expect.poll(() => loadedOf(boxB)).toEqual(["F", "F", "F", "F", "F", "F"]);
     expect(await loose(fmj)).toBe(20);
     await closeWorkbench();
@@ -150,9 +146,8 @@ test("a player loads, swaps and replenishes Magazines between fights", async ({ 
     await openWorkbench(rifle);
     await workbench.locator("tr", { hasText: boxB }).getByRole("button", { name: "Swap" }).click();
     await expect.poll(installed).toBe(boxB);
-    const boxBRow = inventory.getByRole("region", { name: "Magazines" }).locator("tr", { hasText: boxB });
-    await expect(boxBRow.locator("[data-installed-in]")).toContainText(rifle);
-    await expect(boxBRow.locator("[data-contents]")).toHaveText("6 / 6");
+    await expect(workbench.locator("[data-workbench-magazine]")).toContainText(boxB);
+    await expect(workbench.locator("[data-workbench-count]")).toHaveText("6 / 6");
     await closeWorkbench();
   });
 
@@ -178,9 +173,7 @@ test("a player loads, swaps and replenishes Magazines between fights", async ({ 
     expect(await loose(tracer)).toBe(9);
     expect(await loadedOf(boxB)).toHaveLength(6);
     expect(await installed()).toBe(boxB);
-    const magazines = inventory.getByRole("region", { name: "Magazines" });
-    await expect(magazines.locator("tr", { hasText: boxB }).locator("[data-installed-in]")).toContainText(rifle);
-    await expect(magazines.locator("tr", { hasText: boxA }).locator("[data-contents]")).toHaveText("0 / 6");
+    expect(await loadedOf(boxA)).toEqual([]);
   });
 
   await table.close(pc.root);

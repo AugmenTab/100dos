@@ -146,7 +146,6 @@ test("an internal-storage Weapon owns a locked Magazine through creation, duplic
 
   // The Magazines table marks them locked: no Delete control.
   const magazines = sheet.getByRole("region", { name: "Magazines" });
-  await expect(magazines.locator(`[data-item-row="${magazineId}"] [data-installed-in]`)).toContainText("[E2E] Shotgun");
   await expect(magazines.locator(`[data-item-row="${magazineId}"] [data-action="deleteItem"]`)).toHaveCount(0);
 
   // Deleting the Weapon takes its internal Magazine with it.
@@ -155,7 +154,7 @@ test("an internal-storage Weapon owns a locked Magazine through creation, duplic
   expect((await inventory(page, actorId)).filter((i) => i.type === "magazine")).toHaveLength(1);
 });
 
-test("the Workbench installs a Magazine, Refills it from a confirmed pattern, and Undo restores the inventory", async ({ foundryPage: page, fixtureLane }) => {
+test("the Workbench installs a Magazine, Refills it from a pattern, and Undo restores the inventory", async ({ foundryPage: page, fixtureLane }) => {
   const { actorId } = await resetFixtures(page, fixtureLane);
   const ids = await page.evaluate(async ({ actorId, created }) => {
     const actor = game.actors.get(actorId)!;
@@ -197,16 +196,15 @@ test("the Workbench installs a Magazine, Refills it from a confirmed pattern, an
   await expect(workbench.locator("[data-workbench-preview] li")).toHaveText(["F ×1", "T ×1", "F ×1", "T ×1", "F ×1"]);
   await expect(workbench.locator("[data-workbench-stopped]")).toContainText("[E2E] Tracer");
 
+  // The Box is empty, so nothing would be returned: no confirmation.
   await workbench.locator('[data-action="refill"]').click();
-  const confirm = page.locator("dialog.application, .application.dialog").filter({ hasText: "5 rounds will be loaded." });
-  await confirm.locator('[data-action="yes"]').click();
 
   await expect.poll(async () => stored(await inventory(page, actorId), ids["[E2E] Box"]!)).toBe(5);
   let items = await inventory(page, actorId);
   expect(quantity(items, "[E2E] FMJ")).toBe(37);
   // The emptied Tracer stack is deleted, not left at zero.
   expect(items.some((i) => i.name === "[E2E] Tracer")).toBe(false);
-  await expect(sheet.getByRole("region", { name: "Magazines" }).locator(`[data-item-row="${ids["[E2E] Box"]}"] [data-contents]`)).toHaveText("5 / 10");
+  await expect(workbench.locator("[data-workbench-count]")).toHaveText("5 / 10");
 
   // A Magazine can't be shrunk below what it holds (Item.validateJoint
   // runs on updates).

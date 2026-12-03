@@ -40,7 +40,6 @@ import { displayName } from "../../display-name.js";
 import { runInventoryOperation } from "../../inventory/actor-inventory.js";
 import { planUnloadAndDelete } from "../../inventory/planners.js";
 import { type WeaponAmmunition, installedMagazineId } from "../../items/weapon-ammunition.js";
-import { AmmunitionWorkbench } from "../workbench/ammunition-workbench.js";
 import { ammunitionRows, duplicateData, magazineRows, storedContentsAtRisk, weaponRows } from "./weapon-inventory-context.js";
 
 export type DrCategory = {
@@ -177,7 +176,6 @@ export class PcActorSheet extends Dos100ActorSheet {
       duplicateItem: PcActorSheet.prototype.onDuplicateItem,
       deleteItem: PcActorSheet.prototype.onDeleteItem,
       createEffect: PcActorSheet.prototype.onCreateEffect,
-      openWorkbench: PcActorSheet.prototype.onOpenWorkbench,
       adjustQuantity: PcActorSheet.prototype.onAdjustQuantity,
     },
   };
@@ -996,12 +994,6 @@ export class PcActorSheet extends Dos100ActorSheet {
     } else if (choice === "delete") {
       await item.delete();
     }
-  }
-
-  private async onOpenWorkbench(event: PointerEvent, target: HTMLElement): Promise<void> {
-    const itemId = target.dataset.itemId;
-    const item = itemId ? this.actor.items.get(itemId) : undefined;
-    if (item) await AmmunitionWorkbench.open(item as Dos100Item);
   }
 
   private async onAdjustQuantity(event: PointerEvent, target: HTMLElement): Promise<void> {

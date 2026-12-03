@@ -21,10 +21,10 @@ describe("weaponRows", () => {
 });
 
 describe("magazineRows", () => {
-  it("derives where each Magazine is from the Weapons' links", () => {
+  it("locks only a Magazine internal to a Weapon", () => {
     const rows = magazineRows(items);
-    expect(rows.find((r) => r.id === "m1")).toMatchObject({ weapon: { name: "Rifle", internal: false }, locked: false });
-    expect(rows.find((r) => r.id === "m2")).toMatchObject({ weapon: { name: "Shotgun", internal: true }, locked: true });
+    expect(rows.find((r) => r.id === "m1")).toMatchObject({ locked: false });
+    expect(rows.find((r) => r.id === "m2")).toMatchObject({ locked: true });
   });
 });
 

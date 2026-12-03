@@ -268,7 +268,6 @@
     "workbench": {
       "title": "Ammunition Workbench",
       "open": "Ammunition Workbench",
-      "openFor": "Ammunition Workbench: {name}",
       "needsOwner": "The Ammunition Workbench needs an Item owned by an Actor.",
       "installedMagazine": "Installed Magazine",
       "lockedMagazine": "Internal Magazine",
@@ -1106,7 +1105,6 @@
       },
       "table": {
         "slot": "Slot",
-        "installedIn": "Installed In",
         "carried": "Carried",
         "equipped": "Equipped",
         "weight": "Weight",
