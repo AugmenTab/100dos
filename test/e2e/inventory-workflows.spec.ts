@@ -163,7 +163,7 @@ test("the Workbench reorders a draft pattern by drag-and-drop, persists nothing 
   await closeWorkbenches(page);
 });
 
-test("Battery and Tank controls recharge, fill, refuse a different fuel, drain, and undo", async ({ foundryPage: page, fixtureLane }) => {
+test("Battery and Tank controls recharge, drain, fill, refuse a different fuel, and undo", async ({ foundryPage: page, fixtureLane }) => {
   await closeWorkbenches(page);
   const { actorId } = await resetFixtures(page, fixtureLane);
   const ids = await create(page, actorId, [
@@ -175,15 +175,22 @@ test("Battery and Tank controls recharge, fill, refuse a different fuel, drain, 
   const charge = async () => storageOf(await items(page, actorId), ids["[E2E] Cell"]!)?.value;
   const tank = async () => storageOf(await items(page, actorId), ids["[E2E] Tank"]!);
 
-  // Battery: recharge (from its sheet, which has no Workbench opener)
-  // restores full charge; Undo puts it back.
+  // Battery: recharge and drain (from its sheet, which has no Workbench
+  // opener) set full and zero charge; Undo puts each back.
+  const undo = async () => {
+    const undone = await page.evaluate(async (actorId) => {
+      const result = await game.dos100.inventory.undoLast(game.actors.get(actorId)!);
+      return result.ok ? { ok: true } : { ok: false, error: JSON.stringify(result.error) };
+    }, actorId);
+    expect(undone.ok, JSON.stringify(undone)).toBe(true);
+  };
   await useMagazineSheet(page, actorId, ids["[E2E] Cell"]!, "rechargeMagazine");
   await expect.poll(charge).toBe(100);
-  const undone = await page.evaluate(async (actorId) => {
-    const result = await game.dos100.inventory.undoLast(game.actors.get(actorId)!);
-    return result.ok ? { ok: true } : { ok: false, error: JSON.stringify(result.error) };
-  }, actorId);
-  expect(undone.ok, JSON.stringify(undone)).toBe(true);
+  await undo();
+  await expect.poll(charge).toBe(20);
+  await useMagazineSheet(page, actorId, ids["[E2E] Cell"]!, "unloadMagazine");
+  await expect.poll(charge).toBe(0);
+  await undo();
   await expect.poll(charge).toBe(20);
 
   // Tank: its sheet's Fill opens the Workbench; fill from Napalm toward

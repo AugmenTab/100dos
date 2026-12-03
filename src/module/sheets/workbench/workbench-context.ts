@@ -20,7 +20,6 @@ import {
   type MagazineView,
   type PatternInput,
   installBlocker,
-  planDrain,
   planEject,
   planFill,
   planRecharge,
@@ -131,7 +130,6 @@ export type MagazinePanel = {
   id: string;
   name: string;
   storageLabelKey: string;
-  storageType: string;
   caliber: string;
   count: number;
   capacity: number;
@@ -194,7 +192,6 @@ export function workbenchContext(view: InventoryView, targetId: string, draft: D
       id: magazine.id,
       name: displayName(magazine),
       storageLabelKey: STORAGE_TYPES[storage.type],
-      storageType: storage.type,
       caliber: magazine.system.caliber,
       count: storedCount(storage),
       capacity: magazine.system.capacity,
@@ -205,7 +202,8 @@ export function workbenchContext(view: InventoryView, targetId: string, draft: D
         ? storage.pattern.entries.map((entry) => ({ label: ammunitionAbbreviation(storage.ammunition[entry.ammunitionId]), quantity: entry.quantity, name: storage.ammunition[entry.ammunitionId]?.name ?? "" }))
         : null,
       topUp: isDiscreteStorage(storage) ? control(planTopUp(view, magazine.id)) : blocked("notDiscrete"),
-      unload: storage.type === "tank" ? control(planDrain(view, magazine.id)) : control(planUnload(view, magazine.id)),
+      // Unload, or Drain for a Tank or Battery.
+      unload: control(planUnload(view, magazine.id)),
       eject: weapon ? control(planEject(view, weapon.id)) : null,
       recharge: storage.type === "battery" ? control(planRecharge(view, magazine.id)) : null,
     };

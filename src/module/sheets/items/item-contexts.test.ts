@@ -87,7 +87,8 @@ describe("magazineContext", () => {
   });
 
   it("shows battery and tank contents", () => {
-    expect(magazineContext({ ...base, storage: { type: "battery", value: 3 } }, { owned: true, weapon: null }, identity).battery).toEqual({ value: 3, canRecharge: true });
+    expect(magazineContext({ ...base, storage: { type: "battery", value: 3 } }, { owned: true, weapon: null }, identity).battery).toEqual({ value: 3, canRecharge: true, canDrain: true });
+    expect(magazineContext({ ...base, storage: { type: "battery", value: 0 } }, { owned: true, weapon: null }, identity).battery).toEqual({ value: 0, canRecharge: true, canDrain: false });
     expect(magazineContext({ ...base, storage: { type: "tank", ammunition: null, value: 0 } }, { owned: true, weapon: null }, identity).tank).toEqual({ name: null, value: 0, canDrain: false });
   });
 });

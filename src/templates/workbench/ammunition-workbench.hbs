@@ -59,9 +59,9 @@
         {{#if magazine.recharge}}
           {{> control action="recharge" control=magazine.recharge label="DOS100.workbench.recharge"}}
         {{/if}}
-        {{#if (eq magazine.storageType "tank")}}
+        {{#unless magazine.discrete}}
           {{> control action="drainTank" control=magazine.unload label="DOS100.workbench.drain"}}
-        {{/if}}
+        {{/unless}}
         {{#if magazine.eject}}{{#unless magazine.internal}}
           {{> control action="ejectMagazine" control=magazine.eject label="DOS100.workbench.eject"}}
         {{/unless}}{{/if}}

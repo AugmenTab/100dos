@@ -67,6 +67,7 @@
     {{#with magazine.battery as |battery|}}
       <div class="dos100-button-row">
         <button type="button" data-action="rechargeMagazine" {{#unless battery.canRecharge}}disabled{{/unless}}>{{localize "DOS100.workbench.recharge"}}</button>
+        <button type="button" data-action="unloadMagazine" {{#unless battery.canDrain}}disabled{{/unless}}>{{localize "DOS100.workbench.drain"}}</button>
       </div>
     {{/with}}
 

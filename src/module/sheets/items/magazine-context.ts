@@ -41,7 +41,7 @@ export type MagazineContext = {
     canTopUp: boolean;
     canUnload: boolean;
   } | null;
-  battery: { value: number; canRecharge: boolean } | null;
+  battery: { value: number; canRecharge: boolean; canDrain: boolean } | null;
   tank: { name: string | null; value: number; canDrain: boolean } | null;
   reloadOverride: { enabled: boolean; operationOptions: Option[]; value: string };
   overridesSummary: string[];
@@ -73,7 +73,7 @@ export function magazineContext(system: MagazineSystem, placement: MagazinePlace
           canUnload: owned && count > 0,
         }
       : null,
-    battery: storage.type === "battery" ? { value: storage.value, canRecharge: owned && storage.value < system.capacity } : null,
+    battery: storage.type === "battery" ? { value: storage.value, canRecharge: owned && storage.value < system.capacity, canDrain: owned && storage.value > 0 } : null,
     tank: storage.type === "tank" ? { name: storage.ammunition?.name ?? null, value: storage.value, canDrain: owned && storage.value > 0 } : null,
     reloadOverride: {
       enabled: system.reloadTimeOverride !== null,

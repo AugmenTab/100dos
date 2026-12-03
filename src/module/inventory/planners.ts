@@ -321,7 +321,7 @@ export function planUnload(view: InventoryView, magazineId: string): PlanResult 
   if (!found.ok) return found;
   const target = found.value;
   const storage = target.system.storage;
-  if (storage.type === "tank") return planDrain(view, magazineId);
+  if (storage.type === "tank" || storage.type === "battery") return planDrain(view, magazineId);
   if (!isDiscreteStorage(storage)) return planErr("notDiscrete");
   if (sequenceCount(storage.sequence) === 0) return planErr("empty");
   const pool = new AmmunitionPool(view, target.system.caliber);
@@ -330,11 +330,17 @@ export function planUnload(view: InventoryView, magazineId: string): PlanResult 
   return planOk(assemble("unload", target, next, pool, {}));
 }
 
+// Empties a Tank back into an equivalent loose stack, or a Battery's
+// charge to zero (a charge isn't ammunition, so nothing is returned).
 export function planDrain(view: InventoryView, magazineId: string): PlanResult {
   const found = magazine(view, magazineId);
   if (!found.ok) return found;
   const target = found.value;
   const storage = target.system.storage;
+  if (storage.type === "battery") {
+    if (storage.value === 0) return planErr("empty");
+    return planOk(assemble("drain", target, { type: "battery", value: 0 }, null, {}));
+  }
   if (storage.type !== "tank") return planErr("notTank");
   if (storage.value === 0 || storage.ammunition === null) return planErr("empty");
   const pool = new AmmunitionPool(view, target.system.caliber);

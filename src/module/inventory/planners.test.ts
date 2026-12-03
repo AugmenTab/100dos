@@ -142,6 +142,15 @@ describe("planUnload and planDrain", () => {
     expect(plan.updates[0]!.set["system.storage"]).toEqual({ type: "tank", ammunition: null, value: 0 });
     expect(plan.updates).toContainEqual({ _id: "fuel", set: { "system.quantity": 30 } });
   });
+
+  it("drains a Battery's charge to zero, returning nothing, and refuses an empty one", () => {
+    const v = view({ magazines: [magazine("b", { type: "battery", value: 7 }, { capacity: 10 }), magazine("e", { type: "battery", value: 0 })] });
+    const plan = ok(planUnload(v, "b"));
+    expect(plan.kind).toBe("drain");
+    expect(plan.updates).toEqual([{ _id: "b", set: { "system.storage": { type: "battery", value: 0 } } }]);
+    expect(plan.creates).toEqual([]);
+    expect(planDrain(v, "e")).toMatchObject({ ok: false, error: { reason: "empty" } });
+  });
 });
 
 describe("planUnloadAndDelete", () => {
