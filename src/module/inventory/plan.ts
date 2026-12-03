@@ -87,6 +87,9 @@ export type InventoryErrorReason =
   | "invalidAmount"
   | "nothingToDo"
   | "stale"
+  // An Undo refused because something the operation changed has changed
+  // again since; unlike "stale", retrying can't help.
+  | "undoStale"
   | "permission"
   | "busy"
   // Foundry refused the write; nothing changed.
@@ -98,7 +101,7 @@ export type InventoryErrorReason =
   // The executing client didn't confirm the outcome (it disconnected or
   // timed out); the change may or may not have been applied.
   | "unconfirmed"
-  // A request to the executing client was malformed.
+  // A submitted plan, or a request to the executing client, was malformed.
   | "invalidRequest";
 
 export type InventoryError = { reason: InventoryErrorReason; detail?: string };
@@ -108,7 +111,7 @@ export const INVENTORY_ERROR_LABELS: Record<InventoryErrorReason, string> = Obje
     "notFound", "wrongType", "notDiscrete", "notBattery", "notTank", "noPattern", "emptyPattern", "invalidPattern",
     "incompatibleCaliber", "incompatibleFamily", "incompatibleTank", "internalMagazine", "notDetachable",
     "noAmmunitionStorage", "alreadyInstalled", "installedElsewhere", "nothingInstalled", "full", "empty",
-    "insufficient", "invalidAmount", "nothingToDo", "stale", "permission", "busy", "rejected", "rolledBack",
+    "insufficient", "invalidAmount", "nothingToDo", "stale", "undoStale", "permission", "busy", "rejected", "rolledBack",
     "irreversible", "unconfirmed", "invalidRequest",
   ] as InventoryErrorReason[]).map((reason) => [reason, `DOS100.inventory.errors.${reason}`]),
 ) as Record<InventoryErrorReason, string>;

@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { type InventoryPlan, failedExpectations, getPath, recordPlan, reversalPlan, sameValue, stableStringify } from "./plan.js";
+import { type InventoryPlan, failedExpectations, getPath, isInventoryPlan, recordPlan, reversalPlan, sameValue, stableStringify } from "./plan.js";
+
+describe("isInventoryPlan", () => {
+  it("accepts a plan and rejects what a refused planner leaves behind", () => {
+    const plan: InventoryPlan = { kind: "unload", creates: [], updates: [], deletes: [], expectations: [], summary: { loaded: 0, returned: 0, stopped: null } };
+    expect(isInventoryPlan(plan)).toBe(true);
+    expect(isInventoryPlan(undefined)).toBe(false);
+    expect(isInventoryPlan({ kind: "unload" })).toBe(false);
+  });
+});
 
 describe("stableStringify", () => {
   it("ignores key order", () => {

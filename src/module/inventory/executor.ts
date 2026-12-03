@@ -110,6 +110,9 @@ export async function submitPlan(
   label: string,
   options: { record?: boolean } = {},
 ): Promise<PlanResult<OperationRecord>> {
+  // A plan executed on this client skips handleCommitQuery's check, and
+  // this is public API (game.dos100.inventory.submit).
+  if (!isInventoryPlan(plan) || typeof label !== "string") return planErr("invalidRequest");
   if (!actor.isOwner) return planErr("permission");
   if (busy.has(actor.id)) return planErr("busy");
   busy.add(actor.id);
@@ -142,7 +145,7 @@ export async function undoLast(actor: Actor): Promise<PlanResult<OperationRecord
   const last = records[records.length - 1];
   if (!last) return planErr("nothingToDo");
   const result = await submitPlan(actor, reversalPlan(last), last.label, { record: false });
-  if (!result.ok) return result;
+  if (!result.ok) return result.error.reason === "stale" ? planErr("undoStale", result.error.detail) : result;
   history.set(actor.id, records.slice(0, -1));
   return planOk(last);
 }

@@ -77,7 +77,7 @@ async function totalRounds(page: Page, actorId: string): Promise<number> {
   }, actorId);
 }
 
-test("a Foundry batch is all-or-nothing only for failures its dry run can see", async ({ foundryPage: page, fixtureLane }) => {
+test("a Foundry batch is all-or-nothing only for failures its dry run can see, and submit refuses what isn't a plan", async ({ foundryPage: page, fixtureLane }) => {
   const { actorId, stackId } = await page.evaluate(
     async ({ systemId, lane }) => {
       for (const actor of game.actors.filter((a) => a.getFlag(systemId, "e2eLane") === lane && Boolean(a.getFlag(systemId, "e2eFixture")))) await actor.delete();
@@ -128,6 +128,15 @@ test("a Foundry batch is all-or-nothing only for failures its dry run can see", 
   }, { actorId, stackId });
   expect(realPhaseFailure.threw).toBe(false);
   expect(await serverItemIds(page, actorId)).not.toContain(stackId);
+
+  // The public submit, run here on the executing (GM) client, refuses
+  // what isn't a plan — such as a refused planner's undefined `.value` —
+  // rather than throwing.
+  const notAPlan = await page.evaluate(async (actorId) => {
+    const result = await game.dos100.inventory.submit(game.actors.get(actorId)!, undefined as never, "Console unload");
+    return result.ok ? null : result.error?.reason;
+  }, actorId);
+  expect(notAPlan).toBe("invalidRequest");
 });
 
 test("two clients loading the same rounds: the executor serializes them; without it they duplicate ammunition", async ({ foundryPage: gm, fixtureLane, browser }) => {

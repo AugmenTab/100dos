@@ -1059,6 +1059,7 @@
         "invalidAmount": "That amount isn't valid.",
         "nothingToDo": "Nothing to change.",
         "stale": "The inventory changed before this could be applied. Nothing was changed; try again.",
+        "undoStale": "Something this changed has been edited since, so it can't be undone. Nothing was changed.",
         "permission": "You don't have permission to change this Actor's inventory.",
         "busy": "Another ammunition operation on this Actor is still running.",
         "rejected": "Foundry refused the change. Nothing was changed. {detail}",

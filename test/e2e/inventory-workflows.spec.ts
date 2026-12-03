@@ -177,21 +177,29 @@ test("Battery and Tank controls recharge, drain, fill, refuse a different fuel, 
 
   // Battery: recharge and drain (from its sheet, which has no Workbench
   // opener) set full and zero charge; Undo puts each back.
-  const undo = async () => {
-    const undone = await page.evaluate(async (actorId) => {
+  const undo = async () =>
+    page.evaluate(async (actorId) => {
       const result = await game.dos100.inventory.undoLast(game.actors.get(actorId)!);
-      return result.ok ? { ok: true } : { ok: false, error: JSON.stringify(result.error) };
+      return result.ok ? "ok" : result.error?.reason;
     }, actorId);
-    expect(undone.ok, JSON.stringify(undone)).toBe(true);
-  };
   await useMagazineSheet(page, actorId, ids["[E2E] Cell"]!, "rechargeMagazine");
   await expect.poll(charge).toBe(100);
-  await undo();
+  expect(await undo()).toBe("ok");
   await expect.poll(charge).toBe(20);
   await useMagazineSheet(page, actorId, ids["[E2E] Cell"]!, "unloadMagazine");
   await expect.poll(charge).toBe(0);
-  await undo();
+  expect(await undo()).toBe("ok");
   await expect.poll(charge).toBe(20);
+
+  // An Undo refuses to overwrite a later hand edit, with its own reason
+  // (retrying can't help, unlike a stale operation), and keeps the edit.
+  await useMagazineSheet(page, actorId, ids["[E2E] Cell"]!, "rechargeMagazine");
+  await expect.poll(charge).toBe(100);
+  await page.evaluate(async ({ actorId, cellId }) => {
+    await game.actors.get(actorId)!.items.get(cellId)!.update({ "system.storage": { type: "battery", value: 50 } });
+  }, { actorId, cellId: ids["[E2E] Cell"]! });
+  expect(await undo()).toBe("undoStale");
+  expect(await charge()).toBe(50);
 
   // Tank: its sheet's Fill opens the Workbench; fill from Napalm toward
   // capacity, taking the whole stack.
