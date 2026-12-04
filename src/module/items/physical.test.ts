@@ -3,7 +3,8 @@ import { breakpointCondition, breakpointsMaxUpdate } from "./breakpoints.js";
 import { derivePrice, migratePriceSource } from "./price.js";
 import { inventoryValue, magazineAssembled, weaponAssembled } from "./assembled.js";
 import { ammo, loaded } from "../inventory/test-fixtures.js";
-import { actualWeightUpdate, deriveWeightValue, migrateWeightSource } from "./weight.js";
+import { actualWeightUpdate, deriveEquippedFeltWeight, deriveWeightValue, migrateWeightSource } from "./weight.js";
+import { derivePhysical } from "./physical-item.js";
 import { displayName } from "../display-name.js";
 import { changeWeaponCategory, changeWeaponType, weaponClassificationErrors } from "./weapon-classification.js";
 import { suggestedRails } from "./wielding.js";
@@ -15,6 +16,35 @@ describe("weight", () => {
 
   it("migrates a pre-Phase-02 track's each into base", () => {
     expect(migrateWeightSource({ felt: { each: 2, total: 2 }, actual: { each: 3, total: 3 } })).toMatchObject({ felt: { base: 2 }, actual: { base: 3 } });
+  });
+
+  it("derives felt weight from actual weight for a type that reduces it only when equipped", () => {
+    const felt = { factor: 0.25, label: "Equipped" };
+    // Carried but not worn: the whole weight, explained by the actual weight alone.
+    expect(deriveEquippedFeltWeight({ each: 12 }, 1, false, felt, "Weight")).toEqual({ each: 12, total: 12, contributions: [{ label: "Weight", value: 12 }] });
+    // Worn: a quarter, with the reduction as its own contribution.
+    expect(deriveEquippedFeltWeight({ each: 12 }, 1, true, felt, "Weight")).toEqual({
+      each: 3,
+      total: 3,
+      contributions: [{ label: "Weight", value: 12 }, { label: "Equipped", value: -9 }],
+    });
+    // A factor of 1 reduces nothing and adds no contribution; a stack multiplies.
+    expect(deriveEquippedFeltWeight({ each: 2 }, 3, true, { factor: 1, label: "Equipped" }, "Weight")).toEqual({ each: 2, total: 6, contributions: [{ label: "Weight", value: 2 }] });
+  });
+
+  it("ignores the stored felt base when the type derives felt weight, and keeps it otherwise", () => {
+    const system = () => ({
+      equipped: true,
+      weight: { felt: { base: 40, each: 0, total: 0, contributions: [] }, actual: { base: 8, each: 0, total: 0, contributions: [] } },
+      price: { base: 0, each: 0, total: 0, contributions: [] },
+    });
+    const derived = system();
+    derivePhysical(derived, 1, (key) => key, { factor: 0, label: "Equipped" });
+    expect(derived.weight.felt).toMatchObject({ base: 40, each: 0, total: 0 });
+    expect(derived.weight.actual).toMatchObject({ each: 8, total: 8 });
+    const authored = system();
+    derivePhysical(authored, 1);
+    expect(authored.weight.felt).toMatchObject({ each: 40, total: 40 });
   });
 
   it("moves felt weight with actual weight only while they are equal", () => {

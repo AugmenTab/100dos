@@ -182,6 +182,12 @@ declare class Item {
   protected _onDelete(options: object, userId: string): void;
   // Validation across fields; runs on creation and on every update.
   static validateJoint(data: Record<string, unknown>): void;
+  // Converts a whole stored source (system and flags included) before its
+  // fields are cleaned; also runs on update diffs, with `partial: true`.
+  static migrateData(source: Record<string, unknown>, options?: { partial?: boolean }): Record<string, unknown>;
+  // The compendium this Item lives in, if any.
+  readonly pack: string | null;
+  static createDocuments(data: object[], options?: Record<string, unknown>): Promise<Item[]>;
 }
 
 declare const CONFIG: {

@@ -36,8 +36,16 @@ class FakeBooleanField extends FakeField {}
 class FakeHTMLField extends FakeField {}
 class FakeObjectField extends FakeField {}
 
+// A TypeDataModel with only the static hooks a model's own statics call.
+class FakeTypeDataModel {
+  static migrateData(source: Record<string, unknown>): Record<string, unknown> {
+    return source;
+  }
+}
+
 export function installFakeFoundryFields(): void {
   (globalThis as unknown as { foundry: unknown }).foundry = {
+    abstract: { TypeDataModel: FakeTypeDataModel },
     data: {
       fields: {
         DataField: FakeField,

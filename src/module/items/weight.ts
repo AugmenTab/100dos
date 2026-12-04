@@ -57,6 +57,37 @@ export function deriveWeightValue(base: number, quantity: number, baseLabel: str
   };
 }
 
+// A physical type whose felt weight is derived, not authored: unequipped it
+// is the actual weight, and equipped (worn) it is the actual weight times
+// the type's factor. Carried but unequipped, an object burdens its bearer
+// by its whole weight.
+export type EquippedFeltWeight = {
+  factor: number;
+  // The contribution label for the equipped reduction.
+  label: string;
+};
+
+// The types whose felt weight is derived (see EquippedFeltWeight), so their
+// sheets show it read-only. Their stored `felt.base` is ignored.
+export const DERIVED_FELT_WEIGHT_TYPES: ReadonlySet<string> = new Set(["armor"]);
+
+// The derived felt track for a type with an EquippedFeltWeight, from the
+// already-derived actual track. The contributions say why: the actual
+// weight, then the equipped reduction when there is one.
+export function deriveEquippedFeltWeight(
+  actual: Pick<WeightValue, "each">,
+  quantity: number,
+  equipped: boolean,
+  felt: EquippedFeltWeight,
+  actualLabel: string,
+): Omit<WeightValue, "base"> {
+  const factor = Math.max(0, felt.factor);
+  const each = equipped ? actual.each * factor : actual.each;
+  const contributions = [{ label: actualLabel, value: actual.each }];
+  if (each !== actual.each) contributions.push({ label: felt.label, value: each - actual.each });
+  return { each, total: each * Math.max(0, quantity), contributions };
+}
+
 // Before Phase 02 a weight track was `{ each, total }`, with `each` the
 // authored value. A track with no `base` takes it from `each`, so authored
 // values survive. Mutates and returns the given source fragment.
