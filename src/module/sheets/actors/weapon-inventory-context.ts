@@ -1,4 +1,5 @@
 import { ammunitionAbbreviation } from "../../items/ammunition-snapshot.js";
+import { independentItemCopy } from "../../items/grant-relationships.js";
 import { type AmmunitionStorage, emptyStorage, isDiscreteStorage, storedCount } from "../../items/storage.js";
 import { type WeaponAmmunition, weaponHolding } from "../../items/weapon-ammunition.js";
 
@@ -97,9 +98,11 @@ export function magazineRows(items: InventoryItem[]): MagazineRow[] {
 // be loaded the same way); a Weapon copy's Magazine link is reconciled by
 // the new Weapon itself (see reconcileWeaponLink). Like Foundry's own
 // Duplicate, the copy is renamed and records its source, which gives it
-// an identifier of its own (see Dos100Item._preCreateOperation).
-export function duplicateData(type: string, source: Record<string, unknown>, copyName: string, sourceUuid: string): Record<string, unknown> {
-  const copy = JSON.parse(JSON.stringify(source)) as Record<string, unknown>;
+// an identifier of its own (see Dos100Item._preCreateOperation). It is an
+// independent copy (see independentItemCopy): it takes none of the
+// original's children or its parent; authored grants give it its own.
+export function duplicateData(type: string, source: Record<string, unknown>, copyName: string, sourceUuid: string, systemId: string): Record<string, unknown> {
+  const copy = independentItemCopy(source, systemId);
   delete copy["_id"];
   copy["name"] = copyName;
   copy["_stats"] = { ...(copy["_stats"] as Record<string, unknown> | undefined), duplicateSource: sourceUuid };

@@ -40,6 +40,7 @@ import { displayName } from "../../display-name.js";
 import { runInventoryOperation } from "../../inventory/actor-inventory.js";
 import { planUnloadAndDelete } from "../../inventory/planners.js";
 import { type WeaponAmmunition, installedMagazineId } from "../../items/weapon-ammunition.js";
+import { independentItemCopy } from "../../items/grant-relationships.js";
 import { ammunitionRows, armorRows, duplicateData, magazineRows, storedContentsAtRisk, weaponRows } from "./weapon-inventory-context.js";
 
 export type DrCategory = {
@@ -948,13 +949,14 @@ export class PcActorSheet extends Dos100ActorSheet {
 
   // A duplicate never duplicates owned ammunition: a Magazine copy starts
   // empty, and a Weapon copy reconciles its own Magazine link (a copied
-  // internal-storage Weapon gets a fresh, empty internal Magazine).
+  // internal-storage Weapon gets a fresh, empty internal Magazine). Nor
+  // does it share the original's children or parent: it is independent.
   private async onDuplicateItem(event: PointerEvent, target: HTMLElement): Promise<void> {
     const itemId = target.dataset.itemId;
     const item = itemId ? this.actor.items.get(itemId) : undefined;
     if (!item) return;
     const copyName = game.i18n.format("DOCUMENT.CopyOf", { name: item.name });
-    await this.actor.createEmbeddedDocuments("Item", [duplicateData(item.type, item.toObject() as Record<string, unknown>, copyName, item.uuid)]);
+    await this.actor.createEmbeddedDocuments("Item", [duplicateData(item.type, item.toObject() as Record<string, unknown>, copyName, item.uuid, game.system.id)]);
   }
 
   // Deleting something that holds ammunition says so first: Unload &
@@ -1023,8 +1025,8 @@ export class PcActorSheet extends Dos100ActorSheet {
     const magazineId = installedMagazineId(ammunition);
     const magazine = magazineId ? source.items.get(magazineId) : undefined;
     if (!magazine) return false;
-    const weaponData = item.toObject() as Record<string, unknown>;
-    const magazineData = magazine.toObject() as Record<string, unknown>;
+    const weaponData = independentItemCopy(item.toObject() as Record<string, unknown>, game.system.id);
+    const magazineData = independentItemCopy(magazine.toObject() as Record<string, unknown>, game.system.id);
     weaponData["_id"] = foundry.utils.randomID();
     magazineData["_id"] = foundry.utils.randomID();
     foundry.utils.setProperty(weaponData, "system.ammunition.magazineId", magazineData["_id"]);
@@ -1065,11 +1067,12 @@ export class PcActorSheet extends Dos100ActorSheet {
   // documents, and no ledger entry behind. An acquired Race or Soldier
   // Type is created active — acquiring one is choosing it — and the Item
   // deactivates any previously active one of its type on creation. Its
-  // grants (child Traits) are created by the Item's own _onCreate.
+  // grants (child Traits) are created by the Item's own _onCreate; one
+  // acquired from another Actor brings none of that Actor's links.
   private async _onDropXpItem(source: Dos100Item): Promise<void> {
     const result = await AbilityAcquisitionDialog.prompt(source);
     if (result.action === "cancel") return;
-    const data = source.toObject();
+    const data = independentItemCopy(source.toObject(), game.system.id);
     if (EXCLUSIVE_ITEM_TYPES.has(source.type)) foundry.utils.setProperty(data, "system.active", true);
     const [created] = await this.actor.createEmbeddedDocuments("Item", [data]);
     if (!created || result.action === "skip") return;

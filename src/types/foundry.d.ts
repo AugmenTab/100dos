@@ -169,12 +169,13 @@ declare class Item {
   toObject(): Record<string, unknown>;
   getFlag(scope: string, key: string): unknown;
   setFlag(scope: string, key: string, value: unknown): Promise<this>;
-  updateSource(changes: Record<string, unknown>): object;
+  updateSource(changes: Record<string, unknown>, options?: { recursive?: boolean }): object;
   protected static _preCreateOperation(
     documents: Item[],
     operation: { parent?: Actor | null },
     user: unknown,
   ): Promise<boolean | void>;
+  protected _preCreate(data: Record<string, unknown>, options: object, user: unknown): Promise<boolean | void>;
   protected _onCreate(data: object, options: object, userId: string): void;
   protected _preUpdate(changes: Record<string, unknown>, options: object, user: unknown): Promise<boolean | void>;
   protected _onUpdate(data: object, options: object, userId: string): void;
@@ -182,12 +183,8 @@ declare class Item {
   protected _onDelete(options: object, userId: string): void;
   // Validation across fields; runs on creation and on every update.
   static validateJoint(data: Record<string, unknown>): void;
-  // Converts a whole stored source (system and flags included) before its
-  // fields are cleaned; also runs on update diffs, with `partial: true`.
-  static migrateData(source: Record<string, unknown>, options?: { partial?: boolean }): Record<string, unknown>;
   // The compendium this Item lives in, if any.
   readonly pack: string | null;
-  static createDocuments(data: object[], options?: Record<string, unknown>): Promise<Item[]>;
 }
 
 declare const CONFIG: {

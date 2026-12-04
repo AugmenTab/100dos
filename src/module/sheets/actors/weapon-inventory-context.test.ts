@@ -31,7 +31,7 @@ describe("magazineRows", () => {
 describe("duplicateData", () => {
   it("empties a duplicated Magazine but keeps its pattern", () => {
     const source = { _id: "m1", name: "Box", type: "magazine", system: { storage: loaded([[fmj, 12]], [[fmj, 1]], 0) } };
-    const copy = duplicateData("magazine", source, "Box (Copy)", "Actor.a.Item.m1");
+    const copy = duplicateData("magazine", source, "Box (Copy)", "Actor.a.Item.m1", "100dos");
     expect(copy["_id"]).toBeUndefined();
     // Renamed, and marked as a duplicate the way Foundry's Duplicate does.
     expect(copy["name"]).toBe("Box (Copy)");
@@ -41,6 +41,30 @@ describe("duplicateData", () => {
     expect(storage.pattern).not.toBeNull();
     // The original is untouched.
     expect(source.system.storage.sequence).toHaveLength(1);
+  });
+
+  it("keeps a duplicated Weapon's Magazine link for the new Weapon to reconcile", () => {
+    const ammunition = detachable("m1");
+    const source = { _id: "w1", name: "Rifle", type: "weapon", system: { nickname: "Betty", ammunition } };
+    const copy = duplicateData("weapon", source, "Rifle (Copy)", "Actor.a.Item.w1", "100dos");
+    expect(copy["system"]).toEqual(source.system);
+    expect(copy["system"]).not.toBe(source.system);
+  });
+
+  it("is an independent copy: none of the original's children or parent, its authored grants and other flags kept", () => {
+    const grants = [{ id: "g1", kind: "child", type: "trait", name: "Keen Eyes", img: "", system: {} }];
+    const source = {
+      _id: "a1",
+      name: "Marksman",
+      type: "ability",
+      system: { grants, actions: { items: {} }, changes: { computed: [], conditional: [] } },
+      flags: { "100dos": { childItemIds: ["c1"], supplementItemIds: ["s1"], grantedBy: "p1", _grantSlot: 0, note: "kept" } },
+    };
+    const copy = duplicateData("ability", source, "Marksman (Copy)", "Actor.a.Item.a1", "100dos");
+    expect(copy["flags"]).toEqual({ "100dos": { note: "kept" } });
+    expect(copy["system"]).toEqual(source.system);
+    expect(source.flags["100dos"].childItemIds).toEqual(["c1"]);
+    expect(source.flags["100dos"].grantedBy).toBe("p1");
   });
 });
 

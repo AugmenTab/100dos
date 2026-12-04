@@ -1,6 +1,7 @@
 import { Dos100Item, ABSTRACT_ITEM_TYPES, toCamelCase } from "../../documents/item.js";
 import { type ActionData, USAGE_PERIODS } from "../../items/action.js";
 import { type GrantData, type GrantKind } from "../../items/grants.js";
+import { independentItemCopy } from "../../items/grant-relationships.js";
 import { ActionSheet } from "./action-sheet.js";
 import { type ChangeData, type ConditionalChangeData, type ChangeTarget, type ConditionalNoteTarget } from "../../change.js";
 import { resolveTargetLabel, type ActorContext } from "../../change-targets.js";
@@ -96,9 +97,10 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
 
   override async _prepareContext(options: Record<string, unknown>): Promise<Record<string, unknown>> {
     const item = this.item as Dos100Item;
-    const sysId = game.system.id;
-    const childIds = (item.getFlag(sysId, "childItemIds") as string[] | undefined) ?? [];
-    const supplementIds = (item.getFlag(sysId, "supplementItemIds") as string[] | undefined) ?? [];
+    // Only what this Item really owns: a stale reference to another
+    // parent's child is not shown (nor, so, offered for deletion).
+    const childIds = item.ownedGrantIds("childItemIds");
+    const supplementIds = item.ownedGrantIds("supplementItemIds");
     const toRow = (id: string) => {
       const granted = item.actor?.items.get(id) as Dos100Item | undefined;
       return granted ? { id: granted.id, name: granted.name, img: granted.img } : null;
@@ -428,24 +430,51 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
     }
 
     const isFromSameActor = source.actor?.id === item.actor.id;
+    const flagKey = tab === "children" ? "childItemIds" : "supplementItemIds";
+    const otherKey = tab === "children" ? "supplementItemIds" : "childItemIds";
     let grantedId: string;
 
     if (isFromSameActor) {
+      // An Item can't be linked beneath itself: one that already grants
+      // this Item, at any depth, is refused.
+      const seen = new Set<string>([item.id]);
+      for (let ancestor = item.grantingItem; ancestor && !seen.has(ancestor.id); ancestor = ancestor.grantingItem) {
+        if (ancestor.id === source.id) {
+          ui.notifications?.warn(game.i18n.format("DOS100.item.links.errors.cycle", { name: source.name }));
+          return;
+        }
+        seen.add(ancestor.id);
+      }
+      // Linking an owned Item reassigns it: its previous parent (possibly
+      // this Item, under the other tab) stops listing it, so no two
+      // parents ever treat it as their own.
       grantedId = source.id;
-      await source.setFlag(sysId, "grantedBy", item.id);
+      const previousId = source.getFlag(sysId, "grantedBy") as string | undefined;
+      const previous = previousId && previousId !== item.id ? item.actor.items.get(previousId) : undefined;
+      if (previous) {
+        await previous.update({
+          [`flags.${sysId}.childItemIds`]: ((previous.getFlag(sysId, "childItemIds") as string[] | undefined) ?? []).filter(i => i !== grantedId),
+          [`flags.${sysId}.supplementItemIds`]: ((previous.getFlag(sysId, "supplementItemIds") as string[] | undefined) ?? []).filter(i => i !== grantedId),
+        });
+      }
+      if (previousId !== item.id) await source.setFlag(sysId, "grantedBy", item.id);
     } else {
-      const [created] = await item.actor.createEmbeddedDocuments("Item", [
-        { ...source.toObject(), flags: { [sysId]: { grantedBy: item.id } } },
-      ]);
+      // From another Actor or the world: an independent copy, which this
+      // Item then owns.
+      const data = independentItemCopy(source.toObject(), sysId);
+      foundry.utils.setProperty(data, `flags.${sysId}.grantedBy`, item.id);
+      const [created] = await item.actor.createEmbeddedDocuments("Item", [data]);
       if (!created) return;
       grantedId = created.id;
     }
 
-    const flagKey = tab === "children" ? "childItemIds" : "supplementItemIds";
     const current = (item.getFlag(sysId, flagKey) as string[] | undefined) ?? [];
-    if (!current.includes(grantedId)) {
-      await item.setFlag(sysId, flagKey, [...current, grantedId]);
-    }
+    const other = (item.getFlag(sysId, otherKey) as string[] | undefined) ?? [];
+    if (current.includes(grantedId) && !other.includes(grantedId)) return;
+    await item.update({
+      [`flags.${sysId}.${flagKey}`]: current.includes(grantedId) ? current : [...current, grantedId],
+      [`flags.${sysId}.${otherKey}`]: other.filter(i => i !== grantedId),
+    });
   }
 
   protected async _onDeleteLinkedItem(_event: PointerEvent, target: HTMLElement): Promise<void> {
@@ -459,10 +488,15 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
     const sysId = game.system.id;
     const childIds = (item.getFlag(sysId, "childItemIds") as string[] | undefined) ?? [];
     const supplementIds = (item.getFlag(sysId, "supplementItemIds") as string[] | undefined) ?? [];
+    // The linked Item is deleted only if this Item really owns it; a stale
+    // reference to another parent's child is just dropped.
+    const owned = item.ownedGrantIds("childItemIds").includes(id) || item.ownedGrantIds("supplementItemIds").includes(id);
     await Promise.all([
-      item.setFlag(sysId, "childItemIds", childIds.filter(i => i !== id)),
-      item.setFlag(sysId, "supplementItemIds", supplementIds.filter(i => i !== id)),
-      item.actor.deleteEmbeddedDocuments("Item", [id]),
+      item.update({
+        [`flags.${sysId}.childItemIds`]: childIds.filter(i => i !== id),
+        [`flags.${sysId}.supplementItemIds`]: supplementIds.filter(i => i !== id),
+      }),
+      ...(owned ? [item.actor.deleteEmbeddedDocuments("Item", [id])] : []),
     ]);
   }
 }

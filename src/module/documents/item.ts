@@ -6,6 +6,7 @@ import { EXCLUSIVE_ITEM_TYPES, exclusiveActivationUpdates } from "../exclusive-a
 import { activationPath, activationState } from "../items/physical-item.js";
 import { magazineJointErrors, type MagazineData } from "../items/magazine.js";
 import { reloadTimeErrors } from "../items/reload-time.js";
+import { hasGrantRelationships, independentItemCopy, isReciprocalGrant, ownedGrantIds } from "../items/grant-relationships.js";
 import { storageTypeChangeError, type AmmunitionStorage } from "../items/storage.js";
 import {
   type WeaponAmmunition,
@@ -91,21 +92,54 @@ export class Dos100Item extends Item {
   protected _prepareAbilityData(): void {}
   protected _prepareTraitData(): void {}
 
+  // The ids of the listed children (or supplements) this Item really owns:
+  // those that exist on its Actor and name it as their granting parent. A
+  // listed id that names another parent is a stale or copied reference,
+  // and never this Item's to activate, deactivate or delete.
+  ownedGrantIds(kind: "childItemIds" | "supplementItemIds"): string[] {
+    const actor = this.actor;
+    if (!actor) return [];
+    const sysId = game.system.id;
+    return ownedGrantIds(this.id, this.getFlag(sysId, kind) as string[] | undefined, (id) => {
+      const item = actor.items.get(id);
+      return item ? { grantedBy: item.getFlag(sysId, "grantedBy") } : undefined;
+    });
+  }
+
   get grantedItems(): Dos100Item[] {
     if (!this.actor) return [];
-    const childIds = this.getFlag(game.system.id, "childItemIds") as string[] | undefined;
-    const supplementIds = this.getFlag(game.system.id, "supplementItemIds") as string[] | undefined;
-    const ids = [...(childIds ?? []), ...(supplementIds ?? [])];
+    const ids = [...this.ownedGrantIds("childItemIds"), ...this.ownedGrantIds("supplementItemIds")];
     return ids.flatMap(id => {
       const item = this.actor!.items.get(id);
       return item ? [item as Dos100Item] : [];
     });
   }
 
+  // The parent that really grants this Item: it names that parent, and
+  // the parent lists it.
   get grantingItem(): Dos100Item | null {
-    const id = this.getFlag(game.system.id, "grantedBy") as string | undefined;
+    const sysId = game.system.id;
+    const id = this.getFlag(sysId, "grantedBy") as string | undefined;
     if (!id || !this.actor) return null;
-    return (this.actor.items.get(id) as Dos100Item) ?? null;
+    const parent = this.actor.items.get(id) as Dos100Item | undefined;
+    if (!parent) return null;
+    const lists = {
+      childItemIds: parent.getFlag(sysId, "childItemIds") as string[] | undefined,
+      supplementItemIds: parent.getFlag(sysId, "supplementItemIds") as string[] | undefined,
+    };
+    return isReciprocalGrant(this.id, id, parent.id, lists) ? parent : null;
+  }
+
+  // A world or compendium Item can hold no instantiated links: they name
+  // documents on one Actor. One made from an owned Item (dragged to the
+  // sidebar, or into a compendium) is cleaned of them here, so every later
+  // copy of it starts clean too. Authored grants are kept.
+  protected override async _preCreate(data: Record<string, unknown>, options: object, user: unknown): Promise<boolean | void> {
+    if ((await super._preCreate(data, options, user)) === false) return false;
+    if (this.parent) return;
+    const source = this.toObject();
+    if (!hasGrantRelationships(source, game.system.id)) return;
+    this.updateSource({ flags: independentItemCopy(source, game.system.id)["flags"] ?? {} }, { recursive: false });
   }
 
   // Seeds a missing system.identifier before the creation is written, so
@@ -223,8 +257,9 @@ export class Dos100Item extends Item {
     const path = activationPath(this.type);
     if (!foundry.utils.hasProperty(data, path)) return;
     this._enforceExclusiveActivation();
-    const childIds = this.getFlag(game.system.id, "childItemIds") as string[] | undefined;
-    if (!childIds?.length) return;
+    // Only children that name this Item as their parent follow it.
+    const childIds = this.ownedGrantIds("childItemIds");
+    if (!childIds.length) return;
     const active = activationState(this.type, this.system as { active?: boolean; equipped?: boolean });
     // Children are always linkable types, which all carry `active`.
     const targets = childIds.flatMap(id => {
@@ -237,8 +272,8 @@ export class Dos100Item extends Item {
   protected override _onDelete(options: object, userId: string): void {
     if (game.user?.id === userId && this.actor) {
       const actor = this.actor;
-      const childIds = this.getFlag(game.system.id, "childItemIds") as string[] | undefined;
-      const deletions = [...(childIds ?? [])];
+      // Only children that name this Item as their parent go with it.
+      const deletions = this.ownedGrantIds("childItemIds");
       // A Weapon's locked internal Magazine goes with it; a detachable one
       // stays owned (the Weapon's link to it simply disappears).
       if (this.type === "weapon") {

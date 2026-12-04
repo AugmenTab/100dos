@@ -746,6 +746,9 @@
           "edit": "Edit supplement item",
           "delete": "Delete supplement item",
           "empty": "No supplement items."
+        },
+        "errors": {
+          "cycle": "{name} already grants this item, so it can't also be linked to it."
         }
       }
     },
