@@ -170,6 +170,8 @@ class AmmunitionPool {
         const before = stack.view.system.quantity;
         const after = before - stack.taken + stack.added;
         expectations.push({ _id: stack.view.id, values: { "system.quantity": before } });
+        // TODO: a depleted Ammunition stack should stay in inventory at
+        // quantity 0 (an update), not be deleted.
         if (after === 0) deletes.push({ _id: stack.view.id, data: stack.view.source });
         else updates.push({ _id: stack.view.id, set: { "system.quantity": after } });
       }
@@ -274,6 +276,9 @@ export function planRefill(view: InventoryView, magazineId: string, pattern: Pat
 // persisted pattern backward from its current phase, so the result reads
 // as though the pattern had been loaded whole. Existing rounds are never
 // removed or reordered.
+// TODO: Top-Up should add the Actor's Single Loading reload value in
+// rounds, not fill to capacity. Blocked on the Actor work, which is
+// where that value will be derived.
 export function planTopUp(view: InventoryView, magazineId: string): PlanResult {
   const found = magazine(view, magazineId);
   if (!found.ok) return found;
