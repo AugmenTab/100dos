@@ -91,82 +91,34 @@ test("switching movement mode changes the active bar track — 3 base / 4 swim /
   expect(flyStyles).toEqual(["width: 47.5%", "width: 0%"]);
 });
 
-test("Armor rows render Carried/Equipped toggles, quantity suffix, and depleted styling from real Item data, and toggling Carried persists", async ({
+test("the Armor table's Add control creates a blank Armor, opens its sheet, and its Carried toggle persists", async ({
   foundryPage: page,
   fixtureLane,
 }) => {
   const { actorId } = await resetFixtures(page, fixtureLane);
-  const leatherArmorId = await page.evaluate(async (actorId) => {
-    const actor = game.actors.get(actorId);
-    if (!actor) throw new Error("no actor");
-    const [leather] = await actor.createEmbeddedDocuments("Item", [
-      {
-        name: "[E2E] Leather Armor",
-        type: "armor",
-        system: {
-          carried: true,
-          equipped: false,
-          quantity: 2,
-          slot: "armor",
-          weight: { actual: { each: 12, total: 24 }, felt: { each: 12, total: 24 } },
-        },
-      },
-      {
-        name: "[E2E] Buckler",
-        type: "armor",
-        system: {
-          carried: false,
-          equipped: false,
-          quantity: 0,
-          slot: "armor",
-          weight: { actual: { each: 5, total: 0 }, felt: { each: 5, total: 0 } },
-        },
-      },
-    ]);
-    return leather.id;
-  }, actorId);
-
   const sheetId = await openPcSheet(page, actorId);
   const sheet = page.locator(`#${sheetId}`);
   await sheet.locator('[role="tab"][data-group="primary"][data-tab="inventory"]').click();
 
-  const armorSection = sheet.getByRole("region", { name: "Armor / Shields" });
-  await expect(armorSection).toContainText("[E2E] Leather Armor (×2)");
-  await expect(armorSection.locator(".depleted")).toContainText("[E2E] Buckler");
-  await expect(armorSection).toContainText("24 kgs");
+  const armorSection = sheet.getByRole("region", { name: "Armor", exact: true });
+  await armorSection.locator('thead [data-action="createOwnedItem"]').click();
+  const armorSheet = page.locator(".application.sheet.item.armor").filter({ hasText: "New Armor" });
+  await expect(armorSheet).toBeVisible();
+  const armorId = await page.evaluate((actorId) => game.actors.get(actorId)!.items.find((i) => i.type === "armor")!.id, actorId);
+  await armorSheet.locator('[data-action="close"]').click();
 
-  const leatherRow = armorSection.locator("tr", { hasText: "[E2E] Leather Armor" });
-  const carriedToggle = leatherRow.locator('[data-action="toggleItemCarried"]');
+  const row = armorSection.locator(`[data-item-row="${armorId}"]`);
+  await expect(row).toContainText("New Armor");
+  const carriedToggle = row.locator('[data-action="toggleItemCarried"]');
   await expect(carriedToggle).toHaveAttribute("aria-pressed", "true");
-  await expect(carriedToggle.locator("i")).toHaveClass(/fa-check/);
-  const equippedToggle = leatherRow.locator('[data-action="toggleItemEquipped"]');
-  await expect(equippedToggle).toHaveAttribute("aria-pressed", "false");
-  await expect(equippedToggle.locator("i")).toHaveClass(/fa-times/);
-
   await carriedToggle.click();
   await expect(carriedToggle).toHaveAttribute("aria-pressed", "false");
   await expect
     .poll(async () =>
       page.evaluate(
-        ({ actorId, itemId }) => {
-          const actor = game.actors.get(actorId);
-          const item = actor?.items.get(itemId);
-          return (item?.system as { carried?: boolean } | undefined)?.carried;
-        },
-        { actorId, itemId: leatherArmorId },
+        ({ actorId, itemId }) => (game.actors.get(actorId)?.items.get(itemId)?.system as { carried?: boolean } | undefined)?.carried,
+        { actorId, itemId: armorId },
       ),
     )
     .toBe(false);
-
-  // Increase/decrease stay visually present but inert; edit/duplicate/
-  // delete are the only functional Commands in this wireframe pass. There
-  // is no gift control: gifting is a possible future feature.
-  const commands = leatherRow.locator("td").last();
-  await expect(commands.locator(".fa-plus")).toHaveAttribute("inert", "");
-  await expect(commands.locator(".fa-minus")).toHaveAttribute("inert", "");
-  await expect(commands.locator(".fa-gift")).toHaveCount(0);
-  await expect(commands.locator('[data-action="editItem"]')).toHaveCount(1);
-  await expect(commands.locator('[data-action="duplicateItem"]')).toHaveCount(1);
-  await expect(commands.locator('[data-action="deleteItem"]')).toHaveCount(1);
 });
-

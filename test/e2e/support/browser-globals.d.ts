@@ -17,8 +17,9 @@ interface E2EItemDocument {
   readonly img: string;
   readonly system: Record<string, unknown> & E2EItemSystem;
   readonly actor: E2EActorDocument | null;
-  readonly sheet: { id: string; rendered: boolean; render(force?: boolean): Promise<unknown> };
+  readonly sheet: { id: string; rendered: boolean; render(force?: boolean): Promise<unknown>; close(): Promise<unknown> };
   getFlag(scope: string, key: string): unknown;
+  toObject(): Record<string, unknown>;
   update(data: Record<string, unknown>): Promise<unknown>;
   delete(): Promise<unknown>;
 }
@@ -48,6 +49,7 @@ interface E2EActorDocument {
     getName(name: string): E2EItemDocument | undefined;
     map<T>(fn: (item: E2EItemDocument) => T): T[];
     filter(fn: (item: E2EItemDocument) => boolean): E2EItemDocument[];
+    find(fn: (item: E2EItemDocument) => boolean): E2EItemDocument | undefined;
   };
   getFlag(scope: string, key: string): unknown;
   update(data: Record<string, unknown>): Promise<unknown>;
@@ -75,6 +77,7 @@ declare const Item: {
 };
 
 declare function fromUuid(uuid: string): Promise<{ delete(): Promise<unknown> } | null>;
+declare function fromUuidSync(uuid: string): E2EItemDocument | null;
 
 interface E2EUserDocument {
   readonly id: string;
