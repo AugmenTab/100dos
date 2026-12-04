@@ -19,6 +19,20 @@ The system targets the latest stable Foundry release at the time of implementati
 
 ---
 
+## Pre-alpha development data
+
+Until the initial alpha is released, development data from an earlier
+schema may be discarded when a schema change makes it incompatible. A new
+Item implementation does not need backward compatibility with
+incomplete development-era schemas. When a schema change means existing
+test or development data must be discarded, the change documents that
+requirement. It does not add migration infrastructure on its own
+initiative. Destructive changes to an actual world remain explicit owner
+actions. Pre-Phase-03 Armor stacks are the first case: their count is
+not preserved (see "Armor").
+
+---
+
 ## Build tool: Vite
 
 Vite bundles TypeScript source into a single ES module (`100dos.mjs`) and copies static assets (templates, lang files, styles, the manifest) to `dist/`. The `scripts/build` and `scripts/watch` shell scripts invoke it inside the dev container.
@@ -222,6 +236,50 @@ Template. The Characteristic increase from Advances is
 `5 * clamp(0, 5, sum of every source's count)`, without mutating the
 sources. An Actor with no resolved Base Characteristics, Size or anatomy is
 incomplete but may exist and be edited.
+
+---
+
+## Grant ownership and independent copies
+
+**Two kinds of grant data.** An authored grant is a definition in
+`system.grants`: a stored copy of a child or supplement Item. It belongs
+to the Item and travels with it. An instantiated grant is a relationship
+between documents on one Actor: the parent lists the Item in
+`flags.100dos.childItemIds` or `supplementItemIds`, and the Item names
+the parent in `flags.100dos.grantedBy`. `_grantSlot` is bookkeeping left
+by the creation that matched each new document to its definition. Only
+the Item's `_onCreate` (from authored grants) and the Links tab create
+instantiated relationships.
+
+**A relationship is reciprocal.** A parent owns an Item only when it
+lists that Item and the Item names it (`Dos100Item.ownedGrantIds`,
+`grantingItem`). A listed id whose Item names another parent is a stale
+reference. It is ignored when activation propagates, when a deleted
+parent's children are deleted with it, in the Links tab rows, and by
+the Links tab's delete control, which then only drops the reference.
+
+**Copies are independent.** `independentItemCopy` (in
+`items/grant-relationships.ts`) makes the creation data for any copy. It
+removes the four relationship flags and keeps authored grants, Actions,
+Changes and every other flag. It never mutates its source. All copy
+paths use it:
+
+- PC Inventory and Features Duplicate (`duplicateData`).
+- Dropping an Item from another Actor or the world (`Dos100ActorSheet._onDropItem`, the Weapon-with-Magazine transfer).
+- XP acquisition.
+- Links acquisition from another Actor, which then sets the new parent.
+
+A world or compendium Item is cleaned on creation, since it can hold
+no instantiated relationship. A copy's children come only from its own
+authored grants, created fresh by its `_onCreate`. Children linked
+directly to the original, with no authored grant, stay with the
+original. Weapon and Magazine duplication rules (below) apply as well.
+
+**Linking an owned Item reassigns it.** Dropping an Item from the same
+Actor on a Links tab makes this Item its parent. The previous parent
+stops listing it. Moving it between this Item's Children and Supplements
+moves it rather than listing it twice. Linking an Item beneath its own
+descendant is refused.
 
 ---
 
