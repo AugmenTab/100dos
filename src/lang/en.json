@@ -311,12 +311,6 @@
           "leftLeg": "Left Leg",
           "rightLeg": "Right Leg"
         }
-      },
-      "legacyQuantity": {
-        "notice": "This Armor was recorded with a quantity of {count}. Armor is now one object per Item: split it into {count} separate Armor Items, or keep it as one.",
-        "split": "Split into {count}",
-        "keep": "Keep as One",
-        "worldNotice": "{count} Armor Items were recorded with a quantity other than one. Open each to split it into separate Armor Items or keep it as one."
       }
     },
     "overrides": {

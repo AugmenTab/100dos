@@ -1,4 +1,3 @@
-import type { Dos100Item } from "../../documents/item.js";
 import type { ArmorData } from "../../items/armor.js";
 import { type ArmorProtection, duplicateArmorProtection, standardHumanoidProtections } from "../../items/armor-protection.js";
 import { armorContext } from "./armor-context.js";
@@ -15,8 +14,6 @@ export class ArmorItemSheet extends PhysicalItemSheet {
       duplicateProtection: ArmorItemSheet.prototype._onDuplicateProtection,
       deleteProtection: ArmorItemSheet.prototype._onDeleteProtection,
       addHumanoidProtection: ArmorItemSheet.prototype._onAddHumanoidProtection,
-      splitLegacyStack: ArmorItemSheet.prototype._onSplitLegacyStack,
-      keepLegacyAsOne: ArmorItemSheet.prototype._onKeepLegacyAsOne,
     },
   };
 
@@ -51,18 +48,10 @@ export class ArmorItemSheet extends PhysicalItemSheet {
     return this.item.system as ArmorData;
   }
 
-  #legacyShown = false;
-
   override async _prepareContext(options: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const legacyQuantity = (this.item as Dos100Item).legacyQuantity;
-    // A legacy stack's notice is on Details: open there the first time.
-    if (legacyQuantity !== null && !this.#legacyShown) {
-      this.tabGroups["primary"] = "details";
-      this.#legacyShown = true;
-    }
     return {
       ...(await super._prepareContext(options)),
-      armor: armorContext(this.armorSystem, legacyQuantity),
+      armor: armorContext(this.armorSystem),
     };
   }
 
@@ -104,13 +93,5 @@ export class ArmorItemSheet extends PhysicalItemSheet {
     const regions: Record<string, ArmorProtection> = {};
     for (const region of standardHumanoidProtections((key) => game.i18n.localize(key))) regions[foundry.utils.randomID()] = region;
     await this.item.update({ "system.protection": regions });
-  }
-
-  protected async _onSplitLegacyStack(_event: PointerEvent, _target: HTMLElement): Promise<void> {
-    await (this.item as Dos100Item).resolveLegacyQuantity(true);
-  }
-
-  protected async _onKeepLegacyAsOne(_event: PointerEvent, _target: HTMLElement): Promise<void> {
-    await (this.item as Dos100Item).resolveLegacyQuantity(false);
   }
 }

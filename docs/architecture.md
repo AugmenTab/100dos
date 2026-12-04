@@ -434,16 +434,10 @@ needs DR in the same three ratings, and a match between Armor regions and
 the wearer's locations (by type, placement and order). Both belong to the
 Actor derivation phase.
 
-**Legacy stacks.** Pre-Phase-03 Armor stored `quantity`. The system schema
-prunes it, so `Dos100Item.migrateData` (document level, where flags are
-visible) records any count other than 1 as `flags.100dos.legacyQuantity`
-before cleaning; a stack is never silently collapsed. The stale stored
-`quantity` stays on disk (a removed field can't be deleted through the
-pruning schema), so the flag, not the quantity, is the record: resolving
-sets it to 1. The sheet opens such an Item on Details with a notice
-offering **Split into N** (N−1 independent copies, children not shared)
-or **Keep as One**. On ready, the GM is told how many stacks await, and
-`game.dos100.armor.legacyStacks()` lists them.
+**No quantity.** Pre-Phase-03 Armor stored `quantity` and a placeholder
+`slot`. Neither is in the schema, so both are pruned on load: a stored
+stack loads as one suit. Its count is not preserved or converted; such
+development data is discarded (see "Pre-alpha development data").
 
 ---
 

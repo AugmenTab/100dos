@@ -60,22 +60,11 @@ interface Dos100System {
     // Seams for reproducing concurrency under test; not for play.
     testing: { setExecutorMode: typeof setExecutorMode; setExecutorUser: typeof setExecutorUser; setCommitBarrier: typeof setCommitBarrier };
   };
-  armor: {
-    // Armor Items, world and Actor-owned, still holding an unresolved
-    // pre-Phase-03 quantity. Each resolves with resolveLegacyQuantity.
-    legacyStacks: typeof legacyArmorStacks;
-  };
-}
-
-function legacyArmorStacks(): Dos100Item[] {
-  const owned = Array.from(game.actors).flatMap((actor) => Array.from(actor.items));
-  return [...Array.from(game.items), ...owned].filter((item) => (item as Dos100Item).legacyQuantity !== null) as Dos100Item[];
 }
 
 declare global {
   interface Game {
     dos100: Dos100System;
-    items: Collection<Item>;
   }
 }
 
@@ -271,7 +260,6 @@ Hooks.once("init", (): void => {
       snapshot: snapshotAmmunition,
       testing: { setExecutorMode, setExecutorUser, setCommitBarrier },
     },
-    armor: { legacyStacks: legacyArmorStacks },
   };
 });
 
@@ -281,12 +269,6 @@ Hooks.once("setup", (): void => {
 
 Hooks.once("ready", (): void => {
   debug("Ready");
-  // Tells the GM once per session about Armor stacks awaiting a decision;
-  // each Armor sheet then offers Split or Keep as One.
-  if (game.user?.isGM) {
-    const count = legacyArmorStacks().length;
-    if (count > 0) ui.notifications?.info(game.i18n.format("DOS100.armor.legacyQuantity.worldNotice", { count: String(count) }));
-  }
 });
 
 // Recharge per-encounter Action uses at both combat start and combat end,

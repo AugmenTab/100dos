@@ -165,19 +165,6 @@
       }
     },
     {
-      "_id": "legacyStack00001",
-      "name": "[E2E] Legacy Brigandine",
-      "type": "armor",
-      "system": {
-        "carried": true,
-        "equipped": false,
-        "quantity": 3,
-        "weight": { "felt": { "each": 8, "total": 24 }, "actual": { "each": 8, "total": 24 } },
-        "slot": "armor",
-        "actions": { "uses": { "per": "unlimited", "value": 0, "max": 0, "formula": "" }, "items": {}, "pinned": false, "notes": { "effectNotes": [], "footnotes": [] } }
-      }
-    },
-    {
       "_id": "legacyRounds0001",
       "name": "[E2E] Legacy Rounds",
       "type": "ammunition",

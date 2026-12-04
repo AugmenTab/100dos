@@ -47,8 +47,6 @@ export type ArmorContext = {
     totalPermutationHardpoints: number;
     empty: boolean;
   };
-  // Set on an Armor Item that was a legacy stack still to be resolved.
-  legacyQuantity: { quantity: number; canSplit: boolean } | null;
 };
 
 function options<T extends string>(labels: Record<T, string>, selected: T | null): Option<T>[] {
@@ -74,7 +72,7 @@ function typeKey(type: BodyLocationType): string {
 
 // Render context for the Armor Details and Protection tabs. Every label is
 // a localization key. Pure, so the browser tier renders what the sheet does.
-export function armorContext(system: ArmorSystem, legacyQuantity: number | null = null): ArmorContext {
+export function armorContext(system: ArmorSystem): ArmorContext {
   const rows = orderedArmorProtections(system.protection).map((protection) => ({
     key: protection.key,
     label: protection.location.label,
@@ -99,7 +97,6 @@ export function armorContext(system: ArmorSystem, legacyQuantity: number | null 
       totalPermutationHardpoints: totalPermutationHardpoints(system.protection),
       empty: rows.length === 0,
     },
-    legacyQuantity: legacyQuantity === null ? null : { quantity: legacyQuantity, canSplit: legacyQuantity > 1 },
   };
 }
 

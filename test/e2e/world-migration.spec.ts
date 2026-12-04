@@ -37,7 +37,7 @@ async function deleteLaneFixtures(page: Page, lane: number): Promise<void> {
   if (ids.length > 0) await raw(page, { type: "Actor", action: "delete", operation: { ids, modifiedTime: Date.now() } });
 }
 
-test("a Phase 01 Actor loads with weights, dice, ranges, activation and authored data preserved, idempotently, and its Armor stack splits on request", async ({ foundryPage: page, fixtureLane, browser }) => {
+test("a Phase 01 Actor loads with weights, dice, ranges, activation and authored data preserved, idempotently", async ({ foundryPage: page, fixtureLane, browser }) => {
   await deleteLaneFixtures(page, fixtureLane);
   const playerId = await page.evaluate((name) => game.users.find((u) => u.name === name)!.id, e2ePlayerUserLabel(fixtureLane));
   const [created] = await raw(page, {
@@ -112,23 +112,11 @@ test("a Phase 01 Actor loads with weights, dice, ranges, activation and authored
     });
     expect(loaded["legacyEffect0001"]).toMatchObject({ duration: { formula: "1d5", value: 3, unit: "round", expiration: "endOfTurn" }, stackingRule: "extend", deleteOnExpire: true });
     expect(loaded["legacyRope000001"]).toMatchObject({ quantity: 3, carried: true });
-    // Armor is one object per Item now: a single suit loses its quantity
-    // and placeholder slot and takes the new defaults; a stack's count is
-    // kept as a flag until its author resolves it, never collapsed.
+    // Armor is one object per Item now: a suit loses its quantity and
+    // placeholder slot and takes the new defaults.
     expect(loaded["legacyPlate00001"]).toMatchObject({ nickname: "", powerType: "standard", weightClass: null, protection: {}, weaponHardpoints: 0, don: { value: 0, unit: "halfAction" }, doff: { value: 0, unit: "halfAction" }, changes: { computed: [], conditional: [] }, grants: [] });
-    for (const id of ["legacyPlate00001", "legacyStack00001"]) {
-      expect("quantity" in loaded[id]!, id).toBe(false);
-      expect("slot" in loaded[id]!, id).toBe(false);
-    }
-    // `loaded` is the stored source, which keeps the legacy derived total;
-    // the prepared total is one suit's weight.
-    expect(loaded["legacyStack00001"]!["weight"]).toMatchObject({ actual: { base: 8 } });
-    const legacy = await client.evaluate((actorId) =>
-      ["legacyPlate00001", "legacyStack00001"].map((id) => {
-        const item = game.actors.get(actorId)!.items.get(id)!;
-        return { flag: item.getFlag("100dos", "legacyQuantity") ?? null, total: (item.system["weight"] as { actual: { total: number } }).actual.total };
-      }), actorId);
-    expect(legacy).toEqual([{ flag: null, total: 12 }, { flag: 3, total: 8 }]);
+    expect("quantity" in loaded["legacyPlate00001"]!).toBe(false);
+    expect("slot" in loaded["legacyPlate00001"]!).toBe(false);
 
     // Idempotent: loading the stored source again, or loading what was
     // loaded, gives the same document.
@@ -155,20 +143,6 @@ test("a Phase 01 Actor loads with weights, dice, ranges, activation and authored
     await expect.poll(() => client.evaluate((id) => game.actors.get(id)!.items.get("legacyRope000001")!.system["quantity"], actorId)).toBe(4);
     await expect(client.locator(".application.sheet.item").filter({ hasText: "[E2E] Legacy Ability" })).toBeVisible();
     await expect(client.locator(".application.sheet.actor")).toContainText("[E2E] Phase 01 PC");
-
-    // The stack's sheet opens on Details with the decision; splitting it
-    // gives three independent, settled suits.
-    await client.evaluate(async (actorId) => { await game.actors.get(actorId)!.items.get("legacyStack00001")!.sheet.render(true); }, actorId);
-    const stackSheet = client.locator(".application.sheet.item.armor").filter({ hasText: "[E2E] Legacy Brigandine" });
-    const notice = stackSheet.locator('.tab.active[data-tab="details"] [data-legacy-quantity]');
-    await expect(notice).toContainText("quantity of 3");
-    await notice.locator('[data-action="splitLegacyStack"]').click();
-    await expect(notice).toHaveCount(0);
-    const suits = () => client.evaluate((actorId) => game.actors.get(actorId)!.items
-      .filter((item) => item.name === "[E2E] Legacy Brigandine")
-      .map((item) => ({ flag: item.getFlag("100dos", "legacyQuantity"), weight: (item.system["weight"] as { actual: { base: number } }).actual.base })), actorId);
-    await expect.poll(async () => (await suits()).length).toBe(3);
-    expect(await suits()).toEqual([{ flag: 1, weight: 8 }, { flag: 1, weight: 8 }, { flag: 1, weight: 8 }]);
     expect(errors).toEqual([]);
   } finally {
     await player.close();

@@ -6,7 +6,6 @@ import { EXCLUSIVE_ITEM_TYPES, exclusiveActivationUpdates } from "../exclusive-a
 import { activationPath, activationState } from "../items/physical-item.js";
 import { magazineJointErrors, type MagazineData } from "../items/magazine.js";
 import { reloadTimeErrors } from "../items/reload-time.js";
-import { LEGACY_QUANTITY_FLAG, legacyStackCopies, migrateLegacyArmorSource, pendingLegacyQuantity } from "../items/legacy-armor.js";
 import { storageTypeChangeError, type AmmunitionStorage } from "../items/storage.js";
 import {
   type WeaponAmmunition,
@@ -56,13 +55,6 @@ function isFreshDuplicate(document: Item, identifier: string): boolean {
 }
 
 export class Dos100Item extends Item {
-  // Runs on whole stored data before the system schema is cleaned, so it
-  // can still see fields the schema has since dropped. See legacy-armor.ts.
-  static override migrateData(source: Record<string, unknown>, options?: { partial?: boolean }): Record<string, unknown> {
-    if (!options?.partial) migrateLegacyArmorSource(source, typeof game !== "undefined" && game.system ? game.system.id : "100dos");
-    return super.migrateData(source, options);
-  }
-
   // Joint validation that needs more than one field. Foundry runs this on
   // creation and, through the client's dry-run update, on every update —
   // unlike a TypeDataModel's own validateJoint, which updates skip.
@@ -98,28 +90,6 @@ export class Dos100Item extends Item {
 
   protected _prepareAbilityData(): void {}
   protected _prepareTraitData(): void {}
-
-  // An Armor Item that was a legacy stack of some other count than one,
-  // until its author resolves it (see legacy-armor.ts); null otherwise.
-  get legacyQuantity(): number | null {
-    if (this.type !== "armor") return null;
-    return pendingLegacyQuantity(this.getFlag(game.system.id, LEGACY_QUANTITY_FLAG));
-  }
-
-  // Resolves a legacy stack: `split` creates the missing Armor Items beside
-  // this one (in the same Actor or world directory), so a stack of N
-  // becomes N independent objects; otherwise it is kept as one. Either way
-  // the flag is settled, in the same step, after the copies exist.
-  async resolveLegacyQuantity(split: boolean): Promise<void> {
-    const quantity = this.legacyQuantity;
-    if (quantity === null) return;
-    if (split && quantity > 1) {
-      const copies = legacyStackCopies(this.toObject(), quantity, game.system.id, this.uuid);
-      if (this.actor) await this.actor.createEmbeddedDocuments("Item", copies);
-      else await Item.createDocuments(copies);
-    }
-    await this.setFlag(game.system.id, LEGACY_QUANTITY_FLAG, 1);
-  }
 
   get grantedItems(): Dos100Item[] {
     if (!this.actor) return [];

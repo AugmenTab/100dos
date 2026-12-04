@@ -65,8 +65,8 @@ Powered), an optional weight classification, Don and Doff durations,
 Weapon Hardpoints, and an arbitrary anatomical protection profile: keyed
 regions, each a Body Location with Piercing, Slashing and Bludgeoning
 ratings (Universal is derived) and its own Permutation Hardpoints. It has
-no quantity: each suit is its own Item. A pre-Phase-03 stack keeps its
-count as a flag and its sheet offers Split or Keep as One. Its sheet has
+no quantity: each suit is its own Item. Pre-Phase-03 Armor is not
+converted (see "Pre-alpha development data" in docs/architecture.md). Its sheet has
 Description, Details, Protection, Changes and Links tabs, and the PC
 Inventory's Armor table creates, equips, duplicates and deletes it.
 Its felt weight is derived and shown read-only: equipped, a quarter of

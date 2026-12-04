@@ -2,7 +2,6 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { ArmorProtection, ArmorProtections } from "./armor-protection.js";
 import { displayName } from "../display-name.js";
 import { derivePhysical } from "./physical-item.js";
-import { LEGACY_QUANTITY_FLAG, legacyStackCopies, migrateLegacyArmorSource, pendingLegacyQuantity } from "./legacy-armor.js";
 import { FakeElementField, FakeField, FakeSchemaField, fake, installFakeFoundryFields } from "../../test-support/fake-fields.js";
 
 // Schema modules read foundry.data.fields at load, so they are imported
@@ -258,56 +257,5 @@ describe("Protective region editor context", () => {
       { id: "slashing", labelKey: "DOS100.armor.rating.slashing", value: 23 },
       { id: "bludgeoning", labelKey: "DOS100.armor.rating.bludgeoning", value: 16 },
     ]);
-  });
-});
-
-describe("Legacy Armor quantity", () => {
-  const stored = (quantity: unknown, flags?: Record<string, unknown>) => ({
-    type: "armor",
-    system: { quantity, carried: true },
-    ...(flags ? { flags } : {}),
-  });
-
-  it("records a stack's count before the schema drops it, never for a single object", () => {
-    expect(migrateLegacyArmorSource(stored(3), "100dos").flags).toEqual({ "100dos": { [LEGACY_QUANTITY_FLAG]: 3 } });
-    expect(migrateLegacyArmorSource(stored(0), "100dos").flags).toEqual({ "100dos": { [LEGACY_QUANTITY_FLAG]: 0 } });
-    expect("flags" in migrateLegacyArmorSource(stored(1), "100dos")).toBe(false);
-    expect("flags" in migrateLegacyArmorSource({ type: "armor", system: { carried: true } }, "100dos")).toBe(false);
-    expect("flags" in migrateLegacyArmorSource({ type: "gear", system: { quantity: 3 } }, "100dos")).toBe(false);
-  });
-
-  it("is idempotent, and leaves a resolved stack resolved even though the stale quantity is still stored", () => {
-    const once = migrateLegacyArmorSource(stored(3, { other: { a: 1 } }), "100dos");
-    expect(migrateLegacyArmorSource(JSON.parse(JSON.stringify(once)), "100dos")).toEqual(once);
-    expect(once.flags).toEqual({ other: { a: 1 }, "100dos": { [LEGACY_QUANTITY_FLAG]: 3 } });
-    const resolved = stored(3, { "100dos": { [LEGACY_QUANTITY_FLAG]: 1 } });
-    expect(migrateLegacyArmorSource(resolved, "100dos").flags).toEqual({ "100dos": { [LEGACY_QUANTITY_FLAG]: 1 } });
-  });
-
-  it("is pending only for a recorded count other than one", () => {
-    expect([pendingLegacyQuantity(3), pendingLegacyQuantity(0), pendingLegacyQuantity(1), pendingLegacyQuantity(undefined)]).toEqual([3, 0, null, null]);
-    expect(context.armorContext({ powerType: "standard", weightClass: null, protection: {}, weaponHardpoints: 0, don: { value: 0, unit: "halfAction" }, doff: { value: 0, unit: "halfAction" } }, 0).legacyQuantity).toEqual({ quantity: 0, canSplit: false });
-  });
-
-  it("splits a stack of N into N - 1 settled, independent copies that link no children", () => {
-    const source = {
-      _id: "orig",
-      name: "Leather",
-      type: "armor",
-      system: { carried: true, protection: { a: region("torso", "Torso") } },
-      flags: { "100dos": { [LEGACY_QUANTITY_FLAG]: 3, childItemIds: ["c"], supplementItemIds: ["s"] } },
-    };
-    const copies = legacyStackCopies(source, 3, "100dos", "Actor.x.Item.orig");
-    expect(copies).toHaveLength(2);
-    for (const copy of copies) {
-      expect(copy["_id"]).toBeUndefined();
-      expect(copy["flags"]).toEqual({ "100dos": { [LEGACY_QUANTITY_FLAG]: 1 } });
-      expect(copy["_stats"]).toEqual({ duplicateSource: "Actor.x.Item.orig" });
-      expect(copy["system"]).toEqual(source.system);
-    }
-    (copies[0]!["system"] as { protection: ArmorProtections }).protection["a"]!.rating.piercing = 9;
-    expect(source.system.protection.a.rating.piercing).toBe(0);
-    expect(legacyStackCopies(source, 1, "100dos", "u")).toEqual([]);
-    expect(legacyStackCopies(source, 0, "100dos", "u")).toEqual([]);
   });
 });

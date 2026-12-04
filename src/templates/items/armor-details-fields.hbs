@@ -1,20 +1,6 @@
 {{#with armor as |armor|}}
 <div class="dos100-armor-details">
 
-  {{!-- A pre-Phase-03 Armor stack keeps its count until its author says
-        whether it is that many suits or one. --}}
-  {{#with armor.legacyQuantity as |legacy|}}
-    <div data-legacy-quantity>
-      <p class="dos100-hint">{{localize "DOS100.armor.legacyQuantity.notice" count=legacy.quantity}}</p>
-      <div class="dos100-button-row">
-        {{#if legacy.canSplit}}
-          <button type="button" class="dos100-button-secondary" data-action="splitLegacyStack">{{localize "DOS100.armor.legacyQuantity.split" count=legacy.quantity}}</button>
-        {{/if}}
-        <button type="button" class="dos100-button-secondary" data-action="keepLegacyAsOne">{{localize "DOS100.armor.legacyQuantity.keep"}}</button>
-      </div>
-    </div>
-  {{/with}}
-
   <div class="dos100-form-group">
     <label for="{{@root.sheetId}}-nickname">{{localize "DOS100.item.nickname"}}</label>
     <input type="text" id="{{@root.sheetId}}-nickname" name="system.nickname" value="{{@root.item.system.nickname}}" placeholder="{{@root.item.name}}" />

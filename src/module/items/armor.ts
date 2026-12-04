@@ -60,10 +60,9 @@ export class ArmorDataModel extends foundry.abstract.TypeDataModel {
     };
   }
 
-  // The Phase 01/02 `quantity` and placeholder `slot` are simply not in the
-  // schema, so they are dropped. A stack's count is kept first, by
-  // Dos100Item.migrateData, as the legacyQuantity flag (see
-  // legacy-armor.ts): it is never silently collapsed.
+  // Armor is one object per Item: the Phase 01/02 `quantity` and
+  // placeholder `slot` are not in the schema, so they are dropped. Pre-alpha
+  // development data is not preserved across schema changes.
   static override migrateData(source: Record<string, unknown>, options?: { partial?: boolean }): Record<string, unknown> {
     return super.migrateData(migratePhysicalSource(migrateActionItemSource(source)), options);
   }

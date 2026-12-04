@@ -43,7 +43,7 @@ export function armorSystem(overrides: Partial<ArmorData> = {}): ArmorData {
   } as ArmorData;
 }
 
-export function buildArmorContext(system: ArmorData, activeTab: ArmorTab = "details", legacyQuantity: number | null = null) {
+export function buildArmorContext(system: ArmorData, activeTab: ArmorTab = "details") {
   const shell = buildAbilityContext({ name: "[Browser] Armor" }, activeTab === "protection" ? "description" : activeTab);
   const primary = Object.fromEntries(
     TABS.map((tab) => [tab.id, { ...tab, active: tab.id === activeTab, cssClass: tab.id === activeTab ? "active" : "" }]),
@@ -61,6 +61,6 @@ export function buildArmorContext(system: ArmorData, activeTab: ArmorTab = "deta
     ...physicalSidebarContext(system, "armor"),
     typeDetailsPartial: "systems/100dos/templates/items/armor-details-fields.hbs",
     typeTabsPartial: "systems/100dos/templates/items/armor-protection-tab.hbs",
-    armor: armorContext(system, legacyQuantity),
+    armor: armorContext(system),
   };
 }

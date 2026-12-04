@@ -20,8 +20,8 @@ const PARTIALS = [
   "items/armor-protection-tab.hbs",
 ];
 
-async function renderArmor(page: Page, system: ArmorData, tab: ArmorTab = "details", legacyQuantity: number | null = null) {
-  await page.setContent(renderPage("items/shell/item-shell.hbs", buildArmorContext(system, tab, legacyQuantity), { partials: PARTIALS }));
+async function renderArmor(page: Page, system: ArmorData, tab: ArmorTab = "details") {
+  await page.setContent(renderPage("items/shell/item-shell.hbs", buildArmorContext(system, tab), { partials: PARTIALS }));
   return page.locator(`.tab[data-group="primary"][data-tab="${tab}"]`);
 }
 
@@ -109,7 +109,6 @@ test("Details authors nickname, both classifications, Weapon Hardpoints, Don and
   await expect(details.locator('button[data-action="addAction"]')).toHaveCount(1);
   await expect(details.locator(".dos100-item-notes")).toHaveCount(1);
   await expect(details.locator('input[name="system.identifier"]')).toHaveCount(1);
-  await expect(details.locator("[data-legacy-quantity]")).toHaveCount(0);
 });
 
 test("an unclassified suit shows its weight class as Unspecified", async ({ page }) => {
@@ -165,17 +164,6 @@ test("a nine-region centaur profile renders every region, several per category, 
   ]);
   await expect(protection.locator('tr[data-protection-id="c8"] [data-rating="universal"]')).toHaveText("8");
   await expect(protection.locator("[data-hardpoints-total]")).toHaveText("31");
-});
-
-test("a legacy stack's notice offers Split into N or Keep as One; a legacy zero offers only Keep", async ({ page }) => {
-  const details = await renderArmor(page, armorSystem(), "details", 3);
-  const notice = details.locator("[data-legacy-quantity]");
-  await expect(notice).toContainText("recorded with a quantity of 3");
-  await expect(notice.locator('[data-action="splitLegacyStack"]')).toHaveText("Split into 3");
-  await expect(notice.locator('[data-action="keepLegacyAsOne"]')).toHaveText("Keep as One");
-  await renderArmor(page, armorSystem(), "details", 0);
-  await expect(page.locator('[data-action="splitLegacyStack"]')).toHaveCount(0);
-  await expect(page.locator('[data-action="keepLegacyAsOne"]')).toHaveCount(1);
 });
 
 test("the Armor sheet never overflows; the Protection table fits at the default width and scrolls within itself below it", async ({ page }) => {
