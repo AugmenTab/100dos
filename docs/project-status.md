@@ -57,6 +57,23 @@ override yet.
   cross-Actor copying and a Phase 01 world migration are now verified
   against live Foundry.
 
+**Update (2026-12-04, `phase-03`): Armor.** Armor is complete as an
+authorable physical Item (see docs/architecture.md, "Armor"). It carries
+the shared Description, Tags, Identifier, Changes, child grants and
+Actions, plus a nickname, a power classification (Standard, Semi-Powered,
+Powered), an optional weight classification, Don and Doff durations,
+Weapon Hardpoints, and an arbitrary anatomical protection profile: keyed
+regions, each a Body Location with Piercing, Slashing and Bludgeoning
+ratings (Universal is derived) and its own Permutation Hardpoints. It has
+no quantity: each suit is its own Item. A pre-Phase-03 stack keeps its
+count as a flag and its sheet offers Split or Keep as One. Its sheet has
+Description, Details, Protection, Changes and Links tabs, and the PC
+Inventory's Armor table creates, equips, duplicates and deletes it.
+Its felt weight is derived and shown read-only: equipped, a quarter of
+its weight for Standard and nothing for Semi-Powered or Powered; carried
+but not equipped, its whole weight. Nothing else derives from it yet: not
+Damage Resistance and not Hardpoint use.
+
 The short version: the **PC sheet and the Item editors are far along as
 authoring and record-keeping tools**, but **the system computes almost
 nothing**. `Dos100Actor.prepareDerivedData()` still dispatches to three empty
@@ -199,8 +216,12 @@ special rule or opposed test (see §4).
 
 ### Inventory (partial)
 
-- Armor and Gear rows, with carried and equipped toggles plus edit,
-  duplicate and delete.
+- Gear rows, with carried and equipped toggles plus edit, duplicate and
+  delete.
+- An Armor table like the Weapons table: name, carried and equipped
+  toggles, weights, and edit, duplicate and delete, with an Add control
+  that creates a blank Armor and opens it. Protection belongs to the Armor
+  sheet, and defensive use to the future Combat tab.
 - Weapons, Ammunition and Magazines tables, with Ammunition quantity −/+.
   Ammunition status, where a Magazine is installed, and the Ammunition
   Workbench are left to the future Combat tab; for now the Workbench opens
@@ -216,10 +237,10 @@ special rule or opposed test (see §4).
 ### Infrastructure
 
 - Vite build, strict TypeScript, ESLint and Prettier.
-- 465 Vitest unit tests.
-- Two Playwright tiers: 97 browser-tier template tests, and 96 live-Foundry
-  tests (e2e and player simulations), including a second-client race and
-  a Phase 01 world-migration fixture.
+- 505 Vitest unit tests.
+- Two Playwright tiers: 113 browser-tier template tests, and 98
+  live-Foundry tests (e2e and player simulations), including a
+  second-client race and a Phase 01 world-migration fixture.
 - Three typecheck configs: `typecheck`, `typecheck:e2e` and
   `typecheck:browser`.
 - Localization in `en.json`.
@@ -239,7 +260,7 @@ special rule or opposed test (see §4).
 | Inventory | Equipment, Consumables, Miscellaneous and Containers tables render permanently empty (no such Item types). Row roll buttons are inert. There is no gift control; gifting is a possible future feature. |
 | Skills / Educations | Description popups and roll buttons are inert. |
 | Effects | Each status's rules/journal icon is inert. |
-| Armor / Gear Item sheets | Header only (image and name). None of their fields, including their Actions, can be edited from their own sheet. |
+| Gear Item sheet | Header only (image and name). None of its fields, including its Actions, can be edited from its own sheet. |
 | NPC / Vehicle | Name and type label only; no schema. |
 
 ---
@@ -277,9 +298,11 @@ should be derived, with no derivation anywhere in `src/`.
 
 - **Movement.** Every speed carries a `formula` string that is never
   evaluated.
-- **Damage Resistance.** Per-location values are stored only. **Armor Items
-  have no protection values at all** (carried, equipped, quantity, weight,
-  slot and actions only), so there's nothing to derive DR from yet.
+- **Damage Resistance.** Per-location values are stored only, one number
+  per location. Armor now authors per-region Piercing, Slashing and
+  Bludgeoning ratings, but nothing matches its regions to a wearer's Body
+  Locations or derives DR from them, and DR will need the same three
+  ratings (see docs/architecture.md, "Armor").
 - **Encumbrance.** Each Item derives its own weight totals, but `carried`,
   `felt` and `total` aren't summed onto the Actor, and the thresholds
   aren't derived from STR or TOU. The band display works, but its inputs
@@ -347,8 +370,8 @@ sheet's own placeholders:
    `useAction()`, instead of `ability` only.
 2. **XP totals never move** (§4). The ledger and the summary disagree as
    soon as one purchase is recorded.
-3. **Armor and Gear Actions can't be edited from their own sheets**, even
-   though both schemas carry `actions` (header-only templates, §3).
+3. **Gear Actions can't be edited from its own sheet**, even though its
+   schema carries `actions` (header-only template, §3). Armor's now can.
 4. **Finance ledger rows can't be created**, and their `id` defaults to
    `""` where XP rows use `randomID()`.
 5. **Mythic Characteristics cover only STR/TOU/AGI** in the schema, while
@@ -384,5 +407,5 @@ pure-function-first and Vitest-covered:
    (sc-00152 in the July snapshot).
 5. **Combat execution:** attacks, damage and opposed tests, from the
    already-authored Action data.
-6. **Breadth:** Armor DR values, the remaining Inventory Item types,
+6. **Breadth:** DR from Armor, the remaining Inventory Item types,
    and the NPC and Vehicle schemas.

@@ -367,6 +367,86 @@ inferred.
 
 ---
 
+## Armor
+
+**Composition.** `ArmorData` is `ActionItemData` and `PhysicalItemData`
+plus Armor's own fields (`items/armor.ts`, with the pure vocabulary in
+`items/armor-properties.ts`). Armor has no `quantity`: every suit is its
+own Item with its own protection, Changes, Actions and child grants, so
+Weight and Price `total` equal `each`. The old `slot` placeholder is gone;
+which regions a suit protects is the protection profile's job.
+
+**Armor Rating** (`armor-rating.ts`) is a standalone value,
+`{ piercing, slashing, bludgeoning }` of nonnegative integers, built by
+`armorRatingField()` so Damage Resistance can adopt it later. Universal is
+never stored: it's the minimum of the three (`universalArmorRating`).
+`applicableArmorRating(rating, damageType)` uses the Action `DamageType`
+vocabulary and answers Universal for `universal`. Attacks don't consult it
+yet.
+
+**Protection profile.** `system.protection` is a `TypedObjectField` keyed
+by random ids, each region `{ location, rating, permutationHardpoints }`.
+`location` is a full `BodyLocation` (label, type, placement, order), the
+same shape and editor fields as a Race's Body Locations, so a suit
+describes any anatomy (a centaur's four legs, a tail) without a fixed
+slot list. Regions display in Body Location order
+(`orderedArmorProtections`). The standard humanoid profile (Head, Torso,
+two Arms, two Legs) is an optional shortcut on an empty profile, never a
+default.
+
+**Hardpoints.** `weaponHardpoints` is one Item-wide capacity.
+Permutation Hardpoints are per region, and the Item's total is derived
+(`totalPermutationHardpoints`). The standard capacity per type (head 3,
+torso 6, arm 2, leg 3) is a suggestion the region editor fills only when
+asked. Nothing installs into a Hardpoint or enforces capacity yet.
+
+**Classifications and equipment times.** `powerType` is `standard`,
+`semiPowered` or `powered` (default `standard`). `weightClass` is `light`,
+`medium`, `heavy` or `null` (unspecified). `don` and `doff` are
+`{ value, unit }` with units `halfAction`, `round`, `second`, `minute`
+and `hour`, default `{ 0, "halfAction" }`. Nothing uses the times yet.
+
+**Felt weight is derived, not authored.** Felt weight is what an object
+burdens its bearer with toward carrying. For Armor it follows from the
+actual weight, the power classification and `equipped`:
+- Worn (equipped), it is actual weight ×0.25 for Standard and ×0 for
+  Semi-Powered and Powered.
+- Carried but not worn, it is the whole actual weight.
+- Actual weight is never reduced.
+
+This is shared physical-Item machinery, not Armor's own. A type listed
+in `DERIVED_FELT_WEIGHT_TYPES` passes an `EquippedFeltWeight` (factor and
+label) to `derivePhysical`, which derives the felt track from the actual
+track (`deriveEquippedFeltWeight`). For such a type:
+- the stored `felt.base` is ignored;
+- the sheet sidebar shows felt weight read-only, with its contributions
+  (the actual weight, then the equipped reduction) as the tooltip;
+- the Inventory's felt column shows the derived value.
+
+The Actor's encumbrance sum (later) just adds each Item's `felt.total`.
+Open question: whether a future Item-scoped Change to felt weight (a
+Trait that lightens worn armor) applies before or after the equipped
+factor.
+
+**Contract for Damage Resistance (not implemented).** DR is stored today
+as one number per wearer Body Location. Deriving it from equipped Armor
+needs DR in the same three ratings, and a match between Armor regions and
+the wearer's locations (by type, placement and order). Both belong to the
+Actor derivation phase.
+
+**Legacy stacks.** Pre-Phase-03 Armor stored `quantity`. The system schema
+prunes it, so `Dos100Item.migrateData` (document level, where flags are
+visible) records any count other than 1 as `flags.100dos.legacyQuantity`
+before cleaning; a stack is never silently collapsed. The stale stored
+`quantity` stays on disk (a removed field can't be deleted through the
+pruning schema), so the flag, not the quantity, is the record: resolving
+sets it to 1. The sheet opens such an Item on Details with a notice
+offering **Split into N** (N−1 independent copies, children not shared)
+or **Keep as One**. On ready, the GM is told how many stacks await, and
+`game.dos100.armor.legacyStacks()` lists them.
+
+---
+
 ## Character creation wizard is post-MVP
 
 No interactive character creation flow is planned during skeleton or initial sheet development. Characters are created by filling in sheet fields directly. A guided wizard may be added after the core sheet and data model are stable.
