@@ -107,4 +107,24 @@
     padding: 0.125rem 0.375rem;
     resize: none;
   }
+
+  /* An editable text field gets the same floor, for the same reason:
+     core sizes inputs by percentage, which contributes nothing to a
+     shrink-to-content column's width, so without a min-width the column
+     sizes to its header and the field spills over the next cell (e.g. a
+     Firing Mode's Charge running into the row's Delete button). The
+     floor makes the column hold the field and takes the space from the
+     table's .dense-table-flexible column instead. */
+  input[type="text"] {
+    min-width: 3rem;
+  }
+
+  /* Controls sharing one cell (a Firing Mode's Charge checkbox and its
+     field) sit in a row. Flex, so a 100%-wide field shrinks to the room
+     its neighbors leave instead of overflowing by their width. */
+  .dos100-inline {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+  }
 }
