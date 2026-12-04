@@ -40,7 +40,7 @@ import { displayName } from "../../display-name.js";
 import { runInventoryOperation } from "../../inventory/actor-inventory.js";
 import { planUnloadAndDelete } from "../../inventory/planners.js";
 import { type WeaponAmmunition, installedMagazineId } from "../../items/weapon-ammunition.js";
-import { ammunitionRows, duplicateData, magazineRows, storedContentsAtRisk, weaponRows } from "./weapon-inventory-context.js";
+import { ammunitionRows, armorRows, duplicateData, magazineRows, storedContentsAtRisk, weaponRows } from "./weapon-inventory-context.js";
 
 export type DrCategory = {
   type: BodyLocationType;
@@ -118,6 +118,7 @@ const CREATABLE_ITEM_NAMES: Record<string, string> = {
   weapon: "DOS100.inventory.weapons.newName",
   ammunition: "DOS100.inventory.ammunition.newName",
   magazine: "DOS100.inventory.magazines.newName",
+  armor: "DOS100.inventory.armor.newName",
 };
 
 // Item types acquired through the XP acquisition dialog when dropped onto
@@ -241,7 +242,7 @@ export class PcActorSheet extends Dos100ActorSheet {
       // sections have no implemented Item type yet, so they stay
       // wireframe-empty (no rows= passed to their partial in
       // inventory.hbs) until one does.
-      armorItems: this.itemActionsRows(items, "armor"),
+      armorItems: armorRows(Array.from(this.actor.items)),
       gearItems: this.itemActionsRows(items, "gear"),
       weaponItems: weaponRows(Array.from(this.actor.items)),
       ammunitionItems: ammunitionRows(Array.from(this.actor.items)),
@@ -522,8 +523,7 @@ export class PcActorSheet extends Dos100ActorSheet {
   }
 
   // Alphabetized rows for an Actions-bearing Item type — the Features
-  // page's Template/Ability/Trait tables, and Inventory's Armor/Gear
-  // tables. Miscellaneous (Features) has no implemented Item type/source
+  // page's Template/Ability/Trait tables, and Inventory's Gear table. Miscellaneous (Features) has no implemented Item type/source
   // yet, so its section stays wireframe-empty until one does.
   private itemActionsRows(items: Map<string, Dos100Item[]>, type: string): ItemActionsRow[] {
     return (items.get(type) ?? []).map((item) => this.itemActionsRow(item));
@@ -531,8 +531,8 @@ export class PcActorSheet extends Dos100ActorSheet {
 
   // Reduces one Item's Actions structure to what an Actions-bearing table
   // row needs to display — shared by Effects' tables, the Dashboard's
-  // Active Effect Items list, Features' tables, and Inventory's Armor/Gear
-  // tables. Template rows go through here too, but Templates carry no
+  // Active Effect Items list, Features' tables, and Inventory's Gear
+  // table. Template rows go through here too, but Templates carry no
   // Actions of their own (their linked children do), so they read as none.
   private itemActionsRow(item: Dos100Item): ItemActionsRow {
     const actions = (item.system as { actions?: Actions }).actions;

@@ -7,11 +7,8 @@
       </span>
     </div>
   </td>
-  <td>
-    {{#if this.item.system.slot}}
-      {{localize (concat "DOS100.inventory.bodySlot." this.item.system.slot)}}
-    {{/if}}
-  </td>
+  {{!-- TODO: no Item type with a slot exists yet (Equipment). --}}
+  <td></td>
   <td>
     {{#if this.hasActions}}
       {{!-- TODO: not wired up yet — no roll resolution exists. --}}

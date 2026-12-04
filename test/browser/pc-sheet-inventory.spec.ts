@@ -1,8 +1,6 @@
-// Lightweight-tier counterparts of all 4 originally-classified portable
-// Inventory tests — the only Inventory group where every candidate
-// survived implementation-time scrutiny unchanged. "Armor rows render
-// Carried/Equipped toggles..." (data-action dispatch + persistence) stays
-// real-Foundry, as already classified.
+// Lightweight-tier coverage of the Inventory tab's rendering. Toggling,
+// creating and duplicating rows (data-action dispatch and persistence) is
+// real-Foundry.
 import { expect, test } from "@playwright/test";
 import { buildInventoryContext } from "./support/inventory-context.js";
 import { ammo, detachable, loaded } from "../../src/module/inventory/test-fixtures.js";
@@ -12,7 +10,7 @@ const PARTIALS = [
   "actors/pc/inventory/table-with-actions.hbs",
   "actors/pc/inventory/table-with-slot.hbs",
   "actors/pc/inventory/table-simple.hbs",
-  "actors/pc/inventory/table-weapons.hbs",
+  "actors/pc/inventory/table-physical.hbs",
   "actors/pc/inventory/table-ammunition.hbs",
   "actors/pc/inventory/table-magazines.hbs",
   "actors/pc/inventory/physical-cells.hbs",
@@ -57,6 +55,7 @@ test("empty Inventory sections render their own localized empty state", async ({
 
   for (const [region, message] of [
     ["Weapons", "No Weapons recorded yet."],
+    ["Armor", "No Armor recorded yet."],
     ["Magazines", "No Magazines recorded yet."],
     ["Equipment", "No Equipment recorded yet."],
     ["Consumables", "No Consumables recorded yet."],
@@ -135,4 +134,30 @@ test("Weapons, Ammunition and Magazines show their names, and where each Magazin
   const ammunition = page.getByRole("region", { name: "Ammunition" });
   await expect(ammunition.locator('[data-item-row="a1"]')).toContainText("Full Metal Jacket [FMJ]");
   await expect(ammunition.locator('[data-item-row="a1"] [data-quantity]')).toContainText("40");
+});
+
+test("Armor rows are compact: name, Carried, Equipped and weights, with no quantity, slot or protection", async ({ page }) => {
+  const physical = { carried: true, equipped: true, weight: { actual: { total: 45 }, felt: { total: 45 } } };
+  await page.setContent(
+    renderInventory({
+      items: [
+        { id: "r2", name: "Mjolnir Mark VI", img: "", type: "armor", system: { ...physical, nickname: "Old Faithful", protection: { a: {} } } },
+        { id: "r1", name: "Centaur Barding", img: "", type: "armor", system: { ...physical, equipped: false, nickname: "" } },
+      ],
+    }),
+  );
+  const armor = page.getByRole("region", { name: "Armor" });
+  await expect(armor.locator("thead th")).toHaveText(["Armor", "Carried", "Equipped", "Weight", "Felt Weight", ""]);
+  // By name, alphabetized, like every physical table; never by nickname.
+  await expect(armor.locator("tbody tr")).toHaveText([/Centaur Barding/, /Mjolnir Mark VI/]);
+  await expect(page.getByText("Old Faithful")).toHaveCount(0);
+  const row = armor.locator('[data-item-row="r2"]');
+  await expect(row).toHaveClass(/\bdraggable\b/);
+  await expect(row.locator('[data-action="toggleItemEquipped"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(armor.locator('[data-item-row="r1"] [data-action="toggleItemEquipped"]')).toHaveAttribute("aria-pressed", "false");
+  await expect(row.locator(".dense-table-value").first()).toHaveText("45 kgs");
+  for (const action of ["editItem", "duplicateItem", "deleteItem"]) await expect(row.locator(`[data-action="${action}"]`)).toHaveCount(1);
+  await expect(row.locator(".fa-plus, .fa-minus")).toHaveCount(0);
+  await expect(armor.locator('thead [data-action="createOwnedItem"]')).toHaveAttribute("data-type", "armor");
+  await expect(armor.locator('thead [data-action="createOwnedItem"]')).toHaveAttribute("aria-label", "Add Armor");
 });

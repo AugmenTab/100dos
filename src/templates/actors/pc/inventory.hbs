@@ -57,17 +57,19 @@
 
   <hr />
 
-  {{> "systems/100dos/templates/actors/pc/inventory/table-weapons.hbs"
+  {{> "systems/100dos/templates/actors/pc/inventory/table-physical.hbs"
+    type="weapon"
     label=(localize "DOS100.inventory.weapons.label")
     empty=(localize "DOS100.inventory.weapons.empty")
     add=(localize "DOS100.inventory.weapons.add")
     rows=weaponItems
   }}
 
-  {{> "systems/100dos/templates/actors/pc/inventory/table-with-slot.hbs"
-    label=(localize "DOS100.inventory.armorShields.label")
-    empty=(localize "DOS100.inventory.armorShields.empty")
-    add=(localize "DOS100.inventory.armorShields.add")
+  {{> "systems/100dos/templates/actors/pc/inventory/table-physical.hbs"
+    type="armor"
+    label=(localize "DOS100.inventory.armor.label")
+    empty=(localize "DOS100.inventory.armor.empty")
+    add=(localize "DOS100.inventory.armor.add")
     rows=armorItems
   }}
 

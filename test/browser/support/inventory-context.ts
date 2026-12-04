@@ -1,11 +1,6 @@
 // Context shape mirrors PcActorSheet._prepareContext()'s Inventory output
-// (actors/pc/inventory.hbs) closely enough for the 4 portable Inventory
-// tests. armorItems/gearItems/ammunitionItems are deliberately left empty
-// — the one test that populates real Item rows ("Armor rows render
-// Carried/Equipped toggles...") is Foundry-owned (data-action dispatch)
-// and stays real-Foundry; every migrated test only exercises the
-// item-type-less empty-wireframe partials, which render correctly with no
-// rows at all.
+// (actors/pc/inventory.hbs). Weapon, Armor, Ammunition and Magazine rows
+// come from the same pure row builders the sheet uses; Gear stays empty.
 import {
   type Encumbrance,
   type EncumbranceBand,
@@ -14,6 +9,7 @@ import {
 import {
   type InventoryItem,
   ammunitionRows,
+  armorRows,
   magazineRows,
   weaponRows,
 } from "../../../src/module/sheets/actors/weapon-inventory-context.js";
@@ -27,8 +23,8 @@ export function buildInventoryContext(overrides: {
   encumbranceBands?: EncumbranceBand[];
   financesCarried?: number;
   thresholds?: { carry?: number; lift?: number; push?: number };
-  // Weapons, Ammunition and Magazines, rendered through the same pure row
-  // builders PcActorSheet uses.
+  // Weapons, Armor, Ammunition and Magazines, rendered through the same
+  // pure row builders PcActorSheet uses.
   items?: InventoryItem[];
 } = {}) {
   const items = overrides.items ?? [];
@@ -53,7 +49,7 @@ export function buildInventoryContext(overrides: {
       },
     },
     encumbranceBands: overrides.encumbranceBands ?? [],
-    armorItems: [],
+    armorItems: armorRows(items),
     gearItems: [],
     weaponItems: weaponRows(items),
     ammunitionItems: ammunitionRows(items),

@@ -1,4 +1,7 @@
-<section aria-label="{{label}}" data-inventory-table="weapon">
+{{!-- One table of individually owned physical Items (Weapons, Armor):
+     what the Actor owns, listed by name. Using them belongs to the Combat
+     tab. --}}
+<section aria-label="{{label}}" data-inventory-table="{{type}}">
   <div class="dense-table-wrap">
     <table class="dense-table">
       <thead>
@@ -9,7 +12,7 @@
           <th scope="col">{{localize "DOS100.inventory.table.weight"}}</th>
           <th scope="col">{{localize "DOS100.inventory.table.feltWeight"}}</th>
           <th scope="col">
-            <button type="button" class="icon-button" data-action="createOwnedItem" data-type="weapon" aria-label="{{add}}"><i class="fa-solid fa-plus" inert></i></button>
+            <button type="button" class="icon-button" data-action="createOwnedItem" data-type="{{type}}" aria-label="{{add}}"><i class="fa-solid fa-plus" inert></i></button>
           </th>
         </tr>
       </thead>

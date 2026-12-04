@@ -12,7 +12,8 @@ export type InventoryItem = {
   system: unknown;
 };
 
-export type WeaponRow = {
+// A row of an individually owned physical Item (Weapon, Armor).
+export type PhysicalRow = {
   id: string;
   name: string;
   img: string;
@@ -50,9 +51,19 @@ function weaponsOf(items: InventoryItem[]): { id: string; name: string; system: 
 // nickname (used in play) never stands in for the name here, and a
 // duplicate's "(Copy)" always shows. What a Weapon is loaded with, and
 // how it is worked on, belongs to the Combat tab.
-export function weaponRows(items: InventoryItem[]): WeaponRow[] {
+export function weaponRows(items: InventoryItem[]): PhysicalRow[] {
+  return physicalRows(items, "weapon");
+}
+
+// Armor likewise: its protection belongs to the Armor sheet, and its
+// defensive use to the Combat tab, so the row stays compact.
+export function armorRows(items: InventoryItem[]): PhysicalRow[] {
+  return physicalRows(items, "armor");
+}
+
+function physicalRows(items: InventoryItem[], type: string): PhysicalRow[] {
   return items
-    .filter((item) => item.type === "weapon")
+    .filter((item) => item.type === type)
     .map((item) => ({ id: item.id, name: item.name, img: item.img, system: item.system as Physical }))
     .sort(byName);
 }
