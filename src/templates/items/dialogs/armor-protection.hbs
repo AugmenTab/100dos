@@ -1,0 +1,43 @@
+<form class="dos100-foundation-form">
+  {{> "systems/100dos/templates/items/dialogs/body-location-fields.hbs"}}
+
+  {{!-- Linked or Independent is transient editor state, not stored: it
+       starts Linked when the three ratings are equal. The toggle shows the
+       current mode and switches it in place, keeping unsaved values.
+       Linking unequal ratings changes nothing until one is edited, and
+       the hint says so. --}}
+  <div class="pc-section-heading-value">
+    <span class="eyebrow-label">{{localize "DOS100.armor.rating.label"}}</span>
+    <button type="button" class="mode-toggle" data-action="toggleRatingsLinked" data-link-ratings aria-pressed="{{#if linked}}true{{else}}false{{/if}}">
+      <i class="fa-solid {{#if linked}}fa-link{{else}}fa-link-slash{{/if}}" aria-hidden="true"></i>
+      <span>{{#if linked}}{{localize "DOS100.armor.rating.linked"}}{{else}}{{localize "DOS100.armor.rating.independent"}}{{/if}}</span>
+    </button>
+  </div>
+  <p class="dos100-hint" data-link-hint{{#unless linkHint}} hidden{{/unless}}>{{localize "DOS100.armor.rating.linkUnequal"}}</p>
+  <div class="dos100-foundation-grid" data-armor-rating>
+    {{#each ratings}}
+      <label for="{{../sheetId}}-{{id}}">
+        <span class="eyebrow-label">{{localize labelKey}}</span>
+        <input type="number" id="{{../sheetId}}-{{id}}" name="{{id}}" value="{{value}}" min="0" step="1" required data-rating />
+      </label>
+    {{/each}}
+    <label for="{{sheetId}}-universal">
+      <span class="eyebrow-label">{{localize "DOS100.armor.rating.universal"}}</span>
+      {{!-- Derived, never stored: read-only and unnamed, so it isn't submitted. --}}
+      <input type="number" id="{{sheetId}}-universal" value="{{universal}}" readonly data-universal data-tooltip="{{localize "DOS100.armor.rating.universalHint"}}" />
+    </label>
+  </div>
+
+  <div class="dos100-form-group">
+    <label for="{{sheetId}}-hardpoints">{{localize "DOS100.armor.hardpoints.permutation"}}</label>
+    <div>
+      <input type="number" id="{{sheetId}}-hardpoints" name="permutationHardpoints" value="{{permutationHardpoints}}" min="0" step="1" required />
+      <button type="button" class="dos100-button-secondary" data-suggest-hardpoints data-tooltip="{{localize "DOS100.armor.hardpoints.suggestHint"}}">{{localize "DOS100.armor.hardpoints.suggest"}}</button>
+    </div>
+  </div>
+
+  <footer>
+    <button type="button" data-action="saveAndClose">{{localize "DOS100.foundation.save"}}</button>
+    <button type="button" data-action="cancelDialog">{{localize "DOS100.foundation.cancel"}}</button>
+  </footer>
+</form>

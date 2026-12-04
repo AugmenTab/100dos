@@ -58,6 +58,8 @@ test("the Base Mythic Characteristics modal pairs each value with a Present cont
   await expect(page.getByLabel("Mythic Toughness is present")).toBeVisible();
 });
 
+const BODY_LOCATION_PARTIALS = ["items/dialogs/body-location-fields.hbs"];
+
 function bodyLocationContext(editing: boolean) {
   return {
     sheetId: "browser-dialog",
@@ -71,7 +73,7 @@ function bodyLocationContext(editing: boolean) {
 }
 
 test("the Body Location modal has every anatomical field; a new identifier is required", async ({ page }) => {
-  await page.setContent(renderPage("items/dialogs/body-location.hbs", bodyLocationContext(false)));
+  await page.setContent(renderPage("items/dialogs/body-location.hbs", bodyLocationContext(false), { partials: BODY_LOCATION_PARTIALS }));
   for (const name of ["identifier", "label", "type", "placement", "order"]) {
     await expect(page.locator(`[name="${name}"]`)).toBeVisible();
   }
@@ -82,7 +84,7 @@ test("the Body Location modal has every anatomical field; a new identifier is re
 });
 
 test("editing a Body Location shows its identifier read-only, so it can't change by accident", async ({ page }) => {
-  await page.setContent(renderPage("items/dialogs/body-location.hbs", bodyLocationContext(true)));
+  await page.setContent(renderPage("items/dialogs/body-location.hbs", bodyLocationContext(true), { partials: BODY_LOCATION_PARTIALS }));
   const identifier = page.locator('input[name="identifier"]');
   await expect(identifier).toHaveValue("leftWing");
   await expect(identifier).toHaveAttribute("readonly", "");

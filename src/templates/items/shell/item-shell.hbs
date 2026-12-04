@@ -80,6 +80,12 @@
 
       {{> "systems/100dos/templates/items/shell/details-tab.hbs"}}
 
+      {{!-- A type's own primary tab panels (Armor's Protection), in the
+            order its TABS list them. --}}
+      {{#if typeTabsPartial}}
+        {{> (lookup . "typeTabsPartial")}}
+      {{/if}}
+
       {{> "systems/100dos/templates/items/shell/changes-tab.hbs"}}
 
       {{> "systems/100dos/templates/items/shell/links-tab.hbs"}}

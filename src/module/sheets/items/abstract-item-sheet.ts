@@ -14,9 +14,8 @@ const { ItemSheetV2 } = foundry.applications.sheets;
 
 // Reusable shell for Item types representing capabilities/features rather
 // than physical inventory objects — header + sidebar + tab navigation, per
-// .local/plan.md's "Abstract Item Sheet Shell". Armor/Gear/Ammunition/
-// Effect/Trait stay on ItemSheetV2 directly; only concrete abstract types
-// (Ability, and later ones) extend this.
+// .local/plan.md's "Abstract Item Sheet Shell". Despite the name, the
+// physical types (PhysicalItemSheet) build on it too.
 export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
   static override DEFAULT_OPTIONS: Record<string, unknown> = {
     classes: ["dos100", "sheet", "item"],
@@ -86,6 +85,11 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
     return null;
   }
 
+  // Panels for any primary tabs a type adds to TABS beyond the shared four.
+  protected get _typeTabsPartial(): string | null {
+    return null;
+  }
+
   private get _grants(): GrantData[] {
     return (this.item.system as { grants?: GrantData[] }).grants ?? [];
   }
@@ -140,12 +144,13 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
       // Physical Items aren't "depleted" by being unequipped.
       nameClass: !PHYSICAL_ITEM_TYPES.has(item.type) && activationState(item.type, item.system as { active?: boolean }) === false ? "depleted" : "",
       isPhysical: PHYSICAL_ITEM_TYPES.has(item.type),
-      ...physicalSidebarContext(item.system as object),
+      ...physicalSidebarContext(item.system as object, item.type),
       hasActive: "active" in (item.system as object),
       itemTypeLabel: game.i18n.localize(`TYPES.Item.${item.type}`),
       showCombatTab: this._showCombatTab,
       hasActions: this._hasActions,
       typeDetailsPartial: this._typeDetailsPartial,
+      typeTabsPartial: this._typeTabsPartial,
       grantSource,
       usagePeriods: USAGE_PERIODS,
       childItems: grantRows("child") ?? childIds.flatMap(id => { const r = toRow(id); return r ? [r] : []; }),

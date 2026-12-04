@@ -1,0 +1,34 @@
+/* Editor-mode toggle: a compact outlined button that shows the mode an
+   editor is in as an icon and a label, and switches it (the Armor Rating
+   editor's Linked / Independent). Built on Foundry core's button (border,
+   radius, hover and focus), made compact and kept from inheriting a
+   heading's text styling. The current mode is its aria-pressed state: the
+   pressed mode carries the emphasized border, the other reads muted.
+   Unscoped, like the other shared components. Always a real
+   <button type="button" aria-pressed>, so it's keyboard-activatable and
+   never submits its form. */
+
+.mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  padding: 0.25rem 0.625rem;
+  font-size: var(--font-size-12, 0.75rem);
+  font-weight: normal;
+  line-height: 1.2;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+
+  &[aria-pressed="true"] {
+    border-color: var(--button-hover-border-color, currentColor);
+  }
+
+  &[aria-pressed="false"] {
+    opacity: 0.8;
+  }
+}

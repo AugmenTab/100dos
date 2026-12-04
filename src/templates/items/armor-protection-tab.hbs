@@ -1,0 +1,67 @@
+<section
+  class="tab{{#if tabs.primary.protection.active}} active{{/if}}"
+  data-group="primary"
+  data-tab="protection"
+  role="tabpanel"
+  id="{{sheetId}}-primary-panel-protection"
+  aria-labelledby="{{sheetId}}-primary-tab-protection"
+>
+  {{!-- The Armor's own anatomical profile, in Body Location display order.
+        Universal (U) is derived: the lowest of the three ratings. --}}
+  <div class="dense-table-wrap dos100-armor-protection">
+    <table class="dense-table">
+      <caption class="eyebrow-label">{{localize "DOS100.armor.protection.label"}}</caption>
+      <thead>
+        <tr>
+          <th scope="col" class="dense-table-flexible">{{localize "DOS100.armor.protection.region"}}</th>
+          <th scope="col">{{localize "DOS100.foundation.bodyLocations.type"}}</th>
+          <th scope="col"><abbr data-tooltip="{{localize "DOS100.armor.rating.piercing"}}" aria-label="{{localize "DOS100.armor.rating.piercing"}}">{{localize "DOS100.armor.rating.abbr.piercing"}}</abbr></th>
+          <th scope="col"><abbr data-tooltip="{{localize "DOS100.armor.rating.slashing"}}" aria-label="{{localize "DOS100.armor.rating.slashing"}}">{{localize "DOS100.armor.rating.abbr.slashing"}}</abbr></th>
+          <th scope="col"><abbr data-tooltip="{{localize "DOS100.armor.rating.bludgeoning"}}" aria-label="{{localize "DOS100.armor.rating.bludgeoning"}}">{{localize "DOS100.armor.rating.abbr.bludgeoning"}}</abbr></th>
+          <th scope="col"><abbr data-tooltip="{{localize "DOS100.armor.rating.universalHint"}}" aria-label="{{localize "DOS100.armor.rating.universal"}}">{{localize "DOS100.armor.rating.abbr.universal"}}</abbr></th>
+          <th scope="col"><abbr data-tooltip="{{localize "DOS100.armor.hardpoints.permutation"}}" aria-label="{{localize "DOS100.armor.hardpoints.permutation"}}">{{localize "DOS100.armor.hardpoints.abbr"}}</abbr></th>
+          <th scope="col">
+            <button type="button" class="icon-button" data-action="addProtection" aria-label="{{localize "DOS100.armor.protection.add"}}"><i class="fa-solid fa-plus" inert></i></button>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {{#each armor.protection.rows}}
+          <tr data-protection-id="{{this.key}}">
+            <td class="dense-table-flexible">{{this.label}}</td>
+            <td data-tooltip="{{localize this.placementKey}} · {{localize "DOS100.foundation.bodyLocations.order"}} {{this.order}}">{{localize this.typeKey}}</td>
+            <td class="dense-table-value" data-rating="piercing">{{this.piercing}}</td>
+            <td class="dense-table-value" data-rating="slashing">{{this.slashing}}</td>
+            <td class="dense-table-value" data-rating="bludgeoning">{{this.bludgeoning}}</td>
+            <td class="dense-table-value" data-rating="universal">{{this.universal}}</td>
+            <td class="dense-table-value" data-hardpoints>{{this.permutationHardpoints}}</td>
+            <td>
+              <button type="button" class="icon-button" data-action="editProtection" data-identifier="{{this.key}}" aria-label="{{localize "DOS100.armor.protection.edit" name=this.label}}"><i class="fa-solid fa-pen-to-square" inert></i></button>
+              <button type="button" class="icon-button" data-action="duplicateProtection" data-identifier="{{this.key}}" aria-label="{{localize "DOS100.armor.protection.duplicate" name=this.label}}"><i class="fa-solid fa-copy" inert></i></button>
+              <button type="button" class="icon-button" data-action="deleteProtection" data-identifier="{{this.key}}" aria-label="{{localize "DOS100.armor.protection.delete" name=this.label}}"><i class="fa-solid fa-trash" inert></i></button>
+            </td>
+          </tr>
+        {{else}}
+          <tr>
+            <td colspan="8" class="dense-table-empty-state">{{localize "DOS100.armor.protection.empty"}}</td>
+          </tr>
+        {{/each}}
+      </tbody>
+      {{#unless armor.protection.empty}}
+        <tfoot>
+          <tr>
+            <th scope="row" colspan="6" class="dense-table-flexible">{{localize "DOS100.armor.hardpoints.permutationTotal"}}</th>
+            <td class="dense-table-value" data-hardpoints-total>{{armor.protection.totalPermutationHardpoints}}</td>
+            <td></td>
+          </tr>
+        </tfoot>
+      {{/unless}}
+    </table>
+  </div>
+
+  {{#if armor.protection.empty}}
+    <div class="dos100-button-row">
+      <button type="button" class="dos100-button-secondary" data-action="addHumanoidProtection">{{localize "DOS100.armor.protection.humanoid.add"}}</button>
+    </div>
+  {{/if}}
+</section>

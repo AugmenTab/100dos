@@ -26,15 +26,21 @@ const weapon = {
 describe("physicalSidebarContext", () => {
   it("shows a stack's quantity, whether there are assembled figures, and a Weapon's Breakpoints condition", () => {
     const weight = { actual: { base: 3 }, felt: { base: 3 } };
-    const rifle = physicalSidebarContext({ ...weapon, weight: { ...weight, assembled: 3.5 } });
+    const rifle = physicalSidebarContext({ ...weapon, weight: { ...weight, assembled: 3.5 } }, "weapon");
     expect(rifle).toEqual({
       quantityEditable: false,
       hasAssembled: true,
+      feltDerived: false,
       breakpoints: { value: 100, max: 200, conditionKey: "DOS100.breakpoints.condition.damaged" },
     });
     expect(physicalSidebarContext({ weight: { ...weight, assembled: 3 } }).hasAssembled).toBe(true);
-    expect(physicalSidebarContext({ quantity: 40, weight })).toEqual({ quantityEditable: true, hasAssembled: false, breakpoints: null });
+    expect(physicalSidebarContext({ quantity: 40, weight }, "ammunition")).toEqual({ quantityEditable: true, hasAssembled: false, feltDerived: false, breakpoints: null });
     for (const key of [rifle.breakpoints!.conditionKey, "DOS100.physical.assembledHint"]) expect(hasKey(key), key).toBe(true);
+  });
+
+  it("shows felt weight as derived, not authored, for the types that derive it", () => {
+    expect(physicalSidebarContext({ weight: { actual: { base: 40 }, felt: { base: 40 } } }, "armor").feltDerived).toBe(true);
+    for (const key of ["DOS100.armor.feltWeight.equipped", "DOS100.weight.actual", "DOS100.physical.feltWeightBreakdown"]) expect(hasKey(key), key).toBe(true);
   });
 });
 

@@ -30,7 +30,8 @@
       "cancel": "Cancel"
     },
     "weight": {
-      "base": "Base"
+      "base": "Base",
+      "actual": "Weight"
     },
     "price": {
       "base": "Base"
@@ -40,6 +41,7 @@
       "actualWeight": "Weight (kgs)",
       "feltWeight": "Felt Weight (kgs)",
       "feltWeightHint": "Follows Weight unless set separately.",
+      "feltWeightBreakdown": "Felt Weight",
       "price": "Price",
       "weightStack": "Stack: {value} kgs",
       "priceStack": "Stack Value: {value}",
@@ -234,6 +236,89 @@
         "copyInternal": "An internal Magazine can't be copied to another Actor on its own; copy its Weapon instead."
       }
     },
+    "armor": {
+      "powerType": {
+        "label": "Power Type",
+        "standard": "Standard",
+        "semiPowered": "Semi-Powered",
+        "powered": "Powered"
+      },
+      "feltWeight": {
+        "equipped": "Equipped, {powerType} (×{factor})"
+      },
+      "weightClass": {
+        "label": "Weight Class",
+        "unspecified": "Unspecified",
+        "light": "Light",
+        "medium": "Medium",
+        "heavy": "Heavy"
+      },
+      "equipTime": {
+        "label": "Equipment Time",
+        "don": "Don",
+        "doff": "Doff",
+        "unitFor": "{name} unit",
+        "units": {
+          "halfAction": "Half Actions",
+          "round": "Rounds",
+          "second": "Seconds",
+          "minute": "Minutes",
+          "hour": "Hours"
+        }
+      },
+      "hardpoints": {
+        "weapon": "Weapon Hardpoints",
+        "weaponHint": "Weapons the Armor can mount or holster. Standard Armor has 4.",
+        "permutation": "Permutation Hardpoints",
+        "permutationTotal": "Total Permutation Hardpoints",
+        "abbr": "HP",
+        "suggest": "Suggest",
+        "suggestHint": "The standard capacity for this type: Head 3, Torso 6, Arm 2, Leg 3."
+      },
+      "rating": {
+        "label": "Armor Rating",
+        "linked": "Linked",
+        "independent": "Independent",
+        "linkUnequal": "The ratings differ. Editing any one now sets all three to it.",
+        "piercing": "Piercing",
+        "slashing": "Slashing",
+        "bludgeoning": "Bludgeoning",
+        "universal": "Universal",
+        "universalHint": "Universal: the lowest of the three ratings.",
+        "abbr": {
+          "piercing": "P",
+          "slashing": "S",
+          "bludgeoning": "B",
+          "universal": "U"
+        }
+      },
+      "protection": {
+        "label": "Protective Regions",
+        "region": "Region",
+        "add": "Add Protective Region",
+        "edit": "Edit {name}",
+        "duplicate": "Duplicate {name}",
+        "delete": "Delete {name}",
+        "empty": "No protective regions defined yet. Armor with none protects nothing.",
+        "addTitle": "Add Protective Region",
+        "editTitle": "Edit Protective Region",
+        "humanoid": {
+          "add": "Add Standard Humanoid Regions",
+          "head": "Head",
+          "torso": "Torso",
+          "leftArm": "Left Arm",
+          "rightArm": "Right Arm",
+          "leftLeg": "Left Leg",
+          "rightLeg": "Right Leg"
+        }
+      },
+      "legacyQuantity": {
+        "notice": "This Armor was recorded with a quantity of {count}. Armor is now one object per Item: split it into {count} separate Armor Items, or keep it as one.",
+        "split": "Split into {count}",
+        "keep": "Keep as One",
+        "worldNotice": "{count} Armor Items were recorded with a quantity other than one. Open each to split it into separate Armor Items or keep it as one."
+      }
+    },
     "overrides": {
       "attack": "Attack Overrides",
       "edit": "Edit Overrides",
@@ -337,7 +422,8 @@
         "description": "Description",
         "details": "Details",
         "changes": "Changes",
-        "links": "Links"
+        "links": "Links",
+        "protection": "Protection"
       },
       "changes": {
         "label": "Changes",
@@ -1068,10 +1154,11 @@
         "unconfirmed": "The GM's client didn't confirm this change, so it may or may not have been applied. Check the inventory before trying again. {detail}",
         "invalidRequest": "The inventory request was malformed and was ignored."
       },
-      "armorShields": {
-        "label": "Armor / Shields",
-        "empty": "No Armor or Shields recorded yet.",
-        "add": "Add Armor / Shield"
+      "armor": {
+        "label": "Armor",
+        "empty": "No Armor recorded yet.",
+        "add": "Add Armor",
+        "newName": "New Armor"
       },
       "equipment": {
         "label": "Equipment",
@@ -1115,9 +1202,6 @@
         "toggleEquipped": "Toggle Equipped: {name}",
         "increaseQuantity": "Increase Quantity: {name}",
         "decreaseQuantity": "Decrease Quantity: {name}"
-      },
-      "bodySlot": {
-        "armor": "Armor"
       }
     },
     "encumbrance": {

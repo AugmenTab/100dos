@@ -26,12 +26,23 @@
     <input type="number" id="{{sheetId}}-weight-actual" data-weight-actual value="{{item.system.weight.actual.base}}" min="0" step="any" />
   </div>
 
-  {{!-- Follows Weight while the two are equal, so it's rarely authored separately. --}}
-  <label class="dos100-sidebar-field">
-    <span>{{localize "DOS100.physical.feltWeight"}}</span>
-    <input type="number" name="system.weight.felt.base" value="{{item.system.weight.felt.base}}" min="0" step="any"
-      data-tooltip="{{localize "DOS100.physical.feltWeightHint"}}" />
-  </label>
+  {{#if feltDerived}}
+    {{!-- Derived from Weight and the Item's own state (Armor: its power
+         classification when equipped). Read-only and unnamed, so it isn't
+         submitted; its tooltip is the breakdown. --}}
+    <label class="dos100-sidebar-field">
+      <span>{{localize "DOS100.physical.feltWeight"}}</span>
+      <input type="number" value="{{item.system.weight.felt.each}}" readonly data-weight-felt-derived
+        data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.physical.feltWeightBreakdown") (localizeNumber item.system.weight.felt.each) item.system.weight.felt.contributions}}" />
+    </label>
+  {{else}}
+    {{!-- Follows Weight while the two are equal, so it's rarely authored separately. --}}
+    <label class="dos100-sidebar-field">
+      <span>{{localize "DOS100.physical.feltWeight"}}</span>
+      <input type="number" name="system.weight.felt.base" value="{{item.system.weight.felt.base}}" min="0" step="any"
+        data-tooltip="{{localize "DOS100.physical.feltWeightHint"}}" />
+    </label>
+  {{/if}}
 
   <div class="dos100-sidebar-field">
     <label for="{{sheetId}}-price">

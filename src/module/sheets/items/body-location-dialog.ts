@@ -10,6 +10,37 @@ import { PromptDialog } from "../prompt-dialog.js";
 
 export type BodyLocationDialogResult = { identifier: string; location: BodyLocation } | null;
 
+// The context of the shared anatomical fields partial
+// (dialogs/body-location-fields.hbs), for any dialog that edits a
+// BodyLocation: this one and the Armor protective-region editor.
+export function bodyLocationFieldsContext(current: BodyLocation): Record<string, unknown> {
+  return {
+    label: current.label,
+    order: current.order,
+    types: BODY_LOCATION_TYPES.map((type) => ({
+      value: type,
+      label: game.i18n.localize(`DOS100.damageResistance.categories.${type}`),
+      selected: type === current.type,
+    })),
+    placements: LOCATION_PLACEMENTS.map((placement) => ({
+      value: placement,
+      label: game.i18n.localize(`DOS100.foundation.bodyLocations.placements.${placement}`),
+      selected: placement === current.placement,
+    })),
+  };
+}
+
+// Reads the shared anatomical fields back from a submitted form.
+export function readBodyLocation(form: HTMLFormElement): BodyLocation {
+  const order = Math.trunc(Number(form.querySelector<HTMLInputElement>('[name="order"]')?.value ?? 0));
+  return {
+    type: (form.querySelector<HTMLSelectElement>('[name="type"]')?.value ?? "head") as BodyLocationType,
+    label: form.querySelector<HTMLInputElement>('[name="label"]')?.value.trim() ?? "",
+    placement: (form.querySelector<HTMLSelectElement>('[name="placement"]')?.value ?? "none") as LocationPlacement,
+    order: Number.isFinite(order) ? order : 0,
+  };
+}
+
 // Adds or edits one Body Location. A new location's identifier is entered
 // here and validated like every other identifier (allowed characters, not a
 // reserved Characteristic ID) plus uniqueness within its collection. When
@@ -69,18 +100,7 @@ export class BodyLocationDialog extends PromptDialog<BodyLocationDialogResult> {
       sheetId: this.id,
       editing: this.#identifier !== null,
       identifier: this.#identifier ?? "",
-      label: current.label,
-      order: current.order,
-      types: BODY_LOCATION_TYPES.map((type) => ({
-        value: type,
-        label: game.i18n.localize(`DOS100.damageResistance.categories.${type}`),
-        selected: type === current.type,
-      })),
-      placements: LOCATION_PLACEMENTS.map((placement) => ({
-        value: placement,
-        label: game.i18n.localize(`DOS100.foundation.bodyLocations.placements.${placement}`),
-        selected: placement === current.placement,
-      })),
+      ...bodyLocationFieldsContext(current),
     };
   }
 
@@ -101,13 +121,7 @@ export class BodyLocationDialog extends PromptDialog<BodyLocationDialogResult> {
     }
     if (!form.reportValidity()) return;
 
-    const order = Math.trunc(Number(form.querySelector<HTMLInputElement>('[name="order"]')?.value ?? 0));
-    const location: BodyLocation = {
-      type: (form.querySelector<HTMLSelectElement>('[name="type"]')?.value ?? "head") as BodyLocationType,
-      label: form.querySelector<HTMLInputElement>('[name="label"]')?.value.trim() ?? "",
-      placement: (form.querySelector<HTMLSelectElement>('[name="placement"]')?.value ?? "none") as LocationPlacement,
-      order: Number.isFinite(order) ? order : 0,
-    };
+    const location = readBodyLocation(form);
     await this.settle({ identifier, location });
   }
 }
