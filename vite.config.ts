@@ -53,6 +53,10 @@ function compileLess(): Plugin {
 }
 
 export default defineConfig({
+  // Foundry builds each sheet's DOM id from its class's `constructor.name`,
+  // so minified names would leak into ids (one minified to `$` gives an id
+  // no unescaped `#selector` can match). Keep the real names.
+  esbuild: { keepNames: true },
   build: {
     lib: {
       entry: "src/module/index.ts",
