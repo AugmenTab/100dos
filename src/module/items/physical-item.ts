@@ -13,20 +13,32 @@ import { type Price, derivePrice, migratePriceSource, priceField } from "./price
 // granted child Traits and Abilities follow. Quantity is deliberately not
 // here — Weapons and Magazines are individually mutable objects with no
 // quantity; stackable types add their own.
+//
+// `containerId` names the Container, among this Item's siblings in the
+// same document collection (an Actor's Items, the world's Items, one
+// compendium), that immediately holds it, or null at the collection's
+// root. It is the only record of containment: a Container stores no list
+// of its contents (see containment.ts). `carryingUnits` is the authored
+// space one equivalent object occupies, independent of its Weight; a
+// stack occupies it once per object (see carrying-units.ts).
 export type PhysicalItemData = {
   carried: boolean;
   equipped: boolean;
   weight: Weight;
   price: Price;
+  containerId: string | null;
+  carryingUnits: number;
 };
 
 export function physicalItemFields(options: { assembled?: boolean } = {}) {
-  const { BooleanField } = foundry.data.fields;
+  const { BooleanField, NumberField, StringField } = foundry.data.fields;
   return {
     carried: new BooleanField({ required: true, initial: true }),
     equipped: new BooleanField({ required: true, initial: false }),
     weight: weightField(options),
     price: priceField(options),
+    containerId: new StringField({ required: true, blank: false, nullable: true, initial: null }),
+    carryingUnits: new NumberField({ required: true, nullable: false, initial: 0, min: 0 }),
   };
 }
 
@@ -77,8 +89,9 @@ export function migratePhysicalSource(source: Record<string, unknown>): Record<s
   return source;
 }
 
-// Item types that are physical inventory objects.
-export const PHYSICAL_ITEM_TYPES = new Set(["weapon", "ammunition", "magazine", "armor", "gear"]);
+// Item types that are physical inventory objects. Every one of them can be
+// held in a Container, including another Container.
+export const PHYSICAL_ITEM_TYPES = new Set(["weapon", "ammunition", "magazine", "armor", "gear", "container"]);
 
 // The field an Item's granted children follow: `equipped` for physical
 // Items, `active` for everything else that has activation.

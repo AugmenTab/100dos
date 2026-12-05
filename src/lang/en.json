@@ -14,6 +14,7 @@
       "ammunition": "Ammunition",
       "weapon": "Weapon",
       "magazine": "Magazine",
+      "container": "Container",
       "skill": "Skill",
       "education": "Education",
       "template": "Template",
@@ -47,7 +48,14 @@
       "priceStack": "Stack Value: {value}",
       "weightAssembled": "Assembled: {value} kgs",
       "priceAssembled": "Assembled: {value}",
-      "assembledHint": "Includes everything installed in, attached to, or stored in it."
+      "assembledHint": "Includes everything installed in, attached to, or stored in it.",
+      "carryingUnits": "Carrying Units",
+      "carryingUnitsHint": "The space one object occupies, independent of its Weight. Fractions are allowed.",
+      "carryingUnitsStack": "Stack: {value} Units",
+      "intrinsicHint": "The empty Container's own value. What it holds is added below.",
+      "weightLoaded": "Loaded: {value} kgs",
+      "feltLoaded": "Loaded: {value} kgs",
+      "priceLoaded": "With Contents: {value}"
     },
     "breakpoints": {
       "label": "Breakpoints",
@@ -253,6 +261,80 @@
         "useExhausted": "{name}: This stack has no objects left.",
         "separateFirst": "{name}: Using this would change every object in the stack. Make a separate Item for the one being used first.",
         "singleWithoutStack": "{name}: Single uses need a stack to consume."
+      }
+    },
+    "container": {
+      "capacity": {
+        "label": "Capacity",
+        "weight": "Weight (kgs)",
+        "carryingUnits": "Carrying Units",
+        "unspecified": "No limit",
+        "hint": "Leave blank for no limit. 0 is a limit of nothing. Limits are advisory: a Container can be overfilled."
+      },
+      "behavior": {
+        "label": "Weight Behavior",
+        "normal": "Normal",
+        "flat": "Flat",
+        "percent": "Percent",
+        "fixed": "Fixed",
+        "normalHint": "The Container weighs itself plus everything in it.",
+        "flatHint": "Reduces the Felt Weight of its contents by a fixed amount.",
+        "percentHint": "Reduces the Felt Weight of its contents by a percentage.",
+        "fixedHint": "The Container weighs only itself, whatever it holds. Its contents still fill its own capacity and keep their Price.",
+        "reductionFlat": "Weight Reduction (kgs)",
+        "reductionPercent": "Weight Reduction (%)",
+        "applies": "Applies",
+        "when": {
+          "equipped": "When Equipped",
+          "always": "Always"
+        },
+        "whenHint": "Switch when the reduction applies.",
+        "reductionHint": "Only Felt Weight is reduced, never below zero, and never the Container's own Weight."
+      },
+      "contents": {
+        "label": "Contents",
+        "empty": "Empty. Drop physical Items here to store them.",
+        "add": "Add Contents",
+        "item": "Item",
+        "units": "Units",
+        "actualWeight": "Actual Contents Weight",
+        "carryingUnits": "Carrying Units",
+        "remove": "Take Out: {name}",
+        "open": "Open: {name}",
+        "exceeded": "Over capacity by {value}",
+        "noLimit": "No limit",
+        "installedIn": "Installed in {name}",
+        "unavailable": "Its contents aren't available here."
+      },
+      "breakdown": {
+        "intrinsic": "Empty Container",
+        "intrinsicFelt": "Intrinsic Felt Weight",
+        "withContents": "{name} and contents",
+        "reduction": "Reduction ({label})",
+        "reductionEquipped": "When equipped",
+        "reductionAlways": "Always",
+        "fixed": "Fixed: contents add no Weight ({value} kgs inside)",
+        "actualTotal": "Weight with Contents",
+        "feltTotal": "Felt Weight with Contents",
+        "priceTotal": "Value with Contents"
+      },
+      "errors": {
+        "notPhysical": "{name} isn't a physical Item, so it can't be stored in a Container.",
+        "notContainer": "{destination} isn't a Container.",
+        "notFound": "That Container no longer exists here.",
+        "self": "{name} can't contain itself.",
+        "descendant": "{name} can't go inside {destination}, which is inside it.",
+        "installed": "{name} is installed in a Weapon and goes wherever its Weapon goes. Eject it first.",
+        "equipContained": "{name} is stored in a Container. Take it out before equipping it.",
+        "releaseFailed": "{name}'s contents couldn't be moved out, so it wasn't deleted.",
+        "copyFailed": "{name} and its contents couldn't be copied. {detail}",
+        "locked": "This compendium is locked."
+      },
+      "diagnostics": {
+        "missing": "Its Container isn't in this collection, so it's shown at the top level.",
+        "notContainer": "It names an Item that isn't a Container, so it's shown at the top level.",
+        "self": "It names itself as its Container, so it's shown at the top level.",
+        "cycle": "Its Containers loop back on each other, so it's shown at the top level."
       }
     },
     "armor": {
@@ -1199,7 +1281,12 @@
       "containers": {
         "label": "Containers",
         "empty": "No Containers recorded yet.",
-        "add": "Add Container"
+        "add": "Add Container",
+        "newName": "New Container",
+        "expand": "Show Contents: {name}",
+        "collapse": "Hide Contents: {name}",
+        "followsContainer": "Follows its Container",
+        "emptyContainer": "Empty."
       },
       "table": {
         "carried": "Carried",
@@ -1211,7 +1298,8 @@
         "toggleEquipped": "Toggle Equipped: {name}",
         "increaseQuantity": "Increase Quantity: {name}",
         "decreaseQuantity": "Decrease Quantity: {name}",
-        "noQuantity": "Individual object: no quantity"
+        "noQuantity": "Individual object: no quantity",
+        "carryingUnits": "Units"
       }
     },
     "encumbrance": {

@@ -33,7 +33,7 @@ export const COMPOSITION_ITEM_TYPES = new Set(["template", "race", "soldierType"
 // Item types whose system data carries the shared Actions structure —
 // checked explicitly rather than duck-typed, since not every Item type
 // has (or will have) one.
-export const ACTIONS_ITEM_TYPES = new Set(["ability", "trait", "effect", "armor", "gear", "weapon"]);
+export const ACTIONS_ITEM_TYPES = new Set(["ability", "trait", "effect", "armor", "gear", "weapon", "container"]);
 
 // Item types whose shared Actions pool is quantity-backed (see
 // actionsField's `quantityUses`): a discriminated object that may be
@@ -45,7 +45,7 @@ export const ABSTRACT_ITEM_TYPES = new Set(["ability", "trait", "effect"]);
 
 // All item types that carry system.identifier and receive automatic seeding
 // on creation (superset of ABSTRACT_ITEM_TYPES).
-const IDENTIFIER_ITEM_TYPES = new Set([...ABSTRACT_ITEM_TYPES, ...COMPOSITION_ITEM_TYPES, "skill", "education", "weapon", "ammunition", "magazine", "armor", "gear"]);
+const IDENTIFIER_ITEM_TYPES = new Set([...ABSTRACT_ITEM_TYPES, ...COMPOSITION_ITEM_TYPES, "skill", "education", "weapon", "ammunition", "magazine", "armor", "gear", "container"]);
 
 export function toCamelCase(str: string): string {
   const words = str.split(/[^a-zA-Z0-9]+/).filter(w => w.length > 0);
