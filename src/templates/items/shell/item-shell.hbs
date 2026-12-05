@@ -10,14 +10,17 @@
 
     <div class="dos100-item-checkboxes">
       {{#if isPhysical}}
-        <label class="dos100-item-checkbox">
-          <input type="checkbox" name="system.carried" {{#if item.system.carried}}checked{{/if}} />
+        {{!-- Stored in a Container, an Item is carried as its outermost
+              Container is, and isn't equipped: both checkboxes are
+              disabled (and so not submitted). --}}
+        <label class="dos100-item-checkbox"{{#if stored}} data-tooltip="{{localize "DOS100.inventory.containers.followsContainer"}}"{{/if}}>
+          <input type="checkbox" name="system.carried" {{#if item.system.carried}}checked{{/if}}{{#if stored}} disabled data-carry-follows{{/if}} />
           {{localize "DOS100.item.carried"}}
         </label>
         {{!-- An exhausted stack represents no objects, so it can't be
               equipped: the checkbox is disabled (and so not submitted). --}}
-        <label class="dos100-item-checkbox"{{#if exhausted}} data-tooltip="{{localize "DOS100.gear.exhaustedHint"}}"{{/if}}>
-          <input type="checkbox" name="system.equipped" {{#if item.system.equipped}}checked{{/if}}{{#if exhausted}} disabled data-equip-unavailable{{/if}} />
+        <label class="dos100-item-checkbox"{{#if exhausted}} data-tooltip="{{localize "DOS100.gear.exhaustedHint"}}"{{else if stored}} data-tooltip="{{localize "DOS100.container.errors.equipContained" name=item.name}}"{{/if}}>
+          <input type="checkbox" name="system.equipped" {{#if item.system.equipped}}checked{{/if}}{{#if equipUnavailable}} disabled data-equip-unavailable{{/if}} />
           {{localize "DOS100.item.equipped"}}
         </label>
       {{else if hasActive}}

@@ -61,6 +61,30 @@
     <input type="number" id="{{sheetId}}-price" name="system.price.base" value="{{item.system.price.base}}" min="0" step="any" />
   </div>
 
+  <div class="dos100-sidebar-field">
+    <label for="{{sheetId}}-carrying-units">
+      {{localize "DOS100.physical.carryingUnits"}}
+      {{#if carryingUnits.stack includeZero=true}}
+        {{#with (localize "DOS100.physical.carryingUnitsStack" value=(localizeNumber carryingUnits.stack)) as |breakdown|}}
+          <i class="fa-solid fa-circle-info" data-units-breakdown data-tooltip="{{breakdown}}" aria-label="{{breakdown}}" role="img"></i>
+        {{/with}}
+      {{/if}}
+    </label>
+    <input type="number" id="{{sheetId}}-carrying-units" name="system.carryingUnits" value="{{carryingUnits.value}}" min="0" step="any" required
+      data-tooltip="{{localize "DOS100.physical.carryingUnitsHint"}}" />
+  </div>
+
+  {{!-- A Container's own figures above are intrinsic (empty); what it
+        brings with its contents, and why, is here. --}}
+  {{#with container.totals as |totals|}}
+    <div class="dos100-sidebar-field" data-container-totals>
+      <span data-tooltip="{{localize "DOS100.physical.intrinsicHint"}}">{{localize "DOS100.container.contents.label"}}</span>
+      <span data-loaded-weight data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.container.breakdown.actualTotal") (localizeNumber totals.actual.value) totals.actual.contributions}}">{{localize "DOS100.physical.weightLoaded" value=(localizeNumber totals.actual.value)}}</span>
+      <span data-loaded-felt data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.container.breakdown.feltTotal") (localizeNumber totals.felt.value) totals.felt.contributions}}">{{localize "DOS100.physical.feltLoaded" value=(localizeNumber totals.felt.value)}}</span>
+      <span data-loaded-price data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.container.breakdown.priceTotal") (localizeNumber totals.price.value) totals.price.contributions}}">{{localize "DOS100.physical.priceLoaded" value=(localizeNumber totals.price.value)}}</span>
+    </div>
+  {{/with}}
+
   {{#with breakpoints as |breakpoints|}}
     <div class="dos100-sidebar-field" data-breakpoints>
       <span>{{localize "DOS100.breakpoints.label"}}</span>

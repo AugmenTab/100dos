@@ -53,9 +53,9 @@
       "carryingUnitsHint": "The space one object occupies, independent of its Weight. Fractions are allowed.",
       "carryingUnitsStack": "Stack: {value} Units",
       "intrinsicHint": "The empty Container's own value. What it holds is added below.",
-      "weightLoaded": "Loaded: {value} kgs",
-      "feltLoaded": "Loaded: {value} kgs",
-      "priceLoaded": "With Contents: {value}"
+      "weightLoaded": "Weight: {value} kgs",
+      "feltLoaded": "Felt Weight: {value} kgs",
+      "priceLoaded": "Price: {value}"
     },
     "breakpoints": {
       "label": "Breakpoints",

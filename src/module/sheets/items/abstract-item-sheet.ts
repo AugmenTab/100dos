@@ -16,6 +16,8 @@ import { ChangeEditorDialog } from "./change-editor-dialog.js";
 import { TagsEditorDialog } from "./tags-editor-dialog.js";
 import { PHYSICAL_ITEM_TYPES, activationState } from "../../items/physical-item.js";
 import { physicalSidebarContext } from "./physical-sidebar-context.js";
+import { containmentGraph, isStored } from "../../items/containment.js";
+import { collectionItems, collectionRef } from "../../items/item-collection.js";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ItemSheetV2 } = foundry.applications.sheets;
@@ -138,6 +140,8 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
     const actor = item.actor as ActorContext;
     const localize = (key: string) => game.i18n.localize(key);
     const physical = physicalSidebarContext(item.system as object, item.type);
+    // Stored in a Container (or installed in a Weapon that is).
+    const stored = PHYSICAL_ITEM_TYPES.has(item.type) && isStored(containmentGraph(collectionItems(collectionRef(item))), item.id);
     const resolvedChanges =(sysWithChanges.changes?.computed ?? []).map(c => ({
       ...c,
       targetLabel: resolveTargetLabel(c.target, localize, actor),
@@ -163,6 +167,8 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
       nameClass: physical.exhausted || (!PHYSICAL_ITEM_TYPES.has(item.type) && activationState(item.type, item.system as { active?: boolean }) === false) ? "depleted" : "",
       isPhysical: PHYSICAL_ITEM_TYPES.has(item.type),
       ...physical,
+      stored,
+      equipUnavailable: physical.exhausted || stored,
       hasActive: "active" in (item.system as object),
       itemTypeLabel: game.i18n.localize(`TYPES.Item.${item.type}`),
       showCombatTab: this._showCombatTab,

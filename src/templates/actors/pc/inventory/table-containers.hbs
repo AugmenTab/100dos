@@ -1,0 +1,78 @@
+{{!-- The root Containers and, under each expanded one, what it holds,
+     indented by depth. A stored Item's carried and equipped state follow
+     its outermost Container, so it has no toggles of its own; it can be
+     taken out one level. Weights are what each brings to whatever holds
+     it, contents included. Drop on a Container's row (or on a row inside
+     it) to store an Item there. --}}
+<section aria-label="{{label}}" data-inventory-table="container">
+  <div class="dense-table-wrap">
+    <table class="dense-table">
+      <thead>
+        <tr>
+          <th scope="col" class="dense-table-flexible">{{label}}</th>
+          <th scope="col">{{localize "DOS100.inventory.table.carryingUnits"}}</th>
+          <th scope="col">{{localize "DOS100.inventory.table.carried"}}</th>
+          <th scope="col">{{localize "DOS100.inventory.table.equipped"}}</th>
+          <th scope="col">{{localize "DOS100.inventory.table.weight"}}</th>
+          <th scope="col">{{localize "DOS100.inventory.table.feltWeight"}}</th>
+          <th scope="col">
+            <button type="button" class="icon-button" data-action="createOwnedItem" data-type="container" aria-label="{{add}}"><i class="fa-solid fa-plus" inert></i></button>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {{#each rows}}
+          <tr data-item-row="{{this.id}}" class="draggable" data-item-id="{{this.id}}" data-drop-container="{{this.dropContainerId}}" data-depth="{{this.depth}}">
+            <td class="dense-table-flexible">
+              <div class="dense-table-name-inner" style="padding-inline-start: {{this.depth}}rem">
+                {{#if this.hasContents}}
+                  <button type="button" class="icon-button" data-action="toggleContainerExpanded" data-item-id="{{this.id}}" aria-expanded="{{this.expanded}}"
+                    aria-label="{{#if this.expanded}}{{localize "DOS100.inventory.containers.collapse" name=this.name}}{{else}}{{localize "DOS100.inventory.containers.expand" name=this.name}}{{/if}}">
+                    <i class="fa-solid {{#if this.expanded}}fa-caret-down{{else}}fa-caret-right{{/if}}" inert></i>
+                  </button>
+                {{/if}}
+                <img class="dense-table-item-img" src="{{this.img}}" alt="" />
+                <span data-tooltip="{{localize this.typeKey}}">{{this.name}}</span>
+                {{#if this.installedIn}}
+                  <i class="fa-solid fa-link" data-tooltip="{{localize "DOS100.container.contents.installedIn" name=this.installedIn}}" aria-label="{{localize "DOS100.container.contents.installedIn" name=this.installedIn}}" role="img"></i>
+                {{/if}}
+                {{#if this.overCapacity}}
+                  <i class="fa-solid fa-triangle-exclamation" data-over-capacity data-tooltip="{{localize "DOS100.container.capacity.hint"}}" aria-label="{{localize "DOS100.container.capacity.label"}}" role="img"></i>
+                {{/if}}
+              </div>
+            </td>
+            <td class="dense-table-value" data-units>{{localizeNumber this.carryingUnits}}</td>
+            {{#if this.stored}}
+              <td colspan="2" class="dense-table-empty-state" data-follows-container>{{localize "DOS100.inventory.containers.followsContainer"}}</td>
+            {{else}}
+              <td>
+                <button type="button" class="icon-button" data-action="toggleItemCarried" data-item-id="{{this.id}}" aria-pressed="{{this.system.carried}}"
+                  aria-label="{{localize "DOS100.inventory.table.toggleCarried" name=this.name}}">
+                  {{#if this.system.carried}}<i class="fa-solid fa-check" inert></i>{{else}}<i class="fa-solid fa-times" inert></i>{{/if}}
+                </button>
+              </td>
+              <td>
+                <button type="button" class="icon-button" data-action="toggleItemEquipped" data-item-id="{{this.id}}" aria-pressed="{{this.system.equipped}}"
+                  aria-label="{{localize "DOS100.inventory.table.toggleEquipped" name=this.name}}">
+                  {{#if this.system.equipped}}<i class="fa-solid fa-check" inert></i>{{else}}<i class="fa-solid fa-times" inert></i>{{/if}}
+                </button>
+              </td>
+            {{/if}}
+            <td class="dense-table-value">{{localizeNumber this.actual}} {{localize "DOS100.inventory.table.weightUnit"}}</td>
+            <td class="dense-table-value">{{localizeNumber this.felt}} {{localize "DOS100.inventory.table.weightUnit"}}</td>
+            <td>
+              {{#if this.stored}}
+                {{#unless this.installedIn}}
+                  <button type="button" class="icon-button" data-action="takeOutItem" data-item-id="{{this.id}}" aria-label="{{localize "DOS100.container.contents.remove" name=this.name}}" data-tooltip="{{localize "DOS100.container.contents.remove" name=this.name}}"><i class="fa-solid fa-arrow-up-from-bracket" inert></i></button>
+                {{/unless}}
+              {{/if}}
+              {{> "systems/100dos/templates/actors/pc/inventory/row-controls.hbs"}}
+            </td>
+          </tr>
+        {{else}}
+          <tr><td colspan="7" class="dense-table-empty-state">{{empty}}</td></tr>
+        {{/each}}
+      </tbody>
+    </table>
+  </div>
+</section>

@@ -1,6 +1,7 @@
 import { BREAKPOINT_CONDITIONS, breakpointCondition, type Breakpoints } from "../../items/breakpoints.js";
 import { type GearStacking, isExhausted } from "../../items/gear-stacking.js";
 import { DERIVED_FELT_WEIGHT_TYPES } from "../../items/weight.js";
+import { occupiedCarryingUnits } from "../../items/carrying-units.js";
 
 // What the Item sheet sidebar needs beyond the Item's own fields to show
 // a physical Item's shared properties. Pure, so the browser tier renders
@@ -16,6 +17,9 @@ export type PhysicalSidebarContext = {
   // Felt weight is derived for this type, so it's shown, not authored.
   feltDerived: boolean;
   breakpoints: { value: number; max: number; conditionKey: string } | null;
+  // The space one object takes, and (for a stack) what the whole stack
+  // occupies.
+  carryingUnits: { value: number; stack: number | null };
 };
 
 function quantityInput(data: { quantity?: unknown; stacking?: GearStacking }): PhysicalSidebarContext["quantity"] {
@@ -25,9 +29,12 @@ function quantityInput(data: { quantity?: unknown; stacking?: GearStacking }): P
 }
 
 export function physicalSidebarContext(system: object, type = ""): PhysicalSidebarContext {
-  const data = system as { quantity?: unknown; stacking?: GearStacking; weight?: { assembled?: unknown }; breakpoints?: Breakpoints };
+  const data = system as { quantity?: unknown; stacking?: GearStacking; weight?: { assembled?: unknown }; breakpoints?: Breakpoints; carryingUnits?: number };
+  const quantity = quantityInput(data);
+  const units = data.carryingUnits ?? 0;
   return {
-    quantity: quantityInput(data),
+    carryingUnits: { value: units, stack: quantity ? occupiedCarryingUnits(type, system as Parameters<typeof occupiedCarryingUnits>[1]) : null },
+    quantity,
     exhausted: data.stacking !== undefined && isExhausted(data.stacking),
     hasAssembled: typeof data.weight?.assembled === "number",
     feltDerived: DERIVED_FELT_WEIGHT_TYPES.has(type),

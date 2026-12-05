@@ -1,0 +1,168 @@
+import { localizeNumber } from "../../handlebars-helpers.js";
+import {
+  type ContainerData,
+  type ContainerWeightBehavior,
+  isContainerWeightBehaviorType,
+  isReductionBehavior,
+  replaceWeightBehavior,
+} from "../../items/container.js";
+import { placeDroppedItem, takeOutOneLevel } from "../../items/container-operations.js";
+import { collectionDocument, collectionItems, collectionRef, operationTarget } from "../../items/item-collection.js";
+import { PHYSICAL_ITEM_TYPES } from "../../items/physical-item.js";
+import { containerContext, localizedBreakdownLabels } from "./container-context.js";
+import { PhysicalItemSheet } from "./physical-item-sheet.js";
+
+// The Container sheet: the shared physical sheet with a Contents tab after
+// Details. Its Details fields are the nickname, the two advisory
+// capacities and the Weight Behavior. Contents lists what it immediately
+// holds, resolved from its whole collection (an Actor's Items, the world's,
+// or a compendium's): drop a physical Item on it to store it there, take
+// one out one level, or open one (a nested Container opens its own sheet).
+export class ContainerItemSheet extends PhysicalItemSheet {
+  static override DEFAULT_OPTIONS = {
+    classes: ["dos100", "sheet", "item", "container"],
+    position: { width: 820, height: 640 },
+    actions: {
+      setWeightBehavior: ContainerItemSheet.prototype._onSetWeightBehavior,
+      toggleReductionWhen: ContainerItemSheet.prototype._onToggleReductionWhen,
+      openContent: ContainerItemSheet.prototype._onOpenContent,
+      takeOutContent: ContainerItemSheet.prototype._onTakeOutContent,
+      addContent: ContainerItemSheet.prototype._onAddContent,
+    },
+  };
+
+  static override TABS = {
+    ...PhysicalItemSheet.TABS,
+    primary: {
+      initial: "description",
+      tabs: [
+        { id: "description", label: "DOS100.item.tabs.description" },
+        { id: "details", label: "DOS100.item.tabs.details" },
+        { id: "contents", label: "DOS100.container.contents.label" },
+        { id: "changes", label: "DOS100.item.tabs.changes" },
+        { id: "links", label: "DOS100.item.tabs.links" },
+      ],
+    },
+  };
+
+  protected override get _hasActions(): boolean {
+    return true;
+  }
+
+  protected override get _typeDetailsPartial(): string | null {
+    return "systems/100dos/templates/items/container-details-fields.hbs";
+  }
+
+  protected override get _typeTabsPartial(): string | null {
+    return "systems/100dos/templates/items/container-contents-tab.hbs";
+  }
+
+  private get containerSystem(): ContainerData {
+    return this.item.system as ContainerData;
+  }
+
+  override async _prepareContext(options: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const labels = localizedBreakdownLabels((key, data) => (data ? game.i18n.format(key, data) : game.i18n.localize(key)), localizeNumber);
+    return {
+      ...(await super._prepareContext(options)),
+      container: containerContext(this.item.id, collectionItems(collectionRef(this.item)), labels),
+    };
+  }
+
+  private async writeBehavior(next: ContainerWeightBehavior): Promise<void> {
+    await this.item.update({ "system.weightBehavior": foundry.data.operators.ForcedReplacement.create(next) });
+  }
+
+  // Choosing a behavior replaces the whole variant: nothing that only
+  // applied to the previous one is kept.
+  protected async _onSetWeightBehavior(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const type = target.dataset.behavior;
+    if (!isContainerWeightBehaviorType(type)) return;
+    const current = this.containerSystem.weightBehavior;
+    const next = replaceWeightBehavior(current, type);
+    if (next !== current) await this.writeBehavior(next);
+  }
+
+  protected async _onToggleReductionWhen(_event: PointerEvent, _target: HTMLElement): Promise<void> {
+    const current = this.containerSystem.weightBehavior;
+    if (!isReductionBehavior(current)) return;
+    await this.writeBehavior({ ...current, when: current.when === "always" ? "equipped" : "always" });
+  }
+
+  private contentFrom(target: HTMLElement): Item | undefined {
+    const id = target.closest<HTMLElement>("[data-content-id]")?.dataset.contentId;
+    return id ? collectionDocument(collectionRef(this.item), id) : undefined;
+  }
+
+  protected async _onOpenContent(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const id = target.closest<HTMLElement>("[data-content-id]")?.dataset.contentId;
+    if (!id) return;
+    const ref = collectionRef(this.item);
+    const item = collectionDocument(ref, id) ?? (ref.kind === "pack" ? await game.packs.get(ref.pack)?.getDocument(id) : undefined);
+    item?.sheet?.render(true);
+  }
+
+  protected async _onTakeOutContent(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const item = this.contentFrom(target);
+    if (item) await takeOutOneLevel(item);
+  }
+
+  // A new physical Item, created directly inside this Container.
+  protected async _onAddContent(_event: PointerEvent, _target: HTMLElement): Promise<void> {
+    const ref = collectionRef(this.item);
+    await Item.implementation.createDialog({ system: { containerId: this.item.id } }, operationTarget(ref), { types: [...PHYSICAL_ITEM_TYPES] });
+  }
+
+  override _onRender(context: Record<string, unknown>, options: Record<string, unknown>): void {
+    super._onRender(context, options);
+    this._bindChange<HTMLInputElement>("input[data-reduction-value]", async (input) => {
+      const current = this.containerSystem.weightBehavior;
+      const value = Number(input.value);
+      if (!isReductionBehavior(current) || input.value === "" || !Number.isFinite(value) || value < 0 || (current.type === "percent" && value > 100)) return this.render();
+      return this.writeBehavior({ ...current, value });
+    });
+    const section = this.element.querySelector<HTMLElement>("section[data-group='primary'][data-tab='contents']");
+    if (!section || !this.isEditable) return;
+    section.addEventListener("dragenter", (event) => {
+      event.preventDefault();
+      section.classList.add("drop-target");
+    });
+    section.addEventListener("dragover", (event) => event.preventDefault());
+    section.addEventListener("dragleave", (event) => {
+      if (!section.contains(event.relatedTarget as Node)) section.classList.remove("drop-target");
+    });
+    section.addEventListener("drop", (event) => {
+      section.classList.remove("drop-target");
+      void this._onDropContent(event);
+    });
+  }
+
+  // A physical Item dropped on Contents goes into this Container: one of
+  // the same collection moves (the same document, keeping everything), one
+  // from elsewhere is copied in whole (see copyTree). Dropped on a nested
+  // Container's row, it goes into that Container instead.
+  protected async _onDropContent(event: DragEvent): Promise<void> {
+    event.preventDefault();
+    event.stopPropagation();
+    const raw = event.dataTransfer?.getData("text/plain");
+    if (!raw) return;
+    let data: { type?: string; uuid?: string };
+    try {
+      data = JSON.parse(raw) as { type?: string; uuid?: string };
+    } catch {
+      return;
+    }
+    if (data.type !== "Item" || !data.uuid) return;
+    const dropped = await fromUuid<Item>(data.uuid);
+    if (!dropped) return;
+    const row = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-content-id][data-content-container]");
+    const destination = row?.dataset.contentId ?? this.item.id;
+    const ref = collectionRef(this.item);
+    if (dropped.uuid === this.item.uuid) return;
+    if (!PHYSICAL_ITEM_TYPES.has(dropped.type)) {
+      ui.notifications?.warn(game.i18n.format("DOS100.container.errors.notPhysical", { name: dropped.name }));
+      return;
+    }
+    await placeDroppedItem(dropped, ref, destination);
+  }
+}

@@ -33,14 +33,16 @@ describe("physicalSidebarContext", () => {
       hasAssembled: true,
       feltDerived: false,
       breakpoints: { value: 100, max: 200, conditionKey: "DOS100.breakpoints.condition.damaged" },
+      carryingUnits: { value: 0, stack: null },
     });
     expect(physicalSidebarContext({ weight: { ...weight, assembled: 3 } }).hasAssembled).toBe(true);
-    expect(physicalSidebarContext({ quantity: 40, weight }, "ammunition")).toEqual({
+    expect(physicalSidebarContext({ quantity: 40, weight, carryingUnits: 0.05 }, "ammunition")).toEqual({
       quantity: { name: "system.quantity", value: 40 },
       exhausted: false,
       hasAssembled: false,
       feltDerived: false,
       breakpoints: null,
+      carryingUnits: { value: 0.05, stack: 2 },
     });
     for (const key of [rifle.breakpoints!.conditionKey, "DOS100.physical.assembledHint"]) expect(hasKey(key), key).toBe(true);
   });

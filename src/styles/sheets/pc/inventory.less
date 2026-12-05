@@ -8,12 +8,24 @@
     gap: var(--spacer-8, 0.5rem);
   }
 
-  .pc-encumbrance-bars {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--spacer-8, 0.5rem);
-  }
+}
 
+/* The bars are shared: the Container sheet shows its advisory capacity use
+   with the same component, so they aren't scoped to the PC sheet. A bar
+   past its limit (data-exceeded) fills in the error color. */
+.pc-encumbrance-bars {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacer-8, 0.5rem);
+}
+
+.pc-encumbrance-bar {
+  &[data-exceeded] .pc-encumbrance-bar-fill {
+    background: color-mix(in srgb, var(--color-level-error, currentColor) 60%, transparent);
+  }
+}
+
+.dos100 {
   /* Track + fill + label all live on one element rather than three nested
      ones — matches the PF1 system's own carrying-capacity bars (one bar
      per band, its label overlaid on top rather than above/below it).

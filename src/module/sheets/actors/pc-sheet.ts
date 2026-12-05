@@ -42,6 +42,7 @@ import { planUnloadAndDelete } from "../../inventory/planners.js";
 import { type WeaponAmmunition } from "../../items/weapon-ammunition.js";
 import { independentItemCopy } from "../../items/grant-relationships.js";
 import { PHYSICAL_ITEM_TYPES } from "../../items/physical-item.js";
+import { containerInventoryRows, rootInventoryItems } from "./container-inventory-context.js";
 import { deleteContainer, duplicateTree, hasTreeToCopy, moveToContainer, placeDroppedItem, takeOutOneLevel } from "../../items/container-operations.js";
 import { ammunitionRows, armorRows, duplicateData, gearRows, magazineRows, storedContentsAtRisk, weaponRows } from "./weapon-inventory-context.js";
 import { type GearStacking, adjustedQuantity } from "../../items/gear-stacking.js";
@@ -124,6 +125,7 @@ const CREATABLE_ITEM_NAMES: Record<string, string> = {
   magazine: "DOS100.inventory.magazines.newName",
   armor: "DOS100.inventory.armor.newName",
   gear: "DOS100.inventory.gear.newName",
+  container: "DOS100.inventory.containers.newName",
 };
 
 // Item types acquired through the XP acquisition dialog when dropped onto
@@ -182,6 +184,7 @@ export class PcActorSheet extends Dos100ActorSheet {
       duplicateItem: PcActorSheet.prototype.onDuplicateItem,
       deleteItem: PcActorSheet.prototype.onDeleteItem,
       takeOutItem: PcActorSheet.prototype.onTakeOutItem,
+      toggleContainerExpanded: PcActorSheet.prototype.onToggleContainerExpanded,
       createEffect: PcActorSheet.prototype.onCreateEffect,
       adjustQuantity: PcActorSheet.prototype.onAdjustQuantity,
     },
@@ -196,6 +199,18 @@ export class PcActorSheet extends Dos100ActorSheet {
     record: { initial: "basics", tabs: RECORD_TABS },
     spellSources: { tabs: [] },
   };
+
+  // Which Containers the Inventory shows expanded: view state of this open
+  // sheet, not stored.
+  private readonly expandedContainers = new Set<string>();
+
+  // Expands or collapses a Container in the Inventory.
+  private async onToggleContainerExpanded(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const id = target.dataset.itemId;
+    if (!id) return;
+    if (!this.expandedContainers.delete(id)) this.expandedContainers.add(id);
+    await this.render();
+  }
 
   // Only ever registered for "pc" Actors (see index.ts), so the PC schema's
   // shape is guaranteed.
@@ -213,6 +228,7 @@ export class PcActorSheet extends Dos100ActorSheet {
     const items = this.itemsByType();
     const effects = this.effectRowsByGroup(items.get("effect") ?? []);
     const statuses = this.statusButtonRows();
+    const rootItems = rootInventoryItems(Array.from(this.actor.items));
     return {
       ...(await super._prepareContext(options)),
       sheetId: this.id,
@@ -244,15 +260,16 @@ export class PcActorSheet extends Dos100ActorSheet {
       abilityItems: this.itemActionsRows(items, "ability"),
       traitItems: this.itemActionsRows(items, "trait"),
       miscellaneousItems: [],
-      // Inventory's Miscellaneous and Containers sections have no
-      // implemented Item type yet, so they stay
-      // wireframe-empty (no rows= passed to their partial in
-      // inventory.hbs) until one does.
-      armorItems: armorRows(Array.from(this.actor.items)),
-      gearItems: gearRows(Array.from(this.actor.items)),
-      weaponItems: weaponRows(Array.from(this.actor.items)),
-      ammunitionItems: ammunitionRows(Array.from(this.actor.items)),
-      magazineItems: magazineRows(Array.from(this.actor.items)),
+      // Inventory's Miscellaneous section has no implemented Item type
+      // yet, so it stays wireframe-empty. The type tables list only what
+      // isn't stored in a Container; stored Items are reached through
+      // the Containers section's hierarchy.
+      armorItems: armorRows(rootItems),
+      gearItems: gearRows(rootItems),
+      weaponItems: weaponRows(rootItems),
+      ammunitionItems: ammunitionRows(rootItems),
+      magazineItems: magazineRows(rootItems),
+      containerItems: containerInventoryRows(Array.from(this.actor.items), this.expandedContainers),
       encumbranceBands: this.encumbranceBands(),
       // Render context, not persisted data: which movement modes this Actor
       // currently has available. "land" (system.movement.base) is always

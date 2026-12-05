@@ -1,0 +1,57 @@
+{{#with container as |container|}}
+  <div class="dos100-form-group">
+    <label for="{{@root.sheetId}}-nickname">{{localize "DOS100.item.nickname"}}</label>
+    <input type="text" id="{{@root.sheetId}}-nickname" name="system.nickname" value="{{@root.item.system.nickname}}" placeholder="{{@root.item.name}}" />
+  </div>
+
+  {{!-- Both capacities are advisory and nullable: blank is no limit, 0 a
+        limit of nothing. A blank number input submits null. --}}
+  <div class="dos100-form-group" data-container-capacity>
+    <span data-tooltip="{{localize "DOS100.container.capacity.hint"}}">{{localize "DOS100.container.capacity.label"}}</span>
+    <div class="dos100-sidebar-pair">
+      <input type="number" name="system.capacity.weight" value="{{@root.item.system.capacity.weight}}" min="0" step="any"
+        placeholder="{{localize "DOS100.container.capacity.unspecified"}}" aria-label="{{localize "DOS100.container.capacity.weight"}}"
+        data-tooltip="{{localize "DOS100.container.capacity.weight"}}" data-capacity-weight />
+      <input type="number" name="system.capacity.carryingUnits" value="{{@root.item.system.capacity.carryingUnits}}" min="0" step="any"
+        placeholder="{{localize "DOS100.container.capacity.unspecified"}}" aria-label="{{localize "DOS100.container.capacity.carryingUnits"}}"
+        data-tooltip="{{localize "DOS100.container.capacity.carryingUnits"}}" data-capacity-units />
+    </div>
+  </div>
+
+  {{!-- One behavior at a time: the pressed button is the stored variant,
+        and pressing another replaces it whole. --}}
+  <div class="dos100-form-group" data-weight-behavior="{{@root.item.system.weightBehavior.type}}">
+    <span>{{localize "DOS100.container.behavior.label"}}</span>
+    <div class="dos100-button-row" role="group" aria-label="{{localize "DOS100.container.behavior.label"}}">
+      {{#each container.behavior.options as |option|}}
+        <button type="button" class="mode-toggle" data-action="setWeightBehavior" data-behavior="{{option.type}}"
+          aria-pressed="{{#if option.active}}true{{else}}false{{/if}}" data-tooltip="{{localize option.hintKey}}">
+          <span>{{localize option.labelKey}}</span>
+        </button>
+      {{/each}}
+    </div>
+  </div>
+  <p class="dos100-hint" data-behavior-hint>{{localize container.behavior.hintKey}}</p>
+
+  {{#with container.behavior.reduction as |reduction|}}
+    <div class="dos100-form-group" data-reduction="{{reduction.type}}">
+      <label for="{{@root.sheetId}}-reduction">{{localize reduction.labelKey}}</label>
+      <input type="number" id="{{@root.sheetId}}-reduction" data-reduction-value value="{{reduction.value}}" min="0"
+        {{#if reduction.max}}max="{{reduction.max}}"{{/if}} step="any" data-tooltip="{{localize "DOS100.container.behavior.reductionHint"}}" />
+    </div>
+    <div class="dos100-form-group">
+      <span>{{localize "DOS100.container.behavior.applies"}}</span>
+      <div>
+        <button type="button" class="mode-toggle" data-action="toggleReductionWhen" data-reduction-when="{{reduction.when.value}}"
+          aria-pressed="{{#if reduction.when.always}}true{{else}}false{{/if}}" data-tooltip="{{localize "DOS100.container.behavior.whenHint"}}">
+          <i class="fa-solid {{reduction.when.icon}}" aria-hidden="true"></i>
+          <span>{{localize reduction.when.labelKey}}</span>
+        </button>
+      </div>
+    </div>
+  {{/with}}
+
+  {{#if container.diagnosticKey}}
+    <p class="dos100-hint" data-containment-diagnostic>{{localize container.diagnosticKey}}</p>
+  {{/if}}
+{{/with}}

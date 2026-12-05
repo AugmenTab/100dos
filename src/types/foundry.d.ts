@@ -197,6 +197,9 @@ declare class Item {
   static updateDocuments(updates: object[], operation?: { parent?: Actor | null; pack?: string | null } & Record<string, unknown>): Promise<Item[]>;
   static deleteDocuments(ids: string[], operation?: { parent?: Actor | null; pack?: string | null } & Record<string, unknown>): Promise<Item[]>;
   static get implementation(): typeof Item;
+  // Core's "Create Item" dialog: `data` seeds the new Item, created in the
+  // collection `operation` names, of one of `types`.
+  static createDialog(data?: object, operation?: { parent?: Actor | null; pack?: string | null }, options?: { types?: string[] }): Promise<Item | null>;
 }
 
 // An index entry of a compendium document: its id, name, type and image,
@@ -466,6 +469,7 @@ declare namespace foundry {
       class ItemSheetV2 extends api.ApplicationV2 {
         get item(): Item;
         get document(): Item;
+        get isEditable(): boolean;
         _prepareContext(options: Record<string, unknown>): Promise<Record<string, unknown>>;
       }
     }

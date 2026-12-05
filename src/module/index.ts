@@ -26,6 +26,7 @@ import { AmmunitionDataModel } from "./items/ammunition.js";
 import { WeaponDataModel } from "./items/weapon.js";
 import { MagazineDataModel } from "./items/magazine.js";
 import { ContainerDataModel } from "./items/container.js";
+import { ContainerItemSheet } from "./sheets/items/container-sheet.js";
 import { registerContainmentIndexFields } from "./items/item-collection.js";
 import { registerContainerHooks } from "./items/container-hooks.js";
 import { registerContainerCompendiums, registerContainerDirectory } from "./items/container-directory.js";
@@ -128,9 +129,12 @@ Hooks.once("init", (): void => {
     "systems/100dos/templates/items/armor-details-fields.hbs",
     "systems/100dos/templates/items/armor-protection-tab.hbs",
     "systems/100dos/templates/items/gear-details-fields.hbs",
+    "systems/100dos/templates/items/container-details-fields.hbs",
+    "systems/100dos/templates/items/container-contents-tab.hbs",
     "systems/100dos/templates/actors/pc/inventory/table-physical.hbs",
     "systems/100dos/templates/actors/pc/inventory/table-ammunition.hbs",
     "systems/100dos/templates/actors/pc/inventory/table-magazines.hbs",
+    "systems/100dos/templates/actors/pc/inventory/table-containers.hbs",
     "systems/100dos/templates/actors/pc/inventory/physical-cells.hbs",
     "systems/100dos/templates/actors/pc/inventory/row-controls.hbs",
   ]);
@@ -229,6 +233,10 @@ Hooks.once("init", (): void => {
   });
   foundry.documents.collections.Items.registerSheet(game.system.id, MagazineItemSheet, {
     types: ["magazine"],
+    makeDefault: true,
+  });
+  foundry.documents.collections.Items.registerSheet(game.system.id, ContainerItemSheet, {
+    types: ["container"],
     makeDefault: true,
   });
   foundry.documents.collections.Items.registerSheet(game.system.id, SkillItemSheet, {

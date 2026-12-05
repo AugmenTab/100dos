@@ -16,6 +16,11 @@ function localizedNumberFormat(): Intl.NumberFormat {
   return format;
 }
 
+// A number as the localizeNumber helper shows it, for text built in code.
+export function localizeNumber(value: number): string {
+  return localizedNumberFormat().format(value);
+}
+
 export function registerHandlebarsHelpers(): void {
   // Generic string-join helper for building a localization key from a fixed
   // prefix plus a dynamic document/schema key, e.g.

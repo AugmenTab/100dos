@@ -1,0 +1,89 @@
+<section
+  class="tab{{#if tabs.primary.contents.active}} active{{/if}}"
+  data-group="primary"
+  data-tab="contents"
+  role="tabpanel"
+  id="{{sheetId}}-primary-panel-contents"
+  aria-labelledby="{{sheetId}}-primary-tab-contents"
+>
+  {{!-- Advisory capacity use: an overfilled Container is shown, never
+        refused. A capacity with no limit has no bar. --}}
+  {{#with container.capacity as |capacity|}}
+    <div class="pc-encumbrance-bars" data-container-capacity-use>
+      {{#if capacity.weight.hasLimit}}
+        <div class="pc-encumbrance-bar" data-capacity="weight"{{#if capacity.weight.exceeded}} data-exceeded{{/if}}
+          {{#if capacity.weight.exceeded}}data-tooltip="{{localize "DOS100.container.contents.exceeded" value=(localizeNumber capacity.weight.excess)}}"{{/if}}>
+          <div class="pc-encumbrance-bar-fill" style="width: {{capacity.weight.percent}}%"></div>
+          <span class="pc-encumbrance-bar-label">{{localize "DOS100.container.capacity.weight"}}: {{localizeNumber capacity.weight.used}} / {{localizeNumber capacity.weight.limit}}</span>
+        </div>
+      {{/if}}
+      {{#if capacity.carryingUnits.hasLimit}}
+        <div class="pc-encumbrance-bar" data-capacity="carryingUnits"{{#if capacity.carryingUnits.exceeded}} data-exceeded{{/if}}
+          {{#if capacity.carryingUnits.exceeded}}data-tooltip="{{localize "DOS100.container.contents.exceeded" value=(localizeNumber capacity.carryingUnits.excess)}}"{{/if}}>
+          <div class="pc-encumbrance-bar-fill" style="width: {{capacity.carryingUnits.percent}}%"></div>
+          <span class="pc-encumbrance-bar-label">{{localize "DOS100.container.capacity.carryingUnits"}}: {{localizeNumber capacity.carryingUnits.used}} / {{localizeNumber capacity.carryingUnits.limit}}</span>
+        </div>
+      {{/if}}
+    </div>
+  {{/with}}
+
+  {{!-- Its immediate contents; a nested Container's own contents are in
+        its sheet. Drop a physical Item anywhere here to store it; on a
+        nested Container's row, to store it there. --}}
+  <div class="dense-table-wrap" data-container-contents>
+    <table class="dense-table">
+      <caption class="eyebrow-label">{{localize "DOS100.container.contents.label"}}</caption>
+      <thead>
+        <tr>
+          <th scope="col" class="dense-table-flexible">{{localize "DOS100.container.contents.item"}}</th>
+          <th scope="col">{{localize "DOS100.container.contents.units"}}</th>
+          <th scope="col">{{localize "DOS100.inventory.table.weight"}}</th>
+          <th scope="col">{{localize "DOS100.physical.price"}}</th>
+          <th scope="col">
+            {{#if editable}}
+              <button type="button" class="icon-button" data-action="addContent" aria-label="{{localize "DOS100.container.contents.add"}}" data-tooltip="{{localize "DOS100.container.contents.add"}}"><i class="fa-solid fa-plus" inert></i></button>
+            {{/if}}
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {{#each container.contents.rows as |row|}}
+          <tr data-content-id="{{row.id}}"{{#if row.isContainer}} data-content-container{{/if}}>
+            <td class="dense-table-flexible">
+              <a data-action="openContent" data-tooltip="{{localize row.typeKey}}">{{row.name}}</a>
+              {{#if row.installedIn}}
+                <i class="fa-solid fa-link" data-tooltip="{{localize "DOS100.container.contents.installedIn" name=row.installedIn}}" aria-label="{{localize "DOS100.container.contents.installedIn" name=row.installedIn}}" role="img"></i>
+              {{/if}}
+            </td>
+            <td class="dense-table-value" data-content-units>{{localizeNumber row.carryingUnits}}</td>
+            <td class="dense-table-value" data-content-weight>{{localizeNumber row.actual}}</td>
+            <td class="dense-table-value" data-content-price>{{localizeNumber row.price}}</td>
+            <td>
+              <button type="button" class="icon-button" data-action="openContent" aria-label="{{localize "DOS100.container.contents.open" name=row.name}}"><i class="fa-solid fa-pen-to-square" inert></i></button>
+              {{#if @root.editable}}
+                {{#unless row.installedIn}}
+                  <button type="button" class="icon-button" data-action="takeOutContent" aria-label="{{localize "DOS100.container.contents.remove" name=row.name}}" data-tooltip="{{localize "DOS100.container.contents.remove" name=row.name}}"><i class="fa-solid fa-arrow-up-from-bracket" inert></i></button>
+                {{/unless}}
+              {{/if}}
+            </td>
+          </tr>
+        {{else}}
+          <tr>
+            <td colspan="5" class="dense-table-empty-state">{{localize "DOS100.container.contents.empty"}}</td>
+          </tr>
+        {{/each}}
+      </tbody>
+      {{#unless container.contents.empty}}
+        <tfoot>
+          <tr>
+            <th scope="row" class="dense-table-flexible">{{localize "DOS100.container.contents.actualWeight"}}</th>
+            <td class="dense-table-value" data-contents-units>{{localizeNumber container.contents.carryingUnits}}</td>
+            <td class="dense-table-value" data-contents-weight>{{localizeNumber container.contents.actual}}</td>
+            <td></td>
+            <td></td>
+          </tr>
+        </tfoot>
+      {{/unless}}
+    </table>
+  </div>
+</section>

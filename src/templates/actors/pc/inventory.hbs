@@ -5,6 +5,7 @@
   role="tabpanel"
   id="{{sheetId}}-primary-panel-inventory"
   aria-labelledby="{{sheetId}}-primary-tab-inventory"
+  data-drop-container=""
 >
   <section class="pc-inventory-encumbrance" aria-label="{{localize "DOS100.encumbrance.label"}}">
     <div class="simple-stat-table">
@@ -106,11 +107,10 @@
     add=(localize "DOS100.inventory.miscellaneous.add")
   }}
 
-  {{!-- TODO: no Containers Item type exists yet — stays a full empty
-       wireframe. --}}
-  {{> "systems/100dos/templates/actors/pc/inventory/table-simple.hbs"
+  {{> "systems/100dos/templates/actors/pc/inventory/table-containers.hbs"
     label=(localize "DOS100.inventory.containers.label")
     empty=(localize "DOS100.inventory.containers.empty")
     add=(localize "DOS100.inventory.containers.add")
+    rows=containerItems
   }}
 </section>
