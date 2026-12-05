@@ -6,8 +6,8 @@ import { renderPage } from "./support/render.js";
 import { physicalSidebarContext } from "../../src/module/sheets/items/physical-sidebar-context.js";
 import { type WeaponAmmunitionStatus, type WeaponSystem, weaponContext } from "../../src/module/sheets/items/weapon-context.js";
 
-function sidebar(system: Record<string, unknown>): string {
-  return renderPage("items/shell/physical-sidebar.hbs", { sheetId: "s", item: { system }, ...physicalSidebarContext(system) });
+function sidebar(system: Record<string, unknown>, type = ""): string {
+  return renderPage("items/shell/physical-sidebar.hbs", { sheetId: "s", item: { system }, ...physicalSidebarContext(system, type) });
 }
 
 const weight = (base: number, quantity = 1) => ({
@@ -15,13 +15,15 @@ const weight = (base: number, quantity = 1) => ({
   felt: { base, each: base, total: base * quantity },
 });
 
-test("a stack's sidebar, set off by a rule, edits unit Quantity, Weight, Felt Weight and Price, and gives the stack totals in tooltips", async ({ page }) => {
-  await page.setContent(sidebar({ quantity: 50, weight: weight(0.01, 50), price: { base: 2, each: 2, total: 100 } }));
+test("a stack's sidebar, set off by a rule, edits unit Quantity, Weight, Felt Weight, Price and Carrying Units, and gives the stack totals in tooltips", async ({ page }) => {
+  await page.setContent(sidebar({ quantity: 50, weight: weight(0.01, 50), price: { base: 2, each: 2, total: 100 }, carryingUnits: 0.02 }, "ammunition"));
   await expect(page.locator("hr + [data-physical-sidebar]")).toHaveCount(1);
-  await expect(page.locator("[data-physical-sidebar] input")).toHaveCount(4);
-  const [quantity, actual, felt, price] = await page.locator("[data-physical-sidebar] input").evaluateAll((inputs) =>
+  await expect(page.locator("[data-physical-sidebar] input")).toHaveCount(5);
+  const names = await page.locator("[data-physical-sidebar] input").evaluateAll((inputs) =>
     inputs.map((input) => input.getAttribute("name") ?? (input.hasAttribute("data-weight-actual") ? "actual" : "?")));
-  expect([quantity, actual, felt, price]).toEqual(["system.quantity", "actual", "system.weight.felt.base", "system.price.base"]);
+  expect(names).toEqual(["system.quantity", "actual", "system.weight.felt.base", "system.price.base", "system.carryingUnits"]);
+  await expect(page.locator('input[name="system.carryingUnits"]')).toHaveValue("0.02");
+  await expect(page.locator("[data-units-breakdown]")).toHaveAttribute("data-tooltip", "Stack: 1 Units");
   await expect(page.locator('input[name="system.quantity"]')).toHaveValue("50");
   await expect(page.locator("input[data-weight-actual]")).toHaveValue("0.01");
   await expect(page.locator('input[name="system.weight.felt.base"]')).toHaveAttribute("data-tooltip", "Follows Weight unless set separately.");

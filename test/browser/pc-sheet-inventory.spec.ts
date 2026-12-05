@@ -11,6 +11,7 @@ const PARTIALS = [
   "actors/pc/inventory/table-physical.hbs",
   "actors/pc/inventory/table-ammunition.hbs",
   "actors/pc/inventory/table-magazines.hbs",
+  "actors/pc/inventory/table-containers.hbs",
   "actors/pc/inventory/physical-cells.hbs",
   "actors/pc/inventory/row-controls.hbs",
 ];
@@ -209,4 +210,68 @@ test("Armor rows are compact: name, Carried, Equipped and weights, with no quant
   await expect(row.locator(".fa-plus, .fa-minus")).toHaveCount(0);
   await expect(armor.locator('thead [data-action="createOwnedItem"]')).toHaveAttribute("data-type", "armor");
   await expect(armor.locator('thead [data-action="createOwnedItem"]')).toHaveAttribute("aria-label", "Add Armor");
+});
+
+// Backpack ⊃ { Rope ×4, Pouch ⊃ { Coins } }, with a root Knife.
+function containerItems() {
+  const physical = (id: string, type: string, actual: number, extra: Record<string, unknown> = {}) => ({
+    id,
+    name: id,
+    img: "",
+    type,
+    system: { carried: true, equipped: false, containerId: null, carryingUnits: 1, weight: { actual: { total: actual }, felt: { total: actual } }, price: { total: 0 }, nickname: "", ...extra },
+  });
+  const container = (capacity: { weight: number | null; carryingUnits: number | null }) => ({ weightBehavior: { type: "normal" }, capacity });
+  return [
+    physical("Backpack", "container", 2, { ...container({ weight: null, carryingUnits: 2 }), equipped: true }),
+    physical("Rope", "gear", 4, { containerId: "Backpack", stacking: { type: "stack", quantity: 4 } }),
+    physical("Pouch", "container", 0.5, { ...container({ weight: null, carryingUnits: null }), containerId: "Backpack" }),
+    physical("Coins", "gear", 0.25, { containerId: "Pouch", stacking: { type: "individual" } }),
+    physical("Knife", "weapon", 1, { ammunition: { type: "none" } }),
+  ];
+}
+
+test("Containers list root Containers, expand into contents at depth, and stored Items leave the type tables", async ({ page }) => {
+  await page.setContent(renderInventory({ items: containerItems() }));
+  const containers = page.getByRole("region", { name: "Containers" });
+  await expect(containers.locator("thead th")).toHaveText(["Containers", "Units", "Carried", "Equipped", "Weight", "Felt Weight", ""]);
+  await expect(containers.locator('thead [data-action="createOwnedItem"]')).toHaveAttribute("data-type", "container");
+  // Collapsed: only the root Container, weighing itself and everything in it.
+  await expect(containers.locator("tbody tr")).toHaveCount(1);
+  const pack = containers.locator('[data-item-row="Backpack"]');
+  await expect(pack.locator('[data-action="toggleContainerExpanded"]')).toHaveAttribute("aria-expanded", "false");
+  await expect(pack.locator('[data-action="toggleContainerExpanded"]')).toHaveAttribute("aria-label", "Show Contents: Backpack");
+  await expect(pack.locator(".dense-table-value").nth(1)).toHaveText("6.75 kgs");
+  // Rope ×4 at 1 Unit each, plus the Pouch's 1, against a limit of 2.
+  await expect(pack.locator("[data-over-capacity]")).toHaveCount(1);
+  await expect(pack.locator('[data-action="toggleItemEquipped"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(pack).toHaveAttribute("data-drop-container", "Backpack");
+  // Stored Items aren't repeated at the top level; root ones are.
+  await expect(page.getByRole("region", { name: "Gear" })).toContainText("No Gear recorded yet.");
+  await expect(page.getByRole("region", { name: "Weapons" }).locator('[data-item-row="Knife"]')).toHaveCount(1);
+  // The whole tab is a drop zone for the root.
+  await expect(page.locator('section[data-tab="inventory"]')).toHaveAttribute("data-drop-container", "");
+
+  await page.setContent(renderInventory({ items: containerItems(), expanded: ["Backpack", "Pouch"] }));
+  const rows = page.getByRole("region", { name: "Containers" }).locator("tbody tr");
+  await expect(rows).toHaveText([/Backpack/, /Pouch/, /Coins/, /Rope/]);
+  await expect(rows.nth(2)).toHaveAttribute("data-depth", "2");
+  await expect(rows.nth(2)).toHaveAttribute("data-drop-container", "Pouch");
+  const rope = rows.nth(3);
+  await expect(rope.locator("[data-units]")).toHaveText("4");
+  // Carried and equipped follow the Container: no toggles, a take-out control.
+  await expect(rope.locator("[data-follows-container]")).toHaveText("Follows its Container");
+  await expect(rope.locator('[data-action="toggleItemCarried"], [data-action="toggleItemEquipped"]')).toHaveCount(0);
+  await expect(rope.locator('[data-action="takeOutItem"]')).toHaveAttribute("aria-label", "Take Out: Rope");
+  for (const action of ["editItem", "duplicateItem", "deleteItem"]) await expect(rope.locator(`[data-action="${action}"]`)).toHaveCount(1);
+  await expect(page.locator('[data-item-row="Backpack"] [data-action="takeOutItem"]')).toHaveCount(0);
+});
+
+test("the Containers hierarchy fits without overflow at representative sheet widths", async ({ page }) => {
+  await page.setContent(renderInventory({ items: containerItems(), expanded: ["Backpack", "Pouch"] }));
+  for (const width of [1000, 720, 480]) {
+    await page.setViewportSize({ width, height: 1200 });
+    const overflow = await page.getByRole("region", { name: "Containers" }).evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(overflow, `at ${width}`).toBeLessThanOrEqual(2);
+  }
 });

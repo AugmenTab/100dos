@@ -73,7 +73,8 @@ declare const Actor: {
 };
 
 declare const Item: {
-  create(data: object): Promise<E2EItemDocument | undefined>;
+  create(data: object, operation?: object): Promise<E2EItemDocument | undefined>;
+  createDocuments(data: object[], operation?: object): Promise<E2EItemDocument[]>;
 };
 
 declare function fromUuid(uuid: string): Promise<{ delete(): Promise<unknown> } | null>;
@@ -122,10 +123,34 @@ interface E2EInventoryApi {
   };
 }
 
+// A collection an Item can live in, as the system addresses it.
+type E2ECollectionRef = { kind: "actor"; actor: E2EActorDocument } | { kind: "world" } | { kind: "pack"; pack: string };
+
+// The system's Container operations (game.dos100.containers).
+interface E2EContainersApi {
+  copyTree(source: E2EItemDocument, destination: E2ECollectionRef, request: { containerId: string | null }): Promise<E2EItemDocument | null>;
+  duplicateTree(item: E2EItemDocument): Promise<E2EItemDocument | null>;
+  moveToContainer(item: E2EItemDocument, containerId: string | null): Promise<boolean>;
+  takeOutOneLevel(item: E2EItemDocument): Promise<boolean>;
+  deleteContainer(item: E2EItemDocument): Promise<boolean>;
+}
+
+interface E2ECompendium {
+  readonly collection: string;
+  readonly index: { size: number };
+  getDocuments(query?: object): Promise<E2EItemDocument[]>;
+  deleteCompendium(): Promise<unknown>;
+}
+
+declare const CompendiumCollection: {
+  createCompendium(metadata: { label: string; type: "Item" }): Promise<E2ECompendium>;
+};
+
 declare const game: {
   ready: boolean;
   system: { id: string };
-  dos100: { inventory: E2EInventoryApi };
+  dos100: { inventory: E2EInventoryApi; containers: E2EContainersApi };
+  packs: { get(id: string): E2ECompendium | undefined };
   user?: { id: string; isGM: boolean; name: string };
   users: E2EUserDocument[];
   actors: {
@@ -136,6 +161,7 @@ declare const game: {
   items: {
     filter(fn: (item: E2EItemDocument) => boolean): E2EItemDocument[];
     getName(name: string): E2EItemDocument | undefined;
+    get(id: string): E2EItemDocument | undefined;
   };
   combats: {
     filter(fn: (combat: E2ECombatDocument) => boolean): E2ECombatDocument[];

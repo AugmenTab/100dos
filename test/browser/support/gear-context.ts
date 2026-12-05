@@ -61,6 +61,8 @@ export function buildGearContext(system: GearData, activeTab: GearTab = "details
     isPhysical: true,
     nameClass: physical.exhausted ? "depleted" : "",
     ...physical,
+    stored: false,
+    equipUnavailable: physical.exhausted,
     usagePeriods: sharedUsagePeriods(system.stacking.type === "stack"),
     singleUseAvailable: physical.quantity?.value ?? 0,
     typeDetailsPartial: "systems/100dos/templates/items/gear-details-fields.hbs",

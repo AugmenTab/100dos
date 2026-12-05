@@ -51,6 +51,9 @@ import {
 } from "./inventory/executor.js";
 import * as planners from "./inventory/planners.js";
 import { snapshotAmmunition } from "./items/ammunition-snapshot.js";
+import { copyTree, deleteContainer, duplicateTree, moveToContainer, takeOutOneLevel } from "./items/container-operations.js";
+
+const containerOperations = { copyTree, deleteContainer, duplicateTree, moveToContainer, takeOutOneLevel };
 
 // The system's public surface on `game.dos100`, for macros and tests.
 // Future registries: setting profiles, change targets, formula helpers, etc.
@@ -65,6 +68,8 @@ interface Dos100System {
     // Seams for reproducing concurrency under test; not for play.
     testing: { setExecutorMode: typeof setExecutorMode; setExecutorUser: typeof setExecutorUser; setCommitBarrier: typeof setCommitBarrier };
   };
+  // Container operations, as the sheets run them (see container-operations.ts).
+  containers: typeof containerOperations;
 }
 
 declare global {
@@ -273,6 +278,7 @@ Hooks.once("init", (): void => {
       snapshot: snapshotAmmunition,
       testing: { setExecutorMode, setExecutorUser, setCommitBarrier },
     },
+    containers: containerOperations,
   };
 });
 
