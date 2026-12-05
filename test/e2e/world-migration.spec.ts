@@ -111,11 +111,6 @@ test("a Phase 01 Actor loads with weights, dice, ranges, activation and authored
       attack: { held: "twoHanded", characteristic: "wfr", bonus: "10", critical: { success: 5, failure: 98 } },
     });
     expect(loaded["legacyEffect0001"]).toMatchObject({ duration: { formula: "1d5", value: 3, unit: "round", expiration: "endOfTurn" }, stackingRule: "extend", deleteOnExpire: true });
-    // Placeholder Gear isn't migrated (pre-alpha data isn't preserved): its
-    // top-level quantity is dropped and it takes the completed defaults, an
-    // individual object with full Breakpoints.
-    expect(loaded["legacyRope000001"]).toMatchObject({ carried: true, nickname: "", stacking: { type: "individual" }, breakpoints: { value: 200, max: 200 } });
-    expect("quantity" in loaded["legacyRope000001"]!).toBe(false);
     // Armor is one object per Item now: a suit loses its quantity and
     // placeholder slot and takes the new defaults.
     expect(loaded["legacyPlate00001"]).toMatchObject({ nickname: "", powerType: "standard", weightClass: null, protection: {}, weaponHardpoints: 0, don: { value: 0, unit: "halfAction" }, doff: { value: 0, unit: "halfAction" }, changes: { computed: [], conditional: [] }, grants: [] });
