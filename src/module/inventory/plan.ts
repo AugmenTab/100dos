@@ -17,6 +17,8 @@ export type OperationKind =
   | "fill"
   | "drain"
   | "unloadAndDelete"
+  | "copyTree"
+  | "deleteContainer"
   | "reversal"
   | "compensation";
 

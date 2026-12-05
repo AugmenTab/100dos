@@ -158,7 +158,8 @@ declare class Item {
   readonly img: string;
   readonly system: object;
   // Set by Foundry's Duplicate (clone with addSource) to the original's uuid.
-  readonly _stats: { duplicateSource: string | null };
+  // compendiumSource: set when made from a compendium entry (import, drop).
+  readonly _stats: { duplicateSource: string | null; compendiumSource?: string | null };
   readonly actor: Actor | null;
   readonly sheet: { render(force?: boolean): unknown } | null;
   prepareData(): void;
@@ -359,6 +360,31 @@ declare namespace foundry {
     }
   }
   namespace applications {
+    // Every open ApplicationV2, by id.
+    const instances: Map<string, api.ApplicationV2>;
+    namespace sidebar {
+      // A node of a directory's folder tree; entries are documents, or a
+      // compendium's index entries.
+      interface DirectoryTreeNode {
+        root: boolean;
+        folder: unknown;
+        depth: number;
+        visible: boolean;
+        children: DirectoryTreeNode[];
+        entries: { _id?: string; id?: string }[];
+      }
+      class DocumentDirectory extends api.ApplicationV2 {
+        readonly collection: unknown;
+        _prepareDirectoryContext(context: Record<string, unknown>, options: Record<string, unknown>): Promise<void>;
+        _createDroppedEntry(entry: Item, updates?: Record<string, unknown>): Promise<Item>;
+      }
+      namespace tabs {
+        class ItemDirectory extends DocumentDirectory {}
+      }
+      namespace apps {
+        class Compendium extends DocumentDirectory {}
+      }
+    }
     namespace ux {
       class FormDataExtended extends FormData {
         object: Record<string, unknown>;

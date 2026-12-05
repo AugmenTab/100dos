@@ -39,8 +39,10 @@ import { EXCLUSIVE_ITEM_TYPES, exclusiveActivationUpdates, selectedItemId } from
 import { displayName } from "../../display-name.js";
 import { runInventoryOperation } from "../../inventory/actor-inventory.js";
 import { planUnloadAndDelete } from "../../inventory/planners.js";
-import { type WeaponAmmunition, installedMagazineId } from "../../items/weapon-ammunition.js";
+import { type WeaponAmmunition } from "../../items/weapon-ammunition.js";
 import { independentItemCopy } from "../../items/grant-relationships.js";
+import { PHYSICAL_ITEM_TYPES } from "../../items/physical-item.js";
+import { deleteContainer, duplicateTree, hasTreeToCopy, moveToContainer, placeDroppedItem, takeOutOneLevel } from "../../items/container-operations.js";
 import { ammunitionRows, armorRows, duplicateData, gearRows, magazineRows, storedContentsAtRisk, weaponRows } from "./weapon-inventory-context.js";
 import { type GearStacking, adjustedQuantity } from "../../items/gear-stacking.js";
 
@@ -179,6 +181,7 @@ export class PcActorSheet extends Dos100ActorSheet {
       editItem: PcActorSheet.prototype.onEditItem,
       duplicateItem: PcActorSheet.prototype.onDuplicateItem,
       deleteItem: PcActorSheet.prototype.onDeleteItem,
+      takeOutItem: PcActorSheet.prototype.onTakeOutItem,
       createEffect: PcActorSheet.prototype.onCreateEffect,
       adjustQuantity: PcActorSheet.prototype.onAdjustQuantity,
     },
@@ -949,6 +952,13 @@ export class PcActorSheet extends Dos100ActorSheet {
     item?.sheet?.render(true);
   }
 
+  // Takes a stored Item out of its Container, one level outward.
+  private async onTakeOutItem(event: PointerEvent, target: HTMLElement): Promise<void> {
+    const itemId = target.dataset.itemId;
+    const item = itemId ? this.actor.items.get(itemId) : undefined;
+    if (item) await takeOutOneLevel(item);
+  }
+
   // A duplicate never duplicates owned ammunition: a Magazine copy starts
   // empty, and a Weapon copy reconciles its own Magazine link (a copied
   // internal-storage Weapon gets a fresh, empty internal Magazine). Nor
@@ -957,6 +967,12 @@ export class PcActorSheet extends Dos100ActorSheet {
     const itemId = target.dataset.itemId;
     const item = itemId ? this.actor.items.get(itemId) : undefined;
     if (!item) return;
+    // A populated Container duplicates whole, contents and all, as
+    // independent copies beside the original (see duplicateTree).
+    if (item.type === "container" && hasTreeToCopy(item)) {
+      await duplicateTree(item);
+      return;
+    }
     const copyName = game.i18n.format("DOCUMENT.CopyOf", { name: item.name });
     await this.actor.createEmbeddedDocuments("Item", [duplicateData(item.type, item.toObject() as Record<string, unknown>, copyName, item.uuid, game.system.id)]);
   }
@@ -967,6 +983,12 @@ export class PcActorSheet extends Dos100ActorSheet {
     const itemId = target.dataset.itemId;
     const item = itemId ? this.actor.items.get(itemId) : undefined;
     if (!item) return;
+    // A Container's contents move out one level as it goes, in the same
+    // operation; nothing it held is deleted.
+    if (item.type === "container") {
+      await deleteContainer(item);
+      return;
+    }
     const risk = storedContentsAtRisk(item, Array.from(this.actor.items));
     if (!risk) {
       await item.delete();
@@ -1017,31 +1039,36 @@ export class PcActorSheet extends Dos100ActorSheet {
     await item.update({ "system.quantity": Math.max(0, quantity + delta) });
   }
 
-  // A Weapon dropped from another Actor brings the Magazine it holds —
-  // its locked internal one, or an installed detachable one — in one
-  // creation, with fresh ids and the link pointing at the copy. A locked
-  // internal Magazine can't be dropped on its own.
-  private async _onDropWeaponOrMagazine(item: Item): Promise<boolean> {
-    const source = item.parent;
-    if (!source) return false;
-    if (item.type === "magazine") {
-      if ((item as Dos100Item).holdingWeapon && ((item as Dos100Item).holdingWeapon!.system as { ammunition: WeaponAmmunition }).ammunition.type === "internal") {
-        ui.notifications?.warn(game.i18n.localize("DOS100.magazine.errors.copyInternal"));
-        return true;
-      }
-      return false;
+  // The Container a drop is aimed at: a Container row (or a row inside
+  // one) names its Container, the rest of the Inventory names the root
+  // (""). Undefined outside the Inventory.
+  private dropContainerId(event: DragEvent): string | null | undefined {
+    const zone = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-drop-container]");
+    if (!zone) return undefined;
+    return zone.dataset.dropContainer || null;
+  }
+
+  // A physical Item dropped on the sheet. From this Actor: dropped into a
+  // Container (or onto the Inventory, out of one) it moves there, keeping
+  // everything about it; otherwise core sorts it. From anywhere else
+  // (another Actor, the world, a compendium): it is copied with everything
+  // stored or installed in it, as new independent Items with fresh ids and
+  // remapped links (see copyTree), at the Container it was dropped on. A
+  // locked internal Magazine can't be dropped on its own.
+  private async _onDropPhysical(event: DragEvent, item: Item): Promise<Item | null> {
+    const containerId = this.dropContainerId(event);
+    if (item.parent?.uuid === this.actor.uuid) {
+      const current = (item.system as { containerId?: string | null }).containerId ?? null;
+      if (containerId === undefined || containerId === current) return super._onDropItem(event, item);
+      await moveToContainer(item, containerId);
+      return null;
     }
-    const ammunition = (item.system as { ammunition: WeaponAmmunition }).ammunition;
-    const magazineId = installedMagazineId(ammunition);
-    const magazine = magazineId ? source.items.get(magazineId) : undefined;
-    if (!magazine) return false;
-    const weaponData = independentItemCopy(item.toObject() as Record<string, unknown>, game.system.id);
-    const magazineData = independentItemCopy(magazine.toObject() as Record<string, unknown>, game.system.id);
-    weaponData["_id"] = foundry.utils.randomID();
-    magazineData["_id"] = foundry.utils.randomID();
-    foundry.utils.setProperty(weaponData, "system.ammunition.magazineId", magazineData["_id"]);
-    await this.actor.createEmbeddedDocuments("Item", [magazineData, weaponData], { keepId: true });
-    return true;
+    const holder = item.type === "magazine" ? (item as Dos100Item).holdingWeapon : null;
+    if (holder && (holder.system as { ammunition: WeaponAmmunition }).ammunition.type === "internal") {
+      ui.notifications?.warn(game.i18n.localize("DOS100.magazine.errors.copyInternal"));
+      return null;
+    }
+    return placeDroppedItem(item, { kind: "actor", actor: this.actor }, containerId ?? null);
   }
 
   // Hooks in below core's _onDrop, so its dropActorSheetData hook still
@@ -1051,6 +1078,7 @@ export class PcActorSheet extends Dos100ActorSheet {
   // this Actor, which core treats as a sort rather than a copy, so
   // re-dropping an owned Race never charges XP again) — goes through super.
   override async _onDropItem(event: DragEvent, item: Item): Promise<Item | null> {
+    if (this.actor.isOwner && PHYSICAL_ITEM_TYPES.has(item.type)) return this._onDropPhysical(event, item);
     if (!this.actor.isOwner || item.parent?.uuid === this.actor.uuid) return super._onDropItem(event, item);
     if (XP_ACQUIRED_ITEM_TYPES.has(item.type)) {
       await this._onDropXpItem(item as Dos100Item);
@@ -1063,10 +1091,6 @@ export class PcActorSheet extends Dos100ActorSheet {
       case "education":
         await this._onDropEducation(item);
         return null;
-      case "weapon":
-      case "magazine":
-        if (await this._onDropWeaponOrMagazine(item)) return null;
-        return super._onDropItem(event, item);
       default:
         return super._onDropItem(event, item);
     }

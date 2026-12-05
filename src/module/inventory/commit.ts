@@ -1,22 +1,33 @@
-import { DELETE_INTERNAL_MAGAZINE } from "../documents/item.js";
+import { CONTENTS_RELEASED, DELETE_INTERNAL_MAGAZINE, TREE_COPY } from "../documents/item.js";
+import { type ItemCollectionRef, canModifyCollection, collectionDocument, operationTarget } from "../items/item-collection.js";
 import { executePlan } from "./execute.js";
 import { type InventoryPlan, type OperationRecord, type PlanResult, planErr } from "./plan.js";
 
 // Paths holding a discriminated union or a keyed table, which must be
 // replaced whole: a deep merge would leave the previous variant's fields
 // (or removed snapshots) behind.
-const REPLACED_PATHS = new Set(["system.storage", "system.ammunition"]);
+const REPLACED_PATHS = new Set(["system.storage", "system.ammunition", "system.weightBehavior"]);
 
-function batchOperations(actor: Actor, plan: InventoryPlan): object[] {
+// The batch for a plan on one collection: `target` addresses an Actor's
+// Items (`parent`), a compendium (`pack`), or the world (neither).
+function batchOperations(target: { parent?: Actor; pack?: string }, plan: InventoryPlan): object[] {
   const operations: object[] = [];
   if (plan.creates.length > 0) {
-    operations.push({ action: "create", documentName: "Item", parent: actor, keepId: true, data: plan.creates.map((c) => ({ ...c.data, _id: c._id })) });
+    operations.push({
+      action: "create",
+      documentName: "Item",
+      ...target,
+      keepId: true,
+      data: plan.creates.map((c) => ({ ...c.data, _id: c._id })),
+      // A copied tree is complete: its Containers don't copy contents again.
+      ...(plan.kind === "copyTree" ? { [TREE_COPY]: true } : {}),
+    });
   }
   if (plan.updates.length > 0) {
     operations.push({
       action: "update",
       documentName: "Item",
-      parent: actor,
+      ...target,
       updates: plan.updates.map(({ _id, set }) => ({
         _id,
         ...Object.fromEntries(
@@ -29,11 +40,13 @@ function batchOperations(actor: Actor, plan: InventoryPlan): object[] {
     operations.push({
       action: "delete",
       documentName: "Item",
-      parent: actor,
+      ...target,
       ids: plan.deletes.map((d) => d._id),
       // Unload & Delete removes a Weapon together with its locked
       // internal Magazine, which may otherwise only go with its Weapon.
       ...(plan.kind === "unloadAndDelete" ? { [DELETE_INTERNAL_MAGAZINE]: true } : {}),
+      // The same batch already moved the Container's contents out.
+      ...(plan.kind === "deleteContainer" ? { [CONTENTS_RELEASED]: true } : {}),
     });
   }
   return operations;
@@ -73,7 +86,7 @@ export function commitPlan(actor: Actor, plan: InventoryPlan, label: string): Pr
     executePlan(plan, { actorId: actor.id, label }, {
       lookup: (id) => actor.items.get(id)?.toObject(),
       apply: async (next) => {
-        const operations = batchOperations(actor, next);
+        const operations = batchOperations({ parent: actor }, next);
         if (operations.length > 0) await foundry.documents.modifyBatch(operations);
       },
       newId: () => foundry.utils.randomID(),
@@ -81,4 +94,24 @@ export function commitPlan(actor: Actor, plan: InventoryPlan, label: string): Pr
       ...(barrier ? { beforeApply: barrier } : {}),
     }),
   );
+}
+
+// The narrow adaptation of the executor for Items outside any Actor (the
+// world's Items, a compendium): the same expectation check, single batch,
+// read-back and compensation, run on this client. There is no Actor to
+// serialize on or route to a GM, so world and compendium plans from two
+// clients aren't serialized against each other; their expectations still
+// refuse a plan made against state that has since changed.
+export function commitCollectionPlan(ref: Exclude<ItemCollectionRef, { kind: "actor" }>, plan: InventoryPlan, label: string): Promise<PlanResult<OperationRecord>> {
+  if (!canModifyCollection(ref)) return Promise.resolve(planErr("permission"));
+  const target = operationTarget(ref);
+  return executePlan(plan, { actorId: ref.kind === "pack" ? ref.pack : "world", label }, {
+    lookup: (id) => collectionDocument(ref, id)?.toObject(),
+    apply: async (next) => {
+      const operations = batchOperations(target, next);
+      if (operations.length > 0) await foundry.documents.modifyBatch(operations);
+    },
+    newId: () => foundry.utils.randomID(),
+    now: () => Date.now(),
+  });
 }

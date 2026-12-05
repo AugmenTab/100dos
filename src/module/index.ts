@@ -27,6 +27,8 @@ import { WeaponDataModel } from "./items/weapon.js";
 import { MagazineDataModel } from "./items/magazine.js";
 import { ContainerDataModel } from "./items/container.js";
 import { registerContainmentIndexFields } from "./items/item-collection.js";
+import { registerContainerHooks } from "./items/container-hooks.js";
+import { registerContainerCompendiums, registerContainerDirectory } from "./items/container-directory.js";
 import { WeaponItemSheet } from "./sheets/items/weapon-sheet.js";
 import { MagazineItemSheet } from "./sheets/items/magazine-sheet.js";
 import { SkillDataModel } from "./items/skill.js";
@@ -190,6 +192,8 @@ Hooks.once("init", (): void => {
   CONFIG.Item.dataModels["magazine"] = MagazineDataModel;
   CONFIG.Item.dataModels["container"] = ContainerDataModel;
   registerContainmentIndexFields();
+  registerContainerHooks();
+  registerContainerDirectory();
   CONFIG.Item.dataModels["skill"] = SkillDataModel;
   CONFIG.Item.dataModels["education"] = EducationDataModel;
   CONFIG.Item.dataModels["template"] = TemplateDataModel;
@@ -265,6 +269,7 @@ Hooks.once("init", (): void => {
 });
 
 Hooks.once("setup", (): void => {
+  registerContainerCompendiums();
   debug("Setup complete");
 });
 
