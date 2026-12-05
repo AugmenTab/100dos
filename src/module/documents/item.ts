@@ -7,7 +7,9 @@ import { displayName } from "../display-name.js";
 import { CHARACTERISTIC_IDS } from "../characteristic.js";
 import { uniqueIdentifier } from "../identifier.js";
 import { EXCLUSIVE_ITEM_TYPES, exclusiveActivationUpdates } from "../exclusive-activation.js";
-import { activationPath, activationState } from "../items/physical-item.js";
+import { PHYSICAL_ITEM_TYPES, activationPath, activationState } from "../items/physical-item.js";
+import { CONTAINMENT_REFUSALS, type ContainmentItem, containmentGraph, containmentRefusal, immediateContainer } from "../items/containment.js";
+import { type ItemCollectionRef, collectionDocuments, collectionItems, collectionRef, operationTarget } from "../items/item-collection.js";
 import { magazineJointErrors, type MagazineData } from "../items/magazine.js";
 import { reloadTimeErrors } from "../items/reload-time.js";
 import { hasGrantRelationships, independentItemCopy, isReciprocalGrant, ownedGrantIds } from "../items/grant-relationships.js";
@@ -23,6 +25,30 @@ import {
 // Deletion option that lets a locked internal Magazine be deleted: only
 // its Weapon's own deletion passes it.
 export const DELETE_INTERNAL_MAGAZINE = "dos100DeleteInternalMagazine";
+
+// Deletion option saying a Container's contents were already moved out in
+// the same planned operation, so its own deletion needn't release them.
+export const CONTENTS_RELEASED = "dos100ContentsReleased";
+
+// Creation option saying the documents are a whole copied Container tree,
+// already complete, so a created Container doesn't copy its source's
+// contents again (see Dos100Item._copySourceContents).
+export const TREE_COPY = "dos100TreeCopy";
+
+function storedContainerId(system: unknown): string | null {
+  const id = (system as { containerId?: unknown } | null)?.containerId;
+  return typeof id === "string" && id !== "" ? id : null;
+}
+
+function itemView(item: Item): ContainmentItem {
+  return { id: item.id, type: item.type, name: item.name, img: item.img, system: item.system };
+}
+
+function operationCollection(operation: { parent?: Actor | null; pack?: string | null }): ItemCollectionRef {
+  if (operation.parent) return { kind: "actor", actor: operation.parent };
+  if (operation.pack) return { kind: "pack", pack: operation.pack };
+  return { kind: "world" };
+}
 
 // Character-composition Item types: built on the shared BaseItemData
 // (Changes, child links, activation) without Actions, and not themselves
@@ -164,10 +190,11 @@ export class Dos100Item extends Item {
   // e.g. "Str" must not seed one.
   protected static override async _preCreateOperation(
     documents: Item[],
-    operation: { parent?: Actor | null },
+    operation: { parent?: Actor | null; pack?: string | null; keepId?: boolean },
     user: unknown,
   ): Promise<boolean | void> {
     if ((await super._preCreateOperation(documents, operation, user)) === false) return false;
+    Dos100Item._sanitizeContainment(documents, operation);
     const taken = new Set<string>([
       ...CHARACTERISTIC_IDS,
       ...(operation.parent?.items ?? ([] as Item[]))
@@ -187,6 +214,29 @@ export class Dos100Item extends Item {
       const slug = uniqueIdentifier(toCamelCase(document.name ?? ""), taken);
       taken.add(slug);
       document.updateSource({ "system.identifier": slug });
+    }
+  }
+
+  // A created Item's containment reference must name a Container of the
+  // collection it is created in: one already there, or (when the creation
+  // keeps its ids, as a copied Container tree does) one created with it.
+  // Anything else — a reference into the collection it was copied from, a
+  // loop, an installed Magazine's own reference — is cleared, so the Item
+  // lands at the root. A stored Item is not equipped.
+  private static _sanitizeContainment(documents: Item[], operation: { parent?: Actor | null; pack?: string | null; keepId?: boolean }): void {
+    const physical = documents.filter((document) => PHYSICAL_ITEM_TYPES.has(document.type));
+    if (!physical.some((document) => storedContainerId(document.system) !== null)) return;
+    const existing = collectionItems(operationCollection(operation));
+    const batch = operation.keepId ? physical.filter((document) => !!document.id).map(itemView) : [];
+    const graph = containmentGraph([...existing, ...batch]);
+    for (const document of physical) {
+      const target = storedContainerId(document.system);
+      if (target === null) continue;
+      const valid = operation.keepId && document.id
+        ? immediateContainer(graph, document.id) === target && !graph.holder.has(document.id)
+        : graph.items.get(target)?.type === "container" && existing.some((item) => item.id === target);
+      if (!valid) document.updateSource({ "system.containerId": null });
+      else if ((document.system as { equipped?: boolean }).equipped) document.updateSource({ "system.equipped": false });
     }
   }
 
@@ -240,6 +290,7 @@ export class Dos100Item extends Item {
   // and Caliber against contents are joint validation; see validateJoint.)
   protected override async _preUpdate(changes: Record<string, unknown>, options: object, user: unknown): Promise<boolean | void> {
     if ((await super._preUpdate(changes, options, user)) === false) return false;
+    if (PHYSICAL_ITEM_TYPES.has(this.type) && this._preUpdateContainment(changes) === false) return false;
     if (this.type === "gear") return this._preUpdateGear(changes);
     if (this.type !== "magazine") return;
     const next = foundry.utils.getProperty(changes, "system.storage") as AmmunitionStorage | undefined;
@@ -249,6 +300,43 @@ export class Dos100Item extends Item {
       ui.notifications?.warn(game.i18n.localize(reason));
       return false;
     }
+  }
+
+  // Containment rules, however the update arrives (a sheet, a drop, the
+  // Inventory, a macro). `changes` is already expanded.
+  //   - A new Container must be a Container of this Item's own collection,
+  //     not the Item itself or anything inside it (see containmentRefusal).
+  //   - An installed Magazine goes wherever its Weapon goes: its own
+  //     reference may only be cleared, or match its Weapon's Container.
+  //   - A stored Item isn't equipped: moving one in unequips it in the same
+  //     write (its granted children follow), and equipping one is refused.
+  private _preUpdateContainment(changes: Record<string, unknown>): boolean | void {
+    const system = this.system as { containerId: string | null; equipped: boolean };
+    const containerChange = foundry.utils.getProperty(changes, "system.containerId");
+    const equippedChange = foundry.utils.getProperty(changes, "system.equipped");
+    const moving = containerChange !== undefined && (containerChange || null) !== system.containerId;
+    if (!moving && equippedChange !== true) return;
+    const name = displayName(this);
+    const graph = containmentGraph(collectionItems(collectionRef(this)));
+    const next = moving ? ((containerChange as string | null) || null) : immediateContainer(graph, this.id);
+    if (moving) {
+      const holderId = graph.holder.get(this.id);
+      const refusal = holderId
+        ? next === null || next === immediateContainer(graph, holderId) ? null : "installed"
+        : containmentRefusal(graph, this.id, next);
+      if (refusal) {
+        const destination = next ? (graph.items.get(next)?.name ?? next) : "";
+        ui.notifications?.warn(game.i18n.format(CONTAINMENT_REFUSALS[refusal], { name, destination }));
+        return false;
+      }
+    }
+    const stored = next !== null || (graph.holder.has(this.id) && immediateContainer(graph, this.id) !== null);
+    if (!stored) return;
+    if (equippedChange === true) {
+      ui.notifications?.warn(game.i18n.format("DOS100.container.errors.equipContained", { name }));
+      return false;
+    }
+    if (system.equipped) foundry.utils.setProperty(changes, "system.equipped", false);
   }
 
   // Gear's identity and exhaustion rules, however the update arrives (the
@@ -292,12 +380,53 @@ export class Dos100Item extends Item {
   // its Weapon.
   protected override async _preDelete(options: Record<string, unknown>, user: unknown): Promise<boolean | void> {
     if ((await super._preDelete(options, user)) === false) return false;
+    if (this.type === "container" && options[CONTENTS_RELEASED] !== true) return this._releaseContents();
     if (this.type !== "magazine" || !this.actor || options[DELETE_INTERNAL_MAGAZINE] === true) return;
     const holder = this.holdingWeapon;
     if (holder && (holder.system as { ammunition: WeaponAmmunition }).ammunition.type === "internal") {
       ui.notifications?.warn(game.i18n.localize("DOS100.magazine.errors.deleteInternal"));
       return false;
     }
+  }
+
+  // Deleting a Container never deletes what it holds: its immediate
+  // contents move out one level (into its own Container, or the
+  // collection's root) before it goes, and nested Containers keep their
+  // contents. However the deletion was asked for (a sheet, the directory,
+  // a macro), the release is written and read back first; if any of it
+  // didn't land, what did is put back and the Container is kept, so no
+  // Item is lost and no false success is reported. Returns false to keep
+  // the Container.
+  private async _releaseContents(): Promise<boolean | void> {
+    const ref = collectionRef(this);
+    const items = collectionItems(ref);
+    const childIds = items.filter((item) => PHYSICAL_ITEM_TYPES.has(item.type) && item.id !== this.id && storedContainerId(item.system) === this.id).map((item) => item.id);
+    if (childIds.length === 0) return;
+    const graph = containmentGraph(items);
+    const outer = immediateContainer(graph, this.id);
+    // An installed Magazine's stale reference is simply cleared: it follows its Weapon.
+    const destination = (id: string): string | null => (graph.holder.has(id) ? null : outer);
+    // Loaded first, so a compendium's documents can be read back.
+    await collectionDocuments(ref, childIds);
+    const target = operationTarget(ref);
+    const landed = async (): Promise<string[]> =>
+      (await collectionDocuments(ref, childIds)).filter((item) => storedContainerId(item.system) === destination(item.id)).map((item) => item.id);
+    try {
+      await Item.implementation.updateDocuments(childIds.map((_id) => ({ _id, "system.containerId": destination(_id) })), target);
+    } catch {
+      // Judged by the read-back.
+    }
+    const moved = await landed();
+    if (moved.length === childIds.length) return;
+    if (moved.length > 0) {
+      try {
+        await Item.implementation.updateDocuments(moved.map((_id) => ({ _id, "system.containerId": this.id })), target);
+      } catch {
+        // The Items stay reachable either way: at worst, one level out.
+      }
+    }
+    ui.notifications?.warn(game.i18n.format("DOS100.container.errors.releaseFailed", { name: displayName(this) }));
+    return false;
   }
 
   protected override _onUpdate(data: object, options: object, userId: string): void {

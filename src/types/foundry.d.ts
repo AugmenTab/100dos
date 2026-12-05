@@ -172,7 +172,7 @@ declare class Item {
   updateSource(changes: Record<string, unknown>, options?: { recursive?: boolean }): object;
   protected static _preCreateOperation(
     documents: Item[],
-    operation: { parent?: Actor | null },
+    operation: { parent?: Actor | null; pack?: string | null; keepId?: boolean },
     user: unknown,
   ): Promise<boolean | void>;
   protected _preCreate(data: Record<string, unknown>, options: object, user: unknown): Promise<boolean | void>;
@@ -185,6 +185,46 @@ declare class Item {
   static validateJoint(data: Record<string, unknown>): void;
   // The compendium this Item lives in, if any.
   readonly pack: string | null;
+  // The world collection, compendium or Actor collection holding it.
+  readonly collection: unknown;
+  readonly isOwner: boolean;
+  static canUserCreate(user: User): boolean;
+  // Batch operations on one collection: an Actor's (`parent`), a
+  // compendium's (`pack`), or the world's (neither). Each is one database
+  // operation, applied atomically by the server.
+  static createDocuments(data: object[], operation?: { parent?: Actor | null; pack?: string | null; keepId?: boolean } & Record<string, unknown>): Promise<Item[]>;
+  static updateDocuments(updates: object[], operation?: { parent?: Actor | null; pack?: string | null } & Record<string, unknown>): Promise<Item[]>;
+  static deleteDocuments(ids: string[], operation?: { parent?: Actor | null; pack?: string | null } & Record<string, unknown>): Promise<Item[]>;
+  static get implementation(): typeof Item;
+}
+
+// An index entry of a compendium document: its id, name, type and image,
+// plus any configured index fields (CONFIG.Item.compendiumIndexFields),
+// nested as in the document's data.
+interface CompendiumIndexEntry {
+  _id: string;
+  uuid: string;
+  name?: string;
+  type?: string;
+  img?: string;
+  system?: Record<string, unknown>;
+  folder?: string | null;
+}
+
+declare class CompendiumCollection implements Iterable<Item> {
+  readonly collection: string;
+  readonly documentName: string;
+  readonly locked: boolean;
+  readonly index: Collection<CompendiumIndexEntry> & { readonly size: number };
+  // The documents loaded so far.
+  readonly contents: Item[];
+  get(id: string): Item | undefined;
+  getIndex(options?: { fields?: string[] }): Promise<Collection<CompendiumIndexEntry>>;
+  getDocument(id: string): Promise<Item | undefined>;
+  getDocuments(query?: Record<string, unknown>): Promise<Item[]>;
+  testUserPermission(user: User, permission: "NONE" | "LIMITED" | "OBSERVER" | "OWNER"): boolean;
+  [Symbol.iterator](): Iterator<Item>;
+  applicationClass: unknown;
 }
 
 declare const CONFIG: {
@@ -195,7 +235,10 @@ declare const CONFIG: {
   Item: {
     documentClass: typeof Item;
     dataModels: Record<string, typeof foundry.abstract.TypeDataModel>;
+    // Extra fields kept in every Item compendium's index.
+    compendiumIndexFields: string[];
   };
+  ui: Record<string, unknown>;
   statusEffects: { id: string; name: string; img: string }[];
   // Handlers for User#query, by name; `user` is the querying User.
   queries: Record<string, (data: unknown, context: { user: User; timeout?: number }) => Promise<unknown>>;

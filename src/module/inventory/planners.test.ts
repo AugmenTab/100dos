@@ -259,4 +259,25 @@ describe("installation", () => {
     const empty = view({ magazines: [m1, m2], weapons: [weapon("w", detachable(null))] });
     expect(ok(planSwap(empty, "w", "m2")).kind).toBe("install");
   });
+
+  it("makes an installed Magazine follow its Weapon, and ejects it at the Weapon's level", () => {
+    const stored = (m: typeof m1, containerId: string | null) => ({ ...m, system: { ...m.system, containerId } });
+    const inPouch = (w: ReturnType<typeof weapon>) => ({ ...w, system: { ...w.system, containerId: "pack" } });
+    // Installing a stored Magazine clears its own reference, expecting it unchanged.
+    const install = ok(planInstall(view({ magazines: [stored(m1, "pouch")], weapons: [weapon("w", detachable(null))] }), "w", "m1"));
+    expect(install.updates).toContainEqual({ _id: "m1", set: { "system.containerId": null } });
+    expect(install.expectations).toContainEqual({ _id: "m1", values: { "system.containerId": "pouch" } });
+    // Ejecting from a Weapon in a Container puts the Magazine in that Container.
+    const eject = ok(planEject(view({ magazines: [stored(m1, null)], weapons: [inPouch(weapon("w", detachable("m1")))] }), "w"));
+    expect(eject.updates).toContainEqual({ _id: "m1", set: { "system.containerId": "pack" } });
+    // A root Weapon ejects to the root, with nothing extra to write.
+    expect(ok(planEject(view({ magazines: [m1], weapons: [weapon("w", detachable("m1"))] }), "w")).updates).toHaveLength(1);
+    // A swap does both.
+    const swap = ok(planSwap(view({ magazines: [stored(m1, null), stored(m2, "pouch")], weapons: [inPouch(weapon("w", detachable("m1")))] }), "w", "m2"));
+    expect(swap.updates).toEqual([
+      { _id: "w", set: { "system.ammunition": detachable("m2") } },
+      { _id: "m1", set: { "system.containerId": "pack" } },
+      { _id: "m2", set: { "system.containerId": null } },
+    ]);
+  });
 });

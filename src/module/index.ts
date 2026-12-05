@@ -26,6 +26,7 @@ import { AmmunitionDataModel } from "./items/ammunition.js";
 import { WeaponDataModel } from "./items/weapon.js";
 import { MagazineDataModel } from "./items/magazine.js";
 import { ContainerDataModel } from "./items/container.js";
+import { registerContainmentIndexFields } from "./items/item-collection.js";
 import { WeaponItemSheet } from "./sheets/items/weapon-sheet.js";
 import { MagazineItemSheet } from "./sheets/items/magazine-sheet.js";
 import { SkillDataModel } from "./items/skill.js";
@@ -188,6 +189,7 @@ Hooks.once("init", (): void => {
   CONFIG.Item.dataModels["weapon"] = WeaponDataModel;
   CONFIG.Item.dataModels["magazine"] = MagazineDataModel;
   CONFIG.Item.dataModels["container"] = ContainerDataModel;
+  registerContainmentIndexFields();
   CONFIG.Item.dataModels["skill"] = SkillDataModel;
   CONFIG.Item.dataModels["education"] = EducationDataModel;
   CONFIG.Item.dataModels["template"] = TemplateDataModel;

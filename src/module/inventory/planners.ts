@@ -58,14 +58,14 @@ export type AmmunitionView = {
 export type MagazineView = {
   id: string;
   name: string;
-  system: { family: string; caliber: string; capacity: number; storage: AmmunitionStorage };
+  system: { family: string; caliber: string; capacity: number; storage: AmmunitionStorage; containerId?: string | null };
   source: Record<string, unknown>;
 };
 
 export type WeaponView = {
   id: string;
   name: string;
-  system: { ammunition: WeaponAmmunition };
+  system: { ammunition: WeaponAmmunition; containerId?: string | null };
   source: Record<string, unknown>;
 };
 
@@ -473,18 +473,34 @@ export function installBlocker(view: InventoryView, weaponId: string, magazineId
   return planOk({ weapon, magazine: found.value });
 }
 
-// Installs into an empty Weapon. The Magazine document, and its contents,
-// are unchanged: only the Weapon's link is written.
+// Containment follows installation: an installed Magazine is wherever its
+// Weapon is, so installing one clears its own containment reference (it
+// has no competing location), and ejecting one releases it at the
+// Weapon's immediate level (the Weapon's Container, or the root).
+function placeMagazine(plan: InventoryPlan, magazineView: MagazineView | undefined, containerId: string | null): InventoryPlan {
+  if (!magazineView) return plan;
+  const current = magazineView.system.containerId ?? null;
+  if (current === containerId) return plan;
+  return {
+    ...plan,
+    updates: [...plan.updates, { _id: magazineView.id, set: { "system.containerId": containerId } }],
+    expectations: [...plan.expectations, { _id: magazineView.id, values: { "system.containerId": current } }],
+  };
+}
+
+// Installs into an empty Weapon. The Magazine's contents are unchanged:
+// the Weapon's link is written, and the Magazine leaves any Container.
 export function planInstall(view: InventoryView, weaponId: string, magazineId: string): PlanResult {
   const check = installBlocker(view, weaponId, magazineId);
   if (!check.ok) return check;
   const { weapon, magazine: target } = check.value;
   if (weapon.system.ammunition.type !== "detachable") return planErr("notDetachable");
   if (weapon.system.ammunition.magazineId !== null) return planErr("alreadyInstalled");
-  return planOk(weaponPlan("install", weapon, { ...weapon.system.ammunition, magazineId: target.id }, linkExpectations(view, target.id)));
+  return planOk(placeMagazine(weaponPlan("install", weapon, { ...weapon.system.ammunition, magazineId: target.id }, linkExpectations(view, target.id)), target, null));
 }
 
-// Ejects to loose inventory: the Magazine stays owned, contents intact.
+// Ejects to loose inventory beside the Weapon: the Magazine stays owned,
+// contents intact.
 export function planEject(view: InventoryView, weaponId: string): PlanResult {
   const weapon = view.weapons.find((w) => w.id === weaponId);
   if (!weapon) return planErr("notFound", weaponId);
@@ -492,7 +508,8 @@ export function planEject(view: InventoryView, weaponId: string): PlanResult {
   if (ammunition.type === "internal") return planErr("internalMagazine");
   if (ammunition.type !== "detachable") return planErr("noAmmunitionStorage");
   if (ammunition.magazineId === null) return planErr("nothingInstalled");
-  return planOk(weaponPlan("eject", weapon, { ...ammunition, magazineId: null }));
+  const ejected = view.magazines.find((m) => m.id === ammunition.magazineId);
+  return planOk(placeMagazine(weaponPlan("eject", weapon, { ...ammunition, magazineId: null }), ejected, weapon.system.containerId ?? null));
 }
 
 // Ejects the current Magazine and installs another, in one write.
@@ -502,7 +519,9 @@ export function planSwap(view: InventoryView, weaponId: string, magazineId: stri
   const { weapon, magazine: target } = check.value;
   if (weapon.system.ammunition.type !== "detachable") return planErr("notDetachable");
   if (weapon.system.ammunition.magazineId === null) return planInstall(view, weaponId, magazineId);
-  return planOk(weaponPlan("swap", weapon, { ...weapon.system.ammunition, magazineId: target.id }, linkExpectations(view, target.id)));
+  const ejected = view.magazines.find((m) => m.id === (weapon.system.ammunition as { magazineId: string }).magazineId);
+  const swapped = weaponPlan("swap", weapon, { ...weapon.system.ammunition, magazineId: target.id }, linkExpectations(view, target.id));
+  return planOk(placeMagazine(placeMagazine(swapped, ejected, weapon.system.containerId ?? null), target, null));
 }
 
 // Every other Weapon must still not hold the Magazine at commit time —
