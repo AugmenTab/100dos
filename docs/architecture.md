@@ -310,10 +310,10 @@ the independently owned object's own stored state, and installing a
 component never overwrites them. *Effective* state can depend on
 relationships: an installed Magazine is physically part of its Weapon, so
 its effective carrying state follows the Weapon's, whatever its own
-`carried` says. Containers and detachable modifications will work the same
-way. The Actor derivation (a later phase) resolves effective state from
-the relationships (the Weapon's `magazineId` is authoritative); no
-effective-state field is persisted.
+`carried` says. Containers work the same way (see "Containers"), and
+detachable modifications will. The Actor derivation (a later phase)
+resolves effective state from the relationships (the Weapon's
+`magazineId` is authoritative); no effective-state field is persisted.
 
 **Unions are validated ObjectFields.** Weapon classification, Action range,
 Weapon ammunition and Magazine storage are discriminated unions whose
@@ -572,6 +572,139 @@ its own children.
 **No migration.** Pre-Phase-04 placeholder Gear stored a top-level
 `quantity`; it's pruned on load and the Item becomes an individual
 object (see "Pre-alpha development data").
+
+## Containers
+
+**Shared physical fields.** Every physical Item (Weapon, Ammunition,
+Magazine, Armor, Gear, Container) has `containerId` (nullable, default
+null: the collection's root) and `carryingUnits` (a nonnegative number,
+fractions allowed, default 0: the space one object takes, independent of
+its Weight). What an Item occupies is `carryingUnits` × its effective
+quantity (`carrying-units.ts`): Ammunition's quantity, a Gear stack's
+(0 when exhausted), otherwise 1. Carrying Units are in every physical
+sidebar.
+
+**The Container Item.** `ContainerData` (`items/container.ts`) is
+`ActionItemData` and `PhysicalItemData` plus `nickname`, Breakpoints,
+`capacity` and `weightBehavior`. It is always an individual object.
+`capacity.weight` and `capacity.carryingUnits` are independently nullable:
+null is no limit, 0 a limit of nothing. Both are advisory: an overfilled
+Container is shown, never refused. `weightBehavior` is a validated
+ObjectField union, written with `ForcedReplacement`:
+- `normal`: the Container weighs itself plus its contents.
+- `flat` / `percent` (`value`, `when: "equipped" | "always"`): as normal,
+  but the contents' Felt Weight is reduced by an amount, or a percentage
+  (0–100), clamped to [0, contents' Felt]. Actual Weight is never
+  reduced, nor is the Container's own Felt Weight.
+- `fixed`: the Container weighs only itself outside, whatever it holds
+  (Actual and Felt). Price still includes the contents.
+Choosing a behavior replaces the variant whole (`replaceWeightBehavior`);
+a new reduction starts at 5 kgs or 50%, when equipped. The model's own
+preparation derives only its intrinsic (empty) figures.
+
+**Containment is per collection.** `containerId` names a Container of the
+Item's *own* collection: one Actor's Items, the world's Items, or one
+compendium (`item-collection.ts` reads any of them; a compendium through
+its loaded documents plus its index, which carries `system.containerId`
+and `system.ammunition` as configured index fields). There is no
+cross-collection reference. `containment.ts` builds the graph purely:
+immediate contents, descendants, ancestors, roots, valid destinations.
+Bad data never crashes it: a reference to a missing Item, a non-Container,
+the Item itself, or a loop resolves to the root, with a diagnostic the
+Container sheet shows. An installed Magazine is wherever its Weapon is:
+its own `containerId` is ignored.
+
+**Invariants, enforced on every write** (`Dos100Item`, however the write
+arrives):
+- Creation (`_preCreateOperation`) keeps a `containerId` only if it names
+  a Container already in the destination collection, or (with `keepId`) one
+  created in the same batch that doesn't make a loop. Anything else is
+  cleared, so the Item lands at the root.
+- Update (`_preUpdateContainment`) refuses, with a warning, a move into a
+  non-Container, the Item itself, or anything inside it. An installed
+  Magazine may only be cleared, or match its Weapon's Container.
+- A stored Item isn't equipped: moving one in unequips it in the same
+  write (its children follow), and equipping one is refused. Its carried
+  state follows its outermost Container (`effectiveCarried`).
+- Installing a Magazine clears its own `containerId`; ejecting one puts it
+  at its Weapon's level (`planInstall`, `planEject`, `planSwap`).
+
+**Recursive derivation.** `resolveContainment` resolves every Container of
+a collection from the inside out, reading only each Item's own prepared
+totals, so preparation order never matters. Per Container: intrinsic
+figures; contents (Actual; Felt before and after its reduction; Price;
+Carrying Units; count); `inclusive` (itself plus contents); `external`
+(what reaches whatever holds it: inclusive, except Fixed); capacity use;
+and contribution breakdowns for tooltips. A nested Container contributes
+its `external` figures and occupies only its own Carrying Units. Weight
+capacity counts contents' Actual Weight, never reduced, so a Fixed
+Container still fills up. A reduction applies only to an equipped root
+Container (stored, it isn't worn) or to an Always one. An installed
+Magazine (with its ammunition) counts once, beside its Weapon, and
+occupies no Carrying Units; a Weapon's `assembled` figures are never
+summed. Inclusive figures are computed on demand for sheets; nothing is
+persisted.
+
+**Accounting contract for the Actor derivation** (`rootTotals`, not yet
+wired): resolve the Actor's Items once, then sum each *root* Item's
+`external` figures. Contained Items already count through their
+outermost Container; nothing inside a Container is added again. For
+carried Weight, keep only roots whose effective carried state is true;
+an uncarried Container's contents burden no one. Felt Weight is the
+reduced figure; Price is always inclusive.
+
+**Lifecycle** (`items/container-operations.ts`, planned purely in
+`inventory/container-tree.ts`):
+- *Move* within a collection is a single update of the same document,
+  so identity, quantity, uses, Breakpoints, Actions, Changes and grants
+  are kept. A Container moves with everything in it.
+- *Take out* moves an Item one level outward: into its Container's own
+  Container, or the root.
+- *Delete* never deletes contents: the immediate contents move one level
+  outward and the Container goes, in one batch (an Actor's through the
+  inventory executor, kind `deleteContainer`). Deleted any other way (the
+  directory, a macro), `_preDelete` releases the contents first, reads
+  them back, and keeps the Container (and puts back what moved) if any
+  didn't land.
+- *Copy tree* (`planTreeCopy`) copies an Item with everything stored in it
+  at any depth and every Magazine installed in a Weapon among them: fresh
+  ids, containment and Magazine links remapped to the copies, instantiated
+  grant relationships dropped (`independentItemCopy`; authored grants
+  instantiate fresh on an Actor), stored copies unequipped, Magazine
+  contents kept. The plan expects every new id absent, so a retry can't
+  create contents twice; after the write, `treeCopyMismatches` checks the
+  copy landed coherently and removes it if not. The source is never
+  changed.
+- *Duplicate* of a populated Container is a same-collection tree copy
+  beside the original. Other Items keep their existing duplicate rules.
+
+**Where copies come from.** An Actor's sheet copies any physical Item
+dropped from elsewhere as a whole tree, at the Container it was dropped
+on; one from the same Actor moves. The world Items directory
+(`CONFIG.ui.items`) and every Item compendium's window
+(`pack.applicationClass`, set at setup) are Container-aware subclasses
+(`container-directory.ts`): they hide stored Items from the rendered tree
+(the collection is untouched) and copy dropped trees whole. When Foundry
+itself creates a Container from a populated one (Duplicate, Import Entry,
+any path recording `duplicateSource` or `compendiumSource`), the creating
+client copies the contents in after it (`container-hooks.ts`), unless the
+creation was a planned tree copy (`TREE_COPY` option). World and
+compendium plans run through `commitCollectionPlan`: the executor's check,
+single batch, read-back and compensation, on the local client, without an
+Actor queue or GM routing.
+
+**Presentation.** The Container sheet adds a Contents tab after Details:
+immediate contents with Units, Weight and Price as each brings them, a
+drop target (moves from the same collection, copies whole from elsewhere;
+a nested Container's row stores into it), take-out and open controls, and
+advisory capacity bars (the shared encumbrance bars, with an
+over-capacity state). Its sidebar keeps the intrinsic inputs and adds
+Weight, Felt Weight and Price with contents, each with a breakdown. Open
+Container sheets re-render when any physical Item of their collection
+changes. On the PC Inventory, type tables list only root Items, and the
+Containers section lists root Containers, each expandable (view state of
+the open sheet) into its contents at any depth; stored rows have no
+Carried/Equipped toggles of their own and a take-out control.
 
 ---
 

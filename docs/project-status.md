@@ -89,6 +89,26 @@ standard four tabs and the physical sidebar; the PC Inventory lists all
 Gear in one table with quantity −/+. The empty Equipment and Consumables
 sections are gone. Placeholder Gear is not converted.
 
+**Update (2026-12-05, `phase-05`): Containers.** Every physical Item now
+has a `containerId` and Carrying Units, and the Container Item stores
+other physical Items of its own collection: an Actor's Items, the world's,
+or one compendium (see docs/architecture.md, "Containers"). Containers
+nest to any depth; loops, self-containment and moves into a non-Container
+are refused on every write. Each Container has two optional, advisory
+capacities (Weight and Carrying Units) and a Weight Behavior: Normal,
+Flat or Percent Felt Weight reduction (when equipped, or always), or
+Fixed. Weight, Felt Weight and Price with contents resolve recursively on
+demand, counting an installed Magazine once beside its Weapon. A stored
+Item isn't equipped, and its carried state follows its outermost
+Container. Items move between Containers keeping their identity, come out
+one level at a time, and survive their Container's deletion. A populated
+Container is duplicated or copied to another collection whole, with
+remapped references and fresh grant children. The Container sheet has a
+Contents tab; the PC Inventory lists root Items only, with an expandable
+Containers hierarchy; the Items directory and compendiums hide stored
+Items. The Actor's own totals still aren't summed: the accounting
+contract (`rootTotals`) is documented for the Actor derivation.
+
 The short version: the **PC sheet and the Item editors are far along as
 authoring and record-keeping tools**, but **the system computes almost
 nothing**. `Dos100Actor.prepareDerivedData()` still dispatches to three empty
@@ -250,14 +270,21 @@ special rule or opposed test (see §4).
   there is copied with its Magazine. Copying isn't transferring: gifting
   and trading aren't implemented, and gifting is to be planned as its own
   feature.
+- A Containers table: root Containers, each expandable into its contents
+  at any depth, with Carrying Units, weights with contents, an
+  over-capacity marker, and a take-out control on stored rows. The type
+  tables list only Items not stored in a Container. Dropping on a
+  Container row stores an Item there; dropping elsewhere on the Inventory
+  takes it to the top level; a Container dropped from elsewhere is copied
+  with its whole contents.
 - An encumbrance band display (`encumbranceBands()`, tested). It renders
   from values nothing sets, so in practice the bars are empty (§4).
 
 ### Infrastructure
 
 - Vite build, strict TypeScript, ESLint and Prettier.
-- 534 Vitest unit tests.
-- Two Playwright tiers: 121 browser-tier template tests, and 103
+- 589 Vitest unit tests.
+- Two Playwright tiers: 130 browser-tier template tests, and 106
   live-Foundry tests (e2e and player simulations), including a
   second-client race and a Phase 01 world-migration fixture.
 - Three typecheck configs: `typecheck`, `typecheck:e2e` and
@@ -276,7 +303,7 @@ special rule or opposed test (see §4).
 | Record → XP / Finances | Ledgers display, but there's no Add-transaction modal and no delete. XP rows are only ever appended by Skill, Education and Ability XP prompts. **Finance rows have no creation path at all.** |
 | Combat, Medical, Settings, Spells | Placeholder pages ("This page doesn't have any content yet"). `spellSources` is an empty tab group extension point. |
 | Features | Templates, Abilities, Traits and Miscellaneous tables render owned Items. The Template Add button creates a blank Template and opens it; the Ability, Trait and Miscellaneous Add buttons are inert (no add flow, no Miscellaneous Item type). Row roll icons are inert. |
-| Inventory | Miscellaneous and Containers tables render permanently empty (no such Item types). Row roll buttons are inert. There is no gift control; gifting is a possible future feature. |
+| Inventory | The Miscellaneous table renders permanently empty (no such Item type). Row roll buttons are inert. There is no gift control; gifting is a possible future feature. |
 | Skills / Educations | Description popups and roll buttons are inert. |
 | Effects | Each status's rules/journal icon is inert. |
 | NPC / Vehicle | Name and type label only; no schema. |
@@ -325,8 +352,10 @@ should be derived, with no derivation anywhere in `src/`.
   `felt` and `total` aren't summed onto the Actor, and the thresholds
   aren't derived from STR or TOU. The band display works, but its inputs
   are always 0. The sum must follow effective carrying state: an
-  installed Magazine counts as carried with its Weapon (see
-  docs/architecture.md).
+  installed Magazine counts as carried with its Weapon, and a stored Item
+  as its outermost Container. Containers resolve their own figures; the
+  Actor should sum only root Items' external figures (`rootTotals`; see
+  docs/architecture.md, "Containers").
 
 ### Items and actions
 
@@ -371,8 +400,8 @@ sheet's own placeholders:
 - **Item types.**
   - Named in the rules reference: spell. (Race, Soldier Type and Template
     now exist; Archetype was dropped.)
-  - Containers and Miscellaneous (each already has an empty Inventory
-    table). Equipment and Consumables are covered by Gear.
+  - Miscellaneous (it already has an empty Inventory table). Equipment
+    and Consumables are covered by Gear; Containers exist (Phase 05).
 - **Actor fields from the rules reference.** Characteristic Active and
   Advanceable flags, Natural Armor, Hardpoints, Energy Shields, Size,
   Support Points, Blood Sugar/Strain.
