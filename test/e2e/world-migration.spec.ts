@@ -111,7 +111,11 @@ test("a Phase 01 Actor loads with weights, dice, ranges, activation and authored
       attack: { held: "twoHanded", characteristic: "wfr", bonus: "10", critical: { success: 5, failure: 98 } },
     });
     expect(loaded["legacyEffect0001"]).toMatchObject({ duration: { formula: "1d5", value: 3, unit: "round", expiration: "endOfTurn" }, stackingRule: "extend", deleteOnExpire: true });
-    expect(loaded["legacyRope000001"]).toMatchObject({ quantity: 3, carried: true });
+    // Placeholder Gear isn't migrated (pre-alpha data isn't preserved): its
+    // top-level quantity is dropped and it takes the completed defaults, an
+    // individual object with full Breakpoints.
+    expect(loaded["legacyRope000001"]).toMatchObject({ carried: true, nickname: "", stacking: { type: "individual" }, breakpoints: { value: 200, max: 200 } });
+    expect("quantity" in loaded["legacyRope000001"]!).toBe(false);
     // Armor is one object per Item now: a suit loses its quantity and
     // placeholder slot and takes the new defaults.
     expect(loaded["legacyPlate00001"]).toMatchObject({ nickname: "", powerType: "standard", weightClass: null, protection: {}, weaponHardpoints: 0, don: { value: 0, unit: "halfAction" }, doff: { value: 0, unit: "halfAction" }, changes: { computed: [], conditional: [] }, grants: [] });
@@ -135,12 +139,12 @@ test("a Phase 01 Actor loads with weights, dice, ranges, activation and authored
     // The loaded documents validate on write, and render.
     await client.evaluate(async (actorId) => {
       const actor = game.actors.get(actorId)!;
-      await actor.items.get("legacyRope000001")!.update({ "system.quantity": 4 });
+      await actor.items.get("legacyRope000001")!.update({ "system.nickname": "Lasso" });
       await actor.items.get("legacyAbility001")!.update({ "system.actions.pinned": false });
       await actor.sheet.render(true);
       await actor.items.get("legacyAbility001")!.sheet.render(true);
     }, actorId);
-    await expect.poll(() => client.evaluate((id) => game.actors.get(id)!.items.get("legacyRope000001")!.system["quantity"], actorId)).toBe(4);
+    await expect.poll(() => client.evaluate((id) => game.actors.get(id)!.items.get("legacyRope000001")!.system["nickname"], actorId)).toBe("Lasso");
     await expect(client.locator(".application.sheet.item").filter({ hasText: "[E2E] Legacy Ability" })).toBeVisible();
     await expect(client.locator(".application.sheet.actor")).toContainText("[E2E] Phase 01 PC");
     expect(errors).toEqual([]);
