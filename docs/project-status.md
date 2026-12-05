@@ -74,6 +74,21 @@ its weight for Standard and nothing for Semi-Powered or Powered; carried
 but not equipped, its whole weight. Nothing else derives from it yet: not
 Damage Resistance and not Hardpoint use.
 
+**Update (2026-12-04, `phase-04`): Gear.** Gear is complete as an
+authorable physical Item (see docs/architecture.md, "Gear"). It carries
+the shared Description, Tags, Identifier, Changes, child grants and
+Actions, plus a nickname, Breakpoints and an identity: an individual
+object, or a homogeneous stack with a quantity. Weight and Price follow
+the quantity. Identity converts only when no object is created or
+discarded. A stack's shared uses may be Single: each use consumes
+quantity, nothing recharges it, and an exhausted stack is kept,
+unequipped (its children deactivate) and can't be used or equipped until
+replenished. Spending charges on a stack of more than one object is
+refused until the object is made a separate Item. The Gear sheet has the
+standard four tabs and the physical sidebar; the PC Inventory lists all
+Gear in one table with quantity −/+. The empty Equipment and Consumables
+sections are gone. Placeholder Gear is not converted.
+
 The short version: the **PC sheet and the Item editors are far along as
 authoring and record-keeping tools**, but **the system computes almost
 nothing**. `Dos100Actor.prepareDerivedData()` still dispatches to three empty
@@ -199,8 +214,10 @@ special rule or opposed test (see §4).
 
 ### Uses and recharge
 
-- `Dos100Item.useAction()` checks and decrements both use pools, warning
-  when uses are exhausted or a cost is invalid. It's reachable from the
+- `Dos100Item.useAction()` plans a use against both pools (or, for a
+  single-use Gear stack, its quantity), validates every cost, and writes
+  it as one update, warning when uses are exhausted, a cost is invalid, or
+  a stack would need to be separated first. It's reachable from the
   Dashboard's pinned quick-use buttons, which only support single-Action
   Items so far.
 - Encounter recharge runs on `combatStart` and `deleteCombat`, GM-only,
@@ -216,8 +233,10 @@ special rule or opposed test (see §4).
 
 ### Inventory (partial)
 
-- Gear rows, with carried and equipped toggles plus edit, duplicate and
-  delete.
+- One Gear table for individual objects and stacks: a Quantity column
+  with −/+ for stacks, carried and equipped toggles (an exhausted stack
+  can't be equipped), weights, and edit, duplicate and delete, with an Add
+  control that creates a blank Gear and opens it.
 - An Armor table like the Weapons table: name, carried and equipped
   toggles, weights, and edit, duplicate and delete, with an Add control
   that creates a blank Armor and opens it. Protection belongs to the Armor
@@ -237,8 +256,8 @@ special rule or opposed test (see §4).
 ### Infrastructure
 
 - Vite build, strict TypeScript, ESLint and Prettier.
-- 505 Vitest unit tests.
-- Two Playwright tiers: 113 browser-tier template tests, and 98
+- 534 Vitest unit tests.
+- Two Playwright tiers: 121 browser-tier template tests, and 103
   live-Foundry tests (e2e and player simulations), including a
   second-client race and a Phase 01 world-migration fixture.
 - Three typecheck configs: `typecheck`, `typecheck:e2e` and
@@ -257,10 +276,9 @@ special rule or opposed test (see §4).
 | Record → XP / Finances | Ledgers display, but there's no Add-transaction modal and no delete. XP rows are only ever appended by Skill, Education and Ability XP prompts. **Finance rows have no creation path at all.** |
 | Combat, Medical, Settings, Spells | Placeholder pages ("This page doesn't have any content yet"). `spellSources` is an empty tab group extension point. |
 | Features | Templates, Abilities, Traits and Miscellaneous tables render owned Items. The Template Add button creates a blank Template and opens it; the Ability, Trait and Miscellaneous Add buttons are inert (no add flow, no Miscellaneous Item type). Row roll icons are inert. |
-| Inventory | Equipment, Consumables, Miscellaneous and Containers tables render permanently empty (no such Item types). Row roll buttons are inert. There is no gift control; gifting is a possible future feature. |
+| Inventory | Miscellaneous and Containers tables render permanently empty (no such Item types). Row roll buttons are inert. There is no gift control; gifting is a possible future feature. |
 | Skills / Educations | Description popups and roll buttons are inert. |
 | Effects | Each status's rules/journal icon is inert. |
-| Gear Item sheet | Header only (image and name). None of its fields, including its Actions, can be edited from its own sheet. |
 | NPC / Vehicle | Name and type label only; no schema. |
 
 ---
@@ -312,8 +330,10 @@ should be derived, with no derivation anywhere in `src/`.
 
 ### Items and actions
 
-- **Uses maximum.** `uses.formula` (pool and per-Action) and the charge-cost
-  formulas are never evaluated. `max` is stored and set by hand.
+- **Uses maximum.** `uses.formula` (pool and per-Action) is never
+  evaluated; `max` is stored and set by hand. A charge-cost formula that is
+  a plain number is used as that number; any other formula isn't
+  evaluated, and the stored value is used.
 - **Effect duration.** `duration.formula` is never evaluated, nothing
   expires an Effect, and `deleteOnExpire` has no effect (both have TODOs in
   `effect.ts`).
@@ -351,8 +371,8 @@ sheet's own placeholders:
 - **Item types.**
   - Named in the rules reference: spell. (Race, Soldier Type and Template
     now exist; Archetype was dropped.)
-  - Equipment, Consumables, Containers and Miscellaneous (each already has
-    an empty Inventory table).
+  - Containers and Miscellaneous (each already has an empty Inventory
+    table). Equipment and Consumables are covered by Gear.
 - **Actor fields from the rules reference.** Characteristic Active and
   Advanceable flags, Natural Armor, Hardpoints, Energy Shields, Size,
   Support Points, Blood Sugar/Strain.
@@ -370,8 +390,8 @@ sheet's own placeholders:
    `useAction()`, instead of `ability` only.
 2. **XP totals never move** (§4). The ledger and the summary disagree as
    soon as one purchase is recorded.
-3. **Gear Actions can't be edited from its own sheet**, even though its
-   schema carries `actions` (header-only template, §3). Armor's now can.
+3. ~~**Gear Actions can't be edited from its own sheet.**~~ Fixed: Gear
+   has the full shared sheet (Phase 04).
 4. **Finance ledger rows can't be created**, and their `id` defaults to
    `""` where XP rows use `randomID()`.
 5. **Mythic Characteristics cover only STR/TOU/AGI** in the schema, while

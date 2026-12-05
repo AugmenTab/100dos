@@ -499,6 +499,82 @@ development data is discarded (see "Pre-alpha development data").
 
 ---
 
+## Gear
+
+**Composition.** `GearData` is `ActionItemData` (with a quantity-backed
+shared pool, below) and `PhysicalItemData`, plus `nickname`, `stacking`
+and Breakpoints (`breakpointsField()`, default 200/200, the same control
+as a Weapon's in the physical sidebar). The model is `items/gear.ts`; the
+pure rules are `items/gear-stacking.ts` and `items/action-use.ts`, so the
+browser tier and unit tests import them without Foundry.
+
+**Identity.** `stacking` is a validated ObjectField union:
+`{ type: "individual" }` is one particular object, and
+`{ type: "stack", quantity }` is a homogeneous stack of a nonnegative
+integer count, every member identical. Weight and Price derive from the
+effective quantity (`gearQuantity`): 1 for an individual object, the
+count for a stack (0 when exhausted). Conversions never create or discard
+objects (`stackingConversionError`, `convertStacking`):
+- individual → stack gives a stack of 1;
+- only a stack of exactly 1 becomes individual: not a larger stack, not an
+  exhausted one, and not one whose shared pool is Single (leave Single
+  first).
+The sheet's identity `mode-toggle` and `_preUpdate` both apply these, so a
+direct `update()` is refused the same way. Every write to `stacking` is a
+`ForcedReplacement`; a dotted quantity update merges.
+
+**Single-use shared pool.** A Gear stack's shared Actions pool may be
+`{ per: "single" }`, which stores no charge state: its available uses
+*are* the stack's quantity, and an Item cost consumes quantity. Nothing
+recharges it. Only Gear stacks offer it (`sharedUsagePeriods(true)`);
+individual Gear, every other type's shared pool and every Action's own
+pool are ordinary, and their schemas reject `single`. Leaving Single for
+another period starts a fresh ordinary pool (`changeSharedUsagePeriod`);
+choosing Single discards the old charges.
+
+**Using an Action.** `Dos100Item.useAction` plans the whole use first
+(`planActionUse`), then writes it as one `update`. Every cost (Item cost
+on the shared pool, Action cost on the Action's own) is resolved and
+validated before anything changes; any refusal changes nothing and warns
+with the Item's display name and the Action's. Refusals:
+- `invalidCost`: a cost isn't a nonnegative integer. With no formula
+  engine yet, a cost formula that is a plain number is used as that
+  number (`resolvedChargeCost`); anything else falls back to the stored
+  value.
+- `depleted`: the stack is exhausted; nothing can be used, even free.
+- `exhausted`: a pool can't cover its cost.
+- `separateFirst`: the use would spend charges (shared or the Action's
+  own) on a stack of more than one object. Charges belong to the whole
+  Item, so they'd change every member; the object must be made a
+  separate Item first. Consuming quantity from Single is fine.
+- `unsupported`: a Single pool without a stack (invalid data).
+Uses of one Item run one at a time on a client (a per-Item promise chain),
+so quick repeated uses don't read stale quantity. Two clients using the
+same Item at once aren't serialized; that waits on routing uses through
+the inventory executor.
+
+**Exhaustion.** A stack at quantity 0 is kept: it shows as depleted, can't
+be used or equipped, and weighs and costs nothing. Reaching 0 unequips it
+in the same write (`exhaustionAdjustment` in `_preUpdate`), so its children
+deactivate through the usual equipped propagation; `validateJoint` rejects
+an exhausted, equipped stack outright. Replenishing (Inventory −/+, the
+sidebar quantity) never re-equips: the owner chooses to equip again.
+
+**Inventory.** All Gear, individual and stacked, is one physical table
+with a Quantity column (−/+ for stacks, "—" for individual objects). The
+empty Equipment and Consumables wireframe sections were removed rather
+than split from Gear by identity.
+
+**Grants and copies.** Gear follows "Grant ownership and independent
+copies" unchanged: a duplicate copies the represented quantity and gets
+its own children.
+
+**No migration.** Pre-Phase-04 placeholder Gear stored a top-level
+`quantity`; it's pruned on load and the Item becomes an individual
+object (see "Pre-alpha development data").
+
+---
+
 ## Character creation wizard is post-MVP
 
 No interactive character creation flow is planned during skeleton or initial sheet development. Characters are created by filling in sheet fields directly. A guided wizard may be added after the core sheet and data model are stable.
