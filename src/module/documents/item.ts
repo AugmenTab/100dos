@@ -1,5 +1,9 @@
 import { type GrantData } from "../items/grants.js";
-import { type Actions, type UsagePeriod, shouldRecharge } from "../items/action.js";
+import { type Actions, type QuantityActionsPoolUses, type UsagePeriod, isSingleUsePool, shouldRecharge } from "../items/action.js";
+import { ACTION_USE_REFUSALS, planActionUse } from "../items/action-use.js";
+import type { GearData } from "../items/gear.js";
+import { type GearStacking, exhaustionAdjustment, gearJointErrors, stackingConversionError } from "../items/gear-stacking.js";
+import { displayName } from "../display-name.js";
 import { CHARACTERISTIC_IDS } from "../characteristic.js";
 import { uniqueIdentifier } from "../identifier.js";
 import { EXCLUSIVE_ITEM_TYPES, exclusiveActivationUpdates } from "../exclusive-activation.js";
@@ -31,12 +35,17 @@ export const COMPOSITION_ITEM_TYPES = new Set(["template", "race", "soldierType"
 // has (or will have) one.
 export const ACTIONS_ITEM_TYPES = new Set(["ability", "trait", "effect", "armor", "gear", "weapon"]);
 
+// Item types whose shared Actions pool is quantity-backed (see
+// actionsField's `quantityUses`): a discriminated object that may be
+// Single, which a stack of that type then consumes.
+export const QUANTITY_USES_ITEM_TYPES = new Set(["gear"]);
+
 // Item types that can be linked as children/supplements in the Link tab.
 export const ABSTRACT_ITEM_TYPES = new Set(["ability", "trait", "effect"]);
 
 // All item types that carry system.identifier and receive automatic seeding
 // on creation (superset of ABSTRACT_ITEM_TYPES).
-const IDENTIFIER_ITEM_TYPES = new Set([...ABSTRACT_ITEM_TYPES, ...COMPOSITION_ITEM_TYPES, "skill", "education", "weapon", "ammunition", "magazine", "armor"]);
+const IDENTIFIER_ITEM_TYPES = new Set([...ABSTRACT_ITEM_TYPES, ...COMPOSITION_ITEM_TYPES, "skill", "education", "weapon", "ammunition", "magazine", "armor", "gear"]);
 
 export function toCamelCase(str: string): string {
   const words = str.split(/[^a-zA-Z0-9]+/).filter(w => w.length > 0);
@@ -69,6 +78,10 @@ export class Dos100Item extends Item {
     // into Single Loading; checking the merged Reload Time here does.
     if (data["type"] === "weapon" && data["system"]) {
       const errors = reloadTimeErrors((data["system"] as { reloadTime?: unknown }).reloadTime ?? null);
+      if (errors.length > 0) throw new Error(errors.join("; "));
+    }
+    if (data["type"] === "gear" && data["system"]) {
+      const errors = gearJointErrors(data["system"] as Parameters<typeof gearJointErrors>[0]);
       if (errors.length > 0) throw new Error(errors.join("; "));
     }
   }
@@ -227,6 +240,7 @@ export class Dos100Item extends Item {
   // and Caliber against contents are joint validation; see validateJoint.)
   protected override async _preUpdate(changes: Record<string, unknown>, options: object, user: unknown): Promise<boolean | void> {
     if ((await super._preUpdate(changes, options, user)) === false) return false;
+    if (this.type === "gear") return this._preUpdateGear(changes);
     if (this.type !== "magazine") return;
     const next = foundry.utils.getProperty(changes, "system.storage") as AmmunitionStorage | undefined;
     if (!next || typeof next !== "object" || !("type" in next)) return;
@@ -234,6 +248,43 @@ export class Dos100Item extends Item {
     if (reason) {
       ui.notifications?.warn(game.i18n.localize(reason));
       return false;
+    }
+  }
+
+  // Gear's identity and exhaustion rules, however the update arrives (the
+  // sheet, the Inventory, an Action's use). `changes` is already expanded,
+  // and runs before validation, so what is added here is validated too.
+  //   - Converting identity never creates or discards objects (see
+  //     stackingConversionError); a refused conversion changes nothing.
+  //   - A stack reaching zero is unequipped in the same update, so its
+  //     granted children follow; equipping an exhausted stack is refused.
+  private _preUpdateGear(changes: Record<string, unknown>): boolean | void {
+    const system = this.system as GearData;
+    const warn = (key: string) => ui.notifications?.warn(game.i18n.format(key, { name: displayName(this) }));
+    const stackingChange = foundry.utils.getProperty(changes, "system.stacking") as Record<string, unknown> | undefined;
+    let stacking: GearStacking = system.stacking;
+    if (stackingChange && typeof stackingChange === "object") {
+      const written = { ...stackingChange };
+      stacking = ("type" in stackingChange ? written : { ...system.stacking, ...written }) as GearStacking;
+    }
+    if (stacking.type !== system.stacking.type) {
+      const per = foundry.utils.getProperty(changes, "system.actions.uses.per");
+      const uses = (typeof per === "string" ? { per } : system.actions.uses) as QuantityActionsPoolUses;
+      const reason = stackingConversionError(system.stacking, stacking.type, uses);
+      if (reason) {
+        warn(reason);
+        return false;
+      }
+    }
+    const equippedChange = foundry.utils.getProperty(changes, "system.equipped");
+    const equipped = typeof equippedChange === "boolean" ? equippedChange : system.equipped;
+    switch (exhaustionAdjustment({ stacking, equipped }, equippedChange === true && !system.equipped)) {
+      case "refuse":
+        warn("DOS100.gear.errors.equipExhausted");
+        return false;
+      case "unequip":
+        foundry.utils.setProperty(changes, "system.equipped", false);
+        return;
     }
   }
 
@@ -359,56 +410,43 @@ export class Dos100Item extends Item {
     });
   }
 
+  // The tail of this Item's queue of Action uses (see useAction).
+  #actionUses: Promise<void> = Promise.resolve();
+
   /**
-   * Triggers the named action on this Item, decrementing its uses if
-   * limited. Checks both the shared Actions pool and the action's own pool;
-   * emits a warning and returns early if either cannot cover the cost.
+   * Triggers the named action on this Item, spending what it costs: its
+   * shared Item cost from the shared pool (or, for a Single pool, from the
+   * stack's quantity) and its own cost from its own pool. Everything is
+   * checked before anything is written, and written in one update; if any
+   * resource can't cover its cost, nothing is spent and a warning says why.
+   * See planActionUse.
+   *
+   * Uses of one Item's Actions run one at a time, each planned from the
+   * state the previous one left, so two quick uses can't both be planned
+   * from the same stale quantity or charges.
    */
-  async useAction(actionId: string): Promise<void> {
+  useAction(actionId: string): Promise<void> {
+    const use = this.#actionUses.then(() => this._useAction(actionId));
+    this.#actionUses = use.catch(() => undefined);
+    return use;
+  }
+
+  private async _useAction(actionId: string): Promise<void> {
     if (!ACTIONS_ITEM_TYPES.has(this.type)) return;
-    const system = this.system as { actions: Actions };
-    const action = system.actions.items[actionId];
-    if (!action || action.activation.type === "passive") return;
-
-    const itemCostValue = action.uses.itemCost?.value ?? 0;
-    const actionCostValue = action.uses.actionCost?.value ?? 0;
-
-    if (itemCostValue < 0 || actionCostValue < 0) {
-      ui.notifications?.warn(
-        game.i18n.format("DOS100.action.uses.invalidCost", {
-          name: `${this.name}: ${action.name}`,
-        }),
-      );
-      return;
-    }
-
-    const sharedPool = system.actions.uses;
-    const actionPool = action.uses;
-    const exhausted =
-      (sharedPool.per !== "unlimited" && sharedPool.value < itemCostValue) ||
-      (actionPool.per !== "unlimited" && actionPool.value < actionCostValue);
-
-    if (exhausted) {
-      ui.notifications?.warn(
-        game.i18n.format("DOS100.action.uses.exhausted", {
-          name: `${this.name}: ${action.name}`,
-        }),
-      );
-      return;
-    }
-
-    const updates: Record<string, number> = {};
-
-    if (sharedPool.per !== "unlimited") {
-      updates["system.actions.uses.value"] = sharedPool.value - itemCostValue;
-    }
-
-    if (actionPool.per !== "unlimited") {
-      updates[`system.actions.items.${actionId}.uses.value`] = actionPool.value - actionCostValue;
-    }
-
-    if (Object.keys(updates).length > 0) {
-      await this.update(updates);
+    const system = this.system as { actions: Actions<QuantityActionsPoolUses>; stacking?: GearStacking };
+    const plan = planActionUse(system.actions, actionId, this.type === "gear" ? (system.stacking ?? null) : null);
+    switch (plan.type) {
+      case "ignored":
+        return;
+      case "refused":
+        ui.notifications?.warn(
+          game.i18n.format(ACTION_USE_REFUSALS[plan.reason], {
+            name: `${displayName(this)}: ${system.actions.items[actionId]?.name ?? ""}`,
+          }),
+        );
+        return;
+      case "use":
+        if (Object.keys(plan.updates).length > 0) await this.update(plan.updates);
     }
   }
 
@@ -429,12 +467,13 @@ export class Dos100Item extends Item {
    */
   rechargeUpdates(period: UsagePeriod | "encounter"): Record<string, number> | null {
     if (!ACTIONS_ITEM_TYPES.has(this.type)) return null;
-    const system = this.system as { actions: Actions };
+    const system = this.system as { actions: Actions<QuantityActionsPoolUses> };
 
     const updates: Record<string, number> = {};
 
+    // A Single pool's resource is quantity, which nothing recharges.
     const sharedPool = system.actions.uses;
-    if (shouldRecharge(period, sharedPool.per) && sharedPool.value < sharedPool.max) {
+    if (!isSingleUsePool(sharedPool) && shouldRecharge(period, sharedPool.per) && sharedPool.value < sharedPool.max) {
       updates["system.actions.uses.value"] = sharedPool.max;
     }
 

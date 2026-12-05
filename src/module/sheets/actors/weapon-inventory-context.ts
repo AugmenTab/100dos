@@ -1,4 +1,5 @@
 import { ammunitionAbbreviation } from "../../items/ammunition-snapshot.js";
+import { type GearStacking, isExhausted } from "../../items/gear-stacking.js";
 import { independentItemCopy } from "../../items/grant-relationships.js";
 import { type AmmunitionStorage, emptyStorage, isDiscreteStorage, storedCount } from "../../items/storage.js";
 import { type WeaponAmmunition, weaponHolding } from "../../items/weapon-ammunition.js";
@@ -19,6 +20,13 @@ export type PhysicalRow = {
   name: string;
   img: string;
   system: Physical;
+};
+
+// A Gear row: a stack's quantity (null for an individual object, which has
+// none), and whether the stack is exhausted, so it can't be equipped.
+export type GearRow = PhysicalRow & {
+  quantity: number | null;
+  exhausted: boolean;
 };
 
 export type AmmunitionRow = {
@@ -60,6 +68,16 @@ export function weaponRows(items: InventoryItem[]): PhysicalRow[] {
 // defensive use to the Combat tab, so the row stays compact.
 export function armorRows(items: InventoryItem[]): PhysicalRow[] {
   return physicalRows(items, "armor");
+}
+
+// Gear in one table, whatever its identity or purpose (equipment,
+// consumables, tools): listed by formal name, a stack's quantity
+// adjustable in place. Its Actions are authored on the Item sheet.
+export function gearRows(items: InventoryItem[]): GearRow[] {
+  return physicalRows(items, "gear").map((row) => {
+    const stacking = (row.system as unknown as { stacking: GearStacking }).stacking;
+    return { ...row, quantity: stacking.type === "stack" ? stacking.quantity : null, exhausted: isExhausted(stacking) };
+  });
 }
 
 function physicalRows(items: InventoryItem[], type: string): PhysicalRow[] {

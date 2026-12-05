@@ -236,6 +236,25 @@
         "copyInternal": "An internal Magazine can't be copied to another Actor on its own; copy its Weapon instead."
       }
     },
+    "gear": {
+      "stacking": {
+        "label": "Item Identity",
+        "individual": "Individual",
+        "stack": "Stackable",
+        "toStack": "Make this a stack of one, whose quantity can then change.",
+        "toIndividual": "Make this stack of one a single individual object."
+      },
+      "exhaustedHint": "This stack has no objects left, so it can't be equipped. Add to its quantity to use it again.",
+      "errors": {
+        "individualMultiple": "{name} is a stack of more than one object. Reduce its quantity to 1 before making it an individual object.",
+        "individualExhausted": "{name} is an exhausted stack. Set its quantity to 1 before making it an individual object.",
+        "individualSingleUse": "{name}'s Limited Uses are Single, which consume its quantity. Choose another period before making it an individual object.",
+        "equipExhausted": "{name} has no objects left, so it can't be equipped.",
+        "useExhausted": "{name}: This stack has no objects left.",
+        "separateFirst": "{name}: Using this would change every object in the stack. Make a separate Item for the one being used first.",
+        "singleWithoutStack": "{name}: Single uses need a stack to consume."
+      }
+    },
     "armor": {
       "powerType": {
         "label": "Power Type",
@@ -452,7 +471,10 @@
       },
       "uses": {
         "label": "Limited Uses",
-        "formula": "Maximum Uses Formula"
+        "formula": "Maximum Uses Formula",
+        "period": "Usage Period",
+        "available": "Available Uses",
+        "singleHint": "Available uses are the stack's quantity: each use consumes the objects it costs. Change the quantity in the sidebar."
       },
       "effectNotes": {
         "label": "Effect Notes",
@@ -1157,20 +1179,11 @@
         "add": "Add Armor",
         "newName": "New Armor"
       },
-      "equipment": {
-        "label": "Equipment",
-        "empty": "No Equipment recorded yet.",
-        "add": "Add Equipment"
-      },
-      "consumables": {
-        "label": "Consumables",
-        "empty": "No Consumables recorded yet.",
-        "add": "Add Consumable"
-      },
       "gear": {
         "label": "Gear",
         "empty": "No Gear recorded yet.",
-        "add": "Add Gear"
+        "add": "Add Gear",
+        "newName": "New Gear"
       },
       "ammunition": {
         "label": "Ammunition",
@@ -1189,7 +1202,6 @@
         "add": "Add Container"
       },
       "table": {
-        "slot": "Slot",
         "carried": "Carried",
         "equipped": "Equipped",
         "weight": "Weight",
@@ -1198,7 +1210,8 @@
         "toggleCarried": "Toggle Carried: {name}",
         "toggleEquipped": "Toggle Equipped: {name}",
         "increaseQuantity": "Increase Quantity: {name}",
-        "decreaseQuantity": "Decrease Quantity: {name}"
+        "decreaseQuantity": "Decrease Quantity: {name}",
+        "noQuantity": "Individual object: no quantity"
       }
     },
     "encumbrance": {
@@ -1374,7 +1387,7 @@
       },
       "uses": {
         "exhausted": "{name}: No uses remaining.",
-        "invalidCost": "{name}: Action has an invalid negative cost and cannot be used.",
+        "invalidCost": "{name}: Action has an invalid cost (costs must be whole numbers of at least 0) and cannot be used.",
         "item": "ITEM",
         "action": "ACTION",
         "chargeCost": "Charge Cost",
@@ -1387,7 +1400,8 @@
           "day": "Per Day",
           "minute": "Per Minute",
           "hour": "Per Hour",
-          "charges": "Charges"
+          "charges": "Charges",
+          "single": "Single"
         }
       },
       "attack": {

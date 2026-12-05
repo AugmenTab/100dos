@@ -70,7 +70,7 @@ test("Description renders the rich-text editor bound to system.description; Deta
   await openTab(sheet, "details");
   const detailsPanel = sheet.locator('.tab[data-tab="details"].active');
   await expect(detailsPanel.locator("table.dense-table")).toHaveCount(3);
-  await expect(detailsPanel.locator('select[name="system.actions.uses.per"]')).toBeVisible();
+  await expect(detailsPanel.locator('select[data-shared-uses-per]')).toBeVisible();
   await expect(detailsPanel.locator(".dos100-item-advanced")).toBeVisible();
 });
 

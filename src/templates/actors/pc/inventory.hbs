@@ -73,27 +73,15 @@
     rows=armorItems
   }}
 
-  {{!-- TODO: no Equipment Item type exists yet — stays a full empty
-       wireframe. --}}
-  {{> "systems/100dos/templates/actors/pc/inventory/table-with-slot.hbs"
-    label=(localize "DOS100.inventory.equipment.label")
-    empty=(localize "DOS100.inventory.equipment.empty")
-    add=(localize "DOS100.inventory.equipment.add")
-  }}
-
-  {{!-- TODO: no Consumables Item type exists yet — stays a full empty
-       wireframe. --}}
-  {{> "systems/100dos/templates/actors/pc/inventory/table-with-actions.hbs"
-    label=(localize "DOS100.inventory.consumables.label")
-    empty=(localize "DOS100.inventory.consumables.empty")
-    add=(localize "DOS100.inventory.consumables.add")
-  }}
-
-  {{> "systems/100dos/templates/actors/pc/inventory/table-with-actions.hbs"
+  {{!-- Gear is every general possession — equipment, consumables, tools,
+       individual objects and stacks alike — in one table. --}}
+  {{> "systems/100dos/templates/actors/pc/inventory/table-physical.hbs"
+    type="gear"
     label=(localize "DOS100.inventory.gear.label")
     empty=(localize "DOS100.inventory.gear.empty")
     add=(localize "DOS100.inventory.gear.add")
     rows=gearItems
+    quantityColumn=true
   }}
 
   {{> "systems/100dos/templates/actors/pc/inventory/table-ammunition.hbs"

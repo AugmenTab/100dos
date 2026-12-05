@@ -14,8 +14,10 @@
           <input type="checkbox" name="system.carried" {{#if item.system.carried}}checked{{/if}} />
           {{localize "DOS100.item.carried"}}
         </label>
-        <label class="dos100-item-checkbox">
-          <input type="checkbox" name="system.equipped" {{#if item.system.equipped}}checked{{/if}} />
+        {{!-- An exhausted stack represents no objects, so it can't be
+              equipped: the checkbox is disabled (and so not submitted). --}}
+        <label class="dos100-item-checkbox"{{#if exhausted}} data-tooltip="{{localize "DOS100.gear.exhaustedHint"}}"{{/if}}>
+          <input type="checkbox" name="system.equipped" {{#if item.system.equipped}}checked{{/if}}{{#if exhausted}} disabled data-equip-unavailable{{/if}} />
           {{localize "DOS100.item.equipped"}}
         </label>
       {{else if hasActive}}

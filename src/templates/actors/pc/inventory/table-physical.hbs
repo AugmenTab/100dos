@@ -1,12 +1,15 @@
-{{!-- One table of individually owned physical Items (Weapons, Armor):
-     what the Actor owns, listed by name. Using them belongs to the Combat
-     tab. --}}
+{{!-- One table of owned physical Items (Weapons, Armor, Gear): what the
+     Actor owns, listed by name. Using them belongs to the Combat tab.
+     `quantityColumn` adds a Quantity column for a type that may stack
+     (Gear): a stack's quantity is adjustable in place; an individual
+     object has none. --}}
 <section aria-label="{{label}}" data-inventory-table="{{type}}">
   <div class="dense-table-wrap">
     <table class="dense-table">
       <thead>
         <tr>
           <th scope="col" class="dense-table-flexible">{{label}}</th>
+          {{#if quantityColumn}}<th scope="col">{{localize "DOS100.physical.quantity"}}</th>{{/if}}
           <th scope="col">{{localize "DOS100.inventory.table.carried"}}</th>
           <th scope="col">{{localize "DOS100.inventory.table.equipped"}}</th>
           <th scope="col">{{localize "DOS100.inventory.table.weight"}}</th>
@@ -22,14 +25,25 @@
             <td class="dense-table-flexible">
               <div class="dense-table-name-inner">
                 <img class="dense-table-item-img" src="{{this.img}}" alt="" />
-                <span>{{this.name}}</span>
+                <span{{#if this.exhausted}} class="depleted"{{/if}}>{{this.name}}</span>
               </div>
             </td>
+            {{#if ../quantityColumn}}
+              <td data-quantity>
+                {{#if (eq this.quantity null)}}
+                  <span aria-hidden="true">—</span><span class="visually-hidden">{{localize "DOS100.inventory.table.noQuantity"}}</span>
+                {{else}}
+                  <button type="button" class="icon-button" data-action="adjustQuantity" data-item-id="{{this.id}}" data-delta="-1" aria-label="{{localize "DOS100.inventory.table.decreaseQuantity" name=this.name}}"><i class="fa-solid fa-minus" inert></i></button>
+                  <span>{{localizeNumber this.quantity}}</span>
+                  <button type="button" class="icon-button" data-action="adjustQuantity" data-item-id="{{this.id}}" data-delta="1" aria-label="{{localize "DOS100.inventory.table.increaseQuantity" name=this.name}}"><i class="fa-solid fa-plus" inert></i></button>
+                {{/if}}
+              </td>
+            {{/if}}
             {{> "systems/100dos/templates/actors/pc/inventory/physical-cells.hbs"}}
             <td>{{> "systems/100dos/templates/actors/pc/inventory/row-controls.hbs"}}</td>
           </tr>
         {{else}}
-          <tr><td colspan="6" class="dense-table-empty-state">{{empty}}</td></tr>
+          <tr><td colspan="{{#if quantityColumn}}7{{else}}6{{/if}}" class="dense-table-empty-state">{{empty}}</td></tr>
         {{/each}}
       </tbody>
     </table>

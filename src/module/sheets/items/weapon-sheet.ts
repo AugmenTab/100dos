@@ -1,5 +1,4 @@
 import type { Dos100Item } from "../../documents/item.js";
-import { breakpointsMaxUpdate } from "../../items/breakpoints.js";
 import { storedCount } from "../../items/storage.js";
 import { changeWeaponCategory, changeWeaponType, isWeaponCategory } from "../../items/weapon-classification.js";
 import {
@@ -101,11 +100,6 @@ export class WeaponItemSheet extends PhysicalItemSheet {
     });
     this._bindChange<HTMLSelectElement>("select[data-weapon-type]", async (select) =>
       replace("system.classification", changeWeaponType(system().classification, select.value)));
-    this._bindChange<HTMLInputElement>("input[data-breakpoints-max]", async (input) => {
-      const max = Number(input.value);
-      if (!Number.isFinite(max)) return this.render();
-      return this.item.update({ "system.breakpoints": breakpointsMaxUpdate(system().breakpoints, max) });
-    });
     this._bindChange<HTMLSelectElement>("select[data-ammunition-type]", async (select) => {
       const type = select.value as WeaponAmmunitionType;
       // Changing the configuration would orphan an installed or locked

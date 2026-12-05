@@ -3,17 +3,18 @@
      each row's info tooltip. --}}
 <hr />
 <div class="dos100-item-sidebar-fields" data-physical-sidebar>
-  {{#if quantityEditable}}
+  {{!-- Only a stackable Item has a quantity; this is its one input. --}}
+  {{#with quantity as |quantity|}}
     <label class="dos100-sidebar-field">
       <span>{{localize "DOS100.physical.quantity"}}</span>
-      <input type="number" name="system.quantity" value="{{item.system.quantity}}" min="0" step="1" />
+      <input type="number" name="{{quantity.name}}" value="{{quantity.value}}" min="0" step="1" required data-quantity />
     </label>
-  {{/if}}
+  {{/with}}
 
   <div class="dos100-sidebar-field">
     <label for="{{sheetId}}-weight-actual">
       {{localize "DOS100.physical.actualWeight"}}
-      {{#if quantityEditable}}
+      {{#if quantity}}
         {{#with (localize "DOS100.physical.weightStack" value=(localizeNumber item.system.weight.actual.total)) as |breakdown|}}
           <i class="fa-solid fa-circle-info" data-weight-breakdown data-tooltip="{{breakdown}}" aria-label="{{breakdown}}" role="img"></i>
         {{/with}}
@@ -47,7 +48,7 @@
   <div class="dos100-sidebar-field">
     <label for="{{sheetId}}-price">
       {{localize "DOS100.physical.price"}}
-      {{#if quantityEditable}}
+      {{#if quantity}}
         {{#with (localize "DOS100.physical.priceStack" value=(localizeNumber item.system.price.total)) as |breakdown|}}
           <i class="fa-solid fa-circle-info" data-price-breakdown data-tooltip="{{breakdown}}" aria-label="{{breakdown}}" role="img"></i>
         {{/with}}

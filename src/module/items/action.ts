@@ -271,12 +271,34 @@ export type UsagePeriod =
   | "hour"
   | "charges";
 
-export type ActionsPoolUses = {
+// An Item-wide uses pool with charge state of its own. Every Action-bearing
+// type's shared pool, and every Action's own pool, is one.
+export type OrdinaryActionsPoolUses = {
   per: UsagePeriod;
   value: number;
   max: number;
   formula: string;
 };
+
+export type ActionsPoolUses = OrdinaryActionsPoolUses;
+
+// A shared pool whose resource is the owning stack's quantity: each use
+// consumes the physical objects themselves. It stores no charge state —
+// what is available is the quantity, and nothing recharges it.
+export type SingleActionsPoolUses = {
+  per: "single";
+};
+
+export const SINGLE_USAGE_PERIOD = "single";
+
+// The shared pool of an Item that has a quantity to consume (a Gear stack).
+export type QuantityActionsPoolUses = OrdinaryActionsPoolUses | SingleActionsPoolUses;
+
+export type SharedUsagePeriod = QuantityActionsPoolUses["per"];
+
+export function isSingleUsePool(uses: QuantityActionsPoolUses): uses is SingleActionsPoolUses {
+  return uses.per === SINGLE_USAGE_PERIOD;
+}
 
 export type ChargeCost = {
   value: number;
@@ -382,8 +404,11 @@ export type ActionNotes = {
   footnotes: string[];
 };
 
-export type Actions = {
-  uses: ActionsPoolUses;
+// The shared pool's shape is a parameter: an ordinary pool for every type,
+// widened to QuantityActionsPoolUses only for a type that can consume its
+// own quantity.
+export type Actions<Uses extends QuantityActionsPoolUses = OrdinaryActionsPoolUses> = {
+  uses: Uses;
   items: Record<string, ActionData>;
   pinned: boolean;
   notes: ActionNotes;
@@ -568,18 +593,77 @@ export const USAGE_PERIODS: Record<UsagePeriod, string> = {
   charges: "DOS100.action.uses.periods.charges",
 };
 
+export function isUsagePeriod(value: unknown): value is UsagePeriod {
+  return typeof value === "string" && Object.hasOwn(USAGE_PERIODS, value);
+}
+
+// The periods a shared pool may choose: Single only where the Item has a
+// quantity to consume. An Action's own pool always uses USAGE_PERIODS.
+export function sharedUsagePeriods(quantityBacked: boolean): Partial<Record<SharedUsagePeriod, string>> {
+  return quantityBacked ? { ...USAGE_PERIODS, single: "DOS100.action.uses.periods.single" } : USAGE_PERIODS;
+}
+
+// A fresh ordinary pool, as a new Item has one.
+export function ordinaryPoolUses(per: UsagePeriod): OrdinaryActionsPoolUses {
+  return { per, value: 0, max: 0, formula: "" };
+}
+
+// The shared pool after choosing a new period. Between ordinary periods
+// the authored charges carry over, as they always have; Single keeps no
+// charge state; leaving Single starts a fresh ordinary pool, never one
+// read from the stack's quantity. Nothing is consumed or created.
+export function changeSharedUsagePeriod(current: QuantityActionsPoolUses, per: SharedUsagePeriod): QuantityActionsPoolUses {
+  if (per === SINGLE_USAGE_PERIOD) return { per };
+  if (isSingleUsePool(current)) return ordinaryPoolUses(per);
+  return { ...current, per };
+}
+
+function nonnegativeInteger(value: unknown): boolean {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0;
+}
+
+// Problems with a stored shared pool. `quantityBacked` is whether the
+// owning Item may consume its quantity (Single); whether it currently can
+// (a stack, not an individual object) is joint validation on the Item.
+export function actionsPoolUsesErrors(value: unknown, path: string, options: { quantityBacked: boolean }): string[] {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return [`${path} must be an object`];
+  const { per, ...fields } = value as Record<string, unknown>;
+  if (per === SINGLE_USAGE_PERIOD) {
+    if (!options.quantityBacked) return [`${path}.per: only an Item with a quantity can use Single`];
+    return Object.keys(fields).length === 0 ? [] : [`${path} for single stores no charges: ${Object.keys(fields).join(", ")}`];
+  }
+  if (!isUsagePeriod(per)) return [`${path}.per is invalid`];
+  const errors: string[] = [];
+  if (Object.keys(fields).sort().join(",") !== "formula,max,value") errors.push(`${path} must have exactly: per, value, max, formula`);
+  if (!nonnegativeInteger(fields["value"])) errors.push(`${path}.value must be a nonnegative integer`);
+  if (!nonnegativeInteger(fields["max"])) errors.push(`${path}.max must be a nonnegative integer`);
+  if (typeof fields["formula"] !== "string") errors.push(`${path}.formula must be a formula`);
+  return errors;
+}
+
+// The numeric cost the use mechanism consumes. There is no formula
+// evaluation yet: a formula that is a plain number is that number (so a
+// cost authored as "3" costs 3); any other formula is left to its future
+// evaluation, and the stored value stands, as it always has.
+export function resolvedChargeCost(cost: ChargeCost | undefined): number {
+  if (!cost) return 0;
+  const formula = cost.formula.trim();
+  return /^[+-]?\d+(\.\d+)?$/.test(formula) ? Number(formula) : cost.value;
+}
+
 /**
  * Returns true if the given recharge trigger should restore an action whose
  * uses replenish on the given period. Time-based periods cascade downward:
  * triggering "day" also restores "hour" and "minute" actions. "encounter"
  * period restores from the encounter trigger and from "day". "charges" never
- * auto-recharges.
+ * auto-recharges, and nor does "single": its resource is quantity, which
+ * only acquiring more objects restores.
  */
 export function shouldRecharge(
   trigger: UsagePeriod | "encounter",
-  actionPeriod: UsagePeriod,
+  actionPeriod: SharedUsagePeriod,
 ): boolean {
-  if (actionPeriod === "unlimited" || actionPeriod === "charges") return false;
+  if (actionPeriod === "unlimited" || actionPeriod === "charges" || actionPeriod === SINGLE_USAGE_PERIOD) return false;
 
   // Encounter period: restores on encounter trigger or on daily refill.
   if (actionPeriod === "encounter") return trigger === "encounter" || trigger === "day";
@@ -602,6 +686,9 @@ export function actionDataErrors(action: unknown, path: string, options: { onWea
   if (action === null || typeof action !== "object") return [`${path} must be an object`];
   const data = action as Record<string, unknown>;
   const errors: string[] = [];
+  // An Action's own pool has charges of its own: it can never be Single.
+  const per = (data["uses"] as { per?: unknown } | undefined)?.per;
+  if (per !== undefined && !isUsagePeriod(per)) errors.push(`${path}.uses.per is invalid`);
   if (data["range"] !== undefined) errors.push(...actionRangeErrors(data["range"], `${path}.range`, { onWeapon: options.onWeapon, actionType: data["type"] }));
   const dice = (data["damage"] as { dice?: Record<string, unknown> } | undefined)?.dice;
   if (dice !== undefined) {
@@ -657,16 +744,30 @@ export function migrateActionsSource(actions: unknown): unknown {
   return actions;
 }
 
-export function actionsField(options: { weaponRange?: boolean } = {}): foundry.data.fields.SchemaField {
+// `quantityUses` gives the shared pool its quantity-backed form (see
+// QuantityActionsPoolUses): a discriminated object, since a Single pool
+// has none of an ordinary pool's charge fields. Every other type keeps the
+// ordinary pool, whose period can't be Single.
+export function actionsField(options: { weaponRange?: boolean; quantityUses?: boolean } = {}): foundry.data.fields.SchemaField {
   const { SchemaField, ArrayField, ObjectField, NumberField, StringField, BooleanField } = foundry.data.fields;
   const onWeapon = options.weaponRange === true;
+  const uses = options.quantityUses === true
+    ? new ObjectField({
+        required: true,
+        initial: () => ordinaryPoolUses("unlimited"),
+        validate: (value: unknown) => {
+          const errors = actionsPoolUsesErrors(value, "actions.uses", { quantityBacked: true });
+          if (errors.length > 0) throw new Error(errors.join("; "));
+        },
+      })
+    : new SchemaField({
+        per: new StringField({ required: true, initial: "unlimited", choices: Object.keys(USAGE_PERIODS) }),
+        value: new NumberField({ required: true, initial: 0, integer: true, min: 0 }),
+        max: new NumberField({ required: true, initial: 0, integer: true, min: 0 }),
+        formula: new StringField({ required: true, initial: "" }),
+      });
   return new SchemaField({
-    uses: new SchemaField({
-      per: new StringField({ required: true, initial: "unlimited" }),
-      value: new NumberField({ required: true, initial: 0, integer: true, min: 0 }),
-      max: new NumberField({ required: true, initial: 0, integer: true, min: 0 }),
-      formula: new StringField({ required: true, initial: "" }),
-    }),
+    uses,
     // Actions are a free-form keyed collection; their discriminated
     // structures are checked on the merged result of every write.
     items: new ObjectField({

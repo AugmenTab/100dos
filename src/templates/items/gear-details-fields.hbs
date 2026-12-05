@@ -1,0 +1,22 @@
+{{#with gear as |gear|}}
+  <div class="dos100-form-group">
+    <label for="{{@root.sheetId}}-nickname">{{localize "DOS100.item.nickname"}}</label>
+    <input type="text" id="{{@root.sheetId}}-nickname" name="system.nickname" value="{{@root.item.system.nickname}}" placeholder="{{@root.item.name}}" />
+  </div>
+
+  {{!-- Identity is stored, not an editor mode: the toggle shows the current
+        mode and converts to the other. A conversion that would create or
+        discard objects is refused, and its tooltip says why. A stack's
+        quantity is authored in the sidebar. --}}
+  <div class="dos100-form-group">
+    <span>{{localize "DOS100.gear.stacking.label"}}</span>
+    <div>
+      <button type="button" class="mode-toggle" data-action="toggleStacking" data-gear-stacking="{{gear.stacking.type}}"
+        aria-pressed="{{#if gear.stacking.stack}}true{{else}}false{{/if}}"
+        data-tooltip="{{#if gear.stacking.blockedKey}}{{localize gear.stacking.blockedKey name=@root.item.name}}{{else}}{{localize gear.stacking.hintKey}}{{/if}}">
+        <i class="fa-solid {{gear.stacking.icon}}" aria-hidden="true"></i>
+        <span>{{localize gear.stacking.labelKey}}</span>
+      </button>
+    </div>
+  </div>
+{{/with}}

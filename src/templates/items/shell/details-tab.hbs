@@ -60,36 +60,38 @@
     </table>
   </div>
 
-  {{!-- Shared Uses --}}
-  <div class="dos100-form-group">
+  {{!-- Shared Uses. The period select is unnamed: changing it replaces
+        the whole pool (see changeSharedUsagePeriod), since Single keeps no
+        charges. A Single pool's available uses are the stack's quantity,
+        shown read-only here; the quantity's one input is in the sidebar. --}}
+  <div class="dos100-form-group" data-shared-uses>
     <span>{{localize "DOS100.item.uses.label"}}</span>
     <div>
-      {{#if (eq item.system.actions.uses.per "unlimited")}}
-        <select name="system.actions.uses.per">
-          {{#each usagePeriods}}
-            <option value="{{@key}}" {{#if (eq @key ../item.system.actions.uses.per)}}selected{{/if}}>{{localize this}}</option>
-          {{/each}}
-        </select>
-      {{else}}
+      {{#if (eq item.system.actions.uses.per "single")}}
+        <input type="number" value="{{singleUseAvailable}}" readonly class="dos100-uses-value" data-single-available
+          aria-label="{{localize "DOS100.item.uses.available"}}" />
+      {{else unless (eq item.system.actions.uses.per "unlimited")}}
         <input type="number" name="system.actions.uses.value" value="{{item.system.actions.uses.value}}" class="dos100-uses-value" />
         <span aria-hidden="true">/</span>
         <span class="dos100-uses-max">{{item.system.actions.uses.max}}</span>
-        <select name="system.actions.uses.per">
-          {{#each usagePeriods}}
-            <option value="{{@key}}" {{#if (eq @key ../item.system.actions.uses.per)}}selected{{/if}}>{{localize this}}</option>
-          {{/each}}
-        </select>
       {{/if}}
+      <select data-shared-uses-per aria-label="{{localize "DOS100.item.uses.period"}}">
+        {{#each usagePeriods}}
+          <option value="{{@key}}" {{#if (eq @key ../item.system.actions.uses.per)}}selected{{/if}}>{{localize this}}</option>
+        {{/each}}
+      </select>
     </div>
   </div>
-  {{#unless (eq item.system.actions.uses.per "unlimited")}}
+  {{#if (eq item.system.actions.uses.per "single")}}
+    <p class="dos100-hint" data-single-hint>{{localize "DOS100.item.uses.singleHint"}}</p>
+  {{else unless (eq item.system.actions.uses.per "unlimited")}}
     <div class="dos100-form-group">
       <span>{{localize "DOS100.item.uses.formula"}}</span>
       <div>
         <input type="text" name="system.actions.uses.formula" value="{{item.system.actions.uses.formula}}" />
       </div>
     </div>
-  {{/unless}}
+  {{/if}}
 
   {{!-- Effect Notes --}}
   <div class="dos100-item-notes">

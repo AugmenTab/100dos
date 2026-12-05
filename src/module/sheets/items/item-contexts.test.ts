@@ -28,14 +28,33 @@ describe("physicalSidebarContext", () => {
     const weight = { actual: { base: 3 }, felt: { base: 3 } };
     const rifle = physicalSidebarContext({ ...weapon, weight: { ...weight, assembled: 3.5 } }, "weapon");
     expect(rifle).toEqual({
-      quantityEditable: false,
+      quantity: null,
+      exhausted: false,
       hasAssembled: true,
       feltDerived: false,
       breakpoints: { value: 100, max: 200, conditionKey: "DOS100.breakpoints.condition.damaged" },
     });
     expect(physicalSidebarContext({ weight: { ...weight, assembled: 3 } }).hasAssembled).toBe(true);
-    expect(physicalSidebarContext({ quantity: 40, weight }, "ammunition")).toEqual({ quantityEditable: true, hasAssembled: false, feltDerived: false, breakpoints: null });
+    expect(physicalSidebarContext({ quantity: 40, weight }, "ammunition")).toEqual({
+      quantity: { name: "system.quantity", value: 40 },
+      exhausted: false,
+      hasAssembled: false,
+      feltDerived: false,
+      breakpoints: null,
+    });
     for (const key of [rifle.breakpoints!.conditionKey, "DOS100.physical.assembledHint"]) expect(hasKey(key), key).toBe(true);
+  });
+
+  it("gives a Gear stack its quantity input, an individual object none, and marks an exhausted stack", () => {
+    const weight = { actual: { base: 1 }, felt: { base: 1 } };
+    const breakpoints = { value: 200, max: 200 };
+    const individual = physicalSidebarContext({ stacking: { type: "individual" }, weight, breakpoints }, "gear");
+    expect(individual.quantity).toBeNull();
+    expect(individual.exhausted).toBe(false);
+    expect(individual.breakpoints?.conditionKey).toBe("DOS100.breakpoints.condition.intact");
+    expect(physicalSidebarContext({ stacking: { type: "stack", quantity: 4 }, weight, breakpoints }, "gear").quantity).toEqual({ name: "system.stacking.quantity", value: 4 });
+    expect(physicalSidebarContext({ stacking: { type: "stack", quantity: 0 }, weight, breakpoints }, "gear").exhausted).toBe(true);
+    expect(hasKey("DOS100.gear.exhaustedHint")).toBe(true);
   });
 
   it("shows felt weight as derived, not authored, for the types that derive it", () => {

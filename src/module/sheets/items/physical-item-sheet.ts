@@ -1,3 +1,4 @@
+import { type Breakpoints, breakpointsMaxUpdate } from "../../items/breakpoints.js";
 import type { AttackOverrides } from "../../items/overrides.js";
 import { type Weight, actualWeightUpdate } from "../../items/weight.js";
 import { AbstractItemSheet } from "./abstract-item-sheet.js";
@@ -45,6 +46,14 @@ export abstract class PhysicalItemSheet extends AbstractItemSheet {
       if (!Number.isFinite(base) || base < 0) return this.render();
       const weight = (this.item.system as { weight: Weight }).weight;
       return this.item.update(actualWeightUpdate(weight, base));
+    });
+    // Any physical type with Breakpoints (Weapon, Gear): an undamaged Item
+    // stays undamaged as its maximum moves (see breakpointsMaxUpdate).
+    this._bindChange<HTMLInputElement>("input[data-breakpoints-max]", async (input) => {
+      const breakpoints = (this.item.system as { breakpoints?: Breakpoints }).breakpoints;
+      const max = Number(input.value);
+      if (!breakpoints || !Number.isFinite(max)) return this.render();
+      return this.item.update({ "system.breakpoints": breakpointsMaxUpdate(breakpoints, max) });
     });
   }
 }

@@ -78,7 +78,11 @@ test("unlimited uses shows only the period select, no value/max/formula fields",
   );
 
   const detailsPanel = page.locator('.tab[data-group="primary"][data-tab="details"].active');
-  await expect(detailsPanel.locator('select[name="system.actions.uses.per"]')).toBeVisible();
+  await expect(detailsPanel.locator("select[data-shared-uses-per]")).toBeVisible();
+  // Unnamed: a period change replaces the pool rather than submitting.
+  await expect(detailsPanel.locator("select[data-shared-uses-per]")).not.toHaveAttribute("name");
+  // Not Gear, so Single is never offered.
+  await expect(detailsPanel.locator('select[data-shared-uses-per] option[value="single"]')).toHaveCount(0);
   await expect(detailsPanel.locator('input[name="system.actions.uses.value"]')).toHaveCount(0);
   await expect(detailsPanel.locator(".dos100-uses-max")).toHaveCount(0);
   await expect(detailsPanel.locator('input[name="system.actions.uses.formula"]')).toHaveCount(0);
@@ -94,7 +98,7 @@ test("finite uses shows value, max, period select, and formula field", async ({ 
   const detailsPanel = page.locator('.tab[data-group="primary"][data-tab="details"].active');
   await expect(detailsPanel.locator('input[name="system.actions.uses.value"]')).toHaveValue("2");
   await expect(detailsPanel.locator(".dos100-uses-max")).toHaveText("3");
-  await expect(detailsPanel.locator('select[name="system.actions.uses.per"]')).toBeVisible();
+  await expect(detailsPanel.locator("select[data-shared-uses-per]")).toBeVisible();
   await expect(detailsPanel.locator('input[name="system.actions.uses.formula"]')).toHaveValue("@str / 2");
 });
 

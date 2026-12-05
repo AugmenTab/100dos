@@ -27,7 +27,7 @@ test("Effect Details uses the shared abstract implementation", async ({ page }) 
 
   const detailsPanel = page.locator('.tab[data-group="primary"][data-tab="details"].active');
   await expect(detailsPanel.locator("table.dense-table")).toHaveCount(3);
-  await expect(detailsPanel.locator('select[name="system.actions.uses.per"]')).toBeVisible();
+  await expect(detailsPanel.locator('select[data-shared-uses-per]')).toBeVisible();
 });
 
 test("Duration renders formula text input and unit select bound to their schema fields", async ({

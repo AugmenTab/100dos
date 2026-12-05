@@ -1,5 +1,12 @@
-import { Dos100Item, ABSTRACT_ITEM_TYPES, toCamelCase } from "../../documents/item.js";
-import { type ActionData, USAGE_PERIODS } from "../../items/action.js";
+import { Dos100Item, ABSTRACT_ITEM_TYPES, QUANTITY_USES_ITEM_TYPES, toCamelCase } from "../../documents/item.js";
+import {
+  type ActionData,
+  type QuantityActionsPoolUses,
+  type SharedUsagePeriod,
+  changeSharedUsagePeriod,
+  isSingleUsePool,
+  sharedUsagePeriods,
+} from "../../items/action.js";
 import { type GrantData, type GrantKind } from "../../items/grants.js";
 import { independentItemCopy } from "../../items/grant-relationships.js";
 import { ActionSheet } from "./action-sheet.js";
@@ -95,6 +102,13 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
     return (this.item.system as { grants?: GrantData[] }).grants ?? [];
   }
 
+  // Whether the shared pool may be Single: only a stack of a type whose
+  // pool is quantity-backed has a quantity to consume.
+  private get _singleUseAvailable(): boolean {
+    const stacking = (this.item.system as { stacking?: { type: string } }).stacking;
+    return QUANTITY_USES_ITEM_TYPES.has(this.item.type) && stacking?.type === "stack";
+  }
+
   override async _prepareContext(options: Record<string, unknown>): Promise<Record<string, unknown>> {
     const item = this.item as Dos100Item;
     // Only what this Item really owns: a stale reference to another
@@ -123,7 +137,8 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
     };
     const actor = item.actor as ActorContext;
     const localize = (key: string) => game.i18n.localize(key);
-    const resolvedChanges = (sysWithChanges.changes?.computed ?? []).map(c => ({
+    const physical = physicalSidebarContext(item.system as object, item.type);
+    const resolvedChanges =(sysWithChanges.changes?.computed ?? []).map(c => ({
       ...c,
       targetLabel: resolveTargetLabel(c.target, localize, actor),
     }));
@@ -143,10 +158,11 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
       // own auto-registered TYPES.Item.<type> label (see system.json's
       // documentTypes.Item and en.json's TYPES.Item block) rather than a
       // second, duplicate DOS100.<type>.name key.
-      // Physical Items aren't "depleted" by being unequipped.
-      nameClass: !PHYSICAL_ITEM_TYPES.has(item.type) && activationState(item.type, item.system as { active?: boolean }) === false ? "depleted" : "",
+      // Physical Items aren't "depleted" by being unequipped, only by
+      // being an exhausted stack.
+      nameClass: physical.exhausted || (!PHYSICAL_ITEM_TYPES.has(item.type) && activationState(item.type, item.system as { active?: boolean }) === false) ? "depleted" : "",
       isPhysical: PHYSICAL_ITEM_TYPES.has(item.type),
-      ...physicalSidebarContext(item.system as object, item.type),
+      ...physical,
       hasActive: "active" in (item.system as object),
       itemTypeLabel: game.i18n.localize(`TYPES.Item.${item.type}`),
       showCombatTab: this._showCombatTab,
@@ -154,7 +170,9 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
       typeDetailsPartial: this._typeDetailsPartial,
       typeTabsPartial: this._typeTabsPartial,
       grantSource,
-      usagePeriods: USAGE_PERIODS,
+      usagePeriods: sharedUsagePeriods(this._singleUseAvailable),
+      // A Single pool's available uses: the stack's quantity.
+      singleUseAvailable: physical.quantity?.value ?? 0,
       childItems: grantRows("child") ?? childIds.flatMap(id => { const r = toRow(id); return r ? [r] : []; }),
       supplementItems: grantRows("supplement") ?? supplementIds.flatMap(id => { const r = toRow(id); return r ? [r] : []; }),
       resolvedChanges,
@@ -368,8 +386,30 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
     }
   }
 
+  // A new shared usage period replaces the pool whole (see
+  // changeSharedUsagePeriod): Single keeps no charges, and leaving it
+  // starts a fresh ordinary pool. A quantity-backed pool is a
+  // discriminated object, so it's written as a replacement rather than
+  // merged into the old shape. Nothing is consumed or created.
+  protected async _onSharedUsagePeriod(per: string): Promise<void> {
+    if (!Object.hasOwn(sharedUsagePeriods(this._singleUseAvailable), per)) {
+      await this.render();
+      return;
+    }
+    const current = (this.item.system as { actions: { uses: QuantityActionsPoolUses } }).actions.uses;
+    const next = changeSharedUsagePeriod(current, per as SharedUsagePeriod);
+    const replace = QUANTITY_USES_ITEM_TYPES.has(this.item.type) || isSingleUsePool(current);
+    await this.item.update({ "system.actions.uses": replace ? foundry.data.operators.ForcedReplacement.create(next) : next });
+  }
+
   override _onRender(context: Record<string, unknown>, options: Record<string, unknown>): void {
     super._onRender(context, options);
+    for (const select of Array.from(this.element.querySelectorAll<HTMLSelectElement>("select[data-shared-uses-per]"))) {
+      select.addEventListener("change", (event) => {
+        event.stopImmediatePropagation();
+        void this._onSharedUsagePeriod(select.value);
+      });
+    }
     this.element
       .querySelectorAll<HTMLElement>("section[data-group='links'][data-tab]")
       .forEach(section => {

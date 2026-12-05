@@ -1,5 +1,5 @@
 import { type Changes, changesField } from "../change.js";
-import { type Actions, actionsField, migrateActionsSource } from "./action.js";
+import { type Actions, type OrdinaryActionsPoolUses, type QuantityActionsPoolUses, actionsField, migrateActionsSource } from "./action.js";
 import { type GrantData, grantsField } from "./grants.js";
 import { type Identifier } from "../identifier.js";
 
@@ -20,9 +20,10 @@ export type BaseItemData = {
 };
 
 // BaseItemData plus Actions. Not exclusive to abstract Items: Weapons carry
-// Actions too, and so do Armor and Gear.
-export type ActionItemData = BaseItemData & {
-  actions: Actions;
+// Actions too, and so do Armor and Gear. Only a type with a quantity to
+// consume (Gear) widens its shared pool to QuantityActionsPoolUses.
+export type ActionItemData<Uses extends QuantityActionsPoolUses = OrdinaryActionsPoolUses> = BaseItemData & {
+  actions: Actions<Uses>;
 };
 
 export function baseItemFields() {
@@ -37,8 +38,9 @@ export function baseItemFields() {
 }
 
 // Only Weapons may author an Action whose range is inherited from the
-// owning Weapon; every other Action-bearing type rejects it.
-export function actionItemFields(options: { weaponRange?: boolean } = {}) {
+// owning Weapon; every other Action-bearing type rejects it. Only Gear's
+// shared pool may be quantity-backed (`quantityUses`).
+export function actionItemFields(options: { weaponRange?: boolean; quantityUses?: boolean } = {}) {
   return {
     ...baseItemFields(),
     actions: actionsField(options),

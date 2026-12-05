@@ -7,8 +7,6 @@ import { ammo, detachable, loaded } from "../../src/module/inventory/test-fixtur
 import { renderPage } from "./support/render.js";
 
 const PARTIALS = [
-  "actors/pc/inventory/table-with-actions.hbs",
-  "actors/pc/inventory/table-with-slot.hbs",
   "actors/pc/inventory/table-simple.hbs",
   "actors/pc/inventory/table-physical.hbs",
   "actors/pc/inventory/table-ammunition.hbs",
@@ -56,14 +54,15 @@ test("empty Inventory sections render their own localized empty state", async ({
   for (const [region, message] of [
     ["Weapons", "No Weapons recorded yet."],
     ["Armor", "No Armor recorded yet."],
+    ["Gear", "No Gear recorded yet."],
     ["Magazines", "No Magazines recorded yet."],
-    ["Equipment", "No Equipment recorded yet."],
-    ["Consumables", "No Consumables recorded yet."],
     ["Miscellaneous", "No Miscellaneous Items recorded yet."],
     ["Containers", "No Containers recorded yet."],
   ] as const) {
     await expect(page.getByRole("region", { name: region })).toContainText(message);
   }
+  // Gear is every general possession: no separate Equipment or Consumables.
+  for (const region of ["Equipment", "Consumables"]) await expect(page.getByRole("region", { name: region })).toHaveCount(0);
 });
 
 test("the carrying-capacity section remains usable, without overflow, at representative sheet widths", async ({ page }) => {
@@ -134,6 +133,56 @@ test("Weapons, Ammunition and Magazines show their names, and where each Magazin
   const ammunition = page.getByRole("region", { name: "Ammunition" });
   await expect(ammunition.locator('[data-item-row="a1"]')).toContainText("Full Metal Jacket [FMJ]");
   await expect(ammunition.locator('[data-item-row="a1"] [data-quantity]')).toContainText("40");
+});
+
+test("Gear rows show individual objects and stacks in one table, with a stack's quantity and an exhausted stack's state", async ({ page }) => {
+  const physical = { carried: true, equipped: false, weight: { actual: { total: 2 }, felt: { total: 2 } } };
+  await page.setContent(
+    renderInventory({
+      items: [
+        { id: "g1", name: "Portable Computer", img: "", type: "gear", system: { ...physical, equipped: true, nickname: "Lappy", stacking: { type: "individual" } } },
+        { id: "g2", name: "Rope", img: "", type: "gear", system: { ...physical, nickname: "", stacking: { type: "stack", quantity: 4 } } },
+        { id: "g3", name: "Medical Supplies", img: "", type: "gear", system: { ...physical, nickname: "", stacking: { type: "stack", quantity: 0 }, weight: { actual: { total: 0 }, felt: { total: 0 } } } },
+      ],
+    }),
+  );
+  const gear = page.getByRole("region", { name: "Gear" });
+  await expect(gear.locator("thead th")).toHaveText(["Gear", "Quantity", "Carried", "Equipped", "Weight", "Felt Weight", ""]);
+  // By formal name, alphabetized; never by nickname. No slot, Actions or Uses columns.
+  await expect(gear.locator("tbody tr")).toHaveText([/Medical Supplies/, /Portable Computer/, /Rope/]);
+  await expect(page.getByText("Lappy")).toHaveCount(0);
+  await expect(gear.locator('thead [data-action="createOwnedItem"]')).toHaveAttribute("data-type", "gear");
+
+  // An individual object has no quantity to adjust.
+  const computer = gear.locator('[data-item-row="g1"]');
+  await expect(computer.locator("[data-quantity]")).toContainText("—");
+  await expect(computer.locator('[data-action="adjustQuantity"]')).toHaveCount(0);
+  await expect(computer.locator('[data-action="toggleItemEquipped"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(computer.locator('[data-action="toggleItemEquipped"]')).toBeEnabled();
+
+  const rope = gear.locator('[data-item-row="g2"]');
+  await expect(rope.locator("[data-quantity] span")).toHaveText("4");
+  await expect(rope.locator('[data-action="adjustQuantity"]')).toHaveCount(2);
+  await expect(rope.locator('[data-action="adjustQuantity"][data-delta="1"]')).toHaveAttribute("aria-label", "Increase Quantity: Rope");
+  for (const action of ["editItem", "duplicateItem", "deleteItem"]) await expect(rope.locator(`[data-action="${action}"]`)).toHaveCount(1);
+  await expect(rope).toHaveClass(/\bdraggable\b/);
+
+  // An exhausted stack stays listed, reads as depleted, and can't be equipped.
+  const supplies = gear.locator('[data-item-row="g3"]');
+  await expect(supplies.locator("[data-quantity] span")).toHaveText("0");
+  await expect(supplies.locator(".depleted")).toHaveText("Medical Supplies");
+  await expect(supplies.locator('[data-action="toggleItemEquipped"]')).toBeDisabled();
+  await expect(rope.locator(".depleted")).toHaveCount(0);
+});
+
+test("the Gear table fits without overflow at representative sheet widths", async ({ page }) => {
+  const physical = { carried: true, equipped: false, weight: { actual: { total: 7.5 }, felt: { total: 7.5 } } };
+  await page.setContent(renderInventory({ items: [{ id: "g", name: "Field Rations (one week's supply)", img: "", type: "gear", system: { ...physical, stacking: { type: "stack", quantity: 120 } } }] }));
+  for (const width of [1000, 720, 480]) {
+    await page.setViewportSize({ width, height: 1200 });
+    const overflow = await page.getByRole("region", { name: "Gear" }).evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(overflow, `at ${width}`).toBeLessThanOrEqual(2);
+  }
 });
 
 test("Armor rows are compact: name, Carried, Equipped and weights, with no quantity, slot or protection", async ({ page }) => {
