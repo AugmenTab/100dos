@@ -502,11 +502,14 @@ development data is discarded (see "Pre-alpha development data").
 ## Gear
 
 **Composition.** `GearData` is `ActionItemData` (with a quantity-backed
-shared pool, below) and `PhysicalItemData`, plus `nickname`, `stacking`
-and Breakpoints (`breakpointsField()`, default 200/200, the same control
+shared pool, below) and `PhysicalItemData`, plus `stacking` and
+Breakpoints (`breakpointsField()`, default 200/200, the same control
 as a Weapon's in the physical sidebar). The model is `items/gear.ts`; the
 pure rules are `items/gear-stacking.ts` and `items/action-use.ts`, so the
-browser tier and unit tests import them without Foundry.
+browser tier and unit tests import them without Foundry. Gear has no
+nickname: only Weapons and Armor do, for the Combat tab. Gear is shown by
+its formal name everywhere (Inventory, Contents, Action notifications); a
+stored `nickname` from before is pruned on load.
 
 **Identity.** `stacking` is a validated ObjectField union:
 `{ type: "individual" }` is one particular object, and
@@ -585,8 +588,9 @@ quantity (`carrying-units.ts`): Ammunition's quantity, a Gear stack's
 sidebar.
 
 **The Container Item.** `ContainerData` (`items/container.ts`) is
-`ActionItemData` and `PhysicalItemData` plus `nickname`, Breakpoints,
-`capacity` and `weightBehavior`. It is always an individual object.
+`ActionItemData` and `PhysicalItemData` plus Breakpoints, `capacity` and
+`weightBehavior` (no nickname, as for Gear). It is always an individual
+object.
 `capacity.weight` and `capacity.carryingUnits` are independently nullable:
 null is no limit, 0 a limit of nothing. Both are advisory: an overfilled
 Container is shown, never refused. `weightBehavior` is a validated
@@ -659,7 +663,8 @@ reduced figure; Price is always inclusive.
   so identity, quantity, uses, Breakpoints, Actions, Changes and grants
   are kept. A Container moves with everything in it.
 - *Take out* moves an Item one level outward: into its Container's own
-  Container, or the root.
+  Container, or the root. It never deletes the Item or creates a
+  replacement; the same document, with its id and state, is released.
 - *Delete* never deletes contents: the immediate contents move one level
   outward and the Container goes, in one batch (an Actor's through the
   inventory executor, kind `deleteContainer`). Deleted any other way (the
@@ -678,13 +683,61 @@ reduced figure; Price is always inclusive.
 - *Duplicate* of a populated Container is a same-collection tree copy
   beside the original. Other Items keep their existing duplicate rules.
 
+**Acquisition versus relocation.** Dropping a physical Item into a
+Container (or onto an Actor's Inventory) either *acquires* a new physical
+object or *relocates* an existing one, and collection membership alone
+doesn't decide which (`relocatesOnDrop`, `placeDroppedItem`):
+
+| Dropped Item | Into | Operation |
+|---|---|---|
+| Root-level world or compendium Item | a Container of the same collection | copy |
+| World or compendium Item | an Actor (or its Container) | copy |
+| An Actor's own Item | the same Actor's Container or Inventory | move |
+| Item stored in a Container | another Container of its collection | move |
+| Item stored in a Container | its current Container | nothing |
+| Item from any other collection | anywhere | copy |
+
+A root-level world or compendium Item is a reusable *definition*: every
+drop copies it (with its whole tree, for a populated Container or a
+Weapon with its Magazine) as a new independent document, and the
+definition stays where it was. Dropping one Rope definition into a
+Rucksack and then into a Pouch makes three Ropes. An Item already stored
+in a Container, or owned by an Actor, is a physical *object*: reorganizing
+it within its collection moves the same document, keeping its identity
+and mutable state. A stored Item is dragged by its row on the Container
+sheet's Contents tab.
+
+**Nonstackable means independently identifiable, not unique.** An Actor or
+a Container may hold any number of equivalent Weapons, Armor, Magazines,
+individual Gear or Containers, all with the same formal name. Acquisition
+never refuses, relocates, overwrites or stacks one because an equivalent
+exists, and never treats the source uuid as an instance's identity. Each
+copy has its own Breakpoints, uses, equipped and carried state,
+containment, granted children, internal Magazine and (for a Container)
+contents tree. Copies keep their identifier as acquisition always has;
+nothing asks the player to rename them. Stack consolidation remains
+deferred: acquiring Stackable Gear or Ammunition again makes another stack.
+
 **Where copies come from.** An Actor's sheet copies any physical Item
 dropped from elsewhere as a whole tree, at the Container it was dropped
 on; one from the same Actor moves. The world Items directory
 (`CONFIG.ui.items`) and every Item compendium's window
-(`pack.applicationClass`, set at setup) are Container-aware subclasses
+(`pack.applicationClass`) are Container-aware subclasses
 (`container-directory.ts`): they hide stored Items from the rendered tree
-(the collection is untouched) and copy dropped trees whole. When Foundry
+(the collection is untouched) and copy dropped trees whole. Which Items
+are hidden is derived on every render from the current, valid
+containment: an Item with no valid enclosing Container is listed at the
+root. Core re-renders a directory on an update only when `name`, `img`,
+`ownership`, `sort` or `folder` change, so the subclasses add
+`system.containerId` to `renderUpdateKeys`. Without it, an Item taken out
+of a Container (or released by its deletion) stayed hidden until
+something else redrew the directory, though the document existed, at the
+root, unchanged. Compendiums present at setup get the subclass then; one
+created later in the session is built by core with its own window, so the
+Compendium directory's next render (which Foundry triggers right after
+creating it) adopts it and loads its configured index fields, without
+which documents created in it would be indexed without their containment
+(core indexes a new document only by the fields already loaded). When Foundry
 itself creates a Container from a populated one (Duplicate, Import Entry,
 any path recording `duplicateSource` or `compendiumSource`), the creating
 client copies the contents in after it (`container-hooks.ts`), unless the
@@ -693,13 +746,22 @@ compendium plans run through `commitCollectionPlan`: the executor's check,
 single batch, read-back and compensation, on the local client, without an
 Actor queue or GM routing.
 
-**Presentation.** The Container sheet adds a Contents tab after Details:
+**Presentation.** The Container sheet's Details tab has the two
+capacities as separately labeled fields (Weight Capacity (kgs), Carrying
+Unit Capacity; blank is no limit) and the Weight Behavior. A Contents tab
+follows Details. It opens with one aggregate summary in the Actor
+Inventory's shape (the shared `pc-inventory-encumbrance` section and
+`simple-stat-table`): Contents Weight, Contents Units, then Total Weight,
+Total Felt and Total Value with contents, each total with its breakdown
+tooltip, and advisory capacity bars (the shared encumbrance bars, with an
+over-capacity state) for any capacity that has a limit. Below it are the
 immediate contents with Units, Weight and Price as each brings them, a
-drop target (moves from the same collection, copies whole from elsewhere;
-a nested Container's row stores into it), take-out and open controls, and
-advisory capacity bars (the shared encumbrance bars, with an
-over-capacity state). Its sidebar keeps the intrinsic inputs and adds
-Weight, Felt Weight and Price with contents, each with a breakdown. Open
+drop target (see Acquisition versus relocation; a nested Container's row
+stores into it), draggable rows, and take-out and open controls. The
+physical sidebar is the same as every other physical sheet's: only the
+Container's own, intrinsic figures (its Weight label's info icon says the
+totals are on Contents) and Breakpoints. The sidebar never scrolls, so
+nothing else is added to it. Open
 Container sheets re-render when any physical Item of their collection
 changes. On the PC Inventory, type tables list only root Items, and the
 Containers section lists root Containers, each expandable (view state of

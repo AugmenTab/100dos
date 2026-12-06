@@ -77,7 +77,7 @@ Damage Resistance and not Hardpoint use.
 **Update (2026-12-04, `phase-04`): Gear.** Gear is complete as an
 authorable physical Item (see docs/architecture.md, "Gear"). It carries
 the shared Description, Tags, Identifier, Changes, child grants and
-Actions, plus a nickname, Breakpoints and an identity: an individual
+Actions, plus Breakpoints and an identity: an individual
 object, or a homogeneous stack with a quantity. Weight and Price follow
 the quantity. Identity converts only when no object is created or
 discarded. A stack's shared uses may be Single: each use consumes
@@ -108,6 +108,23 @@ Contents tab; the PC Inventory lists root Items only, with an expandable
 Containers hierarchy; the Items directory and compendiums hide stored
 Items. The Actor's own totals still aren't summed: the accounting
 contract (`rootTotals`) is documented for the Actor derivation.
+
+**Update (2026-12-06, `phase-05r`): Container corrections.** A root-level
+world or compendium Item is a reusable definition: dropping it into a
+Container stores a new, independent copy and leaves the definition in the
+directory, so one Rope can fill any number of Containers. An Item already
+stored in a Container, or owned by an Actor, is an object, and dragging
+it (by its Contents row) to another Container moves it. Any number of
+equivalent nonstackable Items may be owned or stored together. The world
+Items directory and compendium windows now redraw when an Item is stored
+or taken out, so released Items appear at once (they had been released
+correctly but stayed hidden until the directory redrew). A compendium
+created mid-session is Container-aware and indexes containment without a
+reload. The Container's totals with contents moved from the physical
+sidebar to a summary at the top of the Contents tab, in the Inventory's
+shape; the sidebar matches every other physical sheet. The two capacities
+have their own labels. Gear and Containers no longer have a nickname
+(Weapons and Armor keep theirs).
 
 The short version: the **PC sheet and the Item editors are far along as
 authoring and record-keeping tools**, but **the system computes almost
