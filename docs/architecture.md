@@ -661,23 +661,31 @@ reduced figure; Price is always inclusive.
 `inventory/container-tree.ts`):
 - *Move* within a collection is a single update of the same document,
   so identity, quantity, uses, Breakpoints, Actions, Changes and grants
-  are kept. A Container moves with everything in it.
-- *Take out* moves an Item one level outward: into its Container's own
-  Container, or the root. It never deletes the Item or creates a
-  replacement; the same document, with its id and state, is released.
-  The Container sheet offers it in nested Containers and in any Container
-  an Actor owns. A top-level world or compendium Container offers *Delete*
-  on its rows instead (core's confirmation, then an ordinary delete,
-  `takesOutContents`): what is in one was acquired as a copy of a
-  definition, so releasing it to the root would only leave a second copy
-  beside that definition in the directory. `takeOutOneLevel` itself (a
-  macro) still releases to the root.
-- *Delete* never deletes contents: the immediate contents move one level
-  outward and the Container goes, in one batch (an Actor's through the
-  inventory executor, kind `deleteContainer`). Deleted any other way (the
-  directory, a macro), `_preDelete` releases the contents first, reads
-  them back, and keeps the Container (and puts back what moved) if any
-  didn't land.
+  are kept. A Container moves with everything in it. Moving is done by
+  drag and drop (see Acquisition versus relocation); there is no separate
+  take-out operation. Dropped on its Actor's Inventory outside any
+  Container row, a stored Item's containment is cleared.
+- *Delete* of a stored Item deletes that document, like any Inventory
+  row's Delete; it is never relocated. Delete of a Container deletes its
+  whole physical contents hierarchy with it, however it was asked for (a
+  sheet row, the directory or a compendium's context menu, a macro), on
+  an Actor, in the world or in an editable compendium.
+  `Dos100Item._preDeleteOperation` deletes the contents first as one
+  checked plan (`planDeleteContents`, kind `deleteContents`, through the
+  inventory executor or `commitCollectionPlan`); if it fails, the whole
+  deletion is refused, so nothing is half-deleted. Installed Magazines
+  keep a Weapon's own deletion lifecycle: a locked internal one goes, a
+  detachable one is an independent possession and stays, at the root.
+  Granted children follow each deleted Item as usual (`_onDelete`). Items
+  the deletion already lists are left to it, and a planned deletion
+  (`CONTENTS_DELETED`, set on every plan's delete batch) never deletes
+  more than it lists. A populated Container's deletion is confirmed first
+  by a dialog naming how many Items go with it (`confirmContainerDeletion`,
+  also used by the overridden `deleteDialog`, so the directory's Delete
+  says the same). An empty Container, or any other stored Item, is
+  deleted at once from a table row, as on the Inventory (`deleteItem`,
+  shared by the Inventory and the Contents tab). Definitions and
+  independent copies elsewhere are separate documents and never affected.
 - *Copy tree* (`planTreeCopy`) copies an Item with everything stored in it
   at any depth and every Magazine installed in a Weapon among them: fresh
   ids, containment and Magazine links remapped to the copies, instantiated
@@ -712,7 +720,9 @@ Rucksack and then into a Pouch makes three Ropes. An Item already stored
 in a Container, or owned by an Actor, is a physical *object*: reorganizing
 it within its collection moves the same document, keeping its identity
 and mutable state. A stored Item is dragged by its row on the Container
-sheet's Contents tab.
+sheet's Contents tab (or the Inventory's Containers section). Because
+deleting a stored Item is destructive, this distinction matters: deleting
+a copy in a Container never touches the definition it was copied from.
 
 **Nonstackable means independently identifiable, not unique.** An Actor or
 a Container may hold any number of equivalent Weapons, Armor, Magazines,
@@ -736,10 +746,9 @@ are hidden is derived on every render from the current, valid
 containment: an Item with no valid enclosing Container is listed at the
 root. Core re-renders a directory on an update only when `name`, `img`,
 `ownership`, `sort` or `folder` change, so the subclasses add
-`system.containerId` to `renderUpdateKeys`. Without it, an Item taken out
-of a Container (or released by its deletion) stayed hidden until
-something else redrew the directory, though the document existed, at the
-root, unchanged. Compendiums present at setup get the subclass then; one
+`system.containerId` to `renderUpdateKeys`. Without it, an Item moved out
+of a Container (or a Container moved into one) kept its old listing until
+something else redrew the directory. Compendiums present at setup get the subclass then; one
 created later in the session is built by core with its own window, so the
 Compendium directory's next render (which Foundry triggers right after
 creating it) adopts it and loads its configured index fields, without
@@ -764,8 +773,9 @@ tooltip, and advisory capacity bars (the shared encumbrance bars, with an
 over-capacity state) for any capacity that has a limit. Below it are the
 immediate contents with Units, Weight and Price as each brings them, a
 drop target (see Acquisition versus relocation; a nested Container's row
-stores into it), draggable rows, and open and take-out controls (delete,
-in a top-level world or compendium Container; see Lifecycle). The
+stores into it), draggable rows, and open and Delete controls (the
+Inventory's trash icon and label; see Lifecycle). The summary is spaced
+from the table as a stat table is from a following dense table. The
 physical sidebar is the same as every other physical sheet's: only the
 Container's own, intrinsic figures (its Weight label's info icon says the
 totals are on Contents) and Breakpoints. The sidebar never scrolls, so
@@ -774,7 +784,7 @@ Container sheets re-render when any physical Item of their collection
 changes. On the PC Inventory, type tables list only root Items, and the
 Containers section lists root Containers, each expandable (view state of
 the open sheet) into its contents at any depth; stored rows have no
-Carried/Equipped toggles of their own and a take-out control.
+Carried/Equipped toggles of their own, and the ordinary row controls.
 
 ---
 

@@ -100,8 +100,8 @@ Flat or Percent Felt Weight reduction (when equipped, or always), or
 Fixed. Weight, Felt Weight and Price with contents resolve recursively on
 demand, counting an installed Magazine once beside its Weapon. A stored
 Item isn't equipped, and its carried state follows its outermost
-Container. Items move between Containers keeping their identity, come out
-one level at a time, and survive their Container's deletion. A populated
+Container. Items move between Containers keeping their identity (see the
+05-R update below for how they leave and how deletion works). A populated
 Container is duplicated or copied to another collection whole, with
 remapped references and fresh grant children. The Container sheet has a
 Contents tab; the PC Inventory lists root Items only, with an expandable
@@ -114,14 +114,17 @@ world or compendium Item is a reusable definition: dropping it into a
 Container stores a new, independent copy and leaves the definition in the
 directory, so one Rope can fill any number of Containers. An Item already
 stored in a Container, or owned by an Actor, is an object, and dragging
-it (by its Contents row) to another Container moves it. Rows of a
-top-level world or compendium Container offer Delete rather than Take
-Out, so a stored copy never lands beside its definition in the sidebar;
-nested Containers and an Actor's keep Take Out. Any number of
-equivalent nonstackable Items may be owned or stored together. The world
-Items directory and compendium windows now redraw when an Item is stored
-or taken out, so released Items appear at once (they had been released
-correctly but stayed hidden until the directory redrew). A compendium
+it (by its Contents row) to another Container, or onto its Actor's
+Inventory, moves it. There is no Take Out: every stored row has the
+Inventory's Delete, which deletes that instance only, never its
+definition or other copies. Deleting a Container deletes everything
+stored in it at any depth, on an Actor, in the world or in a compendium,
+however the deletion is asked for; a populated one is confirmed first,
+naming how many Items go with it. A detachable Magazine installed in a
+deleted Weapon stays, as it does when the Weapon is deleted alone. Any
+number of equivalent nonstackable Items may be owned or stored together.
+The world Items directory and compendium windows now redraw when an
+Item's containment changes. A compendium
 created mid-session is Container-aware and indexes containment without a
 reload. The Container's totals with contents moved from the physical
 sidebar to a summary at the top of the Contents tab, in the Inventory's
@@ -292,7 +295,8 @@ special rule or opposed test (see §4).
   feature.
 - A Containers table: root Containers, each expandable into its contents
   at any depth, with Carrying Units, weights with contents, an
-  over-capacity marker, and a take-out control on stored rows. The type
+  over-capacity marker, and the ordinary row controls (Delete of a
+  populated Container is confirmed and deletes its contents). The type
   tables list only Items not stored in a Container. Dropping on a
   Container row stores an Item there; dropping elsewhere on the Inventory
   takes it to the top level; a Container dropped from elsewhere is copied
