@@ -7,6 +7,7 @@ import { type ItemCollectionRef, collectionItems } from "./item-collection.js";
 //     level; they are reached through their Container's sheet. Only the
 //     rendered tree is filtered: the collection, its folders and search
 //     data are untouched, and an Item whose reference is invalid shows.
+//     It re-renders whenever an Item's containment changes.
 //   - Dropping a populated Container (or a Weapon with its Magazine) in
 //     copies the whole tree into this collection (see copyTree), rather
 //     than Foundry's single-document import.
@@ -35,7 +36,16 @@ function directoryRef(app: foundry.applications.sidebar.DocumentDirectory): Item
 }
 
 function containerAware<T extends DirectoryClass>(Base: T): T {
+  const baseKeys = (Base.DEFAULT_OPTIONS as { renderUpdateKeys?: string[] }).renderUpdateKeys ?? [];
   return class extends Base {
+    // Core re-renders a directory on an update only when one of these keys
+    // changed (name, img, ownership, sort, folder). Storing an Item or
+    // taking it out changes only its containment, which decides whether it
+    // is listed here, so it must re-render too: otherwise an Item taken
+    // out of a Container stays missing, and one put in stays listed, until
+    // something else redraws the directory.
+    static override DEFAULT_OPTIONS = { renderUpdateKeys: [...baseKeys, "system.containerId"] };
+
     override async _prepareDirectoryContext(context: Record<string, unknown>, options: Record<string, unknown>): Promise<void> {
       await super._prepareDirectoryContext(context, options);
       const ref = directoryRef(this);
@@ -63,11 +73,23 @@ export function registerContainerDirectory(): void {
 }
 
 // The Container-aware window for every Item compendium; set once the
-// compendiums exist (setup). A compendium created later in the session
-// opens with core's window until reload.
+// compendiums exist (setup). Foundry builds a compendium created later in
+// the session with core's window straight away, then redraws the
+// Compendium directory; that redraw adopts it, replacing the unrendered
+// core window, so it is Container-aware without a reload. Such a pack is
+// also indexed only by core's fields, so the Items created in it would have
+// no containment in its index (core indexes a new document by the fields
+// already loaded); adopting it loads the configured ones.
 export function registerContainerCompendiums(): void {
   const Compendium = containerAware(foundry.applications.sidebar.apps.Compendium);
-  for (const pack of game.packs) {
-    if (pack.documentName === "Item") pack.applicationClass = Compendium;
-  }
+  const adopt = (): void => {
+    for (const pack of game.packs) {
+      if (pack.documentName !== "Item" || pack.applicationClass === Compendium) continue;
+      pack.applicationClass = Compendium;
+      pack.apps = pack.apps.map((app) => (app instanceof Compendium || app.rendered ? app : new Compendium({ collection: pack })));
+      if (!pack.indexed) void pack.getIndex();
+    }
+  };
+  adopt();
+  Hooks.on("renderCompendiumDirectory", adopt);
 }

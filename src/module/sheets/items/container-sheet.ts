@@ -7,14 +7,15 @@ import {
   replaceWeightBehavior,
 } from "../../items/container.js";
 import { placeDroppedItem, takeOutOneLevel } from "../../items/container-operations.js";
-import { collectionDocument, collectionItems, collectionRef, operationTarget } from "../../items/item-collection.js";
+import { collectionDocument, collectionDocuments, collectionItemUuid, collectionItems, collectionRef, operationTarget } from "../../items/item-collection.js";
 import { PHYSICAL_ITEM_TYPES } from "../../items/physical-item.js";
 import { containerContext, localizedBreakdownLabels } from "./container-context.js";
 import { PhysicalItemSheet } from "./physical-item-sheet.js";
 
 // The Container sheet: the shared physical sheet with a Contents tab after
-// Details. Its Details fields are the nickname, the two advisory
-// capacities and the Weight Behavior. Contents lists what it immediately
+// Details. Its Details fields are the two advisory capacities and the
+// Weight Behavior; its aggregate figures (with contents) are at the top of
+// Contents, never in the shared sidebar, which holds only its own. Contents lists what it immediately
 // holds, resolved from its whole collection (an Actor's Items, the world's,
 // or a compendium's): drop a physical Item on it to store it there, take
 // one out one level, or open one (a nested Container opens its own sheet).
@@ -89,21 +90,21 @@ export class ContainerItemSheet extends PhysicalItemSheet {
     await this.writeBehavior({ ...current, when: current.when === "always" ? "equipped" : "always" });
   }
 
-  private contentFrom(target: HTMLElement): Item | undefined {
+  // The stored Item a row names, loaded from its compendium if it isn't yet.
+  private async contentFrom(target: HTMLElement): Promise<Item | undefined> {
     const id = target.closest<HTMLElement>("[data-content-id]")?.dataset.contentId;
-    return id ? collectionDocument(collectionRef(this.item), id) : undefined;
+    if (!id) return undefined;
+    const ref = collectionRef(this.item);
+    return collectionDocument(ref, id) ?? (await collectionDocuments(ref, [id]))[0];
   }
 
   protected async _onOpenContent(_event: PointerEvent, target: HTMLElement): Promise<void> {
-    const id = target.closest<HTMLElement>("[data-content-id]")?.dataset.contentId;
-    if (!id) return;
-    const ref = collectionRef(this.item);
-    const item = collectionDocument(ref, id) ?? (ref.kind === "pack" ? await game.packs.get(ref.pack)?.getDocument(id) : undefined);
-    item?.sheet?.render(true);
+    (await this.contentFrom(target))?.sheet?.render(true);
   }
 
+  // Out one level: the same document, with everything about it kept.
   protected async _onTakeOutContent(_event: PointerEvent, target: HTMLElement): Promise<void> {
-    const item = this.contentFrom(target);
+    const item = await this.contentFrom(target);
     if (item) await takeOutOneLevel(item);
   }
 
@@ -123,6 +124,15 @@ export class ContainerItemSheet extends PhysicalItemSheet {
     });
     const section = this.element.querySelector<HTMLElement>("section[data-group='primary'][data-tab='contents']");
     if (!section || !this.isEditable) return;
+    // A stored Item is dragged out by its row, as an ordinary Item drag:
+    // onto another Container (here, on another Container's sheet, or in
+    // the Inventory) it moves there, keeping its identity.
+    const ref = collectionRef(this.item);
+    for (const row of Array.from(section.querySelectorAll<HTMLElement>("tr[data-content-id][draggable]"))) {
+      row.addEventListener("dragstart", (event: DragEvent) => {
+        event.dataTransfer?.setData("text/plain", JSON.stringify({ type: "Item", uuid: collectionItemUuid(ref, row.dataset.contentId!) }));
+      });
+    }
     section.addEventListener("dragenter", (event) => {
       event.preventDefault();
       section.classList.add("drop-target");
@@ -137,10 +147,12 @@ export class ContainerItemSheet extends PhysicalItemSheet {
     });
   }
 
-  // A physical Item dropped on Contents goes into this Container: one of
-  // the same collection moves (the same document, keeping everything), one
-  // from elsewhere is copied in whole (see copyTree). Dropped on a nested
-  // Container's row, it goes into that Container instead.
+  // A physical Item dropped on Contents goes into this Container. An
+  // existing object (an Actor's own Item, or one already stored in a
+  // Container of this collection) moves, keeping everything; a root-level
+  // world or compendium definition, or an Item from elsewhere, is copied in
+  // whole as a new independent Item (see placeDroppedItem). Dropped on a
+  // nested Container's row, it goes into that Container instead.
   protected async _onDropContent(event: DragEvent): Promise<void> {
     event.preventDefault();
     event.stopPropagation();
@@ -158,7 +170,8 @@ export class ContainerItemSheet extends PhysicalItemSheet {
     const row = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-content-id][data-content-container]");
     const destination = row?.dataset.contentId ?? this.item.id;
     const ref = collectionRef(this.item);
-    if (dropped.uuid === this.item.uuid) return;
+    // Dropped back on itself (this Container, or its own row): nothing to do.
+    if (dropped.uuid === this.item.uuid || dropped.uuid === collectionItemUuid(ref, destination)) return;
     if (!PHYSICAL_ITEM_TYPES.has(dropped.type)) {
       ui.notifications?.warn(game.i18n.format("DOS100.container.errors.notPhysical", { name: dropped.name }));
       return;

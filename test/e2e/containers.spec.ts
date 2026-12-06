@@ -4,13 +4,16 @@ import { resetFixtures } from "./support/fixtures.js";
 import { openTab } from "./support/item-sheet.js";
 
 // Containers in live Foundry: authoring a populated world Container through
-// its sheet, acquiring it whole on an Actor, a compendium round trip, and
-// an Actor's containment lifecycle with its derived figures and refusals.
-// Rendering is covered in test/browser/item-sheet-container.spec.ts and
-// pc-sheet-inventory.spec.ts; graph, derivation and copy planning in
-// src/module/items/containment.test.ts and inventory/container-tree.test.ts.
+// its sheet, acquiring it whole on an Actor, a compendium round trip, an
+// Actor's containment lifecycle with its derived figures and refusals,
+// acquisition versus relocation through the real world sidebar and sheets
+// (with the directory following every containment change), and repeated
+// acquisition of the same nonstackable definitions. Rendering is covered
+// in test/browser/item-sheet-container.spec.ts and pc-sheet-inventory.spec.ts;
+// graph, derivation and copy planning in src/module/items/containment.test.ts
+// and inventory/container-tree.test.ts.
 
-type Stored = { id: string; name: string; containerId: string | null; equipped: boolean };
+type Stored = { id: string; name: string; type?: string; containerId: string | null; equipped: boolean };
 
 // Each test lane names its documents apart, since world Items are shared.
 const prefix = (lane: number) => `[E2E L${lane}]`;
@@ -25,8 +28,49 @@ async function openSheet(page: Page, uuid: string): Promise<Locator> {
 }
 
 async function closeSheet(page: Page, uuid: string): Promise<void> {
-  await page.evaluate(async (uuid) => { await fromUuidSync(uuid)!.sheet.close(); }, uuid);
+  await page.evaluate(async (uuid) => { await fromUuidSync(uuid)?.sheet.close(); }, uuid);
 }
+
+// Opens a sheet side by side with another (two fit the 1280px viewport), so
+// a drag can reach either.
+async function openSheetAt(page: Page, uuid: string, left: number, tab: string): Promise<Locator> {
+  const sheet = await openSheet(page, uuid);
+  await page.evaluate(({ id, left }) => { foundry.applications.instances.get(id)?.setPosition({ left, top: 10, width: 620 }); }, { id: (await sheet.getAttribute("id"))!, left });
+  await openTab(sheet, tab);
+  return sheet;
+}
+
+const contentsOf = (sheet: Locator) => sheet.locator('section[data-group="primary"][data-tab="contents"]');
+
+// A drag from `source` onto `target`, with the HTML5 drag events
+// dispatched as test/simulations/support/table.ts explains: the source's
+// own dragstart fills the DataTransfer, and the drop goes to whatever is on
+// top at the target's centre.
+async function drag(source: Locator, target: Locator): Promise<string> {
+  await expect(target).toBeVisible();
+  const box = (await target.boundingBox())!;
+  return source.evaluate((element, { x, y }) => {
+    const data = new DataTransfer();
+    const at = { bubbles: true, cancelable: true, composed: true, dataTransfer: data, clientX: x, clientY: y };
+    element.dispatchEvent(new DragEvent("dragstart", { ...at, clientX: 0, clientY: 0 }));
+    const under = document.elementFromPoint(x, y);
+    if (under) {
+      under.dispatchEvent(new DragEvent("dragenter", at));
+      under.dispatchEvent(new DragEvent("dragover", at));
+      under.dispatchEvent(new DragEvent("drop", at));
+    }
+    element.dispatchEvent(new DragEvent("dragend", { ...at, clientX: 0, clientY: 0 }));
+    return data.getData("text/plain");
+  }, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+}
+
+// The world Items directory, shown, and one Item's entry in it.
+async function showItemsDirectory(page: Page): Promise<void> {
+  const tab = page.locator('#sidebar [data-action="tab"][data-tab="items"]');
+  if ((await tab.getAttribute("aria-pressed")) !== "true") await tab.click();
+  await expect(page.locator("#items")).toBeVisible();
+}
+const directoryEntry = (page: Page, id: string) => page.locator(`#items .directory-item[data-entry-id="${id}"]`);
 
 // Every Item of a collection whose name starts with the lane prefix, with
 // where it is stored.
@@ -35,7 +79,7 @@ async function worldItems(page: Page, lane: number): Promise<Stored[]> {
 }
 
 async function actorItems(page: Page, actorId: string): Promise<Stored[]> {
-  return page.evaluate((actorId) => game.actors.get(actorId)!.items.map((i) => ({ id: i.id, name: i.name, containerId: (i.system.containerId as string | null) ?? null, equipped: i.system.equipped === true })), actorId);
+  return page.evaluate((actorId) => game.actors.get(actorId)!.items.map((i) => ({ id: i.id, name: i.name, type: i.type, containerId: (i.system.containerId as string | null) ?? null, equipped: i.system.equipped === true })), actorId);
 }
 
 const byName = (items: Stored[], name: string) => items.find((i) => i.name.endsWith(name))!;
@@ -62,9 +106,22 @@ test("a world Container is authored, populated and nested through its sheet, the
 
   // ── Authoring: capacity and Weight Behavior through the sheet ──────
   const sheet = await openSheet(page, uuid);
+  // At its default size, the physical sidebar fits without scrolling, with
+  // Breakpoints in view.
+  const fit = await sheet.evaluate((window) => {
+    const sidebar = window.querySelector(".dos100-item-sidebar")!;
+    const content = window.querySelector(".window-content")!.getBoundingClientRect();
+    return { overflow: sidebar.scrollHeight - sidebar.clientHeight, breakpoints: window.querySelector("[data-breakpoints]")!.getBoundingClientRect().bottom, bottom: content.bottom };
+  });
+  expect(fit.overflow).toBeLessThanOrEqual(1);
+  expect(fit.breakpoints).toBeLessThanOrEqual(fit.bottom);
+  await expect(sheet.locator("[data-physical-sidebar] [data-loaded-weight]")).toHaveCount(0);
   await openTab(sheet, "details");
-  await sheet.locator("input[data-capacity-weight]").fill("10");
-  await sheet.locator("input[data-capacity-weight]").press("Tab");
+  await expect(sheet.locator('input[name="system.nickname"]')).toHaveCount(0);
+  await expect(sheet.getByLabel("Carrying Unit Capacity")).toHaveValue("");
+  await sheet.getByLabel("Weight Capacity (kgs)").fill("10");
+  await sheet.getByLabel("Weight Capacity (kgs)").press("Tab");
+  await expect.poll(() => page.evaluate((id) => game.items.get(id)!.system.capacity, rucksack)).toEqual({ weight: 10, carryingUnits: null });
   await sheet.locator('button[data-behavior="percent"]').click();
   await expect(sheet.locator("input[data-reduction-value]")).toHaveValue("50");
   await sheet.locator("input[data-reduction-value]").fill("25");
@@ -72,20 +129,26 @@ test("a world Container is authored, populated and nested through its sheet, the
   await expect.poll(() => page.evaluate((id) => JSON.stringify(game.items.get(id)!.system.weightBehavior), rucksack)).toBe(JSON.stringify({ type: "percent", value: 25, when: "equipped" }));
   expect(await page.evaluate((id) => game.items.get(id)!.system.capacity, rucksack)).toEqual({ weight: 10, carryingUnits: null });
 
-  // ── Contents: created inside, nested, and one moved in by a drop ───
-  const knifeUuid = await page.evaluate(async ({ p, rucksack }) => {
+  // ── Contents: created inside, nested, and a definition acquired by a drop ───
+  const knife = await page.evaluate(async ({ p, rucksack }) => {
     const physical = (weight: number, units: number) => ({ weight: { actual: { base: weight }, felt: { base: weight } }, carryingUnits: units });
     await Item.create({ name: `${p} Rope`, type: "gear", system: { ...physical(1, 1), containerId: rucksack, stacking: { type: "stack", quantity: 4 } } });
     const pouch = (await Item.create({ name: `${p} Pouch`, type: "container", system: { ...physical(0.5, 1), containerId: rucksack } }))!;
     await Item.create({ name: `${p} Coins`, type: "gear", system: { ...physical(0.25, 0), containerId: pouch.id, price: { base: 10 } } });
     const knife = (await Item.create({ name: `${p} Knife`, type: "weapon", system: physical(1, 1) }))!;
-    return knife.uuid;
+    return { id: knife.id, uuid: knife.uuid };
   }, { p, rucksack });
   await page.evaluate(async ({ uuid, knifeUuid }) => {
     const sheet = fromUuidSync(uuid)!.sheet as unknown as { _onDropContent(event: object): Promise<void> };
     await sheet._onDropContent({ preventDefault() {}, stopPropagation() {}, target: null, dataTransfer: { getData: () => JSON.stringify({ type: "Item", uuid: knifeUuid }) } });
-  }, { uuid, knifeUuid });
-  await expect.poll(async () => byName(await worldItems(page, fixtureLane), "Knife").containerId).toBe(rucksack);
+  }, { uuid, knifeUuid: knife.uuid });
+  // A root-level world Item is a definition: the Rucksack gets a new copy,
+  // and the original stays where it was.
+  const knives = async () => (await worldItems(page, fixtureLane)).filter((i) => i.name.endsWith("Knife"));
+  await expect.poll(async () => (await knives()).length).toBe(2);
+  const storedKnife = (await knives()).find((i) => i.id !== knife.id)!;
+  expect(storedKnife.containerId).toBe(rucksack);
+  expect((await knives()).find((i) => i.id === knife.id)!.containerId).toBeNull();
 
   // ── Persistence and derived figures, after closing and reopening ───
   await closeSheet(page, uuid);
@@ -94,9 +157,11 @@ test("a world Container is authored, populated and nested through its sheet, the
   await expect(reopened.locator("[data-container-contents] tbody tr")).toHaveText([/Knife/, /Pouch/, /Rope/]);
   await expect(reopened.locator('[data-content-id] [data-content-units]')).toHaveText(["1", "1", "4"]);
   // 2 + Knife 1 + Pouch (0.5 + 0.25) + Rope 4; unequipped, so no reduction.
-  await expect(reopened.locator("[data-loaded-weight]")).toHaveText("Weight: 7.75 kgs");
-  await expect(reopened.locator("[data-loaded-felt]")).toHaveText("Felt Weight: 7.75 kgs");
-  await expect(reopened.locator("[data-loaded-price]")).toHaveText("Price: 60");
+  const summary = reopened.locator("[data-container-summary]");
+  await expect(summary.locator("[data-contents-weight]")).toHaveText("5.75 kgs");
+  await expect(summary.locator("[data-loaded-weight]")).toHaveText("7.75 kgs");
+  await expect(summary.locator("[data-loaded-felt]")).toHaveText("7.75 kgs");
+  await expect(summary.locator("[data-loaded-price]")).toHaveText("60");
   await expect(reopened.locator('[data-capacity="weight"] .pc-encumbrance-bar-label')).toHaveText("Weight (kgs): 5.75 / 10");
   // The Items directory lists only what isn't stored.
   const listed = await page.evaluate(async () => {
@@ -113,7 +178,9 @@ test("a world Container is authored, populated and nested through its sheet, the
   });
   const source = await worldItems(page, fixtureLane);
   expect(listed).toContain(rucksack);
-  for (const name of ["Rope", "Pouch", "Coins", "Knife"]) expect(listed, name).not.toContain(byName(source, name).id);
+  expect(listed).toContain(knife.id);
+  expect(listed).not.toContain(storedKnife.id);
+  for (const name of ["Rope", "Pouch", "Coins"]) expect(listed, name).not.toContain(byName(source, name).id);
   await closeSheet(page, uuid);
 
   // ── Acquisition: the whole tree, as independent copies ─────────────
@@ -171,6 +238,33 @@ test("a populated Container round-trips through a compendium, and a locked compe
       await items.importFromCompendium(game.packs.get(packId), id);
     }, { packId, id: packRoot.id });
     await expect.poll(async () => (await worldItems(page, fixtureLane)).length).toBe(before + 3);
+
+    // ── Taking out inside the compendium: the same entry, now listed ───
+    const pouchId = byName(exported.documents, "Pouch").id;
+    await page.evaluate(async (packId) => { await game.packs.get(packId)!.render(true); }, packId);
+    const window = page.locator(`#Compendium-${packId.replace(".", "_")}`);
+    await expect(window.locator(`.directory-item[data-entry-id="${packRoot.id}"]`)).toHaveCount(1);
+    await expect(window.locator(`.directory-item[data-entry-id="${pouchId}"]`)).toHaveCount(0);
+    const packSheet = await openSheet(page, exported.root!);
+    await openTab(packSheet, "contents");
+    await packSheet.locator(`[data-content-id="${pouchId}"] [data-action="takeOutContent"]`).click();
+    // The stored documents, as they are now: the same Pouch, at the root,
+    // with its own contents still inside it.
+    const packStored = () => page.evaluate(async (packId) => (await game.packs.get(packId)!.getDocuments()).map((d) => ({ id: d.id, name: d.name, containerId: (d.system.containerId as string | null) ?? null, equipped: false })), packId);
+    await expect.poll(async () => (await packStored()).find((d) => d.id === pouchId)?.containerId).toBeNull();
+    await expect(window.locator(`.directory-item[data-entry-id="${pouchId}"]`)).toHaveCount(1);
+    expect(byName(await packStored(), "Coins").containerId).toBe(pouchId);
+    expect(await packStored()).toHaveLength(3);
+    // A compendium made this session indexes containment too, so its
+    // unloaded entries resolve.
+    const indexed = (id: string) => page.evaluate(({ packId, id }) => {
+      const system = game.packs.get(packId)!.index.get(id)?.system;
+      return system && "containerId" in system ? system["containerId"] : "missing";
+    }, { packId, id });
+    expect(await indexed(pouchId)).toBeNull();
+    expect(await indexed(byName(exported.documents, "Coins").id)).toBe(pouchId);
+    await closeSheet(page, exported.root!);
+    await page.evaluate(async (packId) => { await (game.packs.get(packId) as unknown as { apps: { close(): Promise<unknown> }[] }).apps?.[0]?.close(); }, packId);
 
     // ── A locked compendium refuses, and nothing is written ──────────
     const refused = await page.evaluate(async ({ packId, rucksack }) => {
@@ -230,24 +324,30 @@ test("an Actor's Items move, nest, derive, duplicate and survive their Container
   await move(ids.rifle, ids.holding);
   const satchelUuid = await page.evaluate(({ actorId, id }) => game.actors.get(actorId)!.items.get(id)!.uuid, { actorId, id: ids.satchel });
   const satchel = await openSheet(page, satchelUuid);
+  await openTab(satchel, "contents");
   // 1 + Rope 3 + Rounds 0.1; Felt halves the contents while equipped.
-  await expect(satchel.locator("[data-loaded-weight]")).toHaveText("Weight: 4.1 kgs");
-  await expect(satchel.locator("[data-loaded-felt]")).toHaveText("Felt Weight: 2.55 kgs");
+  await expect(satchel.locator("[data-loaded-weight]")).toHaveText("4.1 kgs");
+  await expect(satchel.locator("[data-loaded-felt]")).toHaveText("2.55 kgs");
   // A quantity change re-renders the open Container sheet with new figures.
   await page.evaluate(({ actorId, id }) => game.actors.get(actorId)!.items.get(id)!.update({ "system.stacking.quantity": 5 }), { actorId, id: ids.rope });
-  await expect(satchel.locator("[data-loaded-weight]")).toHaveText("Weight: 6.1 kgs");
-  await openTab(satchel, "contents");
+  await expect(satchel.locator("[data-loaded-weight]")).toHaveText("6.1 kgs");
   // Rope ×5 at 1 Unit, then 10 Rounds at 0.1.
   await expect(satchel.locator('[data-content-id] [data-content-units]')).toHaveText(["5", "1"]);
+  // Taken out through the sheet: the same Rounds, one level out, every unit kept.
+  await satchel.locator(`[data-content-id="${ids.rounds}"] [data-action="takeOutContent"]`).click();
+  await expect.poll(async () => (await item(ids.rounds))?.containerId).toBeNull();
+  expect(await page.evaluate(({ actorId, id }) => game.actors.get(actorId)!.items.get(id)!.system["quantity"], { actorId, id: ids.rounds })).toBe(10);
+  await expect(satchel.locator("[data-container-contents] tbody tr")).toHaveText([/Rope/]);
+  await move(ids.rounds, ids.satchel);
   await closeSheet(page, satchelUuid);
   const holdingUuid = await page.evaluate(({ actorId, id }) => game.actors.get(actorId)!.items.get(id)!.uuid, { actorId, id: ids.holding });
   const holding = await openSheet(page, holdingUuid);
   await openTab(holding, "contents");
   // The installed Magazine follows its Weapon and counts once, beside it.
   await expect(holding.locator("[data-container-contents] tbody tr")).toHaveText([/Box/, /Rifle/]);
-  await expect(holding.locator("[data-contents-weight]")).toHaveText("3.5");
+  await expect(holding.locator("[data-contents-weight]")).toHaveText("3.5 kgs");
   // Fixed: weighs only itself outside, but its contents still fill it — over, advisorily.
-  await expect(holding.locator("[data-loaded-weight]")).toHaveText("Weight: 0.5 kgs");
+  await expect(holding.locator("[data-loaded-weight]")).toHaveText("0.5 kgs");
   await expect(holding.locator('[data-capacity="weight"]')).toHaveAttribute("data-exceeded", "");
   await closeSheet(page, holdingUuid);
   // The installed Magazine can't be moved apart from its Weapon.
@@ -280,4 +380,153 @@ test("an Actor's Items move, nest, derive, duplicate and survive their Container
   expect(remaining.find((i) => i.id === ids.satchel)!.containerId).toBeNull();
   expect(remaining.find((i) => i.id === ids.lamp)!.containerId).toBeNull();
   expect(remaining.find((i) => i.id === ids.rope)!.containerId).toBe(ids.satchel);
+});
+
+test("world definitions dragged from the sidebar are acquired as copies, stored Items move, and released Items return to the directory at once", async ({ foundryPage: page, fixtureLane }) => {
+  const p = prefix(fixtureLane);
+  const ids = await page.evaluate(async (p) => {
+    for (const stale of game.items.filter((i) => i.name.startsWith(p))) if (game.items.get(stale.id)) await stale.delete();
+    const physical = (weight: number, units: number) => ({ weight: { actual: { base: weight }, felt: { base: weight } }, carryingUnits: units });
+    const make = async (name: string, type: string, system: Record<string, unknown>) => (await Item.create({ name: `${p} ${name}`, type, system }))!.id;
+    return {
+      lamp: await make("Lamp", "gear", physical(1, 1)),
+      rifle: await make("Rifle", "weapon", physical(3, 2)),
+      rucksack: await make("Rucksack", "container", physical(2, 4)),
+      pouch: await make("Pouch", "container", physical(0.5, 1)),
+    };
+  }, p);
+  const all = () => worldItems(page, fixtureLane);
+  const named = async (name: string) => (await all()).filter((i) => i.name === `${p} ${name}`);
+  const where = async (id: string) => (await all()).find((i) => i.id === id)?.containerId;
+  await showItemsDirectory(page);
+  const rucksack = await openSheetAt(page, `Item.${ids.rucksack}`, 0, "contents");
+  const pouch = await openSheetAt(page, `Item.${ids.pouch}`, 630, "contents");
+
+  // ── The owner's case: one Lamp definition into two Containers ──────
+  expect(await drag(directoryEntry(page, ids.lamp), contentsOf(rucksack))).toContain(ids.lamp);
+  await drag(directoryEntry(page, ids.rifle), contentsOf(rucksack));
+  await expect(rucksack.locator("[data-container-contents] tbody tr")).toHaveText([/Lamp/, /Rifle/]);
+  await drag(directoryEntry(page, ids.lamp), contentsOf(pouch));
+  await expect(pouch.locator("[data-container-contents] tbody tr")).toHaveText([/Lamp/]);
+  // Three independent Lamps: the definition, one in each Container.
+  const lamps = await named("Lamp");
+  expect(lamps.map((l) => l.containerId).sort()).toEqual([ids.pouch, ids.rucksack, null].sort());
+  const inRucksack = lamps.find((l) => l.containerId === ids.rucksack)!.id;
+  const inPouch = lamps.find((l) => l.containerId === ids.pouch)!.id;
+  const rifleCopy = (await named("Rifle")).find((r) => r.id !== ids.rifle)!;
+  expect(rifleCopy.containerId).toBe(ids.rucksack);
+  expect(await where(ids.rifle)).toBeNull();
+  // The definitions stay listed; what was stored isn't.
+  await expect(directoryEntry(page, ids.lamp)).toHaveCount(1);
+  await expect(directoryEntry(page, ids.rifle)).toHaveCount(1);
+  for (const id of [inRucksack, inPouch, rifleCopy.id]) await expect(directoryEntry(page, id)).toHaveCount(0);
+
+  // ── Each copy is its own object ────────────────────────────────────
+  const breakpoints = (id: string) => page.evaluate((id) => (game.items.get(id)!.system["breakpoints"] as { value: number }).value, id);
+  await page.evaluate((id) => game.items.get(id)!.update({ "system.breakpoints.value": 50 }), inRucksack);
+  expect([await breakpoints(inRucksack), await breakpoints(inPouch), await breakpoints(ids.lamp)]).toEqual([50, 200, 200]);
+
+  // ── A stored Item dragged by its row moves, keeping its identity ───
+  await drag(rucksack.locator(`[data-content-id="${inRucksack}"]`), contentsOf(pouch));
+  await expect.poll(() => where(inRucksack)).toBe(ids.pouch);
+  expect(await breakpoints(inRucksack)).toBe(50);
+  expect(await named("Lamp")).toHaveLength(3);
+  await expect(pouch.locator("[data-container-contents] tbody tr")).toHaveText([/Lamp/, /Lamp/]);
+  await expect(rucksack.locator("[data-container-contents] tbody tr")).toHaveText([/Rifle/]);
+  // Deleting one copy spares the other and the definition.
+  await page.evaluate((id) => game.items.get(id)!.delete(), inPouch);
+  expect((await named("Lamp")).map((l) => l.id).sort()).toEqual([ids.lamp, inRucksack].sort());
+
+  // ── Take Out: the same documents, at the root, listed at once ──────
+  await rucksack.locator(`[data-content-id="${rifleCopy.id}"] [data-action="takeOutContent"]`).click();
+  await pouch.locator(`[data-content-id="${inRucksack}"] [data-action="takeOutContent"]`).click();
+  await expect.poll(() => where(rifleCopy.id)).toBeNull();
+  await expect.poll(() => where(inRucksack)).toBeNull();
+  expect(await breakpoints(inRucksack)).toBe(50);
+  await expect(directoryEntry(page, rifleCopy.id)).toHaveCount(1);
+  await expect(directoryEntry(page, inRucksack)).toHaveCount(1);
+  await expect(contentsOf(rucksack).locator(".dense-table-empty-state")).toBeVisible();
+
+  // ── Nested: out of the Pouch is into the Rucksack, still not listed ─
+  await page.evaluate(async ({ pouch, rucksack, lamp }) => {
+    await game.dos100.containers.moveToContainer(game.items.get(pouch)!, rucksack);
+    await game.dos100.containers.moveToContainer(game.items.get(lamp)!, pouch);
+  }, { pouch: ids.pouch, rucksack: ids.rucksack, lamp: inRucksack });
+  await expect(directoryEntry(page, ids.pouch)).toHaveCount(0);
+  await expect(directoryEntry(page, inRucksack)).toHaveCount(0);
+  await pouch.locator(`[data-content-id="${inRucksack}"] [data-action="takeOutContent"]`).click();
+  await expect.poll(() => where(inRucksack)).toBe(ids.rucksack);
+  await expect(directoryEntry(page, inRucksack)).toHaveCount(0);
+
+  // ── Deleting the Rucksack releases what it held, one level out ─────
+  await page.evaluate((id) => game.items.get(id)!.delete(), ids.rucksack);
+  await expect.poll(() => where(ids.pouch)).toBeNull();
+  expect(await where(inRucksack)).toBeNull();
+  await expect(directoryEntry(page, ids.pouch)).toHaveCount(1);
+  await expect(directoryEntry(page, inRucksack)).toHaveCount(1);
+  await closeSheet(page, `Item.${ids.pouch}`);
+});
+
+test("an Actor acquires the same nonstackable definitions repeatedly, as independent objects", async ({ foundryPage: page, fixtureLane }) => {
+  const p = prefix(fixtureLane);
+  const { actorId } = await resetFixtures(page, fixtureLane);
+  const uuids = await page.evaluate(async (p) => {
+    for (const stale of game.items.filter((i) => i.name.startsWith(p))) if (game.items.get(stale.id)) await stale.delete();
+    const make = async (name: string, type: string, system: Record<string, unknown> = {}) => (await Item.create({ name: `${p} ${name}`, type, system }))!;
+    const kit = await make("Kit", "container");
+    await make("Bandage", "gear", { containerId: kit.id });
+    return {
+      flashlight: (await make("Flashlight", "gear")).uuid,
+      shotgun: (await make("Shotgun", "weapon", { ammunition: { type: "internal", magazineId: null, magazine: { name: "", caliber: "12 gauge", capacity: 6, storageType: "tube" } } })).uuid,
+      plate: (await make("Plate", "armor")).uuid,
+      kit: kit.uuid,
+    };
+  }, p);
+  for (const uuid of [uuids.flashlight, uuids.flashlight, uuids.flashlight, uuids.shotgun, uuids.shotgun, uuids.plate, uuids.plate, uuids.kit, uuids.kit]) await dropOnActor(page, actorId, uuid);
+  // By type too: an internal Magazine is named after its Weapon.
+  const types: Record<string, string> = { Flashlight: "gear", Bandage: "gear", Shotgun: "weapon", Plate: "armor", Kit: "container" };
+  const owned = async (name: string) => (await actorItems(page, actorId)).filter((i) => i.name === `${p} ${name}` && i.type === types[name]);
+  const magazineOf = (id: string) => page.evaluate(({ actorId, id }) => (game.actors.get(actorId)!.items.get(id)!.system["ammunition"] as { magazineId: string | null }).magazineId, { actorId, id });
+
+  // Every drop is another object: none rejected, relocated, overwritten or stacked.
+  const flashlights = await owned("Flashlight");
+  expect(flashlights).toHaveLength(3);
+  expect(new Set(flashlights.map((f) => f.id)).size).toBe(3);
+  expect(await owned("Plate")).toHaveLength(2);
+  const shotguns = await owned("Shotgun");
+  expect(shotguns).toHaveLength(2);
+  // Each Weapon has its own internal Magazine.
+  await expect.poll(async () => (await Promise.all(shotguns.map((s) => magazineOf(s.id)))).every((m) => m !== null)).toBe(true);
+  const magazines = await Promise.all(shotguns.map((s) => magazineOf(s.id)));
+  expect(new Set(magazines).size).toBe(2);
+  // Each Kit has its own Bandage.
+  const kits = await owned("Kit");
+  const bandages = await owned("Bandage");
+  expect(kits).toHaveLength(2);
+  expect(bandages.map((b) => b.containerId).sort()).toEqual(kits.map((k) => k.id).sort());
+
+  // Changing one never changes another.
+  const update = (id: string, data: Record<string, unknown>) => page.evaluate(({ actorId, id, data }) => game.actors.get(actorId)!.items.get(id)!.update(data), { actorId, id, data });
+  const system = (id: string) => page.evaluate(({ actorId, id }) => JSON.parse(JSON.stringify(game.actors.get(actorId)!.items.get(id)!.system)) as Record<string, unknown>, { actorId, id });
+  await update(flashlights[0]!.id, { "system.breakpoints.value": 40 });
+  await update(flashlights[1]!.id, { "system.equipped": true });
+  await page.evaluate(({ actorId, id, to }) => game.dos100.containers.moveToContainer(game.actors.get(actorId)!.items.get(id)!, to), { actorId, id: flashlights[2]!.id, to: kits[0]!.id });
+  const after = await Promise.all(flashlights.map((f) => system(f.id)));
+  expect(after.map((s) => (s["breakpoints"] as { value: number }).value)).toEqual([40, 200, 200]);
+  expect(after.map((s) => s["equipped"])).toEqual([false, true, false]);
+  expect(after.map((s) => s["containerId"])).toEqual([null, null, kits[0]!.id]);
+  const plates = await owned("Plate");
+  await update(plates[0]!.id, { "system.equipped": true });
+  expect((await owned("Plate")).map((pl) => pl.equipped).sort()).toEqual([false, true]);
+
+  // Deleting one spares the other and what the other owns.
+  await page.evaluate(({ actorId, id }) => game.actors.get(actorId)!.items.get(id)!.delete(), { actorId, id: shotguns[0]!.id });
+  const ownedIds = async () => (await actorItems(page, actorId)).map((i) => i.id);
+  expect(await ownedIds()).toContain(shotguns[1]!.id);
+  expect(await ownedIds()).toContain(magazines[1]!);
+  expect(await page.evaluate(({ actorId, id }) => game.dos100.containers.deleteContainer(game.actors.get(actorId)!.items.get(id)!), { actorId, id: kits[1]!.id })).toBe(true);
+  const remaining = await actorItems(page, actorId);
+  expect(remaining.find((i) => i.id === kits[0]!.id)).toBeDefined();
+  expect(bandages.every((b) => remaining.some((r) => r.id === b.id))).toBe(true);
+  expect(remaining.filter((i) => i.containerId === kits[0]!.id).map((i) => i.name).sort()).toEqual([`${p} Bandage`, `${p} Flashlight`]);
 });

@@ -3,7 +3,7 @@ import { commitCollectionPlan } from "../inventory/commit.js";
 import { planDeleteContainer, planTreeCopy, treeCopyMismatches, treeMembers, type TreeCopyOptions, type TreeSourceItem } from "../inventory/container-tree.js";
 import { submitPlan } from "../inventory/executor.js";
 import { INVENTORY_ERROR_LABELS, type InventoryPlan, type OperationRecord, type PlanResult } from "../inventory/plan.js";
-import { CONTAINMENT_REFUSALS, containmentGraph, containmentRefusal, immediateContainer, immediateContents } from "./containment.js";
+import { CONTAINMENT_REFUSALS, containmentGraph, containmentRefusal, immediateContainer, immediateContents, isStored } from "./containment.js";
 import {
   type ItemCollectionRef,
   canModifyCollection,
@@ -154,12 +154,31 @@ export function duplicateTree(item: Item): Promise<Item | null> {
   });
 }
 
-// Copies an Item from wherever it was dropped into a destination
-// collection, at `containerId`; an Item from the same collection is moved
-// there instead. Resolves the resulting document.
+// Whether dropping `dropped` into `destination` relocates an existing
+// physical object rather than acquiring a new one from a definition.
+// Collection membership alone doesn't decide it:
+//   - An Actor's own Item is a possession: reorganizing it moves it.
+//   - In the world or a compendium, an Item already stored in a Container
+//     is an object somebody packed: it moves between Containers.
+//   - A root-level world or compendium Item is a reusable definition:
+//     every drop acquires a new, independent copy (its whole tree, for a
+//     populated Container or a Weapon with its Magazine), and the
+//     definition stays where it is.
+//   - An Item from any other collection is always copied.
+export function relocatesOnDrop(dropped: Item, destination: ItemCollectionRef): boolean {
+  const source = collectionRef(dropped);
+  if (!sameCollection(source, destination)) return false;
+  if (source.kind === "actor") return true;
+  return isStored(containmentGraph(collectionItems(source)), dropped.id);
+}
+
+// Places a physical Item dropped into a destination collection at
+// `containerId`: moves it there when the drop relocates it (see
+// relocatesOnDrop), otherwise copies it in as a new independent Item.
+// Resolves the resulting document, or null when nothing changed.
 export async function placeDroppedItem(dropped: Item, destination: ItemCollectionRef, containerId: string | null): Promise<Item | null> {
   if (!PHYSICAL_ITEM_TYPES.has(dropped.type)) return null;
-  if (sameCollection(collectionRef(dropped), destination)) return (await moveToContainer(dropped, containerId)) ? dropped : null;
+  if (relocatesOnDrop(dropped, destination)) return (await moveToContainer(dropped, containerId)) ? dropped : null;
   return copyTree(dropped, destination, { containerId });
 }
 

@@ -137,9 +137,10 @@ interface E2EContainersApi {
 
 interface E2ECompendium {
   readonly collection: string;
-  readonly index: { size: number };
+  readonly index: { size: number; get(id: string): { system?: Record<string, unknown> } | undefined };
   getDocuments(query?: object): Promise<E2EItemDocument[]>;
   deleteCompendium(): Promise<unknown>;
+  render(force?: boolean): unknown;
 }
 
 declare const CompendiumCollection: {

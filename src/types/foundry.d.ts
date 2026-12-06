@@ -229,6 +229,10 @@ declare class CompendiumCollection implements Iterable<Item> {
   testUserPermission(user: User, permission: "NONE" | "LIMITED" | "OBSERVER" | "OWNER"): boolean;
   [Symbol.iterator](): Iterator<Item>;
   applicationClass: unknown;
+  // The pack's windows; the first is built when the pack is.
+  apps: { rendered: boolean }[];
+  // Whether every configured index field has been loaded (see getIndex).
+  readonly indexed: boolean;
 }
 
 declare const CONFIG: {

@@ -76,6 +76,13 @@ export async function collectionDocuments(ref: ItemCollectionRef, ids: string[])
   return ids.flatMap((id) => pack.get(id) ?? []);
 }
 
+// The uuid of the collection's Item with this id, loaded or not.
+export function collectionItemUuid(ref: ItemCollectionRef, id: string): string {
+  if (ref.kind === "actor") return `${ref.actor.uuid}.Item.${id}`;
+  if (ref.kind === "pack") return `Compendium.${ref.pack}.Item.${id}`;
+  return `Item.${id}`;
+}
+
 export function collectionDocument(ref: ItemCollectionRef, id: string): Item | undefined {
   if (ref.kind === "actor") return ref.actor.items.get(id);
   if (ref.kind === "world") return game.items.get(id);
