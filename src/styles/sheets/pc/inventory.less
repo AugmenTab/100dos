@@ -8,6 +8,12 @@
   display: flex;
   flex-direction: column;
   gap: var(--spacer-8, 0.5rem);
+
+  /* Followed directly by a table (a Container's Contents): the same
+     spacing a stat table gets before one (see stat-table.less). */
+  & + .dense-table-wrap {
+    margin-top: var(--spacer-8, 0.5rem);
+  }
 }
 
 .pc-encumbrance-bars {
