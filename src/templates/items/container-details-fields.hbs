@@ -1,22 +1,18 @@
 {{#with container as |container|}}
-  <div class="dos100-form-group">
-    <label for="{{@root.sheetId}}-nickname">{{localize "DOS100.item.nickname"}}</label>
-    <input type="text" id="{{@root.sheetId}}-nickname" name="system.nickname" value="{{@root.item.system.nickname}}" placeholder="{{@root.item.name}}" />
-  </div>
-
   {{!-- Both capacities are advisory and nullable: blank is no limit, 0 a
-        limit of nothing. A blank number input submits null. --}}
-  <div class="dos100-form-group" data-container-capacity>
-    <span data-tooltip="{{localize "DOS100.container.capacity.hint"}}">{{localize "DOS100.container.capacity.label"}}</span>
-    <div class="dos100-sidebar-pair">
-      <input type="number" name="system.capacity.weight" value="{{@root.item.system.capacity.weight}}" min="0" step="any"
-        placeholder="{{localize "DOS100.container.capacity.unspecified"}}" aria-label="{{localize "DOS100.container.capacity.weight"}}"
-        data-tooltip="{{localize "DOS100.container.capacity.weight"}}" data-capacity-weight />
-      <input type="number" name="system.capacity.carryingUnits" value="{{@root.item.system.capacity.carryingUnits}}" min="0" step="any"
-        placeholder="{{localize "DOS100.container.capacity.unspecified"}}" aria-label="{{localize "DOS100.container.capacity.carryingUnits"}}"
-        data-tooltip="{{localize "DOS100.container.capacity.carryingUnits"}}" data-capacity-units />
-    </div>
+        limit of nothing. A blank number input submits null. Each has its
+        own visible label. --}}
+  <div class="dos100-form-group" data-container-capacity="weight">
+    <label for="{{@root.sheetId}}-capacity-weight">{{localize "DOS100.container.capacity.weightLabel"}}</label>
+    <input type="number" id="{{@root.sheetId}}-capacity-weight" name="system.capacity.weight" value="{{@root.item.system.capacity.weight}}" min="0" step="any"
+      placeholder="{{localize "DOS100.container.capacity.unspecified"}}" data-capacity-weight />
   </div>
+  <div class="dos100-form-group" data-container-capacity="carryingUnits">
+    <label for="{{@root.sheetId}}-capacity-units">{{localize "DOS100.container.capacity.carryingUnitsLabel"}}</label>
+    <input type="number" id="{{@root.sheetId}}-capacity-units" name="system.capacity.carryingUnits" value="{{@root.item.system.capacity.carryingUnits}}" min="0" step="any"
+      placeholder="{{localize "DOS100.container.capacity.unspecified"}}" data-capacity-units />
+  </div>
+  <p class="dos100-hint" data-capacity-hint>{{localize "DOS100.container.capacity.hint"}}</p>
 
   {{!-- One behavior at a time: the pressed button is the stored variant,
         and pressing another replaces it whole. --}}

@@ -1,18 +1,15 @@
 /* Inventory page — the carrying-capacity section above the owned-Item
-   tables. */
+   tables. The section and its bars are shared: the Container sheet's
+   Contents tab opens with the same summary (its totals and advisory
+   capacity use), so neither is scoped to the PC sheet. A bar past its
+   limit (data-exceeded) fills in the error color. */
 
-.pc-sheet-body {
-  .pc-inventory-encumbrance {
-    display: flex;
-    flex-direction: column;
-    gap: var(--spacer-8, 0.5rem);
-  }
-
+.pc-inventory-encumbrance {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacer-8, 0.5rem);
 }
 
-/* The bars are shared: the Container sheet shows its advisory capacity use
-   with the same component, so they aren't scoped to the PC sheet. A bar
-   past its limit (data-exceeded) fills in the error color. */
 .pc-encumbrance-bars {
   display: flex;
   flex-wrap: wrap;

@@ -22,6 +22,10 @@
         {{#with (localize "DOS100.physical.weightAssembled" value=(localizeNumber item.system.weight.assembled)) as |breakdown|}}
           <i class="fa-solid fa-circle-info" data-weight-breakdown data-tooltip="{{breakdown}} — {{localize "DOS100.physical.assembledHint"}}" aria-label="{{breakdown}}" role="img"></i>
         {{/with}}
+      {{else if container}}
+        {{!-- A Container's figures here are its own, empty; with its
+              contents they're summarized on its Contents tab. --}}
+        <i class="fa-solid fa-circle-info" data-intrinsic-hint data-tooltip="{{localize "DOS100.physical.intrinsicHint"}}" aria-label="{{localize "DOS100.physical.intrinsicHint"}}" role="img"></i>
       {{/if}}
     </label>
     <input type="number" id="{{sheetId}}-weight-actual" data-weight-actual value="{{item.system.weight.actual.base}}" min="0" step="any" />
@@ -73,17 +77,6 @@
     <input type="number" id="{{sheetId}}-carrying-units" name="system.carryingUnits" value="{{carryingUnits.value}}" min="0" step="any" required
       data-tooltip="{{localize "DOS100.physical.carryingUnitsHint"}}" />
   </div>
-
-  {{!-- A Container's own figures above are intrinsic (empty); what it
-        brings with its contents, and why, is here. --}}
-  {{#with container.totals as |totals|}}
-    <div class="dos100-sidebar-field" data-container-totals>
-      <span data-tooltip="{{localize "DOS100.physical.intrinsicHint"}}">{{localize "DOS100.container.contents.label"}}</span>
-      <span data-loaded-weight data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.container.breakdown.actualTotal") (localizeNumber totals.actual.value) totals.actual.contributions}}">{{localize "DOS100.physical.weightLoaded" value=(localizeNumber totals.actual.value)}}</span>
-      <span data-loaded-felt data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.container.breakdown.feltTotal") (localizeNumber totals.felt.value) totals.felt.contributions}}">{{localize "DOS100.physical.feltLoaded" value=(localizeNumber totals.felt.value)}}</span>
-      <span data-loaded-price data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.container.breakdown.priceTotal") (localizeNumber totals.price.value) totals.price.contributions}}">{{localize "DOS100.physical.priceLoaded" value=(localizeNumber totals.price.value)}}</span>
-    </div>
-  {{/with}}
 
   {{#with breakpoints as |breakpoints|}}
     <div class="dos100-sidebar-field" data-breakpoints>

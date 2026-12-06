@@ -37,12 +37,23 @@ test("a Container uses the shared shell with a Contents tab, Carrying Units and 
   // An individual object: no stack total to explain.
   await expect(page.locator("[data-units-breakdown]")).toHaveCount(0);
   await expect(page.locator('[data-breakpoints] input[name="system.breakpoints.value"]')).toHaveValue("200");
+  // Each capacity has its own visible label, associated with its input.
+  await expect(details.getByLabel("Weight Capacity (kgs)")).toHaveAttribute("name", "system.capacity.weight");
+  await expect(details.getByLabel("Carrying Unit Capacity")).toHaveAttribute("name", "system.capacity.carryingUnits");
+  await expect(details.locator('[data-container-capacity="weight"] label')).toBeVisible();
+  await expect(details.locator('[data-container-capacity="carryingUnits"] label')).toBeVisible();
   // 0 is a limit of nothing; blank is no limit at all.
   await expect(details.locator("input[data-capacity-weight]")).toHaveValue("0");
   await expect(details.locator("input[data-capacity-units]")).toHaveValue("");
   await expect(details.locator("input[data-capacity-units]")).toHaveAttribute("placeholder", "No limit");
-  await expect(details.locator('input[name="system.nickname"]')).toHaveCount(1);
+  await expect(details.locator("[data-capacity-hint]")).toContainText("Leave blank for no limit");
+  // Only Weapons and Armor have a nickname.
+  await expect(page.locator('input[name="system.nickname"]')).toHaveCount(0);
   await expect(details.locator('button[data-action="addAction"]')).toHaveCount(1);
+  // The sidebar holds only the Container's own figures, like every other
+  // physical sheet: its totals with contents are on Contents.
+  await expect(page.locator("[data-physical-sidebar] [data-loaded-weight], [data-container-totals]")).toHaveCount(0);
+  await expect(page.locator("[data-physical-sidebar] [data-intrinsic-hint]")).toHaveAttribute("data-tooltip", /Contents tab/);
 });
 
 test("Weight Behavior shows the stored variant pressed, with reduction fields only for Flat and Percent", async ({ page }) => {
@@ -83,7 +94,11 @@ test("an empty Contents tab invites a drop and shows no bars without limits", as
   await expect(contents.locator(".dense-table-empty-state")).toHaveText("Empty. Drop physical Items here to store them.");
   await expect(contents.locator(".pc-encumbrance-bar")).toHaveCount(0);
   await expect(contents.locator('[data-action="addContent"]')).toHaveAttribute("aria-label", "Add Contents");
-  await expect(contents.locator("tfoot")).toHaveCount(0);
+  // The summary still opens the tab: nothing inside, the Container alone.
+  await expect(contents.locator("[data-container-summary] .eyebrow-label")).toHaveText(["Contents Weight", "Contents Units", "Total Weight", "Total Felt", "Total Value"]);
+  await expect(contents.locator("[data-contents-weight]")).toHaveText("0 kgs");
+  await expect(contents.locator("[data-loaded-weight]")).toHaveText("0 kgs");
+  await expect(contents.locator("[data-container-capacity-use]")).toHaveCount(0);
 });
 
 test("a populated Contents tab lists immediate contents with their figures, capacity bars and over-capacity", async ({ page }) => {
@@ -109,8 +124,17 @@ test("a populated Contents tab lists immediate contents with their figures, capa
   await expect(mag.locator(".fa-link")).toHaveAttribute("data-tooltip", "Installed in Rifle");
   await expect(mag.locator('[data-action="takeOutContent"]')).toHaveCount(0);
   await expect(contents.locator('[data-content-id="Rope"] [data-action="takeOutContent"]')).toHaveAttribute("aria-label", "Take Out: Rope");
-  await expect(contents.locator("[data-contents-weight]")).toHaveText("8.25");
+  // One summary at the top, shaped like the Inventory's, then the table.
+  const summary = contents.locator("[data-container-summary]");
+  await expect(summary).toHaveClass("pc-inventory-encumbrance");
+  await expect(summary.locator(".simple-stat-table")).toHaveCount(1);
+  expect(await contents.evaluate((tab) => tab.firstElementChild?.hasAttribute("data-container-summary"))).toBe(true);
+  await expect(contents.locator("[data-contents-weight]")).toHaveText("8.25 kgs");
   await expect(contents.locator("[data-contents-units]")).toHaveText("7");
+  await expect(contents.locator("tfoot")).toHaveCount(0);
+  // Each draggable row is a stored object; an installed Magazine follows its Weapon.
+  await expect(contents.locator('[data-content-id="Rope"]')).toHaveAttribute("draggable", "true");
+  await expect(mag).not.toHaveAttribute("draggable");
   // Weight within its limit; Units over theirs by 2, advisory only.
   const weightBar = contents.locator('[data-capacity="weight"]');
   await expect(weightBar).not.toHaveAttribute("data-exceeded");
@@ -119,19 +143,22 @@ test("a populated Contents tab lists immediate contents with their figures, capa
   await expect(unitsBar).toHaveAttribute("data-exceeded", "");
   await expect(unitsBar).toHaveAttribute("data-tooltip", "Over capacity by 2");
   await expect(unitsBar.locator(".pc-encumbrance-bar-label")).toHaveText("Carrying Units: 7 / 5");
-  // The sidebar keeps its intrinsic figures and adds the inclusive ones.
+  // The sidebar keeps the intrinsic figures; the summary has the inclusive ones.
   await expect(page.locator("input[data-weight-actual]")).toHaveValue("2");
-  await expect(page.locator("[data-loaded-weight]")).toHaveText("Weight: 10.25 kgs");
-  await expect(page.locator("[data-loaded-price]")).toHaveText("Price: 15");
-  await expect(page.locator("[data-loaded-weight]")).toHaveAttribute("data-tooltip-html", /Rope/);
+  await expect(summary.locator("[data-loaded-weight]")).toHaveText("10.25 kgs");
+  await expect(summary.locator("[data-loaded-price]")).toHaveText("15");
+  await expect(summary.locator("[data-loaded-weight]")).toHaveAttribute("data-tooltip-html", /Rope/);
+  await expect(summary.locator("[data-container-capacity-use] .pc-encumbrance-bar")).toHaveCount(2);
 });
 
 test("a Fixed Container weighs only itself, while its contents still fill its capacity", async ({ page }) => {
   const collection = [stored("Anvil", "gear", { in: "self", weight: 50, units: 3 })];
   const contents = await renderContainer(page, containerSystem({ weightBehavior: { type: "fixed" }, capacity: { weight: 20, carryingUnits: null } }, { weight: 0.5, price: 0 }), collection, "contents");
   await expect(contents.locator('[data-capacity="weight"]')).toHaveAttribute("data-exceeded", "");
-  await expect(page.locator("[data-loaded-weight]")).toHaveText("Weight: 0.5 kgs");
-  await expect(page.locator("[data-loaded-felt]")).toHaveText("Felt Weight: 0.5 kgs");
+  await expect(contents.locator("[data-loaded-weight]")).toHaveText("0.5 kgs");
+  await expect(contents.locator("[data-loaded-felt]")).toHaveText("0.5 kgs");
+  // Its contents still weigh what they weigh, inside.
+  await expect(contents.locator("[data-contents-weight]")).toHaveText("50 kgs");
 });
 
 test("a stored Container can't be carried or equipped on its own", async ({ page }) => {

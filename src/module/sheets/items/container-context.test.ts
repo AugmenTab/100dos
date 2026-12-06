@@ -43,6 +43,7 @@ describe("containerContext", () => {
     expect(context.contents.actual).toBe(5.5);
     expect(context.capacity.weight).toMatchObject({ used: 5.5, limit: 10, exceeded: false, percent: 55, hasLimit: true });
     expect(context.capacity.carryingUnits).toMatchObject({ used: 4, exceeded: true, excess: 1, percent: 100 });
+    expect(context.capacity.limited).toBe(true);
     expect(context.totals.actual.value).toBe(7.5);
     expect(context.totals.actual.contributions[0]).toEqual({ label: PLAIN_LABELS.intrinsic, value: 2 });
   });
@@ -51,6 +52,12 @@ describe("containerContext", () => {
     const context = containerContext("pouch", [item("pouch", "container")], PLAIN_LABELS);
     expect(context.contents.empty).toBe(true);
     expect(context.capacity.weight.hasLimit).toBe(false);
+    // No limit at all: no bars, only the summary.
+    expect(context.capacity.limited).toBe(false);
+    // A limit of 0 is a limit, distinct from none.
+    const zero = containerContext("pouch", [item("pouch", "container", { capacity: { weight: null, carryingUnits: 0 } })], PLAIN_LABELS);
+    expect(zero.capacity.carryingUnits.hasLimit).toBe(true);
+    expect(zero.capacity.limited).toBe(true);
   });
 
   it("offers each behavior, with the reduction fields only for Flat and Percent", () => {

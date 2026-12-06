@@ -52,10 +52,7 @@
       "carryingUnits": "Carrying Units",
       "carryingUnitsHint": "The space one object occupies, independent of its Weight. Fractions are allowed.",
       "carryingUnitsStack": "Stack: {value} Units",
-      "intrinsicHint": "The empty Container's own value. What it holds is added below.",
-      "weightLoaded": "Weight: {value} kgs",
-      "feltLoaded": "Felt Weight: {value} kgs",
-      "priceLoaded": "Price: {value}"
+      "intrinsicHint": "The empty Container's own value. Its totals with contents are on the Contents tab."
     },
     "breakpoints": {
       "label": "Breakpoints",
@@ -268,6 +265,8 @@
         "label": "Capacity",
         "weight": "Weight (kgs)",
         "carryingUnits": "Carrying Units",
+        "weightLabel": "Weight Capacity (kgs)",
+        "carryingUnitsLabel": "Carrying Unit Capacity",
         "unspecified": "No limit",
         "hint": "Leave blank for no limit. 0 is a limit of nothing. Limits are advisory: a Container can be overfilled."
       },
@@ -297,7 +296,6 @@
         "add": "Add Contents",
         "item": "Item",
         "units": "Units",
-        "actualWeight": "Actual Contents Weight",
         "carryingUnits": "Carrying Units",
         "remove": "Take Out: {name}",
         "open": "Open: {name}",
@@ -305,6 +303,14 @@
         "noLimit": "No limit",
         "installedIn": "Installed in {name}",
         "unavailable": "Its contents aren't available here."
+      },
+      "summary": {
+        "label": "Contents Summary",
+        "contentsWeight": "Contents Weight",
+        "contentsUnits": "Contents Units",
+        "totalWeight": "Total Weight",
+        "totalFelt": "Total Felt",
+        "totalValue": "Total Value"
       },
       "breakdown": {
         "intrinsic": "Empty Container",

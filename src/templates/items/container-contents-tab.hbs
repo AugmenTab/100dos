@@ -6,10 +6,42 @@
   id="{{sheetId}}-primary-panel-contents"
   aria-labelledby="{{sheetId}}-primary-tab-contents"
 >
-  {{!-- Advisory capacity use: an overfilled Container is shown, never
-        refused. A capacity with no limit has no bar. --}}
+  {{!-- The one aggregate summary, shaped like the Inventory's: what its
+        contents weigh and occupy, then the Container with its contents
+        (each total's tooltip says why). Its own, empty figures stay in the
+        sidebar. Below, advisory capacity use: an overfilled Container is
+        shown, never refused. A capacity with no limit has no bar. --}}
+  <section class="pc-inventory-encumbrance" data-container-summary aria-label="{{localize "DOS100.container.summary.label"}}">
+    <div class="simple-stat-table">
+      <div>
+        <div>
+          <span class="eyebrow-label">{{localize "DOS100.container.summary.contentsWeight"}}</span>
+          <span data-contents-weight>{{localizeNumber container.contents.actual}} {{localize "DOS100.inventory.table.weightUnit"}}</span>
+        </div>
+        <div>
+          <span class="eyebrow-label">{{localize "DOS100.container.summary.contentsUnits"}}</span>
+          <span data-contents-units>{{localizeNumber container.contents.carryingUnits}}</span>
+        </div>
+        {{#with container.totals as |totals|}}
+          <div>
+            <span class="eyebrow-label">{{localize "DOS100.container.summary.totalWeight"}}</span>
+            <span data-loaded-weight data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.container.breakdown.actualTotal") (localizeNumber totals.actual.value) totals.actual.contributions}}">{{localizeNumber totals.actual.value}} {{localize "DOS100.inventory.table.weightUnit"}}</span>
+          </div>
+          <div>
+            <span class="eyebrow-label">{{localize "DOS100.container.summary.totalFelt"}}</span>
+            <span data-loaded-felt data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.container.breakdown.feltTotal") (localizeNumber totals.felt.value) totals.felt.contributions}}">{{localizeNumber totals.felt.value}} {{localize "DOS100.inventory.table.weightUnit"}}</span>
+          </div>
+          <div>
+            <span class="eyebrow-label">{{localize "DOS100.container.summary.totalValue"}}</span>
+            <span data-loaded-price data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.container.breakdown.priceTotal") (localizeNumber totals.price.value) totals.price.contributions}}">{{localizeNumber totals.price.value}}</span>
+          </div>
+        {{/with}}
+      </div>
+    </div>
+
   {{#with container.capacity as |capacity|}}
-    <div class="pc-encumbrance-bars" data-container-capacity-use>
+    {{#if capacity.limited}}
+    <div class="pc-encumbrance-bars" role="group" aria-label="{{localize "DOS100.container.capacity.label"}}" data-container-capacity-use>
       {{#if capacity.weight.hasLimit}}
         <div class="pc-encumbrance-bar" data-capacity="weight"{{#if capacity.weight.exceeded}} data-exceeded{{/if}}
           {{#if capacity.weight.exceeded}}data-tooltip="{{localize "DOS100.container.contents.exceeded" value=(localizeNumber capacity.weight.excess)}}"{{/if}}>
@@ -25,7 +57,9 @@
         </div>
       {{/if}}
     </div>
+    {{/if}}
   {{/with}}
+  </section>
 
   {{!-- Its immediate contents; a nested Container's own contents are in
         its sheet. Drop a physical Item anywhere here to store it; on a
@@ -48,7 +82,7 @@
       </thead>
       <tbody>
         {{#each container.contents.rows as |row|}}
-          <tr data-content-id="{{row.id}}"{{#if row.isContainer}} data-content-container{{/if}}>
+          <tr data-content-id="{{row.id}}"{{#if row.isContainer}} data-content-container{{/if}}{{#if @root.editable}}{{#unless row.installedIn}} draggable="true"{{/unless}}{{/if}}>
             <td class="dense-table-flexible">
               <a data-action="openContent" data-tooltip="{{localize row.typeKey}}">{{row.name}}</a>
               {{#if row.installedIn}}
@@ -73,17 +107,6 @@
           </tr>
         {{/each}}
       </tbody>
-      {{#unless container.contents.empty}}
-        <tfoot>
-          <tr>
-            <th scope="row" class="dense-table-flexible">{{localize "DOS100.container.contents.actualWeight"}}</th>
-            <td class="dense-table-value" data-contents-units>{{localizeNumber container.contents.carryingUnits}}</td>
-            <td class="dense-table-value" data-contents-weight>{{localizeNumber container.contents.actual}}</td>
-            <td></td>
-            <td></td>
-          </tr>
-        </tfoot>
-      {{/unless}}
     </table>
   </div>
 </section>

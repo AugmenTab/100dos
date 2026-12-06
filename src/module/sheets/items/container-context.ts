@@ -53,7 +53,8 @@ export type CapacityBar = CapacityUse & { percent: number; hasLimit: boolean };
 export type ContainerContext = {
   behavior: { options: ContainerBehaviorOption[]; hintKey: string; reduction: ContainerReductionContext | null };
   contents: { rows: ContainerContentsRow[]; empty: boolean; carryingUnits: number; actual: number };
-  capacity: { weight: CapacityBar; carryingUnits: CapacityBar };
+  // `limited`: either capacity has a limit, so there are bars to show.
+  capacity: { weight: CapacityBar; carryingUnits: CapacityBar; limited: boolean };
   totals: {
     actual: { value: number; contributions: Contribution[] };
     felt: { value: number; contributions: Contribution[] };
@@ -104,6 +105,8 @@ export function containerContext(containerId: string, collection: readonly Conta
   });
   const diagnostic = graph.diagnostics.get(containerId);
   const empty: CapacityUse = { used: 0, limit: null, excess: 0, exceeded: false, fraction: null };
+  const weight = bar(resolved?.capacity.weight ?? empty);
+  const carryingUnits = bar(resolved?.capacity.carryingUnits ?? empty);
   return {
     behavior: {
       options: (Object.keys(CONTAINER_WEIGHT_BEHAVIORS) as ContainerWeightBehaviorType[]).map((type) => ({ type, ...CONTAINER_WEIGHT_BEHAVIORS[type], active: behavior.type === type })),
@@ -111,7 +114,7 @@ export function containerContext(containerId: string, collection: readonly Conta
       reduction: reductionContext(behavior),
     },
     contents: { rows, empty: rows.length === 0, carryingUnits: resolved?.contents.carryingUnits ?? 0, actual: resolved?.contents.actual ?? 0 },
-    capacity: { weight: bar(resolved?.capacity.weight ?? empty), carryingUnits: bar(resolved?.capacity.carryingUnits ?? empty) },
+    capacity: { weight, carryingUnits, limited: weight.hasLimit || carryingUnits.hasLimit },
     totals: {
       actual: { value: resolved?.external.actual ?? 0, contributions: resolved?.breakdown.actual ?? [] },
       felt: { value: resolved?.external.felt ?? 0, contributions: resolved?.breakdown.felt ?? [] },
