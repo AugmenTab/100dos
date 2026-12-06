@@ -1,9 +1,9 @@
 {{!-- The root Containers and, under each expanded one, what it holds,
      indented by depth. A stored Item's carried and equipped state follow
-     its outermost Container, so it has no toggles of its own; it can be
-     taken out one level. Weights are what each brings to whatever holds
-     it, contents included. Drop on a Container's row (or on a row inside
-     it) to store an Item there. --}}
+     its outermost Container, so it has no toggles of its own. Weights are
+     what each brings to whatever holds it, contents included. Drop on a
+     Container's row (or on a row inside it) to store an Item there, or
+     anywhere else in the Inventory to move it out of its Container. --}}
 <section aria-label="{{label}}" data-inventory-table="container">
   <div class="dense-table-wrap">
     <table class="dense-table">
@@ -61,11 +61,6 @@
             <td class="dense-table-value">{{localizeNumber this.actual}} {{localize "DOS100.inventory.table.weightUnit"}}</td>
             <td class="dense-table-value">{{localizeNumber this.felt}} {{localize "DOS100.inventory.table.weightUnit"}}</td>
             <td>
-              {{#if this.stored}}
-                {{#unless this.installedIn}}
-                  <button type="button" class="icon-button" data-action="takeOutItem" data-item-id="{{this.id}}" aria-label="{{localize "DOS100.container.contents.remove" name=this.name}}" data-tooltip="{{localize "DOS100.container.contents.remove" name=this.name}}"><i class="fa-solid fa-arrow-up-from-bracket" inert></i></button>
-                {{/unless}}
-              {{/if}}
               {{> "systems/100dos/templates/actors/pc/inventory/row-controls.hbs"}}
             </td>
           </tr>

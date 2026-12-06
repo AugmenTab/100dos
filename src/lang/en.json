@@ -297,13 +297,16 @@
         "item": "Item",
         "units": "Units",
         "carryingUnits": "Carrying Units",
-        "remove": "Take Out: {name}",
-        "delete": "Delete: {name}",
         "open": "Open: {name}",
         "exceeded": "Over capacity by {value}",
         "noLimit": "No limit",
         "installedIn": "Installed in {name}",
         "unavailable": "Its contents aren't available here."
+      },
+      "deleteContents": {
+        "title": "Delete {name}",
+        "content": "Everything stored in {name} is deleted with it: {count} in all, counting what is inside any Container among them. This can't be undone.",
+        "delete": "Delete with Contents"
       },
       "summary": {
         "label": "Contents Summary",
@@ -332,8 +335,7 @@
         "self": "{name} can't contain itself.",
         "descendant": "{name} can't go inside {destination}, which is inside it.",
         "installed": "{name} is installed in a Weapon and goes wherever its Weapon goes. Eject it first.",
-        "equipContained": "{name} is stored in a Container. Take it out before equipping it.",
-        "releaseFailed": "{name}'s contents couldn't be moved out, so it wasn't deleted.",
+        "equipContained": "{name} is stored in a Container. Drag it out of the Container before equipping it.",
         "copyFailed": "{name} and its contents couldn't be copied. {detail}",
         "locked": "This compendium is locked."
       },

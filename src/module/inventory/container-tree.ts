@@ -5,8 +5,8 @@ import { EMPTY_SUMMARY, type InventoryPlan, type PlanResult, type PlannedCreate,
 
 // Pure planning for operations on Container trees: copying a whole
 // populated Container (or any physical Item with what is stored in or
-// installed in it) into a collection, and deleting a Container while
-// keeping what it held. The results are ordinary inventory plans, so they
+// installed in it) into a collection, and deleting everything a Container
+// holds along with it. The results are ordinary inventory plans, so they
 // run through the same execution, read-back and compensation as every
 // other inventory operation.
 
@@ -145,36 +145,42 @@ export function treeCopyMismatches(plan: InventoryPlan, lookup: (id: string) => 
   return failures;
 }
 
-// Deleting a Container without deleting what it holds: its immediate
-// contents move out one level (into its own Container, or the root) and
-// it is deleted, in one operation. Nested Containers keep their contents.
-// An installed Magazine's stale reference is cleared rather than moved.
-export function planDeleteContainer(items: readonly TreeSourceItem[], containerId: string): PlanResult {
+// What deleting a Container deletes with it: everything stored in it, at
+// any depth, in one operation; the Container itself goes in its own
+// deletion, once this has landed. Installed Magazines keep the lifecycle a
+// Weapon's deletion gives them: a locked internal one goes with its
+// Weapon, a detachable one is an independent possession and stays (at the
+// root, its stale reference, if any, cleared). Items in `alreadyDeleting`
+// (the rest of the deletion that asked for this) are left to it.
+// `nothingToDo` when the Container holds nothing else to delete.
+export function planDeleteContents(items: readonly TreeSourceItem[], containerId: string, alreadyDeleting: ReadonlySet<string> = new Set()): PlanResult {
   const graph = containmentGraph(items);
-  const target = items.find((item) => item.id === containerId);
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const target = byId.get(containerId);
   if (!target) return planErr("notFound", containerId);
   if (target.type !== "container") return planErr("wrongType", target.name);
-  const outer = immediateContainer(graph, containerId);
-  const stored = items.filter((item) => item.id !== containerId && (item.system as { containerId?: unknown }).containerId === containerId);
-  const updates = stored.map((item) => ({ _id: item.id, set: { "system.containerId": graph.holder.has(item.id) ? null : outer } }));
+  const deletes: TreeSourceItem[] = [];
+  const kept: TreeSourceItem[] = [];
+  for (const id of descendants(graph, containerId)) {
+    const item = byId.get(id)!;
+    const weaponId = graph.holder.get(id);
+    const detachable = weaponId !== undefined && (byId.get(weaponId)?.system as { ammunition?: WeaponAmmunition }).ammunition?.type !== "internal";
+    if (detachable) kept.push(item);
+    else if (!alreadyDeleting.has(id)) deletes.push(item);
+  }
+  const updates = kept
+    .filter((item) => (item.system as { containerId?: unknown }).containerId != null)
+    .map((item) => ({ _id: item.id, set: { "system.containerId": null } }));
+  if (deletes.length === 0 && updates.length === 0) return planErr("nothingToDo");
   return planOk({
-    kind: "deleteContainer",
+    kind: "deleteContents",
     creates: [],
     updates,
-    deletes: [{ _id: containerId, data: target.source }],
-    // An Item moved in after planning would be left naming a deleted
-    // Container; it isn't lost (it shows at the root), but the stored
-    // contents must be exactly the ones planned.
-    expectations: [{ _id: containerId }, ...stored.map((item) => ({ _id: item.id, values: { "system.containerId": containerId } }))],
+    deletes: deletes.map((item) => ({ _id: item.id, data: item.source })),
+    // Each planned Item must still be where it was planned from. One moved
+    // in after planning isn't deleted; it isn't lost either (it shows at
+    // the root once its Container is gone).
+    expectations: [...deletes, ...kept].map((item) => ({ _id: item.id, values: { "system.containerId": (item.system as { containerId?: unknown }).containerId ?? null } })),
     summary: EMPTY_SUMMARY,
   });
-}
-
-// One level outward: from an Item's Container into that Container's own
-// Container, or the root. Null when the Item isn't stored.
-export function oneLevelOut(items: readonly ContainmentItem[], itemId: string): { from: string; to: string | null } | null {
-  const graph = containmentGraph(items);
-  const from = immediateContainer(graph, itemId);
-  if (from === null) return null;
-  return { from, to: immediateContainer(graph, from) };
 }

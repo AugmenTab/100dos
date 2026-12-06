@@ -1,4 +1,4 @@
-import { CONTENTS_RELEASED, DELETE_INTERNAL_MAGAZINE, TREE_COPY } from "../documents/item.js";
+import { CONTENTS_DELETED, DELETE_INTERNAL_MAGAZINE, TREE_COPY } from "../items/operation-options.js";
 import { type ItemCollectionRef, canModifyCollection, collectionDocument, operationTarget } from "../items/item-collection.js";
 import { executePlan } from "./execute.js";
 import { type InventoryPlan, type OperationRecord, type PlanResult, planErr } from "./plan.js";
@@ -43,10 +43,14 @@ function batchOperations(target: { parent?: Actor; pack?: string }, plan: Invent
       ...target,
       ids: plan.deletes.map((d) => d._id),
       // Unload & Delete removes a Weapon together with its locked
-      // internal Magazine, which may otherwise only go with its Weapon.
-      ...(plan.kind === "unloadAndDelete" ? { [DELETE_INTERNAL_MAGAZINE]: true } : {}),
-      // The same batch already moved the Container's contents out.
-      ...(plan.kind === "deleteContainer" ? { [CONTENTS_RELEASED]: true } : {}),
+      // internal Magazine, which may otherwise only go with its Weapon; so
+      // does deleting a Container's contents, Weapons among them.
+      ...(plan.kind === "unloadAndDelete" || plan.kind === "deleteContents" ? { [DELETE_INTERNAL_MAGAZINE]: true } : {}),
+      // A plan deletes exactly what it lists: a Container among its
+      // deletes doesn't delete its contents as well (see
+      // Dos100Item._preDeleteOperation), which would also start a second
+      // operation on this Actor while this one holds its queue.
+      [CONTENTS_DELETED]: true,
     });
   }
   return operations;

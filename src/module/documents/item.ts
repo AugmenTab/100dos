@@ -9,7 +9,9 @@ import { uniqueIdentifier } from "../identifier.js";
 import { EXCLUSIVE_ITEM_TYPES, exclusiveActivationUpdates } from "../exclusive-activation.js";
 import { PHYSICAL_ITEM_TYPES, activationPath, activationState } from "../items/physical-item.js";
 import { CONTAINMENT_REFUSALS, type ContainmentItem, containmentGraph, containmentRefusal, immediateContainer } from "../items/containment.js";
-import { type ItemCollectionRef, collectionDocuments, collectionItems, collectionRef, operationTarget } from "../items/item-collection.js";
+import { type ItemCollectionRef, collectionItems, collectionRef } from "../items/item-collection.js";
+import { confirmContainerDeletion, containedCount, deleteContents } from "../items/container-operations.js";
+import { CONTENTS_DELETED, DELETE_INTERNAL_MAGAZINE } from "../items/operation-options.js";
 import { magazineJointErrors, type MagazineData } from "../items/magazine.js";
 import { reloadTimeErrors } from "../items/reload-time.js";
 import { hasGrantRelationships, independentItemCopy, isReciprocalGrant, ownedGrantIds } from "../items/grant-relationships.js";
@@ -22,18 +24,6 @@ import {
   weaponHolding,
 } from "../items/weapon-ammunition.js";
 
-// Deletion option that lets a locked internal Magazine be deleted: only
-// its Weapon's own deletion passes it.
-export const DELETE_INTERNAL_MAGAZINE = "dos100DeleteInternalMagazine";
-
-// Deletion option saying a Container's contents were already moved out in
-// the same planned operation, so its own deletion needn't release them.
-export const CONTENTS_RELEASED = "dos100ContentsReleased";
-
-// Creation option saying the documents are a whole copied Container tree,
-// already complete, so a created Container doesn't copy its source's
-// contents again (see Dos100Item._copySourceContents).
-export const TREE_COPY = "dos100TreeCopy";
 
 function storedContainerId(system: unknown): string | null {
   const id = (system as { containerId?: unknown } | null)?.containerId;
@@ -217,6 +207,22 @@ export class Dos100Item extends Item {
     }
   }
 
+  // A Container goes with everything stored in it, however its deletion
+  // was asked for (a sheet, the directory, a compendium, a macro). Its
+  // contents are deleted first, as one checked and read-back operation
+  // (see deleteContents); if that fails, nothing in this deletion goes
+  // ahead, so nothing is left half-deleted or reported as gone when it
+  // isn't. Items this deletion already includes are left to it, and the
+  // contents deletion itself (CONTENTS_DELETED) starts no other.
+  protected static override async _preDeleteOperation(documents: Item[], operation: Record<string, unknown>, user: unknown): Promise<boolean | void> {
+    if ((await super._preDeleteOperation(documents, operation, user)) === false) return false;
+    if (operation[CONTENTS_DELETED] === true) return;
+    const deleting = new Set(documents.map((document) => document.id));
+    for (const document of documents) {
+      if (document.type === "container" && !(await deleteContents(document, deleting))) return false;
+    }
+  }
+
   // A created Item's containment reference must name a Container of the
   // collection it is created in: one already there, or (when the creation
   // keeps its ids, as a copied Container tree does) one created with it.
@@ -380,7 +386,6 @@ export class Dos100Item extends Item {
   // its Weapon.
   protected override async _preDelete(options: Record<string, unknown>, user: unknown): Promise<boolean | void> {
     if ((await super._preDelete(options, user)) === false) return false;
-    if (this.type === "container" && options[CONTENTS_RELEASED] !== true) return this._releaseContents();
     if (this.type !== "magazine" || !this.actor || options[DELETE_INTERNAL_MAGAZINE] === true) return;
     const holder = this.holdingWeapon;
     if (holder && (holder.system as { ammunition: WeaponAmmunition }).ammunition.type === "internal") {
@@ -389,44 +394,12 @@ export class Dos100Item extends Item {
     }
   }
 
-  // Deleting a Container never deletes what it holds: its immediate
-  // contents move out one level (into its own Container, or the
-  // collection's root) before it goes, and nested Containers keep their
-  // contents. However the deletion was asked for (a sheet, the directory,
-  // a macro), the release is written and read back first; if any of it
-  // didn't land, what did is put back and the Container is kept, so no
-  // Item is lost and no false success is reported. Returns false to keep
-  // the Container.
-  private async _releaseContents(): Promise<boolean | void> {
-    const ref = collectionRef(this);
-    const items = collectionItems(ref);
-    const childIds = items.filter((item) => PHYSICAL_ITEM_TYPES.has(item.type) && item.id !== this.id && storedContainerId(item.system) === this.id).map((item) => item.id);
-    if (childIds.length === 0) return;
-    const graph = containmentGraph(items);
-    const outer = immediateContainer(graph, this.id);
-    // An installed Magazine's stale reference is simply cleared: it follows its Weapon.
-    const destination = (id: string): string | null => (graph.holder.has(id) ? null : outer);
-    // Loaded first, so a compendium's documents can be read back.
-    await collectionDocuments(ref, childIds);
-    const target = operationTarget(ref);
-    const landed = async (): Promise<string[]> =>
-      (await collectionDocuments(ref, childIds)).filter((item) => storedContainerId(item.system) === destination(item.id)).map((item) => item.id);
-    try {
-      await Item.implementation.updateDocuments(childIds.map((_id) => ({ _id, "system.containerId": destination(_id) })), target);
-    } catch {
-      // Judged by the read-back.
-    }
-    const moved = await landed();
-    if (moved.length === childIds.length) return;
-    if (moved.length > 0) {
-      try {
-        await Item.implementation.updateDocuments(moved.map((_id) => ({ _id, "system.containerId": this.id })), target);
-      } catch {
-        // The Items stay reachable either way: at worst, one level out.
-      }
-    }
-    ui.notifications?.warn(game.i18n.format("DOS100.container.errors.releaseFailed", { name: displayName(this) }));
-    return false;
+  // Core's confirmation (the directory, a compendium, a sheet), except for
+  // a Container holding anything: that one says its contents go too.
+  override async deleteDialog(options: object = {}, operation: object = {}): Promise<unknown> {
+    if (this.type !== "container" || containedCount(this) === 0) return super.deleteDialog(options, operation);
+    if (await confirmContainerDeletion(this)) await this.delete();
+    return undefined;
   }
 
   protected override _onUpdate(data: object, options: object, userId: string): void {

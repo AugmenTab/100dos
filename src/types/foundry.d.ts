@@ -168,7 +168,7 @@ declare class Item {
   update(data: Record<string, unknown>, options?: { render?: boolean }): Promise<unknown>;
   delete(): Promise<this>;
   // Core's confirmation, then delete(); resolves without deleting on cancel.
-  deleteDialog(): Promise<unknown>;
+  deleteDialog(options?: object, operation?: object): Promise<unknown>;
   toObject(): Record<string, unknown>;
   getFlag(scope: string, key: string): unknown;
   setFlag(scope: string, key: string, value: unknown): Promise<this>;
@@ -178,6 +178,7 @@ declare class Item {
     operation: { parent?: Actor | null; pack?: string | null; keepId?: boolean },
     user: unknown,
   ): Promise<boolean | void>;
+  protected static _preDeleteOperation(documents: Item[], operation: Record<string, unknown>, user: unknown): Promise<boolean | void>;
   protected _preCreate(data: Record<string, unknown>, options: object, user: unknown): Promise<boolean | void>;
   protected _onCreate(data: object, options: object, userId: string): void;
   protected _preUpdate(changes: Record<string, unknown>, options: object, user: unknown): Promise<boolean | void>;

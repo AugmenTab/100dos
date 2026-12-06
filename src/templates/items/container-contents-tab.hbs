@@ -95,15 +95,10 @@
             <td>
               <button type="button" class="icon-button" data-action="openContent" aria-label="{{localize "DOS100.container.contents.open" name=row.name}}"><i class="fa-solid fa-pen-to-square" inert></i></button>
               {{#if @root.editable}}
+                {{!-- The Inventory's Delete; an installed Magazine goes
+                      with its Weapon. To take an Item out, drag its row. --}}
                 {{#unless row.installedIn}}
-                  {{!-- Out one level, except from a top-level world or
-                        compendium Container: a stored copy of a
-                        definition is deleted rather than left beside it. --}}
-                  {{#if @root.container.contents.takeOut}}
-                    <button type="button" class="icon-button" data-action="takeOutContent" aria-label="{{localize "DOS100.container.contents.remove" name=row.name}}" data-tooltip="{{localize "DOS100.container.contents.remove" name=row.name}}"><i class="fa-solid fa-arrow-up-from-bracket" inert></i></button>
-                  {{else}}
-                    <button type="button" class="icon-button" data-action="deleteContent" aria-label="{{localize "DOS100.container.contents.delete" name=row.name}}" data-tooltip="{{localize "DOS100.container.contents.delete" name=row.name}}"><i class="fa-solid fa-trash" inert></i></button>
-                  {{/if}}
+                  <button type="button" class="icon-button" data-action="deleteContent" aria-label="{{localize "DOS100.item.table.delete" name=row.name}}"><i class="fa-solid fa-trash" inert></i></button>
                 {{/unless}}
               {{/if}}
             </td>

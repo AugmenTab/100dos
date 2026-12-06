@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { InventoryPlan, PlanResult } from "./plan.js";
-import { type TreeSourceItem, oneLevelOut, planDeleteContainer, planTreeCopy, treeCopyMismatches, treeMembers } from "./container-tree.js";
+import { type TreeSourceItem, planDeleteContents, planTreeCopy, treeCopyMismatches, treeMembers } from "./container-tree.js";
 
 function ok(result: PlanResult): InventoryPlan {
   if (!result.ok) throw new Error(`expected a plan, got ${result.error.reason}`);
@@ -140,38 +140,46 @@ describe("treeCopyMismatches", () => {
   });
 });
 
-describe("planDeleteContainer", () => {
-  it("moves immediate contents out one level and deletes the Container in one plan", () => {
-    const plan = ok(planDeleteContainer(items, "pouch"));
-    expect(plan.kind).toBe("deleteContainer");
-    expect(plan.updates).toEqual([{ _id: "rifle", set: { "system.containerId": "pack" } }]);
-    expect(plan.deletes.map((d) => d._id)).toEqual(["pouch"]);
+describe("planDeleteContents", () => {
+  const deleted = (plan: InventoryPlan) => plan.deletes.map((d) => d._id).sort();
+
+  it("deletes everything stored at any depth, leaving the Container to its own deletion", () => {
+    const plan = ok(planDeleteContents(items, "pack"));
+    expect(plan.kind).toBe("deleteContents");
+    expect(deleted(plan)).toEqual(["pouch", "rifle", "rope"]);
+    // Each deletion carries its data, so a failed batch can be put back.
+    expect(plan.deletes.find((d) => d._id === "rope")!.data).toMatchObject({ _id: "rope", name: "rope" });
+    // Planned against where each Item was.
     expect(plan.expectations).toContainEqual({ _id: "rifle", values: { "system.containerId": "pouch" } });
   });
 
-  it("releases a root Container's contents to the root, nested Containers keeping theirs", () => {
-    const plan = ok(planDeleteContainer(items, "pack"));
-    expect(plan.updates).toEqual([
-      { _id: "rope", set: { "system.containerId": null } },
-      { _id: "pouch", set: { "system.containerId": null } },
-    ]);
+  it("deletes a nested Container's contents only, sparing its ancestors and siblings", () => {
+    const plan = ok(planDeleteContents(items, "pouch"));
+    expect(deleted(plan)).toEqual(["rifle"]);
   });
 
-  it("clears an installed Magazine's stale reference rather than moving it", () => {
-    const stale = [item("box", "container", { containerId: "pack" }), item("pack", "container"), weaponHolding("w", "m"), item("m", "magazine", { containerId: "box" })];
-    expect(ok(planDeleteContainer(stale, "box")).updates).toEqual([{ _id: "m", set: { "system.containerId": null } }]);
+  it("keeps a detachable Magazine installed in a deleted Weapon, as a Weapon's own deletion does", () => {
+    const plan = ok(planDeleteContents(items, "pouch"));
+    expect(plan.deletes.some((d) => d._id === "mag")).toBe(false);
+    // At the root once its Weapon is gone: its stale reference is cleared.
+    expect(plan.updates).toEqual([{ _id: "mag", set: { "system.containerId": null } }]);
   });
 
-  it("refuses anything but a Container", () => {
-    expect(planDeleteContainer(items, "rope")).toMatchObject({ ok: false, error: { reason: "wrongType" } });
-    expect(planDeleteContainer(items, "nope")).toMatchObject({ ok: false, error: { reason: "notFound" } });
+  it("deletes a locked internal Magazine with its Weapon", () => {
+    const internal = [item("box", "container"), weaponHolding("gun", "tube", "internal", { containerId: "box" }), item("tube", "magazine")];
+    const plan = ok(planDeleteContents(internal, "box"));
+    expect(deleted(plan)).toEqual(["gun", "tube"]);
+    expect(plan.updates).toEqual([]);
   });
-});
 
-describe("oneLevelOut", () => {
-  it("names the Container's own Container, or the root", () => {
-    expect(oneLevelOut(items, "rifle")).toEqual({ from: "pouch", to: "pack" });
-    expect(oneLevelOut(items, "rope")).toEqual({ from: "pack", to: null });
-    expect(oneLevelOut(items, "pack")).toBeNull();
+  it("leaves Items the same deletion already includes to it", () => {
+    expect(deleted(ok(planDeleteContents(items, "pack", new Set(["pack", "rope"]))))).toEqual(["pouch", "rifle"]);
+    expect(planDeleteContents([item("box", "container"), item("a", "gear", { containerId: "box" })], "box", new Set(["box", "a"]))).toMatchObject({ ok: false, error: { reason: "nothingToDo" } });
+  });
+
+  it("has nothing to do for an empty Container, and refuses anything but a Container", () => {
+    expect(planDeleteContents([item("empty", "container")], "empty")).toMatchObject({ ok: false, error: { reason: "nothingToDo" } });
+    expect(planDeleteContents(items, "rope")).toMatchObject({ ok: false, error: { reason: "wrongType" } });
+    expect(planDeleteContents(items, "nope")).toMatchObject({ ok: false, error: { reason: "notFound" } });
   });
 });

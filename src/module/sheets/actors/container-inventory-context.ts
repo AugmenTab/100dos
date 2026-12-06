@@ -18,8 +18,7 @@ export type ContainerInventoryRow = {
   // A Container with something in it can be expanded.
   hasContents: boolean;
   expanded: boolean;
-  // Inside a Container: carried and equipped follow it, and it can be
-  // taken out one level.
+  // Inside a Container: carried and equipped follow it.
   stored: boolean;
   // The Container a drop on this row stores into: the row itself if it is
   // a Container, otherwise the Container holding it.

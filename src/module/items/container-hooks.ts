@@ -1,4 +1,4 @@
-import { TREE_COPY } from "../documents/item.js";
+import { TREE_COPY } from "./operation-options.js";
 import { copySourceContents } from "./container-operations.js";
 import { collectionRef, sameCollection } from "./item-collection.js";
 import { PHYSICAL_ITEM_TYPES } from "./physical-item.js";

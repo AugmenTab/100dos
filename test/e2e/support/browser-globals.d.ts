@@ -22,6 +22,8 @@ interface E2EItemDocument {
   toObject(): Record<string, unknown>;
   update(data: Record<string, unknown>): Promise<unknown>;
   delete(): Promise<unknown>;
+  // The directory's Delete: a confirmation, then delete().
+  deleteDialog(): Promise<unknown>;
 }
 
 interface E2EActiveEffectDocument {
@@ -131,7 +133,6 @@ interface E2EContainersApi {
   copyTree(source: E2EItemDocument, destination: E2ECollectionRef, request: { containerId: string | null }): Promise<E2EItemDocument | null>;
   duplicateTree(item: E2EItemDocument): Promise<E2EItemDocument | null>;
   moveToContainer(item: E2EItemDocument, containerId: string | null): Promise<boolean>;
-  takeOutOneLevel(item: E2EItemDocument): Promise<boolean>;
   deleteContainer(item: E2EItemDocument): Promise<boolean>;
 }
 

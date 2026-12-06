@@ -9,11 +9,9 @@ import {
 import {
   type BreakdownLabels,
   type CapacityUse,
-  type ContainmentGraph,
   type ContainmentItem,
   PARENT_DIAGNOSTICS,
   containmentGraph,
-  immediateContainer,
   immediateContents,
   resolveContainment,
 } from "../../items/containment.js";
@@ -54,9 +52,7 @@ export type CapacityBar = CapacityUse & { percent: number; hasLimit: boolean };
 
 export type ContainerContext = {
   behavior: { options: ContainerBehaviorOption[]; hintKey: string; reduction: ContainerReductionContext | null };
-  // `takeOut`: its rows take an Item out one level; otherwise they delete
-  // it (see takesOutContents).
-  contents: { rows: ContainerContentsRow[]; empty: boolean; carryingUnits: number; actual: number; takeOut: boolean };
+  contents: { rows: ContainerContentsRow[]; empty: boolean; carryingUnits: number; actual: number };
   // `limited`: either capacity has a limit, so there are bars to show.
   capacity: { weight: CapacityBar; carryingUnits: CapacityBar; limited: boolean };
   totals: {
@@ -84,17 +80,7 @@ function reductionContext(behavior: ContainerWeightBehavior): ContainerReduction
   };
 }
 
-// What removing a stored Item from this Container does. In a nested
-// Container, or any Container an Actor owns, it is taken out one level:
-// into the outer Container, or into the Actor's Inventory. In a top-level
-// world or compendium Container, taking it out would only leave a copy of
-// a definition beside that definition in the directory (whatever is put in
-// one is acquired as a copy), so the stored copy is deleted instead.
-export function takesOutContents(graph: ContainmentGraph, containerId: string, owned: boolean): boolean {
-  return owned || immediateContainer(graph, containerId) !== null;
-}
-
-export function containerContext(containerId: string, collection: readonly ContainmentItem[], labels: BreakdownLabels, options: { owned: boolean }): ContainerContext {
+export function containerContext(containerId: string, collection: readonly ContainmentItem[], labels: BreakdownLabels): ContainerContext {
   const graph = containmentGraph(collection);
   const resolution = resolveContainment(graph, labels);
   const resolved = resolution.containers.get(containerId);
@@ -127,7 +113,7 @@ export function containerContext(containerId: string, collection: readonly Conta
       hintKey: CONTAINER_WEIGHT_BEHAVIORS[behavior.type].hintKey,
       reduction: reductionContext(behavior),
     },
-    contents: { rows, empty: rows.length === 0, carryingUnits: resolved?.contents.carryingUnits ?? 0, actual: resolved?.contents.actual ?? 0, takeOut: takesOutContents(graph, containerId, options.owned) },
+    contents: { rows, empty: rows.length === 0, carryingUnits: resolved?.contents.carryingUnits ?? 0, actual: resolved?.contents.actual ?? 0 },
     capacity: { weight, carryingUnits, limited: weight.hasLimit || carryingUnits.hasLimit },
     totals: {
       actual: { value: resolved?.external.actual ?? 0, contributions: resolved?.breakdown.actual ?? [] },

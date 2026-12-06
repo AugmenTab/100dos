@@ -1,9 +1,9 @@
 import { displayName } from "../display-name.js";
 import { commitCollectionPlan } from "../inventory/commit.js";
-import { planDeleteContainer, planTreeCopy, treeCopyMismatches, treeMembers, type TreeCopyOptions, type TreeSourceItem } from "../inventory/container-tree.js";
+import { planDeleteContents, planTreeCopy, treeCopyMismatches, treeMembers, type TreeCopyOptions, type TreeSourceItem } from "../inventory/container-tree.js";
 import { submitPlan } from "../inventory/executor.js";
 import { INVENTORY_ERROR_LABELS, type InventoryPlan, type OperationRecord, type PlanResult } from "../inventory/plan.js";
-import { CONTAINMENT_REFUSALS, containmentGraph, containmentRefusal, immediateContainer, immediateContents, isStored } from "./containment.js";
+import { CONTAINMENT_REFUSALS, containmentGraph, containmentRefusal, descendants, immediateContents, isStored } from "./containment.js";
 import {
   type ItemCollectionRef,
   canModifyCollection,
@@ -18,11 +18,11 @@ import { PHYSICAL_ITEM_TYPES } from "./physical-item.js";
 
 // The Container operations every surface shares (the Container sheet, the
 // PC Inventory, the Items directory, compendiums): moving within one
-// collection, taking an Item out one level, copying a whole tree to
-// another collection or beside itself, and deleting a Container while
-// keeping what it holds. Moves are single-document updates, validated by
-// the Item itself; multi-document work goes through inventory plans, so
-// it is checked, written as one batch, read back and compensated.
+// collection, copying a whole tree to another collection or beside
+// itself, and deleting a Container with everything it holds. Moves are
+// single-document updates, validated by the Item itself; multi-document
+// work goes through inventory plans, so it is checked, written as one
+// batch, read back and compensated.
 
 function warn(key: string, data: Record<string, string> = {}): void {
   ui.notifications?.warn(game.i18n.format(key, data));
@@ -65,15 +65,6 @@ export async function moveToContainer(item: Item, destinationId: string | null):
   }
   await item.update({ "system.containerId": destinationId });
   return ((item.system as { containerId?: string | null }).containerId ?? null) === destinationId;
-}
-
-// Takes an Item out of its Container, one level outward: into that
-// Container's own Container, or the collection's root.
-export async function takeOutOneLevel(item: Item): Promise<boolean> {
-  const graph = containmentGraph(collectionItems(collectionRef(item)));
-  const from = immediateContainer(graph, item.id);
-  if (from === null) return false;
-  return moveToContainer(item, immediateContainer(graph, from));
 }
 
 // Whether copying the Item elsewhere must bring other documents with it:
@@ -196,23 +187,59 @@ export async function copySourceContents(created: Item, sourceUuid: string): Pro
   await executeTreeCopy(source, destination, { containerId: (created.system as { containerId?: string | null }).containerId ?? null, existingRootId: created.id });
 }
 
-// Deletes a Container without deleting what it holds: its contents move
-// out one level in the same operation. An Actor's goes through the
-// inventory executor; elsewhere the Item's own deletion releases them
-// (see Dos100Item._releaseContents).
-export async function deleteContainer(item: Item): Promise<boolean> {
-  const ref = collectionRef(item);
-  if (ref.kind !== "actor") {
-    await item.delete();
-    return !collectionDocument(ref, item.id);
-  }
-  const source = Array.from(ref.actor.items).map((document) => ({ id: document.id, type: document.type, name: document.name, system: document.system, source: document.toObject() }));
-  const planned = planDeleteContainer(source, item.id);
+// How many Items deleting a Container deletes with it: everything stored
+// in it at any depth (installed Magazines aside; see planDeleteContents).
+export function containedCount(item: Item): number {
+  if (item.type !== "container") return 0;
+  const graph = containmentGraph(collectionItems(collectionRef(item)));
+  return descendants(graph, item.id).filter((id) => !graph.holder.has(id)).length;
+}
+
+// Deletes everything stored in a Container, at any depth, as one checked
+// and read-back operation (see planDeleteContents), ahead of the
+// Container's own deletion. Items in `alreadyDeleting` are left to the
+// deletion that asked for this. Resolves whether the Container may now go:
+// false, and reported, when its contents couldn't all be deleted.
+export async function deleteContents(container: Item, alreadyDeleting: ReadonlySet<string>): Promise<boolean> {
+  const ref = collectionRef(container);
+  const members = treeMembers(collectionItems(ref), container.id);
+  if (members.length <= 1) return true;
+  const documents = await collectionDocuments(ref, members);
+  const source = documents.map((document) => ({ id: document.id, type: document.type, name: document.name, system: document.system, source: document.toObject() }));
+  const planned = planDeleteContents(source, container.id, alreadyDeleting);
   if (!planned.ok) {
+    if (planned.error.reason === "nothingToDo") return true;
     reportPlanError(planned);
     return false;
   }
-  const result = await runCollectionPlan(ref, planned.value, displayName(item));
+  const result = await runCollectionPlan(ref, planned.value, displayName(container));
   reportPlanError(result);
   return result.ok;
+}
+
+// Deletes a Container with everything stored in it (its own deletion does
+// that, however it was asked for; see Dos100Item._preDelete). Resolves
+// whether it is gone.
+export async function deleteContainer(item: Item): Promise<boolean> {
+  const ref = collectionRef(item);
+  await item.delete();
+  return ref.kind === "actor" ? !ref.actor.items.get(item.id) : !collectionDocument(ref, item.id);
+}
+
+// The deletion confirmation for a Container that holds anything, naming
+// what goes with it; resolves whether it was confirmed. An empty Container
+// needs none here (each surface deletes it as it deletes anything else).
+export async function confirmContainerDeletion(item: Item): Promise<boolean> {
+  const count = containedCount(item);
+  const name = displayName(item);
+  const choice = await foundry.applications.api.DialogV2.wait({
+    window: { title: game.i18n.format("DOS100.container.deleteContents.title", { name }) },
+    content: `<p>${foundry.utils.escapeHTML(game.i18n.format("DOS100.container.deleteContents.content", { name, count: String(count) }))}</p>`,
+    buttons: [
+      { action: "delete", label: game.i18n.localize("DOS100.container.deleteContents.delete"), default: true },
+      { action: "cancel", label: game.i18n.localize("DOS100.dialog.cancel") },
+    ],
+    rejectClose: false,
+  });
+  return choice === "delete";
 }

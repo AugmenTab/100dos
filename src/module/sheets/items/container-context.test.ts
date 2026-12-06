@@ -35,12 +35,9 @@ const items = [
   item("tube", "magazine", { in: "pack" }),
 ];
 
-// The world's (or a compendium's) Items, not an Actor's.
-const world = { owned: false };
-
 describe("containerContext", () => {
   it("lists immediate contents with their figures, and advisory capacity use", () => {
-    const context = containerContext("pack", items, PLAIN_LABELS, world);
+    const context = containerContext("pack", items, PLAIN_LABELS);
     expect(context.contents.rows.map((row) => row.id)).toEqual(["pouch", "rope"]);
     expect(context.contents.rows.find((row) => row.id === "pouch")).toMatchObject({ isContainer: true, actual: 1.5, carryingUnits: 2 });
     expect(context.contents.actual).toBe(5.5);
@@ -52,38 +49,26 @@ describe("containerContext", () => {
   });
 
   it("shows no bar for a capacity with no limit, and an empty Container as empty", () => {
-    const context = containerContext("pouch", [item("pouch", "container")], PLAIN_LABELS, world);
+    const context = containerContext("pouch", [item("pouch", "container")], PLAIN_LABELS);
     expect(context.contents.empty).toBe(true);
     expect(context.capacity.weight.hasLimit).toBe(false);
     // No limit at all: no bars, only the summary.
     expect(context.capacity.limited).toBe(false);
     // A limit of 0 is a limit, distinct from none.
-    const zero = containerContext("pouch", [item("pouch", "container", { capacity: { weight: null, carryingUnits: 0 } })], PLAIN_LABELS, world);
+    const zero = containerContext("pouch", [item("pouch", "container", { capacity: { weight: null, carryingUnits: 0 } })], PLAIN_LABELS);
     expect(zero.capacity.carryingUnits.hasLimit).toBe(true);
     expect(zero.capacity.limited).toBe(true);
   });
 
   it("offers each behavior, with the reduction fields only for Flat and Percent", () => {
-    const percent = containerContext("bag", [item("bag", "container", { behavior: { type: "percent", value: 50, when: "always" } })], PLAIN_LABELS, world);
+    const percent = containerContext("bag", [item("bag", "container", { behavior: { type: "percent", value: 50, when: "always" } })], PLAIN_LABELS);
     expect(percent.behavior.options.map((option) => [option.type, option.active])).toEqual([["normal", false], ["flat", false], ["percent", true], ["fixed", false]]);
     expect(percent.behavior.reduction).toMatchObject({ type: "percent", value: 50, max: 100, when: { value: "always", always: true } });
-    expect(containerContext("bag", [item("bag", "container")], PLAIN_LABELS, world).behavior.reduction).toBeNull();
+    expect(containerContext("bag", [item("bag", "container")], PLAIN_LABELS).behavior.reduction).toBeNull();
   });
 
   it("names why a Container's own reference was ignored", () => {
-    expect(containerContext("bag", [item("bag", "container", { in: "bag" })], PLAIN_LABELS, world).diagnosticKey).toBe("DOS100.container.diagnostics.self");
-  });
-
-  it("takes contents out of nested and Actor-owned Containers, and deletes stored copies from top-level world or compendium ones", () => {
-    // A top-level world or compendium Container: taking out would leave a
-    // copy of a definition beside it, so its rows delete.
-    expect(containerContext("pack", items, PLAIN_LABELS, world).contents.takeOut).toBe(false);
-    // Nested in one, out one level is into the outer Container.
-    expect(containerContext("pouch", items, PLAIN_LABELS, world).contents.takeOut).toBe(true);
-    // An Actor's: out is into the Inventory, at any depth.
-    expect(containerContext("pack", items, PLAIN_LABELS, { owned: true }).contents.takeOut).toBe(true);
-    // A Container whose own reference is invalid is shown at the top level, and treated as such.
-    expect(containerContext("bag", [item("bag", "container", { in: "missing" })], PLAIN_LABELS, world).contents.takeOut).toBe(false);
+    expect(containerContext("bag", [item("bag", "container", { in: "bag" })], PLAIN_LABELS).diagnosticKey).toBe("DOS100.container.diagnostics.self");
   });
 
   it("builds breakdown labels in the reader's language", () => {

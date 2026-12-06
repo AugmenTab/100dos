@@ -51,9 +51,9 @@ import {
 } from "./inventory/executor.js";
 import * as planners from "./inventory/planners.js";
 import { snapshotAmmunition } from "./items/ammunition-snapshot.js";
-import { copyTree, deleteContainer, duplicateTree, moveToContainer, takeOutOneLevel } from "./items/container-operations.js";
+import { copyTree, deleteContainer, duplicateTree, moveToContainer } from "./items/container-operations.js";
 
-const containerOperations = { copyTree, deleteContainer, duplicateTree, moveToContainer, takeOutOneLevel };
+const containerOperations = { copyTree, deleteContainer, duplicateTree, moveToContainer };
 
 // The system's public surface on `game.dos100`, for macros and tests.
 // Future registries: setting profiles, change targets, formula helpers, etc.

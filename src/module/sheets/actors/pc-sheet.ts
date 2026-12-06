@@ -36,15 +36,13 @@ import { type Actions } from "../../items/action.js";
 import { type EffectData } from "../../items/effect.js";
 import { type StatusId, STATUS_IDS } from "../../status.js";
 import { EXCLUSIVE_ITEM_TYPES, exclusiveActivationUpdates, selectedItemId } from "../../exclusive-activation.js";
-import { displayName } from "../../display-name.js";
-import { runInventoryOperation } from "../../inventory/actor-inventory.js";
-import { planUnloadAndDelete } from "../../inventory/planners.js";
 import { type WeaponAmmunition } from "../../items/weapon-ammunition.js";
 import { independentItemCopy } from "../../items/grant-relationships.js";
 import { PHYSICAL_ITEM_TYPES } from "../../items/physical-item.js";
 import { containerInventoryRows, rootInventoryItems } from "./container-inventory-context.js";
-import { deleteContainer, duplicateTree, hasTreeToCopy, moveToContainer, placeDroppedItem, takeOutOneLevel } from "../../items/container-operations.js";
-import { ammunitionRows, armorRows, duplicateData, gearRows, magazineRows, storedContentsAtRisk, weaponRows } from "./weapon-inventory-context.js";
+import { duplicateTree, hasTreeToCopy, moveToContainer, placeDroppedItem } from "../../items/container-operations.js";
+import { deleteItem } from "../delete-item.js";
+import { ammunitionRows, armorRows, duplicateData, gearRows, magazineRows, weaponRows } from "./weapon-inventory-context.js";
 import { type GearStacking, adjustedQuantity } from "../../items/gear-stacking.js";
 
 export type DrCategory = {
@@ -183,7 +181,6 @@ export class PcActorSheet extends Dos100ActorSheet {
       editItem: PcActorSheet.prototype.onEditItem,
       duplicateItem: PcActorSheet.prototype.onDuplicateItem,
       deleteItem: PcActorSheet.prototype.onDeleteItem,
-      takeOutItem: PcActorSheet.prototype.onTakeOutItem,
       toggleContainerExpanded: PcActorSheet.prototype.onToggleContainerExpanded,
       createEffect: PcActorSheet.prototype.onCreateEffect,
       adjustQuantity: PcActorSheet.prototype.onAdjustQuantity,
@@ -969,13 +966,6 @@ export class PcActorSheet extends Dos100ActorSheet {
     item?.sheet?.render(true);
   }
 
-  // Takes a stored Item out of its Container, one level outward.
-  private async onTakeOutItem(event: PointerEvent, target: HTMLElement): Promise<void> {
-    const itemId = target.dataset.itemId;
-    const item = itemId ? this.actor.items.get(itemId) : undefined;
-    if (item) await takeOutOneLevel(item);
-  }
-
   // A duplicate never duplicates owned ammunition: a Magazine copy starts
   // empty, and a Weapon copy reconciles its own Magazine link (a copied
   // internal-storage Weapon gets a fresh, empty internal Magazine). Nor
@@ -994,49 +984,11 @@ export class PcActorSheet extends Dos100ActorSheet {
     await this.actor.createEmbeddedDocuments("Item", [duplicateData(item.type, item.toObject() as Record<string, unknown>, copyName, item.uuid, game.system.id)]);
   }
 
-  // Deleting something that holds ammunition says so first: Unload &
-  // Delete returns the contents to loose stacks; Delete discards them.
+  // Says first what else a deletion takes with it (see deleteItem).
   private async onDeleteItem(event: PointerEvent, target: HTMLElement): Promise<void> {
     const itemId = target.dataset.itemId;
     const item = itemId ? this.actor.items.get(itemId) : undefined;
-    if (!item) return;
-    // A Container's contents move out one level as it goes, in the same
-    // operation; nothing it held is deleted.
-    if (item.type === "container") {
-      await deleteContainer(item);
-      return;
-    }
-    const risk = storedContentsAtRisk(item, Array.from(this.actor.items));
-    if (!risk) {
-      await item.delete();
-      return;
-    }
-    const choice = await foundry.applications.api.DialogV2.wait({
-      window: { title: game.i18n.format("DOS100.inventory.deleteLoaded.title", { name: displayName(item) }) },
-      content: `<p>${foundry.utils.escapeHTML(game.i18n.format("DOS100.inventory.deleteLoaded.content", { name: displayName(item), count: String(risk.count) }))}</p>`,
-      buttons: [
-        { action: "unload", label: game.i18n.localize("DOS100.inventory.deleteLoaded.unload"), default: true },
-        { action: "delete", label: game.i18n.localize("DOS100.inventory.deleteLoaded.delete") },
-        { action: "cancel", label: game.i18n.localize("DOS100.dialog.cancel") },
-      ],
-      rejectClose: false,
-    });
-    if (choice === "unload") {
-      // One operation: the contents come back and the Item goes, or
-      // neither happens. Like any deletion it isn't offered for Undo: the
-      // deleted Item's Workbench closes with it, and recreating a Weapon
-      // re-runs its Magazine lifecycle, so the reversal couldn't be
-      // promised.
-      await runInventoryOperation(
-        this.actor,
-        `${game.i18n.localize("DOS100.inventory.deleteLoaded.unload")}: ${displayName(item)}`,
-        (view) => planUnloadAndDelete(view, item.id),
-        undefined,
-        { record: false },
-      );
-    } else if (choice === "delete") {
-      await item.delete();
-    }
+    if (item) await deleteItem(item);
   }
 
   // Ammunition's quantity, or a Gear stack's. A Gear stack reaching zero

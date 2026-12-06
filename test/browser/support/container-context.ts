@@ -71,8 +71,7 @@ const format = (key: string, data?: Record<string, string>) => {
   return data ? `${key}:${Object.values(data).join(",")}` : key;
 };
 
-// `owned`: an Actor's Container (the default), or a world or compendium one.
-export function buildContainerContext(system: ContainerData, collection: ContainmentItem[] = [], activeTab: ContainerTab = "details", id = "self", owned = true) {
+export function buildContainerContext(system: ContainerData, collection: ContainmentItem[] = [], activeTab: ContainerTab = "details", id = "self") {
   // The shell's own primary tabs are replaced below.
   const shell = buildAbilityContext({ name: "[Browser] Container" }, activeTab === "contents" ? "details" : activeTab);
   const primary = Object.fromEntries(TABS.map((tab) => [tab.id, { ...tab, active: tab.id === activeTab, cssClass: tab.id === activeTab ? "active" : "" }]));
@@ -96,6 +95,6 @@ export function buildContainerContext(system: ContainerData, collection: Contain
     singleUseAvailable: 0,
     typeDetailsPartial: "systems/100dos/templates/items/container-details-fields.hbs",
     typeTabsPartial: "systems/100dos/templates/items/container-contents-tab.hbs",
-    container: containerContext(id, [self, ...collection], localizedBreakdownLabels(format, String), { owned }),
+    container: containerContext(id, [self, ...collection], localizedBreakdownLabels(format, String)),
   };
 }

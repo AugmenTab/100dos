@@ -258,12 +258,13 @@ test("Containers list root Containers, expand into contents at depth, and stored
   await expect(rows.nth(2)).toHaveAttribute("data-drop-container", "Pouch");
   const rope = rows.nth(3);
   await expect(rope.locator("[data-units]")).toHaveText("4");
-  // Carried and equipped follow the Container: no toggles, a take-out control.
+  // Carried and equipped follow the Container: no toggles. A stored row
+  // has the ordinary controls only; dragging it out is how it leaves.
   await expect(rope.locator("[data-follows-container]")).toHaveText("Follows its Container");
   await expect(rope.locator('[data-action="toggleItemCarried"], [data-action="toggleItemEquipped"]')).toHaveCount(0);
-  await expect(rope.locator('[data-action="takeOutItem"]')).toHaveAttribute("aria-label", "Take Out: Rope");
   for (const action of ["editItem", "duplicateItem", "deleteItem"]) await expect(rope.locator(`[data-action="${action}"]`)).toHaveCount(1);
-  await expect(page.locator('[data-item-row="Backpack"] [data-action="takeOutItem"]')).toHaveCount(0);
+  await expect(rope.locator('[data-action="deleteItem"]')).toHaveAttribute("aria-label", "Delete Rope");
+  await expect(page.getByRole("region", { name: "Containers" }).locator('[data-action="takeOutItem"], .fa-arrow-up-from-bracket')).toHaveCount(0);
 });
 
 test("the Containers hierarchy fits without overflow at representative sheet widths", async ({ page }) => {

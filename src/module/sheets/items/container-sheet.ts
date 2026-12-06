@@ -6,7 +6,8 @@ import {
   isReductionBehavior,
   replaceWeightBehavior,
 } from "../../items/container.js";
-import { placeDroppedItem, takeOutOneLevel } from "../../items/container-operations.js";
+import { placeDroppedItem } from "../../items/container-operations.js";
+import { deleteItem } from "../delete-item.js";
 import { collectionDocument, collectionDocuments, collectionItemUuid, collectionItems, collectionRef, operationTarget } from "../../items/item-collection.js";
 import { PHYSICAL_ITEM_TYPES } from "../../items/physical-item.js";
 import { containerContext, localizedBreakdownLabels } from "./container-context.js";
@@ -15,10 +16,11 @@ import { PhysicalItemSheet } from "./physical-item-sheet.js";
 // The Container sheet: the shared physical sheet with a Contents tab after
 // Details. Its Details fields are the two advisory capacities and the
 // Weight Behavior; its aggregate figures (with contents) are at the top of
-// Contents, never in the shared sidebar, which holds only its own. Contents lists what it immediately
-// holds, resolved from its whole collection (an Actor's Items, the world's,
-// or a compendium's): drop a physical Item on it to store it there, take
-// one out one level, or open one (a nested Container opens its own sheet).
+// Contents, never in the shared sidebar, which holds only its own.
+// Contents lists what it immediately holds, resolved from its whole
+// collection (an Actor's Items, the world's, or a compendium's): drop a
+// physical Item on it to store it there, drag a row elsewhere to move it,
+// open one (a nested Container opens its own sheet), or delete one.
 export class ContainerItemSheet extends PhysicalItemSheet {
   static override DEFAULT_OPTIONS = {
     classes: ["dos100", "sheet", "item", "container"],
@@ -27,7 +29,6 @@ export class ContainerItemSheet extends PhysicalItemSheet {
       setWeightBehavior: ContainerItemSheet.prototype._onSetWeightBehavior,
       toggleReductionWhen: ContainerItemSheet.prototype._onToggleReductionWhen,
       openContent: ContainerItemSheet.prototype._onOpenContent,
-      takeOutContent: ContainerItemSheet.prototype._onTakeOutContent,
       deleteContent: ContainerItemSheet.prototype._onDeleteContent,
       addContent: ContainerItemSheet.prototype._onAddContent,
     },
@@ -65,10 +66,9 @@ export class ContainerItemSheet extends PhysicalItemSheet {
 
   override async _prepareContext(options: Record<string, unknown>): Promise<Record<string, unknown>> {
     const labels = localizedBreakdownLabels((key, data) => (data ? game.i18n.format(key, data) : game.i18n.localize(key)), localizeNumber);
-    const ref = collectionRef(this.item);
     return {
       ...(await super._prepareContext(options)),
-      container: containerContext(this.item.id, collectionItems(ref), labels, { owned: ref.kind === "actor" }),
+      container: containerContext(this.item.id, collectionItems(collectionRef(this.item)), labels),
     };
   }
 
@@ -104,18 +104,12 @@ export class ContainerItemSheet extends PhysicalItemSheet {
     (await this.contentFrom(target))?.sheet?.render(true);
   }
 
-  // Out one level: the same document, with everything about it kept.
-  protected async _onTakeOutContent(_event: PointerEvent, target: HTMLElement): Promise<void> {
-    const item = await this.contentFrom(target);
-    if (item) await takeOutOneLevel(item);
-  }
-
-  // Removing a stored copy from a top-level world or compendium Container
-  // deletes it, after core's confirmation (see takesOutContents). A stored
-  // Container still never takes its contents with it: they move out into
-  // this Container (Dos100Item._releaseContents).
+  // Deletes that stored Item, as an Inventory row's Delete does: a stored
+  // Container with everything in it (see deleteItem). To take an Item out
+  // instead, drag its row elsewhere.
   protected async _onDeleteContent(_event: PointerEvent, target: HTMLElement): Promise<void> {
-    await (await this.contentFrom(target))?.deleteDialog();
+    const item = await this.contentFrom(target);
+    if (item) await deleteItem(item);
   }
 
   // A new physical Item, created directly inside this Container.

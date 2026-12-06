@@ -214,7 +214,7 @@ export function validDestinations(graph: ContainmentGraph, itemId: string): stri
 // Whether the Item contributes to its bearer's carrying burden: an Item in
 // a Container follows its outermost Container's own `carried`, and an
 // installed Magazine follows its Weapon. Its own stored `carried` is kept
-// for when it is taken out.
+// for when it is moved out.
 export function effectiveCarried(graph: ContainmentGraph, id: string): boolean {
   const subject = graph.holder.get(id) ?? id;
   const chain = ancestors(graph, subject);
