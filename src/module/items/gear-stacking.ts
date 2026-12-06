@@ -3,7 +3,7 @@ import { type QuantityActionsPoolUses, SINGLE_USAGE_PERIOD, isSingleUsePool } fr
 // One independently identifiable object, or a homogeneous stack of
 // equivalent ones. A stack is not a set of separately mutable objects:
 // every member shares the Item's authored state (its Breakpoints, its
-// charges, its nickname), and quantity only counts them. An individual
+// charges), and quantity only counts them. An individual
 // object has no quantity at all.
 export type GearStacking =
   | { type: "individual" }

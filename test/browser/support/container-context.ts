@@ -37,7 +37,6 @@ export function containerSystem(overrides: Partial<ContainerData> = {}, unit = {
     carryingUnits: 0,
     weight: { actual: value(unit.weight), felt: value(unit.weight) },
     price: value(unit.price),
-    nickname: "",
     breakpoints: { value: 200, max: 200 },
     capacity: { weight: null, carryingUnits: null },
     weightBehavior: { type: "normal" },

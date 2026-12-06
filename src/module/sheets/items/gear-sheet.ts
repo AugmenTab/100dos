@@ -7,7 +7,8 @@ import { PhysicalItemSheet } from "./physical-item-sheet.js";
 // Gear uses the shared physical sheet unchanged: the four primary tabs,
 // the physical sidebar (with a stack's quantity and the Breakpoints), and
 // the shared Actions, Uses, Notes, Changes and Links. Its own Details
-// fields are its nickname and identity.
+// field is its identity (individual or stack). It has no nickname: only
+// Weapons and Armor have one, for the Combat tab.
 export class GearItemSheet extends PhysicalItemSheet {
   static override DEFAULT_OPTIONS = {
     classes: ["dos100", "sheet", "item", "gear"],

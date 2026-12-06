@@ -12,18 +12,16 @@ export * from "./gear-stacking.js";
 // the condition of each equivalent member, never a sum. Only Gear's shared
 // uses pool may be Single, consuming its own quantity.
 export type GearData = ActionItemData<QuantityActionsPoolUses> & PhysicalItemData & {
-  nickname: string;
   stacking: GearStacking;
   breakpoints: Breakpoints;
 };
 
 export class GearDataModel extends foundry.abstract.TypeDataModel {
   static override defineSchema() {
-    const { ObjectField, StringField } = foundry.data.fields;
+    const { ObjectField } = foundry.data.fields;
     return {
       ...actionItemFields({ quantityUses: true }),
       ...physicalItemFields(),
-      nickname: new StringField({ required: true, initial: "" }),
       stacking: new ObjectField({
         required: true,
         initial: (): GearStacking => ({ type: "individual" }),

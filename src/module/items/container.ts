@@ -16,7 +16,6 @@ export * from "./container-properties.js";
 // Price and Carrying Units describe the empty Container; what it holds is
 // resolved from its siblings (see containment.ts), never stored here.
 export type ContainerData = ActionItemData & PhysicalItemData & {
-  nickname: string;
   breakpoints: Breakpoints;
   capacity: ContainerCapacity;
   weightBehavior: ContainerWeightBehavior;
@@ -42,11 +41,9 @@ export function weightBehaviorField(): foundry.data.fields.ObjectField {
 
 export class ContainerDataModel extends foundry.abstract.TypeDataModel {
   static override defineSchema() {
-    const { StringField } = foundry.data.fields;
     return {
       ...actionItemFields(),
       ...physicalItemFields(),
-      nickname: new StringField({ required: true, initial: "" }),
       breakpoints: breakpointsField(),
       capacity: capacityField(),
       weightBehavior: weightBehaviorField(),

@@ -106,10 +106,11 @@ describe("Gear composition", () => {
     for (const shared of ["description", "tags", "identifier", "changes", "grants", "actions", "carried", "equipped", "weight", "price"]) {
       expect(Object.keys(fields)).toContain(shared);
     }
-    expect(Object.keys(fields)).toEqual(expect.arrayContaining(["nickname", "stacking", "breakpoints"]));
+    expect(Object.keys(fields)).toEqual(expect.arrayContaining(["stacking", "breakpoints"]));
     // No placeholder quantity of its own: a stack's quantity is its identity's.
     expect(Object.keys(fields)).not.toContain("quantity");
-    expect(fields["nickname"]!.options).toMatchObject({ initial: "" });
+    // Only Weapons and Armor have a nickname, for the Combat tab.
+    expect(Object.keys(fields)).not.toContain("nickname");
     const breakpoints = fake<FakeSchemaField>(fields["breakpoints"]).fields;
     expect(breakpoints["value"]!.options).toMatchObject({ initial: 200, integer: true, min: 0 });
     expect(breakpoints["max"]!.options).toMatchObject({ initial: 200, integer: true, min: 0 });
@@ -201,7 +202,7 @@ describe("Gear identity", () => {
       _id: "original",
       name: "Rations",
       type: "gear",
-      system: { stacking: stack(10), equipped: true, nickname: "Chow" },
+      system: { stacking: stack(10), equipped: true },
       flags: { "100dos": { childItemIds: ["child"], supplementItemIds: ["supp"], grantedBy: "parent" } },
     };
     const copy = duplicateData("gear", source, "Rations (Copy)", "Actor.a.Item.original", "100dos") as typeof source;
@@ -211,8 +212,8 @@ describe("Gear identity", () => {
     expect(copy.flags["100dos"]).toBeUndefined();
     // The original is untouched.
     expect(source.flags["100dos"].childItemIds).toEqual(["child"]);
-    // The formal name is the Inventory's; the nickname is for play.
-    expect(displayName(copy)).toBe("Chow");
+    // Gear is shown by its formal name.
+    expect(displayName(copy)).toBe("Rations (Copy)");
   });
 
   it("lists Gear rows by name with a stack's quantity and its exhaustion", () => {

@@ -141,17 +141,16 @@ test("Gear rows show individual objects and stacks in one table, with a stack's 
   await page.setContent(
     renderInventory({
       items: [
-        { id: "g1", name: "Portable Computer", img: "", type: "gear", system: { ...physical, equipped: true, nickname: "Lappy", stacking: { type: "individual" } } },
-        { id: "g2", name: "Rope", img: "", type: "gear", system: { ...physical, nickname: "", stacking: { type: "stack", quantity: 4 } } },
-        { id: "g3", name: "Medical Supplies", img: "", type: "gear", system: { ...physical, nickname: "", stacking: { type: "stack", quantity: 0 }, weight: { actual: { total: 0 }, felt: { total: 0 } } } },
+        { id: "g1", name: "Portable Computer", img: "", type: "gear", system: { ...physical, equipped: true, stacking: { type: "individual" } } },
+        { id: "g2", name: "Rope", img: "", type: "gear", system: { ...physical, stacking: { type: "stack", quantity: 4 } } },
+        { id: "g3", name: "Medical Supplies", img: "", type: "gear", system: { ...physical, stacking: { type: "stack", quantity: 0 }, weight: { actual: { total: 0 }, felt: { total: 0 } } } },
       ],
     }),
   );
   const gear = page.getByRole("region", { name: "Gear" });
   await expect(gear.locator("thead th")).toHaveText(["Gear", "Quantity", "Carried", "Equipped", "Weight", "Felt Weight", ""]);
-  // By formal name, alphabetized; never by nickname. No slot, Actions or Uses columns.
+  // By formal name, alphabetized. No slot, Actions or Uses columns.
   await expect(gear.locator("tbody tr")).toHaveText([/Medical Supplies/, /Portable Computer/, /Rope/]);
-  await expect(page.getByText("Lappy")).toHaveCount(0);
   await expect(gear.locator('thead [data-action="createOwnedItem"]')).toHaveAttribute("data-type", "gear");
 
   // An individual object has no quantity to adjust.

@@ -43,10 +43,10 @@ test("individual Gear uses the shared shell: four tabs, the physical sidebar wit
   }
 });
 
-test("Details authors the nickname, shows Individual identity, then the shared Actions, Uses and Notes", async ({ page }) => {
-  const details = await renderGear(page, gearSystem({ nickname: "Lappy" }));
-  await expect(details.locator('input[name="system.nickname"]')).toHaveValue("Lappy");
-  await expect(details.locator('input[name="system.nickname"]')).toHaveAttribute("placeholder", "[Browser] Gear");
+test("Details shows Individual identity, then the shared Actions, Uses and Notes, and no nickname", async ({ page }) => {
+  const details = await renderGear(page, gearSystem());
+  // Only Weapons and Armor have a nickname, for the Combat tab.
+  await expect(page.locator('input[name="system.nickname"]')).toHaveCount(0);
   const toggle = details.locator("button[data-gear-stacking]");
   await expect(toggle).toHaveClass("mode-toggle");
   await expect(toggle).toHaveAttribute("type", "button");

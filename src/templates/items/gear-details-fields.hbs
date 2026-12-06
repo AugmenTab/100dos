@@ -1,9 +1,4 @@
 {{#with gear as |gear|}}
-  <div class="dos100-form-group">
-    <label for="{{@root.sheetId}}-nickname">{{localize "DOS100.item.nickname"}}</label>
-    <input type="text" id="{{@root.sheetId}}-nickname" name="system.nickname" value="{{@root.item.system.nickname}}" placeholder="{{@root.item.name}}" />
-  </div>
-
   {{!-- Identity is stored, not an editor mode: the toggle shows the current
         mode and converts to the other. A conversion that would create or
         discard objects is refused, and its tooltip says why. A stack's

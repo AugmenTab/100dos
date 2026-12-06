@@ -12,7 +12,6 @@ import { openTab } from "./support/item-sheet.js";
 
 type Gear = Record<string, unknown> & {
   equipped: boolean;
-  nickname: string;
   stacking: { type: string; quantity?: number };
   breakpoints: { value: number; max: number };
   weight: { actual: { base: number; total: number }; felt: { total: number } };
@@ -88,11 +87,11 @@ test("individual Gear is authored through its sheet, persists, is acquired, and 
   const details = sheet.locator('.tab[data-tab="details"]');
   await expect(details.locator("button[data-gear-stacking]")).toHaveText("Individual");
   await expect(sheet.locator("input[data-quantity]")).toHaveCount(0);
+  // Only Weapons and Armor have a nickname.
+  await expect(sheet.locator('input[name="system.nickname"]')).toHaveCount(0);
 
   // General properties, then Breakpoints: a new maximum moves an undamaged
   // value with it; a value below it is damage.
-  await fill(details.locator('input[name="system.nickname"]'), "Lappy");
-  await expect.poll(async () => (await systemOf(page, uuid)).nickname).toBe("Lappy");
   await fill(sheet.locator("input[data-weight-actual]"), "2");
   await expect.poll(async () => (await systemOf(page, uuid)).weight.actual.total).toBe(2);
   await fill(sheet.locator('input[name="system.price.base"]'), "800");
@@ -123,7 +122,6 @@ test("individual Gear is authored through its sheet, persists, is acquired, and 
   await closeSheet(page, uuid);
   sheet = await openSheet(page, uuid);
   await openTab(sheet, "details");
-  await expect(sheet.locator('input[name="system.nickname"]')).toHaveValue("Lappy");
   await expect(sheet.locator('input[name="system.breakpoints.value"]')).toHaveValue("100");
   await expect(sheet.locator("input[data-breakpoints-max]")).toHaveValue("150");
   await expect(sheet.locator('.tab[data-tab="details"]').getByRole("row", { name: /New Action/ })).toContainText("2 / 0");
@@ -133,12 +131,12 @@ test("individual Gear is authored through its sheet, persists, is acquired, and 
   // spend one at a time, independent of any quantity, and are refused at 0.
   await dropOn(page, actorId, uuid);
   const owned = await ownedUuid(page, actorId, name);
-  expect(await systemOf(page, owned)).toMatchObject({ nickname: "Lappy", stacking: { type: "individual" }, breakpoints: { value: 100, max: 150 } });
+  expect(await systemOf(page, owned)).toMatchObject({ stacking: { type: "individual" }, breakpoints: { value: 100, max: 150 } });
   await useAction(page, owned, actionId);
   await expect.poll(async () => (await systemOf(page, owned)).actions.items[actionId]!.uses.value).toBe(1);
   await useAction(page, owned, actionId);
   await useAction(page, owned, actionId);
-  await expect(warning(page, "Lappy: New Action", "No uses remaining")).toBeVisible();
+  await expect(warning(page, `${name}: New Action`, "No uses remaining")).toBeVisible();
   expect((await systemOf(page, owned)).actions.items[actionId]!.uses.value).toBe(0);
   expect((await systemOf(page, owned)).stacking).toEqual({ type: "individual" });
   await page.evaluate(async (uuid) => { await fromUuidSync(uuid)?.delete(); }, uuid);

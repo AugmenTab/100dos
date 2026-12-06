@@ -97,7 +97,7 @@ describe("Container model", () => {
     }
     expect(fields["quantity"]).toBeUndefined();
     expect(fields["stacking"]).toBeUndefined();
-    expect(fields["nickname"]!.options).toMatchObject({ required: true, initial: "" });
+    expect(fields["nickname"]).toBeUndefined();
   });
 
   it("has mandatory Breakpoints, defaulting to 200/200", () => {

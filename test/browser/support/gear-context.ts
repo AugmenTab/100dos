@@ -35,7 +35,6 @@ export function gearSystem(overrides: Partial<GearData> = {}, unit = { weight: 0
     equipped: false,
     weight: { actual: value(unit.weight, quantity), felt: value(unit.weight, quantity) },
     price: value(unit.price, quantity),
-    nickname: "",
     breakpoints: { value: 200, max: 200 },
     ...overrides,
     stacking,

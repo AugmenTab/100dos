@@ -134,12 +134,12 @@ test("a Phase 01 Actor loads with weights, dice, ranges, activation and authored
     // The loaded documents validate on write, and render.
     await client.evaluate(async (actorId) => {
       const actor = game.actors.get(actorId)!;
-      await actor.items.get("legacyRope000001")!.update({ "system.nickname": "Lasso" });
+      await actor.items.get("legacyRope000001")!.update({ "system.breakpoints.value": 150 });
       await actor.items.get("legacyAbility001")!.update({ "system.actions.pinned": false });
       await actor.sheet.render(true);
       await actor.items.get("legacyAbility001")!.sheet.render(true);
     }, actorId);
-    await expect.poll(() => client.evaluate((id) => game.actors.get(id)!.items.get("legacyRope000001")!.system["nickname"], actorId)).toBe("Lasso");
+    await expect.poll(() => client.evaluate((id) => (game.actors.get(id)!.items.get("legacyRope000001")!.system["breakpoints"] as { value: number }).value, actorId)).toBe(150);
     await expect(client.locator(".application.sheet.item").filter({ hasText: "[E2E] Legacy Ability" })).toBeVisible();
     await expect(client.locator(".application.sheet.actor")).toContainText("[E2E] Phase 01 PC");
     expect(errors).toEqual([]);
