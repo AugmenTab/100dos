@@ -21,8 +21,8 @@ const PARTIALS = [
   "items/container-contents-tab.hbs",
 ];
 
-async function renderContainer(page: Page, system: ContainerData, collection: ContainmentItem[] = [], tab: ContainerTab = "details") {
-  await page.setContent(renderPage("items/shell/item-shell.hbs", buildContainerContext(system, collection, tab), { partials: PARTIALS }));
+async function renderContainer(page: Page, system: ContainerData, collection: ContainmentItem[] = [], tab: ContainerTab = "details", owned = true) {
+  await page.setContent(renderPage("items/shell/item-shell.hbs", buildContainerContext(system, collection, tab, "self", owned), { partials: PARTIALS }));
   return page.locator(`.tab[data-group="primary"][data-tab="${tab}"]`);
 }
 
@@ -149,6 +149,14 @@ test("a populated Contents tab lists immediate contents with their figures, capa
   await expect(summary.locator("[data-loaded-price]")).toHaveText("15");
   await expect(summary.locator("[data-loaded-weight]")).toHaveAttribute("data-tooltip-html", /Rope/);
   await expect(summary.locator("[data-container-capacity-use] .pc-encumbrance-bar")).toHaveCount(2);
+  await expect(contents.locator('[data-action="deleteContent"]')).toHaveCount(0);
+
+  // The same Container at the top level of the world: a stored copy is
+  // deleted, not taken out beside its definition.
+  const world = await renderContainer(page, containerSystem({ capacity: { weight: 10, carryingUnits: 5 } }, { weight: 2, price: 5 }), collection, "contents", false);
+  await expect(world.locator('[data-action="takeOutContent"]')).toHaveCount(0);
+  await expect(world.locator('[data-content-id="Rope"] [data-action="deleteContent"]')).toHaveAttribute("aria-label", "Delete: Rope");
+  await expect(world.locator('[data-content-id="Mag"] [data-action="deleteContent"]')).toHaveCount(0);
 });
 
 test("a Fixed Container weighs only itself, while its contents still fill its capacity", async ({ page }) => {

@@ -167,6 +167,8 @@ declare class Item {
   prepareDerivedData(): void;
   update(data: Record<string, unknown>, options?: { render?: boolean }): Promise<unknown>;
   delete(): Promise<this>;
+  // Core's confirmation, then delete(); resolves without deleting on cancel.
+  deleteDialog(): Promise<unknown>;
   toObject(): Record<string, unknown>;
   getFlag(scope: string, key: string): unknown;
   setFlag(scope: string, key: string, value: unknown): Promise<this>;

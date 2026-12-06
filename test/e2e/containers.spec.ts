@@ -239,30 +239,41 @@ test("a populated Container round-trips through a compendium, and a locked compe
     }, { packId, id: packRoot.id });
     await expect.poll(async () => (await worldItems(page, fixtureLane)).length).toBe(before + 3);
 
-    // ── Taking out inside the compendium: the same entry, now listed ───
+    // ── Inside the compendium: out of the nested Pouch is into the Rucksack ──
     const pouchId = byName(exported.documents, "Pouch").id;
+    const coinsId = byName(exported.documents, "Coins").id;
     await page.evaluate(async (packId) => { await game.packs.get(packId)!.render(true); }, packId);
     const window = page.locator(`#Compendium-${packId.replace(".", "_")}`);
-    await expect(window.locator(`.directory-item[data-entry-id="${packRoot.id}"]`)).toHaveCount(1);
-    await expect(window.locator(`.directory-item[data-entry-id="${pouchId}"]`)).toHaveCount(0);
-    const packSheet = await openSheet(page, exported.root!);
-    await openTab(packSheet, "contents");
-    await packSheet.locator(`[data-content-id="${pouchId}"] [data-action="takeOutContent"]`).click();
-    // The stored documents, as they are now: the same Pouch, at the root,
-    // with its own contents still inside it.
+    const listed = (id: string) => window.locator(`.directory-item[data-entry-id="${id}"]`);
+    await expect(listed(packRoot.id)).toHaveCount(1);
+    await expect(listed(pouchId)).toHaveCount(0);
+    const pouchUuid = `Compendium.${packId}.Item.${pouchId}`;
+    const pouchSheet = await openSheet(page, pouchUuid);
+    await openTab(pouchSheet, "contents");
+    await pouchSheet.locator(`[data-content-id="${coinsId}"] [data-action="takeOutContent"]`).click();
+    // The stored documents, as they are now: the same Coins, a level out.
     const packStored = () => page.evaluate(async (packId) => (await game.packs.get(packId)!.getDocuments()).map((d) => ({ id: d.id, name: d.name, containerId: (d.system.containerId as string | null) ?? null, equipped: false })), packId);
-    await expect.poll(async () => (await packStored()).find((d) => d.id === pouchId)?.containerId).toBeNull();
-    await expect(window.locator(`.directory-item[data-entry-id="${pouchId}"]`)).toHaveCount(1);
-    expect(byName(await packStored(), "Coins").containerId).toBe(pouchId);
-    expect(await packStored()).toHaveLength(3);
+    await expect.poll(async () => (await packStored()).find((d) => d.id === coinsId)?.containerId).toBe(packRoot.id);
+    await expect(listed(coinsId)).toHaveCount(0);
     // A compendium made this session indexes containment too, so its
     // unloaded entries resolve.
     const indexed = (id: string) => page.evaluate(({ packId, id }) => {
       const system = game.packs.get(packId)!.index.get(id)?.system;
       return system && "containerId" in system ? system["containerId"] : "missing";
     }, { packId, id });
-    expect(await indexed(pouchId)).toBeNull();
-    expect(await indexed(byName(exported.documents, "Coins").id)).toBe(pouchId);
+    expect(await indexed(coinsId)).toBe(packRoot.id);
+    expect(await indexed(pouchId)).toBe(packRoot.id);
+    await closeSheet(page, pouchUuid);
+
+    // ── From the top-level Rucksack, a stored copy is deleted ─────────
+    const packSheet = await openSheet(page, exported.root!);
+    await openTab(packSheet, "contents");
+    await expect(packSheet.locator('[data-action="takeOutContent"]')).toHaveCount(0);
+    await packSheet.locator(`[data-content-id="${pouchId}"] [data-action="deleteContent"]`).click();
+    await page.locator(".application.dialog").filter({ hasText: "Pouch" }).locator('[data-action="yes"]').click();
+    await expect.poll(async () => (await packStored()).map((d) => d.id).sort()).toEqual([packRoot.id, coinsId].sort());
+    await expect(listed(pouchId)).toHaveCount(0);
+    await expect(listed(packRoot.id)).toHaveCount(1);
     await closeSheet(page, exported.root!);
     await page.evaluate(async (packId) => { await (game.packs.get(packId) as unknown as { apps: { close(): Promise<unknown> }[] }).apps?.[0]?.close(); }, packId);
 
@@ -273,7 +284,8 @@ test("a populated Container round-trips through a compendium, and a locked compe
       const copy = await game.dos100.containers.copyTree(game.items.get(rucksack)!, { kind: "pack", pack: packId }, { containerId: null });
       return { copy, size: pack.index.size };
     }, { packId, rucksack });
-    expect(refused).toEqual({ copy: null, size: 3 });
+    // The Rucksack and the Coins left above.
+    expect(refused).toEqual({ copy: null, size: 2 });
   } finally {
     await page.evaluate(async (packId) => {
       const pack = game.packs.get(packId) as unknown as { configure(c: object): Promise<unknown>; deleteCompendium(): Promise<unknown> } | undefined;
@@ -433,30 +445,35 @@ test("world definitions dragged from the sidebar are acquired as copies, stored 
   expect(await named("Lamp")).toHaveLength(3);
   await expect(pouch.locator("[data-container-contents] tbody tr")).toHaveText([/Lamp/, /Lamp/]);
   await expect(rucksack.locator("[data-container-contents] tbody tr")).toHaveText([/Rifle/]);
-  // Deleting one copy spares the other and the definition.
-  await page.evaluate((id) => game.items.get(id)!.delete(), inPouch);
-  expect((await named("Lamp")).map((l) => l.id).sort()).toEqual([ids.lamp, inRucksack].sort());
-
-  // ── Take Out: the same documents, at the root, listed at once ──────
-  await rucksack.locator(`[data-content-id="${rifleCopy.id}"] [data-action="takeOutContent"]`).click();
-  await pouch.locator(`[data-content-id="${inRucksack}"] [data-action="takeOutContent"]`).click();
-  await expect.poll(() => where(rifleCopy.id)).toBeNull();
-  await expect.poll(() => where(inRucksack)).toBeNull();
+  // ── From a top-level Container, a stored copy is deleted ───────────
+  // Taking it out would only leave a second Lamp beside the definition.
+  await expect(contentsOf(pouch).locator('[data-action="takeOutContent"]')).toHaveCount(0);
+  await pouch.locator(`[data-content-id="${inPouch}"] [data-action="deleteContent"]`).click();
+  await page.locator(".application.dialog").filter({ hasText: "Lamp" }).locator('[data-action="yes"]').click();
+  await expect.poll(async () => (await named("Lamp")).map((l) => l.id).sort()).toEqual([ids.lamp, inRucksack].sort());
+  // The other copy and the definition are untouched, and nothing new is listed.
   expect(await breakpoints(inRucksack)).toBe(50);
-  await expect(directoryEntry(page, rifleCopy.id)).toHaveCount(1);
-  await expect(directoryEntry(page, inRucksack)).toHaveCount(1);
-  await expect(contentsOf(rucksack).locator(".dense-table-empty-state")).toBeVisible();
+  expect(await where(inRucksack)).toBe(ids.pouch);
+  await expect(directoryEntry(page, ids.lamp)).toHaveCount(1);
+  await expect(directoryEntry(page, inPouch)).toHaveCount(0);
+  await expect(pouch.locator("[data-container-contents] tbody tr")).toHaveText([/Lamp/]);
 
   // ── Nested: out of the Pouch is into the Rucksack, still not listed ─
-  await page.evaluate(async ({ pouch, rucksack, lamp }) => {
-    await game.dos100.containers.moveToContainer(game.items.get(pouch)!, rucksack);
-    await game.dos100.containers.moveToContainer(game.items.get(lamp)!, pouch);
-  }, { pouch: ids.pouch, rucksack: ids.rucksack, lamp: inRucksack });
+  // Moved by a macro, the directory follows at once: the Pouch leaves it.
+  await page.evaluate(({ pouch, rucksack }) => game.dos100.containers.moveToContainer(game.items.get(pouch)!, rucksack), { pouch: ids.pouch, rucksack: ids.rucksack });
   await expect(directoryEntry(page, ids.pouch)).toHaveCount(0);
-  await expect(directoryEntry(page, inRucksack)).toHaveCount(0);
+  await expect(contentsOf(pouch).locator('[data-action="deleteContent"]')).toHaveCount(0);
   await pouch.locator(`[data-content-id="${inRucksack}"] [data-action="takeOutContent"]`).click();
   await expect.poll(() => where(inRucksack)).toBe(ids.rucksack);
+  expect(await breakpoints(inRucksack)).toBe(50);
   await expect(directoryEntry(page, inRucksack)).toHaveCount(0);
+  await expect(rucksack.locator("[data-container-contents] tbody tr")).toHaveText([/Lamp/, /Pouch/, /Rifle/]);
+
+  // Released by a macro, the same document is listed at once.
+  await page.evaluate((id) => game.dos100.containers.takeOutOneLevel(game.items.get(id)!), rifleCopy.id);
+  await expect.poll(() => where(rifleCopy.id)).toBeNull();
+  await expect(directoryEntry(page, rifleCopy.id)).toHaveCount(1);
+  await page.evaluate((id) => game.items.get(id)!.delete(), rifleCopy.id);
 
   // ── Deleting the Rucksack releases what it held, one level out ─────
   await page.evaluate((id) => game.items.get(id)!.delete(), ids.rucksack);

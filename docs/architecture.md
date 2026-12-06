@@ -665,6 +665,13 @@ reduced figure; Price is always inclusive.
 - *Take out* moves an Item one level outward: into its Container's own
   Container, or the root. It never deletes the Item or creates a
   replacement; the same document, with its id and state, is released.
+  The Container sheet offers it in nested Containers and in any Container
+  an Actor owns. A top-level world or compendium Container offers *Delete*
+  on its rows instead (core's confirmation, then an ordinary delete,
+  `takesOutContents`): what is in one was acquired as a copy of a
+  definition, so releasing it to the root would only leave a second copy
+  beside that definition in the directory. `takeOutOneLevel` itself (a
+  macro) still releases to the root.
 - *Delete* never deletes contents: the immediate contents move one level
   outward and the Container goes, in one batch (an Actor's through the
   inventory executor, kind `deleteContainer`). Deleted any other way (the
@@ -757,7 +764,8 @@ tooltip, and advisory capacity bars (the shared encumbrance bars, with an
 over-capacity state) for any capacity that has a limit. Below it are the
 immediate contents with Units, Weight and Price as each brings them, a
 drop target (see Acquisition versus relocation; a nested Container's row
-stores into it), draggable rows, and take-out and open controls. The
+stores into it), draggable rows, and open and take-out controls (delete,
+in a top-level world or compendium Container; see Lifecycle). The
 physical sidebar is the same as every other physical sheet's: only the
 Container's own, intrinsic figures (its Weight label's info icon says the
 totals are on Contents) and Breakpoints. The sidebar never scrolls, so

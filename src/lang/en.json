@@ -298,6 +298,7 @@
         "units": "Units",
         "carryingUnits": "Carrying Units",
         "remove": "Take Out: {name}",
+        "delete": "Delete: {name}",
         "open": "Open: {name}",
         "exceeded": "Over capacity by {value}",
         "noLimit": "No limit",

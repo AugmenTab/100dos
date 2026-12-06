@@ -114,7 +114,10 @@ world or compendium Item is a reusable definition: dropping it into a
 Container stores a new, independent copy and leaves the definition in the
 directory, so one Rope can fill any number of Containers. An Item already
 stored in a Container, or owned by an Actor, is an object, and dragging
-it (by its Contents row) to another Container moves it. Any number of
+it (by its Contents row) to another Container moves it. Rows of a
+top-level world or compendium Container offer Delete rather than Take
+Out, so a stored copy never lands beside its definition in the sidebar;
+nested Containers and an Actor's keep Take Out. Any number of
 equivalent nonstackable Items may be owned or stored together. The world
 Items directory and compendium windows now redraw when an Item is stored
 or taken out, so released Items appear at once (they had been released

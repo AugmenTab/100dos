@@ -28,6 +28,7 @@ export class ContainerItemSheet extends PhysicalItemSheet {
       toggleReductionWhen: ContainerItemSheet.prototype._onToggleReductionWhen,
       openContent: ContainerItemSheet.prototype._onOpenContent,
       takeOutContent: ContainerItemSheet.prototype._onTakeOutContent,
+      deleteContent: ContainerItemSheet.prototype._onDeleteContent,
       addContent: ContainerItemSheet.prototype._onAddContent,
     },
   };
@@ -64,9 +65,10 @@ export class ContainerItemSheet extends PhysicalItemSheet {
 
   override async _prepareContext(options: Record<string, unknown>): Promise<Record<string, unknown>> {
     const labels = localizedBreakdownLabels((key, data) => (data ? game.i18n.format(key, data) : game.i18n.localize(key)), localizeNumber);
+    const ref = collectionRef(this.item);
     return {
       ...(await super._prepareContext(options)),
-      container: containerContext(this.item.id, collectionItems(collectionRef(this.item)), labels),
+      container: containerContext(this.item.id, collectionItems(ref), labels, { owned: ref.kind === "actor" }),
     };
   }
 
@@ -106,6 +108,14 @@ export class ContainerItemSheet extends PhysicalItemSheet {
   protected async _onTakeOutContent(_event: PointerEvent, target: HTMLElement): Promise<void> {
     const item = await this.contentFrom(target);
     if (item) await takeOutOneLevel(item);
+  }
+
+  // Removing a stored copy from a top-level world or compendium Container
+  // deletes it, after core's confirmation (see takesOutContents). A stored
+  // Container still never takes its contents with it: they move out into
+  // this Container (Dos100Item._releaseContents).
+  protected async _onDeleteContent(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    await (await this.contentFrom(target))?.deleteDialog();
   }
 
   // A new physical Item, created directly inside this Container.
