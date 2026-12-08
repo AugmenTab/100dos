@@ -95,6 +95,10 @@ export type StaticChangeTarget =
   | "reach"
   | "initiative"
   | "carryWeight"
+  // Static Perceptive Range modifiers (metres), not situational vision.
+  | "perceptiveRange"
+  // How many Educations the character may hold.
+  | "educationLimit"
 
   // Skills
   | "allSkills"

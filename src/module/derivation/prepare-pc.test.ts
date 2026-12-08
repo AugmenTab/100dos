@@ -9,6 +9,9 @@ const source = (overrides: Partial<PcSource> = {}): PcSource => ({
   xp: { ledger: [] },
   finances: { ledger: [] },
   characteristics: Object.fromEntries(CHARACTERISTIC_IDS.map((id) => [id, { creation: 0, advances: 0, temp: 0 }])) as CharacteristicsSource,
+  wounds: { value: 0, temp: 0, upgrades: 0 },
+  fatigue: { value: 0 },
+  luck: { value: 0, purchased: 0, burnt: 0 },
   ...overrides,
 });
 

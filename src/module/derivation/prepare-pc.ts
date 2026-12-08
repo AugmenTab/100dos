@@ -11,6 +11,7 @@ import { type Composition, resolveComposition } from "./composition.js";
 import { CHARACTERISTIC_STAGE_TARGETS, type CharacteristicStage, prepareCharacteristics } from "./characteristics.js";
 import { type DerivationText, PLAIN_TEXT, derivationLabels } from "./labels.js";
 import { CHARACTERISTIC_IDS } from "../characteristic.js";
+import { RESOURCE_STAGE_TARGETS, type ResourceStage, prepareResources } from "./resources.js";
 
 // ── PC preparation ──────────────────────────────────────────────────────
 //
@@ -25,6 +26,8 @@ import { CHARACTERISTIC_IDS } from "../characteristic.js";
 //   2. independent  — ledgers, physical accounting, Conditional Notes
 //   3. composition  — Race/Soldier Type/Template profile (composition.ts)
 //   4. characteristics — values, modifiers, Mythic, Size and reach
+//   5. resources    — Wounds/Fatigue/Luck maxima, Initiative, Perceptive
+//                     Range, Education limit, Test modifiers
 //
 // Change targets no stage consumes yet are listed in `pendingTargets`:
 // collected and kept, never silently dropped, until their stage exists.
@@ -49,6 +52,7 @@ export type PcDerivation = {
   conditionalNotes: ConditionalNotes;
   composition: Composition;
   characteristics: CharacteristicStage;
+  resources: ResourceStage;
   pendingTargets: string[];
   diagnostics: Diagnostics;
 };
@@ -77,9 +81,23 @@ export function publishPc(system: PcSystem, derivation: PcDerivation): void {
   for (const id of CHARACTERISTIC_IDS) Object.assign(system.characteristics[id], derivation.characteristics.characteristics[id]);
   system.mythicCharacteristics = derivation.characteristics.mythic;
   system.size = derivation.characteristics.size;
+  const resources = derivation.resources;
+  system.wounds.max = resources.woundsMax.value;
+  system.wounds.contributions = resources.woundsMax.contributions;
+  system.fatigue.max = resources.fatigueMax.value;
+  system.fatigue.contributions = resources.fatigueMax.contributions;
+  system.fatigue.penalty = resources.tests.fatigue.value;
+  // A run without a valid Luck maximum can't happen: Luck needs no
+  // Characteristic.
+  system.luck.max = resources.luckMax.value ?? 0;
+  system.luck.contributions = resources.luckMax.contributions;
+  system.initiative = { value: resources.initiative.value, contributions: resources.initiative.contributions };
+  system.perceptiveRange = { value: resources.perceptiveRange.value, contributions: resources.perceptiveRange.contributions };
+  system.education.max = resources.educationLimit.value;
+  system.education.contributions = resources.educationLimit.contributions;
 }
 
-const CONSUMED_TARGETS: ReadonlySet<string> = new Set(CHARACTERISTIC_STAGE_TARGETS);
+const CONSUMED_TARGETS: ReadonlySet<string> = new Set([...CHARACTERISTIC_STAGE_TARGETS, ...RESOURCE_STAGE_TARGETS]);
 
 export function preparePc(input: PcDerivationInput): PcDerivation {
   const text = input.text ?? PLAIN_TEXT;
@@ -101,11 +119,21 @@ export function preparePc(input: PcDerivationInput): PcDerivation {
   const labels = derivationLabels(text);
   const composition = resolveComposition(collection, diagnostics);
   const characteristics = prepareCharacteristics(composition, input.source.characteristics, collection.changes, labels, diagnostics);
+
+  // 5. Resources and secondary statistics.
+  const resources = prepareResources(
+    characteristics,
+    { wounds: input.source.wounds, fatigue: input.source.fatigue, luck: input.source.luck },
+    collection.changes,
+    labels,
+    diagnostics,
+  );
   const pendingTargets = [...collection.changes.keys()].filter((target) => !CONSUMED_TARGETS.has(target)).sort();
 
   return {
     composition,
     characteristics,
+    resources,
     pendingTargets,
     collection,
     containment,

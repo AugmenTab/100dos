@@ -813,6 +813,8 @@ prepared shape sheets read.
 2. *Independent*: ledgers, physical accounting, Conditional Notes.
 3. *Composition*: the Race, Soldier Type and Template profile.
 4. *Characteristics*: values, modifiers, Mythic, Size and reach.
+5. *Resources*: Wounds, Fatigue and Luck maxima, Initiative, Perceptive
+   Range, the Education limit and Test modifiers.
 
 **Collection.** `collectActorItems` walks the Item collection once
 (an instrumentation test counts it), then resolves relationships from what
@@ -964,10 +966,40 @@ untouched.
 Targets that no stage consumes yet are kept in
 `actor.derivation.pendingTargets`, never dropped.
 
+**Resources and secondary statistics** (`derivation/resources.ts`, Mythic
+CU1). Stored are only current values and purchases: Wounds `value`,
+`temp` and `upgrades`; Fatigue `value`; Luck `value`, `purchased` and
+`burnt`. Everything else is derived:
+
+| Statistic | Rule | Changes |
+|---|---|---|
+| Wounds max | 40 + 2 × (TOU mod + Mythic TOU) + 10 per upgrade (pp.50–51); absent Mythic adds nothing | `wounds` |
+| Fatigue max | 2 × TOU mod (p.40) | `fatigue` |
+| Fatigue penalty | −5 per current level, a Test modifier | — |
+| Luck max | 6 + purchases (only seven count; more is diagnosed) − burnt (pp.39, 50–51) | `luck` |
+| Initiative | AGI mod + half a positive Mythic AGI (at least 1; nothing for 0 or absent) + the Fatigue penalty (provisional, shown as its own Contribution, for review) | `initiative` |
+| Perceptive Range | 2 × PER metres (pp.8, 26) | `perceptiveRange` |
+| Education limit | 2 × INT mod (p.105) | `educationLimit` |
+
+Initiative is the prepared modifier only; the 1d10 is rolled when
+Initiative is rolled. A maximum whose input is unavailable is null (a dash
+on the sheet) and diagnosed.
+
+Preparation never heals, spends, refills or burns. If a maximum falls
+below a current value, the current value stays as entered; Wounds may be
+negative.
+
+Test modifiers are kept apart from the statistics Tests are made against.
+`resources.tests.fatigue` applies once to any ordinary Test, and
+`resources.tests.characteristics[id]` holds the `allCharacteristicTests`
+and `<id>Tests` Changes. A Skill Test built on a Characteristic therefore
+adds Fatigue once, not twice.
+
 **Context API.** `actor.derivation` (type `PcDerivation`) holds
 `collection`, `containment`, `physical`, `xp`, `finances`,
 `conditionalNotes`, `composition`, `characteristics` (with the formula
-`scope` later stages extend), `pendingTargets` and `diagnostics`, and
+`scope` later stages extend), `resources`, `pendingTargets` and
+`diagnostics`, and
 grows with each later stage.
 Sheets, macros and future Tests read it instead of re-deriving or
 re-scanning Items.

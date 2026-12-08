@@ -760,6 +760,8 @@
         "reach": "Reach",
         "initiative": "Initiative",
         "carryWeight": "Carry Weight",
+        "perceptiveRange": "Perceptive Range",
+        "educationLimit": "Education Limit",
         "allSkills": "All Skills",
         "untrainedSkills": "Untrained Skills",
         "basicSkills": "Basic Skills",
@@ -985,7 +987,20 @@
         "naturalModifier": "Natural modifier",
         "sizeStep": "{source} (Size)",
         "sizeBaseline": "Size",
-        "terms": {}
+        "terms": {
+          "fatigue": "Fatigue",
+          "woundsBase": "Base",
+          "twiceToughnessModifier": "2 × Toughness modifier",
+          "twiceMythicToughness": "2 × Mythic Toughness",
+          "woundUpgrades": "Wound upgrades",
+          "startingLuck": "Starting Luck",
+          "purchasedLuck": "Purchased Luck",
+          "burntLuck": "Burnt Luck",
+          "agilityModifier": "Agility modifier",
+          "mythicAgility": "Mythic Agility",
+          "twicePerception": "2 × Perception",
+          "twiceIntellectModifier": "2 × Intellect modifier"
+        }
       },
       "diagnostics": {
         "compositionConflict": "{item} is one of several active of its kind ({target}); none is used until only one is selected.",

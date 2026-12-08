@@ -71,7 +71,7 @@ function educationsTable(panel: Locator): Locator {
 }
 
 test.describe("Educations section", () => {
-  test("a new PC has a zeroed EducationRecord and an empty ActorEducations record", async ({ foundryPage: page, fixtureLane }) => {
+  test("a new PC holds no Educations, and without Intellect its limit is unavailable", async ({ foundryPage: page, fixtureLane }) => {
     const { actorId } = await resetFixtures(page, fixtureLane);
     const system = await page.evaluate(
       (actorId) => {
@@ -80,40 +80,43 @@ test.describe("Educations section", () => {
       },
       actorId,
     );
-    expect(system.education).toEqual({ value: 0, max: 0, contributions: [] });
+    expect(system.education).toEqual({ value: 0, max: null, contributions: [] });
     expect(system.educations).toEqual({});
   });
 
-  test("the Educations heading displays stored system.education value/max, with a Contributions tooltip on max", async ({
+  test("the Educations heading shows Educations held against a limit of 2 × Intellect modifier plus Education Limit Changes, explained on hover", async ({
     foundryPage: page,
     fixtureLane,
   }) => {
     const { actorId } = await resetFixtures(page, fixtureLane);
-    await updateActor(page, actorId, {
-      "system.education": {
-        value: 55,
-        max: 80,
-        contributions: [{ label: "Intellect", value: 25 }, { label: "Education (Background)", value: 55 }],
-      },
-    });
+    await page.evaluate(async (actorId) => {
+      const actor = game.actors.get(actorId)!;
+      const ids = ["str", "tou", "agi", "wfr", "wfm", "int", "per", "crg", "cha", "ldr"];
+      await actor.createEmbeddedDocuments("Item", [
+        { name: "Human", type: "race", system: { active: true, baseCharacteristics: Object.fromEntries(ids.map((id) => [id, id === "int" ? 47 : 30])), baseSize: "normal", bodyLocations: {} } },
+        {
+          name: "Acumen",
+          type: "ability",
+          system: { active: true, changes: { computed: [{ id: "acumen", enabled: true, target: "educationLimit", mode: "add", formula: "1", source: { id: "", name: "" } }], conditional: [] } },
+        },
+      ]);
+    }, actorId);
+    // Educations held are still stored until they're counted (Phase 11).
+    await updateActor(page, actorId, { "system.education.value": 3 });
     const sheetId = await openPcSheet(page, actorId);
     const panel = await openSkillsTab(page, sheetId);
 
     const heading = panel.locator(".pc-section-heading-value");
-    await expect(heading).toContainText("55");
-    await expect(heading).toContainText("80");
-
+    await expect(heading).toContainText("3");
     const maxValue = heading.locator('[aria-label="Max Educations"]');
-    await expect(maxValue).toHaveText("80");
+    await expect(maxValue).toHaveText("9");
 
     const tooltip = page.locator("#tooltip");
     await expect(tooltip).not.toHaveClass(/active/);
     await maxValue.hover();
     await expect(tooltip).toHaveClass(/active/, { timeout: 3000 });
-    const labels = await tooltip.locator(".dos100-tooltip-row-label").allTextContents();
-    const values = await tooltip.locator(".dos100-tooltip-row-value").allTextContents();
-    expect(labels).toEqual(["Intellect", "Education (Background)"]);
-    expect(values.map(Number)).toEqual([25, 55]);
+    expect(await tooltip.locator(".dos100-tooltip-row-label").allTextContents()).toEqual(["2 × Intellect modifier", "Acumen"]);
+    expect((await tooltip.locator(".dos100-tooltip-row-value").allTextContents()).map(Number)).toEqual([8, 1]);
   });
 
   test("the Characteristic/Skill selector offers only that Education's own options, labelling a Characteristic by its abbreviation and a Skill by its stored name, with the stored value selected", async ({

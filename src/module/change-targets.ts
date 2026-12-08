@@ -92,7 +92,7 @@ const STATIC_CATEGORY_DEFS: readonly StaticCategoryDef[] = [
   {
     id: "miscellaneous",
     labelKey: "DOS100.item.changeTargetCategory.miscellaneous",
-    targets: ["luck", "size", "reach", "initiative", "carryWeight"],
+    targets: ["luck", "size", "reach", "initiative", "carryWeight", "perceptiveRange", "educationLimit"],
   },
   {
     id: "skills",

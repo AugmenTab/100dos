@@ -100,34 +100,59 @@ test("Characteristics derive from composition, creation, advances, temp and Chan
   expect(after.stored["str"]).toEqual({ creation: 10, advances: 1, temp: -3 });
 });
 
-test("Initiative, Luck, Wounds, Fatigue, and all six Damage Resistance locations render stored schema values", async ({
+test("Initiative, Luck, Wounds and Fatigue derive their maxima while current values stay as entered, and all six Damage Resistance locations render", async ({
   foundryPage: page,
   fixtureLane,
 }) => {
   const { actorId } = await resetFixtures(page, fixtureLane);
+  await page.evaluate(async (actorId) => {
+    const actor = game.actors.get(actorId)!;
+    const ids = ["str", "tou", "agi", "wfr", "wfm", "int", "per", "crg", "cha", "ldr"];
+    const lineup = Object.fromEntries(ids.map((id) => [id, id === "tou" ? 50 : id === "agi" ? 45 : 30]));
+    await actor.createEmbeddedDocuments("Item", [
+      { name: "Spartan", type: "race", system: { active: true, baseCharacteristics: lineup, baseMythicCharacteristics: { str: null, tou: 2, agi: 3 }, baseSize: "normal", bodyLocations: {} } },
+      {
+        name: "Hardy",
+        type: "ability",
+        system: { active: true, changes: { computed: [{ id: "hardy", enabled: true, target: "wounds", mode: "add", formula: "2", source: { id: "", name: "" } }], conditional: [] } },
+      },
+    ]);
+  }, actorId);
   await updateActor(page, actorId, {
-    "system.initiative.value": 5,
-    "system.luck": { value: 2, max: 3 },
-    "system.wounds": { value: 8, max: 10 },
-    "system.fatigue": { value: 1, max: 5 },
+    "system.luck": { value: 2, purchased: 2, burnt: 1 },
+    "system.wounds": { value: 66, temp: 0, upgrades: 1 },
+    "system.fatigue": { value: 1 },
     "system.dr": HUMANOID_DR,
   });
   const sheetId = await openPcSheet(page, actorId);
   const sheet = page.locator(`#${sheetId}`);
 
-  await expect(sheet.getByRole("group", { name: "Initiative" })).toContainText("5");
+  // AGI mod 4 + half Mythic AGI 1 − 5 for one Fatigue level.
+  await expect(sheet.getByRole("group", { name: "Initiative" })).toContainText("+0");
 
+  // 6 + 2 purchased − 1 burnt.
   const luckGroup = sheet.getByRole("group", { name: "Luck" });
   await expect(luckGroup.locator('input[name="system.luck.value"]')).toHaveValue("2");
-  await expect(luckGroup).toContainText("3");
+  await expect(luckGroup).toContainText("7");
 
+  // 40 + 2 × (5 + 2) + 10 per upgrade + 2.
   const woundsGroup = sheet.getByRole("group", { name: "Wounds" });
-  await expect(woundsGroup.locator('input[name="system.wounds.value"]')).toHaveValue("8");
-  await expect(woundsGroup).toContainText("10");
+  await expect(woundsGroup.locator('input[name="system.wounds.value"]')).toHaveValue("66");
+  await expect(woundsGroup).toContainText("66");
 
   const fatigueGroup = sheet.getByRole("group", { name: "Fatigue" });
   await expect(fatigueGroup.locator('input[name="system.fatigue.value"]')).toHaveValue("1");
-  await expect(fatigueGroup).toContainText("5");
+  await expect(fatigueGroup).toContainText("10");
+
+  // Disabling the Ability lowers the maximum below current Wounds; nothing
+  // heals or trims current Wounds to fit.
+  await page.evaluate(async (actorId) => {
+    await game.actors.get(actorId)!.items.getName("Hardy")!.update({ "system.active": false });
+  }, actorId);
+  await expect(woundsGroup).toContainText("64");
+  await expect(woundsGroup.locator('input[name="system.wounds.value"]')).toHaveValue("66");
+  const stored = await page.evaluate((actorId) => game.actors.get(actorId)!.toObject().system["wounds"], actorId);
+  expect(stored).toEqual({ value: 66, temp: 0, upgrades: 1 });
 
   for (const [id, location] of Object.entries(HUMANOID_DR)) {
     await expect(sheet.locator(`[data-dr-location-id="${id}"]`)).toHaveText(String(location.value));

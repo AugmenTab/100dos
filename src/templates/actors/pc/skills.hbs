@@ -110,10 +110,17 @@
       <span>
         <span aria-label="{{localize "DOS100.educations.value"}}">{{localizeNumber actor.system.education.value}}</span>
         <span aria-hidden="true"> / </span>
-        <span
-          aria-label="{{localize "DOS100.educations.max"}}"
-          data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.educations.max") (localizeNumber actor.system.education.max) actor.system.education.contributions}}"
-        >{{localizeNumber actor.system.education.max}}</span>
+        {{#if (eq actor.system.education.max null)}}
+          <span
+            aria-label="{{localize "DOS100.educations.max"}}"
+            data-tooltip="{{localize "DOS100.derivation.diagnostics.missingBaseCharacteristics"}}"
+          >—</span>
+        {{else}}
+          <span
+            aria-label="{{localize "DOS100.educations.max"}}"
+            data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.educations.max") (localizeNumber actor.system.education.max) actor.system.education.contributions}}"
+          >{{localizeNumber actor.system.education.max}}</span>
+        {{/if}}
       </span>
     </h3>
 

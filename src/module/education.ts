@@ -85,11 +85,12 @@ export function createActorEducationFromDefinition(definition: EducationDefiniti
 export type ActorEducations = Record<EducationIdentifier, ActorEducation>;
 
 // The Actor's overall Education resource — a single aggregate, not keyed
-// like ActorEducations. TODO: the relationship between value/max and
-// purchased Educations isn't calculated yet.
+// like ActorEducations. `max` is prepared: 2 × Intellect modifier plus
+// `educationLimit` Changes, null when Intellect is unavailable. TODO:
+// `value` (Educations held) is still stored until Phase 11 counts them.
 export type EducationRecord = {
   value: number;
-  max: number;
+  max: number | null;
   contributions: Contributions;
 };
 
@@ -97,8 +98,6 @@ export function educationField(): foundry.data.fields.SchemaField {
   const { SchemaField, NumberField } = foundry.data.fields;
   return new SchemaField({
     value: new NumberField({ required: true, initial: 0, integer: true }),
-    max: new NumberField({ required: true, initial: 0, integer: true }),
-    contributions: contributionsField(),
   });
 }
 

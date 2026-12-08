@@ -1,7 +1,16 @@
-import { type Contributions, contributionsField } from "./contribution.js";
+import { type Contributions } from "./contribution.js";
 
-export type Luck = {
+// Authored: current Luck, purchased Luck upgrades and permanently burnt
+// Luck. Only the first seven purchases count (a maximum of 13 before
+// Changes); more is diagnosed, never removed.
+export type LuckSource = {
   value: number;
+  purchased: number;
+  burnt: number;
+};
+
+// Prepared: the maximum. Current Luck is never adjusted to fit it.
+export type Luck = LuckSource & {
   max: number;
   contributions: Contributions;
 };
@@ -10,7 +19,7 @@ export function luckField(): foundry.data.fields.SchemaField {
   const { SchemaField, NumberField } = foundry.data.fields;
   return new SchemaField({
     value: new NumberField({ required: true, initial: 0, integer: true }),
-    max: new NumberField({ required: true, initial: 0, integer: true }),
-    contributions: contributionsField(),
+    purchased: new NumberField({ required: true, initial: 0, integer: true, min: 0 }),
+    burnt: new NumberField({ required: true, initial: 0, integer: true, min: 0 }),
   });
 }

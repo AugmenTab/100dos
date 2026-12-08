@@ -1,10 +1,10 @@
 import { type Characteristics, type CharacteristicsSource } from "../characteristic.js";
 import { type MythicCharacteristics } from "../mythic-characteristic.js";
 import { type ActorSize } from "../size.js";
-import { type Initiative } from "../initiative.js";
-import { type Luck } from "../luck.js";
-import { type Wounds } from "../wounds.js";
-import { type Fatigue } from "../fatigue.js";
+import { type Initiative, type PreparedRange } from "../initiative.js";
+import { type Luck, type LuckSource } from "../luck.js";
+import { type Wounds, type WoundsSource } from "../wounds.js";
+import { type Fatigue, type FatigueSource } from "../fatigue.js";
 import { type DamageResistanceLocations } from "../damage-resistance.js";
 import { type ActorMovement } from "../movement.js";
 import { type ExperienceLedger, type ExperienceLedgerSource } from "../xp.js";
@@ -15,7 +15,6 @@ import { type Basic } from "../basic.js";
 import { type ActorSkills } from "../skill.js";
 import { type ActorEducations, type EducationRecord } from "../education.js";
 import { characteristicsField } from "../characteristic.js";
-import { initiativeField } from "../initiative.js";
 import { luckField } from "../luck.js";
 import { woundsField } from "../wounds.js";
 import { fatigueField } from "../fatigue.js";
@@ -35,6 +34,9 @@ export type PcSource = {
   xp: ExperienceLedgerSource;
   finances: FinancesSource;
   characteristics: CharacteristicsSource;
+  wounds: WoundsSource;
+  fatigue: FatigueSource;
+  luck: LuckSource;
 };
 
 // The prepared shape of a PC's `actor.system`: the stored fields of
@@ -50,6 +52,7 @@ export type PcSystem = {
   mythicCharacteristics: MythicCharacteristics;
   size: ActorSize;
   initiative: Initiative;
+  perceptiveRange: PreparedRange;
   luck: Luck;
   wounds: Wounds;
   fatigue: Fatigue;
@@ -78,12 +81,14 @@ export class PcDataModel extends foundry.abstract.TypeDataModel {
       // adjustment; values, modifiers, Mythic Characteristics and Size are
       // derived (derivation/characteristics.ts).
       characteristics: characteristicsField(),
-      // TODO: the fields below are placeholders (defaults 0/[]) until
-      // their derivation stages replace them.
-      initiative: initiativeField(),
+      // Current values and purchases only; maxima, the Fatigue penalty,
+      // Initiative and Perceptive Range are derived
+      // (derivation/resources.ts).
       luck: luckField(),
       wounds: woundsField(),
       fatigue: fatigueField(),
+      // TODO: the fields below are placeholders (defaults 0/[]) until
+      // their derivation stages replace them.
       dr: damageResistanceField(),
       movement: actorMovementField(),
       encumbrance: encumbranceField(),

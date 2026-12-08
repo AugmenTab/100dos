@@ -165,7 +165,11 @@
         ><i class="fa-solid fa-dice" inert></i> {{localize "DOS100.initiative"}}</h3>
         <div>
           <div class="large-value">
-            <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.initiative") (numberFormat actor.system.initiative.value decimals=0 sign=true) actor.system.initiative.contributions}}">{{numberFormat actor.system.initiative.value decimals=0 sign=true}}</span>
+            {{#if (eq actor.system.initiative.value null)}}
+              <span data-tooltip="{{localize "DOS100.derivation.diagnostics.missingBaseCharacteristics"}}">—</span>
+            {{else}}
+              <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.initiative") (numberFormat actor.system.initiative.value decimals=0 sign=true) actor.system.initiative.contributions}}">{{numberFormat actor.system.initiative.value decimals=0 sign=true}}</span>
+            {{/if}}
           </div>
         </div>
       </div>
@@ -184,7 +188,11 @@
           </div>
           <div>
             <span class="eyebrow-label">{{localize "DOS100.resource.maximum"}}</span>
-            <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.resource.maximum") (localizeNumber actor.system.wounds.max) actor.system.wounds.contributions}}">{{localizeNumber actor.system.wounds.max}}</span>
+            {{#if (eq actor.system.wounds.max null)}}
+              <span data-tooltip="{{localize "DOS100.derivation.diagnostics.missingBaseCharacteristics"}}">—</span>
+            {{else}}
+              <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.resource.maximum") (localizeNumber actor.system.wounds.max) actor.system.wounds.contributions}}">{{localizeNumber actor.system.wounds.max}}</span>
+            {{/if}}
           </div>
           <div>
             <span class="eyebrow-label">{{localize "DOS100.resource.temp"}}</span>
@@ -212,7 +220,11 @@
           </div>
           <div>
             <span class="eyebrow-label">{{localize "DOS100.resource.maximum"}}</span>
-            <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.resource.maximum") (localizeNumber actor.system.fatigue.max) actor.system.fatigue.contributions}}">{{localizeNumber actor.system.fatigue.max}}</span>
+            {{#if (eq actor.system.fatigue.max null)}}
+              <span data-tooltip="{{localize "DOS100.derivation.diagnostics.missingBaseCharacteristics"}}">—</span>
+            {{else}}
+              <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.resource.maximum") (localizeNumber actor.system.fatigue.max) actor.system.fatigue.contributions}}">{{localizeNumber actor.system.fatigue.max}}</span>
+            {{/if}}
           </div>
           <div>
             <span class="eyebrow-label">{{localize "DOS100.resource.penalty"}}</span>

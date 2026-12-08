@@ -348,8 +348,9 @@ should be derived, with no derivation anywhere in `src/`.
   the owner will design that page (likely Record → Basics).
 - **Skill `value`.** The test target: the governing Characteristic plus the
   training bonus, with untrained penalties of −20 Basic or −40 Advanced.
-- **Education `value`**, and the aggregate `education.value/max` (the TODO
-  says the relationship to purchased Educations is undefined).
+- **Education `value`** per Education, and the aggregate
+  `education.value` (Educations held). `education.max` is now derived
+  (2 × INT mod + `educationLimit` Changes).
 - ~~**Mythic Characteristics.**~~ Derived per axis from composition; null
   means absent.
 - **Calculation notices.** `actor.derivation.diagnostics` has no sheet
@@ -357,8 +358,10 @@ should be derived, with no derivation anywhere in `src/`.
 
 ### Resources
 
-- **Wounds `max`**, Luck `max`, Fatigue `max` and `penalty`, and
-  Initiative.
+- ~~**Wounds, Luck and Fatigue maxima, Fatigue penalty, Initiative.**~~
+  Derived (Phase 08), as is Perceptive Range. The authored Wound
+  upgrades and purchased and burnt Luck have no editing control yet; that
+  waits on the owner's page design.
 - ~~**XP and Finances summaries.**~~ Derived from the ledgers every
   preparation (no longer stored), with `finances.carried` from physical
   accounting.
