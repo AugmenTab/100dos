@@ -750,6 +750,7 @@
         "allLegDamageResistance": "All Leg Damage Resistance",
         "allWingDamageResistance": "All Wing Damage Resistance",
         "allTailDamageResistance": "All Tail Damage Resistance",
+        "naturalArmor": "Natural Armor",
         "energyShieldIntegrity": "Energy Shield Integrity",
         "energyShieldDelay": "Energy Shield Delay",
         "energyShieldRechargeRate": "Energy Shield Recharge Rate",
@@ -1040,6 +1041,7 @@
           "toughnessModifier": "Toughness modifier",
           "mythicToughness": "Mythic Toughness",
           "naturalArmor": "Natural Armor",
+          "naturalArmorHalved": "Natural Armor (halved under Armor)",
           "attackBonus": "Attack Bonus",
           "untrained": {
             "basic": "Untrained (Basic)",

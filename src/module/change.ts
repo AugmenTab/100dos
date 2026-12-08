@@ -81,6 +81,7 @@ export type StaticChangeTarget =
   | "allLegDamageResistance"
   | "allWingDamageResistance"
   | "allTailDamageResistance"
+  | "naturalArmor"
   | "energyShieldIntegrity"
   | "energyShieldDelay"
   | "energyShieldRechargeRate"

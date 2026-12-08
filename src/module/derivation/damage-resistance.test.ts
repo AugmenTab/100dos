@@ -105,6 +105,18 @@ describe("Damage Resistance", () => {
     expect(locations["head"]!.value).toBe(0);
   });
 
+  it("adds Natural Armor everywhere, halved and rounded down under worn Armor, never below 0", () => {
+    const trait = active("t", "trait", { changes: [change("naturalArmor", "11")] });
+    const suit = armor("suit", { t: region(loc("torso", "none", 0, "Chest"), 12, 18, 9) });
+    const { locations } = prepare([race(HUMANOID), trait, suit]);
+    expect(tracks(locations["head"]!)).toEqual([18, 18, 18, 18]);
+    expect(tracks(locations["torso"]!)).toEqual([24, 30, 21, 21]);
+    expect(locations["torso"]!.piercing.contributions.map((c) => c.value)).toEqual([5, 2, 12, 5]);
+
+    const negative = active("n", "trait", { changes: [change("naturalArmor", "-3")] });
+    expect(prepare([race(HUMANOID), negative]).locations["head"]!.value).toBe(7);
+  });
+
   it("diagnoses a Change to a location the anatomy doesn't have", () => {
     const { diagnostics } = prepare([race(HUMANOID), active("a", "ability", { changes: [change("drLocation:tail", "3")] })]);
     expect(diagnostics.map((d) => d.code)).toContain("unknownDrLocationTarget");

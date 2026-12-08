@@ -38,8 +38,11 @@ import type { DerivationLabels } from "./labels.js";
 // body-state.ts). A destroyed location shows no operational DR (null);
 // nothing heals or deletes it here.
 //
-// Natural Armor (p.87) has no authored source yet: `naturalArmor` is the
-// integration point, empty until the owner decides how it's authored.
+// Natural Armor (p.87): one rating for every location and damage
+// type, from `naturalArmor` Changes (typically on a Race or Trait), whole
+// and never below 0. A location with worn Armor gets half of it, rounded
+// down; one without gets all of it. Halving it for headshots belongs to
+// damage execution, not here.
 
 
 export type DrTrack = { value: number | null; contributions: Contribution[] };
@@ -62,9 +65,6 @@ export type DrStage = {
   regions: { itemId: string; regionId: string; locationId: string | null; problem: "unmatched" | "ambiguous" | null }[];
 };
 
-// Natural Armor contributions per location and damage type. None yet.
-export type NaturalArmor = Record<string, Partial<ArmorRating>>;
-
 const CATEGORY_TARGETS: Record<BodyLocationType, ChangeTarget> = {
   head: "allHeadDamageResistance",
   torso: "allTorsoDamageResistance",
@@ -76,7 +76,7 @@ const CATEGORY_TARGETS: Record<BodyLocationType, ChangeTarget> = {
 
 // drLocation:<id> targets are dynamic: consumed when the location exists,
 // diagnosed (unknownDrLocationTarget) when it doesn't.
-export const DR_STAGE_TARGETS: readonly string[] = ["allDamageResistance", ...Object.values(CATEGORY_TARGETS)];
+export const DR_STAGE_TARGETS: readonly string[] = ["allDamageResistance", ...Object.values(CATEGORY_TARGETS), "naturalArmor"];
 
 type Candidate = { itemId: string; regionId: string; label: string; rating: ArmorRating };
 
@@ -91,7 +91,6 @@ export function prepareDamageResistance(
   changes: ChangeIndex,
   labels: DerivationLabels,
   diagnostics: Diagnostics,
-  naturalArmor: NaturalArmor = {},
 ): DrStage {
   const locations: Record<string, PreparedDrLocation> = {};
   const regions: DrStage["regions"] = [];
@@ -140,6 +139,13 @@ export function prepareDamageResistance(
   const mythicTou = stage.mythic.tou?.value ?? null;
   if (touMod === null) diagnostics.push({ code: "unavailableInput", target: "allDamageResistance", detail: "tou" });
   const sourceState = bodyState[anatomy.source.itemId] ?? {};
+  const naturalArmor = applyChanges({ value: 0, contributions: [] }, changesFor(changes, ["naturalArmor"]), {
+    scope: stage.scope,
+    labels: labels.changes,
+    diagnostics,
+    integer: true,
+    minimum: 0,
+  }).value;
 
   for (const location of orderedBodyLocations(anatomy.locations)) {
     const { key, ...shape } = location;
@@ -154,8 +160,8 @@ export function prepareDamageResistance(
       if (mythicTou !== null && mythicTou !== 0) contributions.push({ label: labels.term("mythicToughness"), value: mythicTou });
       const best = armor.reduce<Candidate | null>((top, entry) => (top === null || entry.rating[type] > top.rating[type] ? entry : top), null);
       if (best && best.rating[type] !== 0) contributions.push({ label: best.label, value: best.rating[type] });
-      const natural = naturalArmor[key]?.[type] ?? 0;
-      if (natural !== 0) contributions.push({ label: labels.term("naturalArmor"), value: armor.length > 0 ? natural / 2 : natural });
+      const natural = armor.length > 0 ? Math.floor(naturalArmor / 2) : naturalArmor;
+      if (natural !== 0) contributions.push({ label: labels.term(armor.length > 0 ? "naturalArmorHalved" : "naturalArmor"), value: natural });
       const base = contributions.reduce((sum, entry) => sum + entry.value, 0);
       // The same Changes apply to all three tracks: report their formula
       // failures once, from the first.

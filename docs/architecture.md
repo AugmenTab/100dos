@@ -1088,8 +1088,10 @@ For each Body Location of the resolved anatomy, and each damage type
 - **Overlap** is a provisional preview, not layering: each type takes the
   highest rating among the regions on a location, never the sum. The
   overlap is diagnosed and named in the tooltip.
-- **Natural Armor** (p.87) has an integration point (`naturalArmor`,
-  halved under worn Armor) but no authored source yet.
+- **Natural Armor** (p.87) is one rating for every location and damage
+  type, from `naturalArmor` Changes (typically on a Race or Trait), whole
+  and never below 0. A location with worn Armor gets half, rounded down.
+  Halving it for headshots is left to damage execution.
 
 **Test targets** (`derivation/skills.ts`, Mythic pp.90, 105). These are
 prepared arithmetic, not rolls: signed, possibly over 100, never clamped,

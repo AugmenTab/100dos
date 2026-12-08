@@ -81,7 +81,7 @@ const STATIC_CATEGORY_DEFS: readonly StaticCategoryDef[] = [
     targets: [
       "allDamageResistance", "allHeadDamageResistance", "allTorsoDamageResistance",
       "allArmDamageResistance", "allLegDamageResistance", "allWingDamageResistance",
-      "allTailDamageResistance", "energyShieldIntegrity", "energyShieldDelay", "energyShieldRechargeRate",
+      "allTailDamageResistance", "naturalArmor", "energyShieldIntegrity", "energyShieldDelay", "energyShieldRechargeRate",
     ],
   },
   {
