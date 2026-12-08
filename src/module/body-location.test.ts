@@ -7,7 +7,7 @@ import {
   orderedBodyLocations,
   sortLocationsForDisplay,
 } from "./body-location.js";
-import { damageResistanceField } from "./damage-resistance.js";
+import { bodyStateField } from "./damage-resistance.js";
 import { FakeElementField, FakeSchemaField, fake, installFakeFoundryFields } from "../test-support/fake-fields.js";
 
 beforeAll(installFakeFoundryFields);
@@ -113,21 +113,11 @@ describe("bodyLocationsField", () => {
   });
 });
 
-describe("damageResistanceField", () => {
-  it("composes the anatomical fields with Actor-specific Damage Resistance state", () => {
-    const field = fake<FakeElementField>(damageResistanceField());
-    expect(Object.keys(fake<FakeSchemaField>(field.element).fields)).toEqual([
-      "type",
-      "label",
-      "placement",
-      "order",
-      "destroyed",
-      "value",
-      "contributions",
-    ]);
-  });
-
-  it("still starts as an empty collection", () => {
-    expect(fake<FakeElementField>(damageResistanceField()).options).toEqual({ required: true, initial: {} });
+describe("bodyStateField", () => {
+  it("stores only whether each location of each anatomy source is destroyed", () => {
+    const field = fake<FakeElementField>(bodyStateField());
+    const perLocation = fake<FakeElementField>(field.element);
+    expect(Object.keys(fake<FakeSchemaField>(perLocation.element).fields)).toEqual(["destroyed"]);
+    expect(field.options).toEqual({ required: true, initial: {} });
   });
 });

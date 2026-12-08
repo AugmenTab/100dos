@@ -87,7 +87,7 @@ const byOwnerThenChange = (a: { itemId: string; id: string }, b: { itemId: strin
   a.itemId < b.itemId ? -1 : a.itemId > b.itemId ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 
 function ownActivation(item: CollectableItem, graph: ContainmentGraph): { contributes: boolean; usable: boolean } {
-  const system = item.system as { active?: unknown; equipped?: unknown; stacking?: GearStacking };
+  const system = item.system as { active?: unknown; equipped?: unknown; carried?: unknown; stacking?: GearStacking };
   if (ACTIVE_ITEM_TYPES.has(item.type)) {
     const active = system.active === true;
     return { contributes: active, usable: active };
@@ -95,7 +95,10 @@ function ownActivation(item: CollectableItem, graph: ContainmentGraph): { contri
   if (PHYSICAL_ITEM_TYPES.has(item.type)) {
     const depleted = item.type === "gear" && !!system.stacking && isExhausted(system.stacking);
     const stored = isStored(graph, item.id);
-    return { contributes: system.equipped === true && !stored && !depleted, usable: !depleted };
+    // Something left behind (not carried) can't be worn or wielded, even if
+    // its equipped flag was never cleared.
+    const worn = system.equipped === true && system.carried !== false;
+    return { contributes: worn && !stored && !depleted, usable: !depleted };
   }
   // Stamps and anything without an activation contract never contribute.
   return { contributes: false, usable: false };

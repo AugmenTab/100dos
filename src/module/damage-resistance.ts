@@ -1,33 +1,30 @@
-import { type Contributions, contributionsField } from "./contribution.js";
-import { type BodyLocation, bodyLocationFields } from "./body-location.js";
+import type { PreparedDrLocation } from "./derivation/damage-resistance.js";
 
-// A body location as it exists on an Actor: the anatomy (BodyLocation) plus
-// the Actor-specific Damage Resistance state layered on it.
-export type DamageResistanceLocation = BodyLocation & {
-  destroyed: boolean;
-  value: number;
-  contributions: Contributions;
-};
+// A body location as it exists on an Actor: the resolved anatomy plus its
+// Damage Resistance per damage type. Entirely derived
+// (derivation/damage-resistance.ts); nothing here is stored.
+export type DamageResistanceLocation = PreparedDrLocation;
 
-// Keyed by the location's stable identifier, exactly like BodyLocations
-// ("system.dr.frontLeftLeg.value").
+// Keyed by the location's stable identifier ("system.dr.frontLeftLeg").
 export type DamageResistanceLocations = Record<string, DamageResistanceLocation>;
 
-function damageResistanceLocationField(): foundry.data.fields.SchemaField {
-  const { SchemaField, NumberField, BooleanField } = foundry.data.fields;
-  return new SchemaField({
-    ...bodyLocationFields(),
-    destroyed: new BooleanField({ required: true, initial: false }),
-    value: new NumberField({ required: true, initial: 0, integer: true }),
-    contributions: contributionsField(),
-  });
+// What a player or GM authors about a body, keyed by the anatomy's source
+// Item id and then the location id, so switching Race away and back keeps
+// each body's own state and a different anatomy never inherits it.
+export type BodyStateSource = Record<string, Record<string, { destroyed: boolean }>>;
+
+// Explicit Armor fitting, for regions that don't match a location by type,
+// placement and order alone: Armor Item id → protective region id →
+// location id. Written only by an author's action, never by preparation.
+export type ArmorAssignmentsSource = Record<string, Record<string, string>>;
+
+export function bodyStateField(): foundry.data.fields.TypedObjectField {
+  const { BooleanField, SchemaField, TypedObjectField } = foundry.data.fields;
+  const location = new SchemaField({ destroyed: new BooleanField({ required: true, initial: false }) });
+  return new TypedObjectField(new TypedObjectField(location), { required: true, initial: {} });
 }
 
-// A keyed collection, not a fixed set of named fields — every actor's
-// anatomy is arbitrary, so there's nothing to default to. Empty by design:
-// nothing here assumes a humanoid (or any) shape. Populated by the seed
-// script for dev/testing, and eventually by Race/Soldier Type derivation.
-export function damageResistanceField(): foundry.data.fields.TypedObjectField {
-  const { TypedObjectField } = foundry.data.fields;
-  return new TypedObjectField(damageResistanceLocationField(), { required: true, initial: {} });
+export function armorAssignmentsField(): foundry.data.fields.TypedObjectField {
+  const { StringField, TypedObjectField } = foundry.data.fields;
+  return new TypedObjectField(new TypedObjectField(new StringField({ required: true, blank: false })), { required: true, initial: {} });
 }

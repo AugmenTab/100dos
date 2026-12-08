@@ -15,13 +15,8 @@ const ENGINEERING = {
   characteristics: ["int", "per"],
   skills: [{ identifier: "pilotGround", name: "Pilot (Ground)" }],
   cost: { plus5: 50, plus10: 75 },
-  value: 55,
   pinned: true,
   description: "<p>Designing and building mechanical and structural systems.</p>",
-  contributions: [
-    { label: "Intellect", value: 25 },
-    { label: "Trained +10", value: 30 },
-  ],
 };
 
 const PILOT_GROUND_SKILL = {
@@ -31,11 +26,22 @@ const PILOT_GROUND_SKILL = {
   training: "plus10",
   characteristic: "agi",
   characteristics: ["agi", "int"],
-  value: 62,
   pinned: false,
   description: "<p></p>",
-  contributions: [],
 };
+
+// A Race whose Intellect is `int`, every other Characteristic 30.
+async function addRace(page: Page, actorId: string, int: number): Promise<void> {
+  await page.evaluate(
+    async ({ actorId, int }) => {
+      const ids = ["str", "tou", "agi", "wfr", "wfm", "int", "per", "crg", "cha", "ldr"];
+      await game.actors.get(actorId)!.createEmbeddedDocuments("Item", [
+        { name: "Human", type: "race", system: { active: true, baseCharacteristics: Object.fromEntries(ids.map((id) => [id, id === "int" ? int : 30])), baseSize: "normal", bodyLocations: {} } },
+      ]);
+    },
+    { actorId, int },
+  );
+}
 
 async function updateActor(page: Page, actorId: string, data: Record<string, unknown>): Promise<void> {
   await page.evaluate(
@@ -101,8 +107,8 @@ test.describe("Educations section", () => {
         },
       ]);
     }, actorId);
-    // Educations held are still stored until they're counted (Phase 11).
-    await updateActor(page, actorId, { "system.education.value": 3 });
+    // Educations held are counted from the purchased records.
+    await updateActor(page, actorId, { "system.educations": { a: ENGINEERING, b: ENGINEERING, c: ENGINEERING } });
     const sheetId = await openPcSheet(page, actorId);
     const panel = await openSkillsTab(page, sheetId);
 
@@ -142,9 +148,10 @@ test.describe("Educations section", () => {
       .poll(async () => (await getEducation(page, actorId, "engineering"))?.selected)
       .toBe("pilotGround");
 
-    const education = await getEducation(page, actorId, "engineering");
-    expect(education?.value).toBe(55);
-    expect(education?.contributions).toEqual(ENGINEERING.contributions);
+    // The selection is authored; the Test target is not stored.
+    const stored = await page.evaluate((actorId) => (game.actors.get(actorId)!.toObject().system as { educations: Record<string, object> }).educations["engineering"], actorId);
+    expect(stored).not.toHaveProperty("value");
+    expect(stored).not.toHaveProperty("contributions");
   });
 
   test("a Skill option the Actor doesn't have still shows the Education's stored Skill name, not its raw identifier, and is neither hidden nor mutated", async ({
@@ -175,18 +182,20 @@ test.describe("Educations section", () => {
     expect(education?.skills).toEqual([{ identifier: "survival", name: "Survival" }]);
   });
 
-  test("the value control shows the stored value via a simple button with the existing Contributions tooltip", async ({
+  test("the value control shows the derived Test target via a simple button with the Contributions tooltip, and follows the selection", async ({
     foundryPage: page,
     fixtureLane,
   }) => {
     const { actorId } = await resetFixtures(page, fixtureLane);
+    await addRace(page, actorId, 25);
     await updateActor(page, actorId, { "system.educations.engineering": ENGINEERING });
     const sheetId = await openPcSheet(page, actorId);
     const panel = await openSkillsTab(page, sheetId);
     const row = educationsTable(panel).locator("tbody tr").filter({ hasText: "Engineering" });
 
+    // Intellect 25, +10 training.
     const rollButton = row.locator("button.simple-button");
-    await expect(rollButton).toHaveText("55");
+    await expect(rollButton).toHaveText("35");
     await expect(rollButton).toHaveAttribute("aria-label", "Roll Engineering");
 
     const tooltip = page.locator("#tooltip");
@@ -195,8 +204,12 @@ test.describe("Educations section", () => {
     await expect(tooltip).toHaveClass(/active/, { timeout: 3000 });
     const labels = await tooltip.locator(".dos100-tooltip-row-label").allTextContents();
     const values = await tooltip.locator(".dos100-tooltip-row-value").allTextContents();
-    expect(labels).toEqual(["Intellect", "Trained +10"]);
-    expect(values.map(Number)).toEqual([25, 30]);
+    expect(labels).toEqual(["Intellect", "+10"]);
+    expect(values.map(Number)).toEqual([25, 10]);
+
+    // Selecting a Skill the Actor lacks leaves the target unresolved.
+    await row.locator('select[name="system.educations.engineering.selected"]').selectOption("pilotGround");
+    await expect(rollButton).toHaveText("—");
   });
 
   test("the record key is an Education's stable identity and is never duplicated inside the persisted Education object", async ({

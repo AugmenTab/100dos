@@ -42,16 +42,27 @@ function defaultCharacteristics(): Partial<Record<CharacteristicId, DeepPartial<
   return out;
 }
 
-export type DrLocationFixture = { key: string } & Pick<DamageResistanceLocation, "type" | "label" | "value"> &
-  Partial<Pick<DamageResistanceLocation, "destroyed" | "contributions">>;
+export type DrLocationFixture = Pick<DamageResistanceLocation, "key" | "type" | "label" | "value"> &
+  Partial<Omit<DamageResistanceLocation, "key" | "type" | "label" | "value">>;
 
-type DrCategoryFixture = { type: BodyLocationType; locations: DrLocationFixture[] };
+type DrCategoryFixture = { type: BodyLocationType; locations: DamageResistanceLocation[] };
 
 /** Groups locations by type, mirroring the real context's drCategories shape. */
 export function buildDrCategories(locations: DrLocationFixture[]): DrCategoryFixture[] {
-  const byType = new Map<BodyLocationType, DrLocationFixture[]>();
+  const byType = new Map<BodyLocationType, DamageResistanceLocation[]>();
   for (const rawLoc of locations) {
-    const loc = { contributions: [], destroyed: false, ...rawLoc };
+    // A uniform location by default: all three tracks at the shown value.
+    const track = () => ({ value: rawLoc.value, contributions: [] });
+    const loc: DamageResistanceLocation = {
+      placement: "none",
+      order: 0,
+      destroyed: false,
+      piercing: track(),
+      slashing: track(),
+      bludgeoning: track(),
+      armorSources: [],
+      ...rawLoc,
+    };
     const list = byType.get(loc.type) ?? [];
     list.push(loc);
     byType.set(loc.type, list);
@@ -119,7 +130,12 @@ export function buildDashboardContext(overrides: DashboardContextOverrides = {})
         wounds: overrides.actor?.system?.wounds ?? { value: 0, max: 0, temp: 0, contributions: [] },
         fatigue: overrides.actor?.system?.fatigue ?? { value: 0, max: 0, penalty: 0, contributions: [] },
         luck: overrides.actor?.system?.luck ?? { value: 0, max: 0, contributions: [] },
-        movement: overrides.actor?.system?.movement ?? { mode: "land", base: defaultMovementBase() },
+        // The shown mode is prepared (effectiveMode); a fixture's preferred
+        // mode stands in for it unless the fixture says otherwise.
+        movement: (() => {
+          const movement = overrides.actor?.system?.movement ?? { mode: "land", base: defaultMovementBase() };
+          return { effectiveMode: movement.mode, ...movement };
+        })(),
       },
     },
     compositionSelectors: [

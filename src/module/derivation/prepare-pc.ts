@@ -12,6 +12,11 @@ import { CHARACTERISTIC_STAGE_TARGETS, type CharacteristicStage, prepareCharacte
 import { type DerivationText, PLAIN_TEXT, derivationLabels } from "./labels.js";
 import { CHARACTERISTIC_IDS } from "../characteristic.js";
 import { RESOURCE_STAGE_TARGETS, type ResourceStage, prepareResources } from "./resources.js";
+import { LOAD_STAGE_TARGETS, type LoadStage, prepareLoad } from "./load.js";
+import { MOVEMENT_STAGE_TARGETS, type PreparedMovement, type Speed, prepareMovement } from "./movement.js";
+import { DR_STAGE_TARGETS, type DrStage, prepareDamageResistance } from "./damage-resistance.js";
+import { SKILL_STAGE_TARGETS, type SkillStage, prepareSkills } from "./skills.js";
+import { ATTACK_STAGE_TARGETS, type PreparedAttack, prepareAttacks } from "./attacks.js";
 
 // ── PC preparation ──────────────────────────────────────────────────────
 //
@@ -28,6 +33,13 @@ import { RESOURCE_STAGE_TARGETS, type ResourceStage, prepareResources } from "./
 //   4. characteristics — values, modifiers, Mythic, Size and reach
 //   5. resources    — Wounds/Fatigue/Luck maxima, Initiative, Perceptive
 //                     Range, Education limit, Test modifiers
+//   6. load         — Carry Weight, thresholds, load bands (load.ts)
+//   7. movement     — speeds after Changes and load (movement.ts)
+//   8. damage resistance — per location and damage type, with Armor
+//                     regions fitted to the anatomy (damage-resistance.ts)
+//   9. tests        — Characteristic, Skill and Education Test targets,
+//                     and the Education count (skills.ts)
+//  10. attacks      — the static part of each Attack Test (attacks.ts)
 //
 // Change targets no stage consumes yet are listed in `pendingTargets`:
 // collected and kept, never silently dropped, until their stage exists.
@@ -53,6 +65,11 @@ export type PcDerivation = {
   composition: Composition;
   characteristics: CharacteristicStage;
   resources: ResourceStage;
+  load: LoadStage;
+  movement: PreparedMovement;
+  damageResistance: DrStage;
+  tests: SkillStage;
+  attacks: PreparedAttack[];
   pendingTargets: string[];
   diagnostics: Diagnostics;
 };
@@ -74,9 +91,18 @@ function reportLedger(problems: LedgerRowProblem[], diagnostics: Diagnostics, le
 export function publishPc(system: PcSystem, derivation: PcDerivation): void {
   Object.assign(system.xp, derivation.xp);
   Object.assign(system.finances, derivation.finances);
-  system.encumbrance.carried = derivation.physical.carriedActual;
-  system.encumbrance.felt = derivation.physical.carriedFelt;
-  system.encumbrance.total = derivation.physical.totalActual;
+  const { load } = derivation;
+  system.encumbrance = {
+    carried: derivation.physical.carriedActual,
+    felt: derivation.physical.carriedFelt,
+    total: derivation.physical.totalActual,
+    thresholds: load.thresholds,
+    state: load.state,
+    swim: load.swim?.state ?? null,
+    flight: load.flight,
+  };
+  publishMovement(system.movement, derivation.movement);
+  system.dr = derivation.damageResistance.locations;
   system.conditionalNotes = derivation.conditionalNotes;
   for (const id of CHARACTERISTIC_IDS) Object.assign(system.characteristics[id], derivation.characteristics.characteristics[id]);
   system.mythicCharacteristics = derivation.characteristics.mythic;
@@ -93,11 +119,45 @@ export function publishPc(system: PcSystem, derivation: PcDerivation): void {
   system.luck.contributions = resources.luckMax.contributions;
   system.initiative = { value: resources.initiative.value, contributions: resources.initiative.contributions };
   system.perceptiveRange = { value: resources.perceptiveRange.value, contributions: resources.perceptiveRange.contributions };
-  system.education.max = resources.educationLimit.value;
-  system.education.contributions = resources.educationLimit.contributions;
+  system.education = { value: derivation.tests.educationCount, max: resources.educationLimit.value, contributions: resources.educationLimit.contributions };
+  for (const [id, test] of Object.entries(derivation.tests.skills)) Object.assign(system.skills[id]!, { value: test.value, contributions: test.contributions });
+  for (const [id, test] of Object.entries(derivation.tests.educations)) Object.assign(system.educations[id]!, { value: test.value, contributions: test.contributions });
 }
 
-const CONSUMED_TARGETS: ReadonlySet<string> = new Set([...CHARACTERISTIC_STAGE_TARGETS, ...RESOURCE_STAGE_TARGETS]);
+type SpeedTree = { [key: string]: SpeedTree | Speed | null };
+
+// Copies each prepared speed's value and Contributions onto the authored
+// speed object beside its formula. A speed the Actor doesn't have is null
+// in both trees.
+function publishMovement(movement: PcSystem["movement"], prepared: PreparedMovement): void {
+  movement.effectiveMode = prepared.effectiveMode;
+  const merge = (target: SpeedTree, source: SpeedTree) => {
+    for (const [key, value] of Object.entries(source)) {
+      const into = target[key];
+      if (!value || !into) continue;
+      if ("contributions" in value) Object.assign(into, value);
+      else merge(into as SpeedTree, value as SpeedTree);
+    }
+  };
+  const { base, climb, swim, fly, burrow } = prepared;
+  merge(movement as unknown as SpeedTree, { base, climb, swim, fly, burrow } as unknown as SpeedTree);
+}
+
+const CONSUMED_TARGETS: ReadonlySet<string> = new Set([
+  ...CHARACTERISTIC_STAGE_TARGETS,
+  ...RESOURCE_STAGE_TARGETS,
+  ...LOAD_STAGE_TARGETS,
+  ...MOVEMENT_STAGE_TARGETS,
+  ...DR_STAGE_TARGETS,
+  ...SKILL_STAGE_TARGETS,
+  ...ATTACK_STAGE_TARGETS,
+]);
+
+// Dynamic targets a stage consumes whole: a location or Skill that exists
+// takes its Changes, and one that doesn't is diagnosed by that stage.
+const CONSUMED_PREFIXES = ["drLocation:", "skill:"];
+
+const consumed = (target: string) => CONSUMED_TARGETS.has(target) || CONSUMED_PREFIXES.some((prefix) => target.startsWith(prefix));
 
 export function preparePc(input: PcDerivationInput): PcDerivation {
   const text = input.text ?? PLAIN_TEXT;
@@ -128,12 +188,40 @@ export function preparePc(input: PcDerivationInput): PcDerivation {
     labels,
     diagnostics,
   );
-  const pendingTargets = [...collection.changes.keys()].filter((target) => !CONSUMED_TARGETS.has(target)).sort();
+
+  // 6–7. Load, then movement.
+  const movementSource = input.source.movement;
+  const load = prepareLoad(characteristics, physical.carriedFelt, movementSource.fly !== null, collection.changes, labels, diagnostics);
+  const movement = prepareMovement(movementSource, characteristics, load, collection.changes, labels, diagnostics);
+
+  // 8. Damage Resistance.
+  const damageResistance = prepareDamageResistance(
+    composition.anatomy,
+    characteristics,
+    collection.equippedArmor,
+    input.source.armorAssignments,
+    input.source.bodyState,
+    collection.changes,
+    labels,
+    diagnostics,
+  );
+
+  // 9. Test targets.
+  const tests = prepareSkills(input.source.skills, input.source.educations, characteristics, resources, load, collection.changes, labels, diagnostics);
+
+  // 10. Attacks.
+  const attacks = prepareAttacks(collection, characteristics, tests, labels, diagnostics);
+  const pendingTargets = [...collection.changes.keys()].filter((target) => !consumed(target)).sort();
 
   return {
+    damageResistance,
+    tests,
+    attacks,
     composition,
     characteristics,
     resources,
+    load,
+    movement,
     pendingTargets,
     collection,
     containment,

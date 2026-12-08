@@ -3,25 +3,19 @@ import { resetFixtures } from "./support/fixtures.js";
 import { openPcSheet, rerenderPcSheet, resizePcSheet } from "./support/pc-sheet.js";
 import { type Page } from "@playwright/test";
 
-// system.dr is a keyed collection of arbitrary locations, empty by
-// default — nothing assumes a humanoid shape at the schema level. This is
-// a representative humanoid set for tests that
-// need real DR data to render against; rightArm is destroyed to exercise
-// that state. Object literal (not per-field dot-paths): a location's
-// required fields (type/label/placement/order/destroyed) have their own
-// schema defaults, so a dot-path dr.leftArm.value update silently backfills
-// leftArm's type to the schema default ("head") instead of leaving it
-// unset — passing an assertion that only checks the value text exists
-// somewhere on the page, while actually miscategorizing the location.
-const HUMANOID_DR = {
-  head: { type: "head", label: "Head", placement: "none", order: 0, destroyed: false, value: 8, contributions: [] },
-  torso: { type: "torso", label: "Torso", placement: "none", order: 0, destroyed: false, value: 12, contributions: [] },
-  leftArm: { type: "arm", label: "Left Arm", placement: "left", order: 0, destroyed: false, value: 9, contributions: [] },
-  rightArm: { type: "arm", label: "Right Arm", placement: "right", order: 0, destroyed: true, value: 11, contributions: [] },
-  leftLeg: { type: "leg", label: "Left Leg", placement: "left", order: 0, destroyed: false, value: 9, contributions: [] },
-  rightLeg: { type: "leg", label: "Right Leg", placement: "right", order: 0, destroyed: false, value: 9, contributions: [] },
+// Damage Resistance is derived from the selected Race's Body Locations
+// (arbitrary keys; nothing assumes a humanoid shape), Toughness and worn
+// Armor. This is a representative humanoid anatomy for tests that need
+// real DR to render against.
+const HUMANOID_BODY = {
+  head: { type: "head", label: "Head", placement: "none", order: 0 },
+  torso: { type: "torso", label: "Torso", placement: "none", order: 0 },
+  leftArm: { type: "arm", label: "Left Arm", placement: "left", order: 0 },
+  rightArm: { type: "arm", label: "Right Arm", placement: "right", order: 0 },
+  leftLeg: { type: "leg", label: "Left Leg", placement: "left", order: 0 },
+  rightLeg: { type: "leg", label: "Right Leg", placement: "right", order: 0 },
 };
-const DR_LOCATION_IDS = Object.keys(HUMANOID_DR);
+const DR_LOCATION_IDS = Object.keys(HUMANOID_BODY);
 
 async function updateActor(page: Page, actorId: string, data: Record<string, unknown>): Promise<void> {
   await page.evaluate(
@@ -100,29 +94,39 @@ test("Characteristics derive from composition, creation, advances, temp and Chan
   expect(after.stored["str"]).toEqual({ creation: 10, advances: 1, temp: -3 });
 });
 
-test("Initiative, Luck, Wounds and Fatigue derive their maxima while current values stay as entered, and all six Damage Resistance locations render", async ({
+test("Initiative, Luck, Wounds, Fatigue and Damage Resistance derive while current values and body state stay as entered", async ({
   foundryPage: page,
   fixtureLane,
 }) => {
   const { actorId } = await resetFixtures(page, fixtureLane);
-  await page.evaluate(async (actorId) => {
-    const actor = game.actors.get(actorId)!;
+  const { raceId, vestId } = await page.evaluate(async (body) => {
+    const actor = game.actors.get(body.actorId)!;
     const ids = ["str", "tou", "agi", "wfr", "wfm", "int", "per", "crg", "cha", "ldr"];
     const lineup = Object.fromEntries(ids.map((id) => [id, id === "tou" ? 50 : id === "agi" ? 45 : 30]));
     await actor.createEmbeddedDocuments("Item", [
-      { name: "Spartan", type: "race", system: { active: true, baseCharacteristics: lineup, baseMythicCharacteristics: { str: null, tou: 2, agi: 3 }, baseSize: "normal", bodyLocations: {} } },
+      { name: "Spartan", type: "race", system: { active: true, baseCharacteristics: lineup, baseMythicCharacteristics: { str: null, tou: 2, agi: 3 }, baseSize: "normal", bodyLocations: body.locations } },
       {
         name: "Hardy",
         type: "ability",
         system: { active: true, changes: { computed: [{ id: "hardy", enabled: true, target: "wounds", mode: "add", formula: "2", source: { id: "", name: "" } }], conditional: [] } },
       },
+      {
+        name: "Vest",
+        type: "armor",
+        system: {
+          equipped: true,
+          protection: { chest: { location: { type: "torso", label: "Chest", placement: "none", order: 0 }, rating: { piercing: 12, slashing: 18, bludgeoning: 9 }, permutationHardpoints: 0 } },
+        },
+      },
     ]);
-  }, actorId);
+    // By name: the documents a create returns aren't the identity contract.
+    return { raceId: actor.items.getName("Spartan")!.id, vestId: actor.items.getName("Vest")!.id };
+  }, { actorId, locations: HUMANOID_BODY });
   await updateActor(page, actorId, {
     "system.luck": { value: 2, purchased: 2, burnt: 1 },
     "system.wounds": { value: 66, temp: 0, upgrades: 1 },
     "system.fatigue": { value: 1 },
-    "system.dr": HUMANOID_DR,
+    [`system.bodyState.${raceId}`]: { rightArm: { destroyed: true } },
   });
   const sheetId = await openPcSheet(page, actorId);
   const sheet = page.locator(`#${sheetId}`);
@@ -154,9 +158,30 @@ test("Initiative, Luck, Wounds and Fatigue derive their maxima while current val
   const stored = await page.evaluate((actorId) => game.actors.get(actorId)!.toObject().system["wounds"], actorId);
   expect(stored).toEqual({ value: 66, temp: 0, upgrades: 1 });
 
-  for (const [id, location] of Object.entries(HUMANOID_DR)) {
-    await expect(sheet.locator(`[data-dr-location-id="${id}"]`)).toHaveText(String(location.value));
-  }
+  // TOU mod 5 + Mythic TOU 2 everywhere; the Vest's 12/18/9 on the torso
+  // gives 19/25/16, Universal 16. The destroyed arm has no figure.
+  const dr = (id: string) => sheet.locator(`[data-dr-location-id="${id}"]`);
+  const shown = { head: "7", torso: "16", leftArm: "7", rightArm: "—", leftLeg: "7", rightLeg: "7" };
+  for (const [id, text] of Object.entries(shown)) await expect(dr(id)).toHaveText(text);
+  await expect(dr("torso")).toHaveAttribute("data-tooltip-html", /Slashing.*25/);
+
+  // Editing the region, then taking the Vest off, change the torso alone.
+  await page.evaluate(async ({ actorId, vestId }) => {
+    await game.actors.get(actorId)!.items.get(vestId)!.update({ "system.protection.chest.rating.bludgeoning": 14 });
+  }, { actorId, vestId });
+  await expect(dr("torso")).toHaveText("19");
+  await page.evaluate(async ({ actorId, vestId }) => {
+    await game.actors.get(actorId)!.items.get(vestId)!.update({ "system.equipped": false });
+  }, { actorId, vestId });
+  await expect(dr("torso")).toHaveText("7");
+
+  // The destroyed state is authored data: it survives every preparation
+  // and nothing derived is stored.
+  const storedBody = await page.evaluate((actorId) => {
+    const system = game.actors.get(actorId)!.toObject().system as Record<string, unknown>;
+    return { bodyState: system["bodyState"], dr: system["dr"] };
+  }, actorId);
+  expect(storedBody).toEqual({ bodyState: { [raceId]: { rightArm: { destroyed: true } } }, dr: undefined });
 
   // Left/right pairs land in the same category cell, sorted left before
   // right — not one column per location.
@@ -312,10 +337,15 @@ test("only active Effects appear in the active-Effects Dashboard region", async 
 
 test("Dashboard remains usable, without overlap or overflow, at representative sheet widths", async ({ foundryPage: page, fixtureLane }) => {
   const { actorId } = await resetFixtures(page, fixtureLane);
-  // DR is empty by default now — seed it so the DR/Movement row (whose
-  // content, not just presence, matters for overflow testing) has
-  // something to actually wrap/overflow-check against.
-  await updateActor(page, actorId, { "system.dr": HUMANOID_DR });
+  // DR is empty without an anatomy: select a humanoid Race so the
+  // DR/Movement row (whose content, not just presence, matters for
+  // overflow testing) has something to wrap/overflow-check against.
+  await page.evaluate(async ({ actorId, locations }) => {
+    const lineup = Object.fromEntries(["str", "tou", "agi", "wfr", "wfm", "int", "per", "crg", "cha", "ldr"].map((id) => [id, 30]));
+    await game.actors.get(actorId)!.createEmbeddedDocuments("Item", [
+      { name: "Human", type: "race", system: { active: true, baseCharacteristics: lineup, baseSize: "normal", bodyLocations: locations } },
+    ]);
+  }, { actorId, locations: HUMANOID_BODY });
   const sheetId = await openPcSheet(page, actorId);
   const sheet = page.locator(`#${sheetId}`);
   const dashboard = sheet.locator(".pc-dashboard");

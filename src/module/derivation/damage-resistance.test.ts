@@ -1,0 +1,184 @@
+import { describe, expect, it } from "vitest";
+import { CHARACTERISTIC_IDS, type CharacteristicsSource } from "../characteristic.js";
+import { emptyAdvances } from "../advances.js";
+import type { BodyLocation, BodyLocations } from "../body-location.js";
+import type { ArmorProtection } from "../items/armor-protection.js";
+import type { ArmorAssignmentsSource, BodyStateSource } from "../damage-resistance.js";
+import { type CollectableItem, collectActorItems } from "./collect.js";
+import { resolveComposition } from "./composition.js";
+import { prepareCharacteristics } from "./characteristics.js";
+import type { Diagnostics } from "./diagnostics.js";
+import { PLAIN_TEXT, derivationLabels } from "./labels.js";
+import { prepareDamageResistance } from "./damage-resistance.js";
+import { active, change, physicalView } from "./test-items.js";
+
+const loc = (type: BodyLocation["type"], placement: BodyLocation["placement"] = "none", order = 0, label = `${placement} ${type} ${order}`): BodyLocation => ({ type, placement, order, label });
+
+const HUMANOID: BodyLocations = {
+  head: loc("head", "none", 0, "Head"),
+  torso: loc("torso", "none", 0, "Torso"),
+  leftArm: loc("arm", "left", 0, "Left Arm"),
+  rightArm: loc("arm", "right", 0, "Right Arm"),
+  leftLeg: loc("leg", "left", 0, "Left Leg"),
+  rightLeg: loc("leg", "right", 0, "Right Leg"),
+};
+
+// Four legs, front and rear, told apart by order.
+const CENTAUR: BodyLocations = {
+  head: loc("head"),
+  torso: loc("torso"),
+  frontLeftLeg: loc("leg", "left", 0),
+  frontRightLeg: loc("leg", "right", 0),
+  rearLeftLeg: loc("leg", "left", 1),
+  rearRightLeg: loc("leg", "right", 1),
+};
+
+const race = (bodyLocations: BodyLocations, tou = 50, mythicTou: number | null = 2) =>
+  active("race", "race", {
+    system: {
+      advances: emptyAdvances(),
+      baseCharacteristics: Object.fromEntries(CHARACTERISTIC_IDS.map((id) => [id, id === "tou" ? tou : 30])),
+      baseMythicCharacteristics: mythicTou === null ? null : { str: null, tou: mythicTou, agi: null },
+      baseSize: "normal",
+      bodyLocations,
+    },
+  });
+
+const region = (location: BodyLocation, piercing: number, slashing = piercing, bludgeoning = piercing): ArmorProtection => ({
+  location,
+  rating: { piercing, slashing, bludgeoning },
+  permutationHardpoints: 0,
+});
+
+const armor = (id: string, protection: Record<string, ArmorProtection>, options: { equipped?: boolean; carried?: boolean; in?: string } = {}) =>
+  physicalView(id, "armor", { equipped: options.equipped ?? true, carried: options.carried ?? true, in: options.in ?? null, system: { protection } });
+
+const authored = Object.fromEntries(CHARACTERISTIC_IDS.map((id) => [id, { creation: 0, advances: 0, temp: 0 }])) as CharacteristicsSource;
+
+function prepare(items: CollectableItem[], assignments: ArmorAssignmentsSource = {}, bodyState: BodyStateSource = {}) {
+  const diagnostics: Diagnostics = [];
+  const labels = derivationLabels(PLAIN_TEXT);
+  const collection = collectActorItems(items, diagnostics);
+  const composition = resolveComposition(collection, diagnostics);
+  const stage = prepareCharacteristics(composition, authored, collection.changes, labels, diagnostics);
+  const dr = prepareDamageResistance(composition.anatomy, stage, collection.equippedArmor, assignments, bodyState, collection.changes, labels, diagnostics);
+  return { ...dr, diagnostics };
+}
+
+const tracks = (location: { piercing: { value: number | null }; slashing: { value: number | null }; bludgeoning: { value: number | null }; value: number | null }) => [
+  location.piercing.value,
+  location.slashing.value,
+  location.bludgeoning.value,
+  location.value,
+];
+
+describe("Damage Resistance", () => {
+  it("is TOU mod + Mythic TOU + Armor Rating per damage type, with Universal the weakest", () => {
+    const { locations } = prepare([race(HUMANOID), armor("suit", { t: region(loc("torso", "none", 0, "Chest"), 12, 18, 9) })]);
+    expect(tracks(locations["torso"]!)).toEqual([19, 25, 16, 16]);
+    expect(tracks(locations["head"]!)).toEqual([7, 7, 7, 7]);
+    expect(locations["torso"]!.slashing.contributions.map((c) => c.value)).toEqual([5, 2, 18]);
+    expect(locations["torso"]!.slashing.contributions[2]!.label).toBe("suit (Chest)");
+  });
+
+  it("follows the resolved anatomy, in display order, keeping each location's key", () => {
+    const { locations } = prepare([race(CENTAUR)]);
+    expect(Object.keys(locations)).toEqual(["head", "torso", "frontLeftLeg", "frontRightLeg", "rearLeftLeg", "rearRightLeg"]);
+    expect(locations["rearLeftLeg"]).toMatchObject({ key: "rearLeftLeg", type: "leg", placement: "left", order: 1 });
+  });
+
+  it("is empty without an anatomy, and unavailable without Toughness", () => {
+    expect(prepare([]).locations).toEqual({});
+    const blank = prepare([active("race", "race", { system: { bodyLocations: HUMANOID } })]);
+    expect(blank.locations["head"]!.value).toBeNull();
+    expect(blank.diagnostics.map((d) => d.code)).toContain("unavailableInput");
+  });
+
+  it("applies the general, category and exact-location Changes once each, floored at 0", () => {
+    const ability = active("a", "ability", {
+      changes: [change("allDamageResistance", "1"), change("allLegDamageResistance", "2"), change("drLocation:rearLeftLeg", "3"), change("allHeadDamageResistance", "-20")],
+    });
+    const { locations } = prepare([race(CENTAUR), ability]);
+    expect(locations["torso"]!.value).toBe(8);
+    expect(locations["frontLeftLeg"]!.value).toBe(10);
+    expect(locations["rearLeftLeg"]!.value).toBe(13);
+    expect(locations["head"]!.value).toBe(0);
+  });
+
+  it("diagnoses a Change to a location the anatomy doesn't have", () => {
+    const { diagnostics } = prepare([race(HUMANOID), active("a", "ability", { changes: [change("drLocation:tail", "3")] })]);
+    expect(diagnostics.map((d) => d.code)).toContain("unknownDrLocationTarget");
+  });
+});
+
+describe("Armor fitting", () => {
+  it("matches each region by type, placement and order, never by label", () => {
+    const suit = armor("suit", { a: region(loc("arm", "left", 0, "Right Arm (mislabelled)"), 4), b: region(loc("arm", "right"), 6) });
+    const { locations, regions } = prepare([race(HUMANOID), suit]);
+    expect(locations["leftArm"]!.value).toBe(11);
+    expect(locations["rightArm"]!.value).toBe(13);
+    expect(regions.map((r) => r.locationId)).toEqual(["leftArm", "rightArm"]);
+  });
+
+  it("fits one region to one limb only, so a centaur's rear legs stay bare under a front-leg barding", () => {
+    const barding = armor("barding", { fl: region(loc("leg", "left", 0), 5), fr: region(loc("leg", "right", 0), 5) });
+    const { locations } = prepare([race(CENTAUR), barding]);
+    expect([locations["frontLeftLeg"]!.value, locations["frontRightLeg"]!.value, locations["rearLeftLeg"]!.value]).toEqual([12, 12, 7]);
+  });
+
+  it("reports an unmatched or ambiguous region and lets it protect nothing", () => {
+    const twinHeads: BodyLocations = { head1: loc("head"), head2: loc("head") };
+    const { locations, regions, diagnostics } = prepare([race(twinHeads), armor("helm", { h: region(loc("head"), 5), w: region(loc("wing", "left"), 5) })]);
+    expect(regions.map((r) => r.problem)).toEqual(["ambiguous", "unmatched"]);
+    expect(locations["head1"]!.value).toBe(7);
+    expect(diagnostics.map((d) => d.code)).toEqual(expect.arrayContaining(["armorRegionAmbiguous", "armorRegionUnmatched"]));
+  });
+
+  it("uses an explicit assignment, and reports one to a location that no longer exists", () => {
+    const twinHeads: BodyLocations = { head1: loc("head"), head2: loc("head") };
+    const helm = armor("helm", { h: region(loc("head"), 5) });
+    expect(prepare([race(twinHeads), helm], { helm: { h: "head2" } }).locations["head2"]!.value).toBe(12);
+    const stale = prepare([race(HUMANOID), helm], { helm: { h: "head2" } });
+    expect(stale.locations["head"]!.value).toBe(12);
+    expect(stale.diagnostics.map((d) => d.code)).toContain("armorAssignmentInvalid");
+  });
+
+  it("ignores Armor that isn't worn: unequipped, stored, or inside a Container", () => {
+    const torso = (id: string, options = {}) => armor(id, { t: region(loc("torso"), 10) }, options);
+    const bag = physicalView("bag", "container");
+    const { locations } = prepare([race(HUMANOID), torso("off", { equipped: false }), torso("home", { carried: false }), bag, torso("packed", { in: "bag" })]);
+    expect(locations["torso"]!.value).toBe(7);
+  });
+
+  it("previews overlap as the highest rating per type, never a sum, and names each source", () => {
+    const vest = armor("vest", { t: region(loc("torso"), 10, 2, 2) });
+    const mail = armor("mail", { t: region(loc("torso"), 3, 8, 6) });
+    const { locations, diagnostics } = prepare([race(HUMANOID), vest, mail]);
+    const torso = locations["torso"]!;
+    expect(tracks(torso)).toEqual([17, 15, 13, 13]);
+    expect(torso.piercing.contributions.at(-1)!.label).toMatch(/^vest /);
+    expect(torso.slashing.contributions.at(-1)!.label).toMatch(/^mail /);
+    expect(torso.armorSources.map((s) => s.itemId)).toEqual(["mail", "vest"]);
+    expect(diagnostics.filter((d) => d.code === "armorOverlap")).toHaveLength(1);
+  });
+
+  it("treats two identical suits as independent objects, still without stacking", () => {
+    const suit = (id: string) => armor(id, { t: region(loc("torso"), 10) });
+    const { locations } = prepare([race(HUMANOID), suit("one"), suit("two")]);
+    expect(locations["torso"]!.value).toBe(17);
+    expect(locations["torso"]!.armorSources).toHaveLength(2);
+  });
+});
+
+describe("destroyed locations", () => {
+  it("show no operational DR, keyed by anatomy source, and nothing heals them", () => {
+    const state: BodyStateSource = { race: { leftArm: { destroyed: true } } };
+    const before = structuredClone(state);
+    const { locations } = prepare([race(HUMANOID), armor("suit", { a: region(loc("arm", "left"), 5) })], {}, state);
+    expect(locations["leftArm"]).toMatchObject({ destroyed: true, value: null });
+    expect(locations["rightArm"]!.destroyed).toBe(false);
+    expect(state).toEqual(before);
+    // Another anatomy source's state doesn't carry over.
+    expect(prepare([race(HUMANOID)], {}, { other: { leftArm: { destroyed: true } } }).locations["leftArm"]!.destroyed).toBe(false);
+  });
+});

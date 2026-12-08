@@ -1,102 +1,25 @@
-import { type Contributions, contributionsField } from "./contribution.js";
 import { type MovementMode } from "./movement.js";
+import type { FlightLoadState, LoadState, LoadThresholds, SwimLoadState, Threshold } from "./derivation/load.js";
 
-export type EncumbranceThreshold = {
-  value: number;
-  contributions: Contributions;
-};
+export type Thresholds = LoadThresholds;
+export type EncumbranceThreshold = Threshold;
 
-export type BaseThresholds = {
-  carry: EncumbranceThreshold;
-  encumbered: EncumbranceThreshold;
-  heavy: EncumbranceThreshold;
-  lift: EncumbranceThreshold;
-  push: EncumbranceThreshold;
-};
-
-export type SwimThresholds = {
-  carry: EncumbranceThreshold;
-  encumbered: EncumbranceThreshold;
-  heavy: EncumbranceThreshold;
-  maximum: EncumbranceThreshold;
-};
-
-export type FlyThresholds = {
-  carry: EncumbranceThreshold;
-  encumbered: EncumbranceThreshold;
-};
-
-// fly stays null for an Actor without a Flight movement mode, matching
-// ActorMovement.fly's existing nullable pattern in movement.ts.
-export type Thresholds = {
-  base: BaseThresholds;
-  swim: SwimThresholds;
-  fly: FlyThresholds | null;
-};
-
-// carried: Actual Weight of carried possessions; felt: their Felt Weight
-// (what burdens the bearer); total: Actual Weight of everything owned,
-// carried or not. TODO (Phase 09): thresholds still default to 0.
+// Entirely prepared; nothing is stored (see derivation/physical.ts and
+// derivation/load.ts).
+//   carried  Actual Weight of carried possessions
+//   felt     their Felt Weight, what burdens the bearer
+//   total    Actual Weight of everything owned, carried or not
+//   thresholds, state, swim, flight  from Carry Weight; null when STR or
+//            TOU is unavailable (flight also when there's no flight mode)
 export type Encumbrance = {
   carried: number;
   felt: number;
   total: number;
-  thresholds: Thresholds;
+  thresholds: Thresholds | null;
+  state: LoadState | null;
+  swim: SwimLoadState | null;
+  flight: FlightLoadState | null;
 };
-
-function encumbranceThresholdField(): foundry.data.fields.SchemaField {
-  const { SchemaField, NumberField } = foundry.data.fields;
-  return new SchemaField({
-    value: new NumberField({ required: true, initial: 0 }),
-    contributions: contributionsField(),
-  });
-}
-
-function baseThresholdsField(): foundry.data.fields.SchemaField {
-  const { SchemaField } = foundry.data.fields;
-  return new SchemaField({
-    carry: encumbranceThresholdField(),
-    encumbered: encumbranceThresholdField(),
-    heavy: encumbranceThresholdField(),
-    lift: encumbranceThresholdField(),
-    push: encumbranceThresholdField(),
-  });
-}
-
-function swimThresholdsField(): foundry.data.fields.SchemaField {
-  const { SchemaField } = foundry.data.fields;
-  return new SchemaField({
-    carry: encumbranceThresholdField(),
-    encumbered: encumbranceThresholdField(),
-    heavy: encumbranceThresholdField(),
-    maximum: encumbranceThresholdField(),
-  });
-}
-
-function flyThresholdsFields(): Record<string, foundry.data.fields.DataField> {
-  return {
-    carry: encumbranceThresholdField(),
-    encumbered: encumbranceThresholdField(),
-  };
-}
-
-function nullableFlyThresholdsField(): foundry.data.fields.SchemaField {
-  const { SchemaField } = foundry.data.fields;
-  return new SchemaField(flyThresholdsFields(), { required: false, nullable: true, initial: null });
-}
-
-// carried, felt and total are derived from the Actor's possessions on
-// every preparation (see derivation/physical.ts) and never stored.
-export function encumbranceField(): foundry.data.fields.SchemaField {
-  const { SchemaField } = foundry.data.fields;
-  return new SchemaField({
-    thresholds: new SchemaField({
-      base: baseThresholdsField(),
-      swim: swimThresholdsField(),
-      fly: nullableFlyThresholdsField(),
-    }),
-  });
-}
 
 // Band labels describe the band itself, never the consequence of exceeding
 // it (there is deliberately no "immobile"/"maximum load exceeded" key —
@@ -131,8 +54,10 @@ function band(min: number, max: number, felt: number, labelKey: EncumbranceBandK
 // requirements). Track selection mirrors the existing
 // land/climb/burrow -> base, swim -> swim, fly -> fly mapping already
 // driving the Dashboard's Movement table (system.movement.mode).
-export function encumbranceBands(encumbrance: Encumbrance, mode: MovementMode): EncumbranceBand[] {
+export function encumbranceBands(encumbrance: Pick<Encumbrance, "felt" | "thresholds">, mode: MovementMode): EncumbranceBand[] {
   const { felt, thresholds } = encumbrance;
+  // No capacity to measure against: no bars, never a fake percentage.
+  if (thresholds === null) return [];
 
   if (mode === "swim") {
     const { carry, encumbered, heavy, maximum } = thresholds.swim;

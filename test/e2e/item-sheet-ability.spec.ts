@@ -735,22 +735,14 @@ test("Target picker shows actor-specific DR locations and persists a dynamic DR 
 }) => {
   const { actorId, itemId } = await resetFixtures(page, fixtureLane);
 
-  // Seed a DR location onto the actor
+  // The Actor's DR locations come from its selected Race's anatomy.
   await page.evaluate(
     async ({ actorId }) => {
       const actor = game.actors.get(actorId);
       if (!actor) throw new Error("Actor not found");
-      await actor.update({
-        "system.dr.head1": {
-          type: "head",
-          label: "Head 1",
-          placement: "none",
-          order: 0,
-          destroyed: false,
-          value: 0,
-          contributions: {},
-        },
-      });
+      await actor.createEmbeddedDocuments("Item", [
+        { name: "One-headed", type: "race", system: { active: true, bodyLocations: { head1: { type: "head", label: "Head 1", placement: "none", order: 0 } } } },
+      ]);
     },
     { actorId },
   );

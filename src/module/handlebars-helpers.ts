@@ -1,3 +1,6 @@
+import { ARMOR_RATING_DAMAGE_TYPES } from "./armor-rating.js";
+import type { DamageResistanceLocation } from "./damage-resistance.js";
+
 // Lazily built and cached per language, matching Foundry's own idiom for
 // this exact problem (Localization#getListFormatter's `#formatters[key]
 // ??= new Intl.ListFormat(...)`) — constructing an Intl.NumberFormat is
@@ -40,7 +43,10 @@ export function registerHandlebarsHelpers(): void {
   // fraction digits so values like Movement speeds, which may carry
   // decimals, don't spill full floating-point precision into the UI;
   // whole numbers are unaffected since none is required.
-  Handlebars.registerHelper("localizeNumber", (value: unknown) => localizedNumberFormat().format(Number(value)));
+  // An unavailable prepared value (null) reads as a dash, never as 0.
+  Handlebars.registerHelper("localizeNumber", (value: unknown) =>
+    value === null || value === undefined ? "—" : localizedNumberFormat().format(Number(value)),
+  );
 
   // Builds a fixed-length array of booleans for a dot/pip progress display,
   // e.g. {{#each (filledPips this.advancement 5)}} — the first `filled`
@@ -69,26 +75,52 @@ export function registerHandlebarsHelpers(): void {
   // TooltipManager reads it.
   Handlebars.registerHelper(
     "contributionTooltipHtml",
-    (label: unknown, value: unknown, contributions: unknown) => {
-      const esc = foundry.utils.escapeHTML;
-      const rows = (contributions as { label: unknown; value: unknown }[])
-        .map(
-          (contribution) =>
-            `<div class="dos100-tooltip-row">` +
-            `<span class="dos100-tooltip-row-label">${esc(contribution.label)}</span>` +
-            `<span class="dos100-tooltip-row-value">${esc(contribution.value)}</span>` +
-            `</div>`,
-        )
-        .join("");
-      return (
-        `<div class="dos100-tooltip">` +
-        `<div class="dos100-tooltip-header">` +
-        `<span class="dos100-tooltip-header-label">${esc(label)}</span>` +
-        `<span class="dos100-tooltip-header-value">${esc(value)}</span>` +
-        `</div>` +
-        rows +
-        `</div>`
-      );
-    },
+    (label: unknown, value: unknown, contributions: unknown) =>
+      `<div class="dos100-tooltip">${tooltipHeader(label, value)}${tooltipRows(contributions as TooltipRow[])}</div>`,
   );
+
+  // A Damage Resistance location's tooltip, in the same markup: the
+  // location and its Universal (weakest) figure, then each damage type's
+  // breakdown. When all three agree, one breakdown stands for them all.
+  // Overlapping Armor and a destroyed location are stated, not implied.
+  Handlebars.registerHelper("drTooltipHtml", (location: unknown) => {
+    const dr = location as DamageResistanceLocation;
+    const tracks = ARMOR_RATING_DAMAGE_TYPES.map((type) => ({ type, track: dr[type] }));
+    const uniform = tracks.every(({ track }) => JSON.stringify(track) === JSON.stringify(tracks[0]!.track));
+    let body: string;
+    if (dr.destroyed) body = tooltipRows([{ label: game.i18n.localize("DOS100.damageResistance.destroyed"), value: "" }]);
+    else if (uniform) body = tooltipRows(dr.piercing.contributions);
+    else body = tracks.map(({ type, track }) => tooltipHeader(game.i18n.localize(`DOS100.armor.rating.${type}`), track.value) + tooltipRows(track.contributions)).join("");
+    if (dr.armorSources.length > 1) {
+      body += tooltipRows([{ label: game.i18n.localize("DOS100.damageResistance.overlap"), value: dr.armorSources.map((source) => source.label).join(", ") }]);
+    }
+    return `<div class="dos100-tooltip">${tooltipHeader(dr.label, dr.value)}${body}</div>`;
+  });
+}
+
+type TooltipRow = { label: unknown; value: unknown };
+
+const display = (value: unknown) => (value === null || value === undefined ? "—" : value);
+
+function tooltipHeader(label: unknown, value: unknown): string {
+  const esc = foundry.utils.escapeHTML;
+  return (
+    `<div class="dos100-tooltip-header">` +
+    `<span class="dos100-tooltip-header-label">${esc(label)}</span>` +
+    `<span class="dos100-tooltip-header-value">${esc(display(value))}</span>` +
+    `</div>`
+  );
+}
+
+function tooltipRows(rows: TooltipRow[]): string {
+  const esc = foundry.utils.escapeHTML;
+  return rows
+    .map(
+      (row) =>
+        `<div class="dos100-tooltip-row">` +
+        `<span class="dos100-tooltip-row-label">${esc(row.label)}</span>` +
+        `<span class="dos100-tooltip-row-value">${esc(row.value)}</span>` +
+        `</div>`,
+    )
+    .join("");
 }

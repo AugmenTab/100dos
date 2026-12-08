@@ -107,16 +107,13 @@ describe("createActorSkillRecord", () => {
     expect(createActorSkillRecord(emptyDef).characteristic).toBe(CHARACTERISTIC_IDS[0]);
   });
 
-  it("initializes value to 0", () => {
-    expect(createActorSkillRecord(def).value).toBe(0);
+  it("stores no prepared Test target or breakdown", () => {
+    expect(createActorSkillRecord(def)).not.toHaveProperty("value");
+    expect(createActorSkillRecord(def)).not.toHaveProperty("contributions");
   });
 
   it("initializes pinned to false", () => {
     expect(createActorSkillRecord(def).pinned).toBe(false);
-  });
-
-  it("initializes contributions to empty array", () => {
-    expect(createActorSkillRecord(def).contributions).toEqual([]);
   });
 });
 

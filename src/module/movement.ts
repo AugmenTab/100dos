@@ -1,10 +1,14 @@
-import { type Contributions, contributionsField } from "./contribution.js";
+import { type Contributions } from "./contribution.js";
 
 export type MovementMode = "land" | "climb" | "swim" | "fly" | "burrow";
 
+// Stored per speed: an optional authored formula that replaces the rule's
+// baseline. Prepared: the speed in metres (null when unresolved) and its
+// explanation (see derivation/movement.ts). Whether an alternate mode or a
+// Sprint exists at all is authored: its object is null when absent.
 export type MovementSpeed = {
   formula: string;
-  value: number;
+  value: number | null;
   contributions: Contributions;
 };
 
@@ -29,7 +33,10 @@ export type LandMovement = {
 };
 
 export type ActorMovement = {
+  // The stored preference, and the mode shown: the preference when the
+  // Actor has it, otherwise land (the preference is never rewritten).
   mode: MovementMode;
+  effectiveMode: MovementMode;
   base: Movement & LandMovement;
   climb: Movement | null;
   swim: Movement | null;
@@ -38,11 +45,9 @@ export type ActorMovement = {
 };
 
 function movementSpeedFields(): Record<string, foundry.data.fields.DataField> {
-  const { StringField, NumberField } = foundry.data.fields;
+  const { StringField } = foundry.data.fields;
   return {
     formula: new StringField({ required: true, initial: "" }),
-    value: new NumberField({ required: true, initial: 0 }),
-    contributions: contributionsField(),
   };
 }
 

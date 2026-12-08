@@ -48,7 +48,9 @@ export type DiagnosticCode =
   | "armorRegionUnmatched"
   | "armorRegionAmbiguous"
   | "armorAssignmentInvalid"
-  | "armorOverlap";
+  | "armorOverlap"
+  // Attacks
+  | "invalidAttackBonus";
 
 export type DerivationDiagnostic = {
   code: DiagnosticCode;

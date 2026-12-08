@@ -815,6 +815,12 @@ prepared shape sheets read.
 4. *Characteristics*: values, modifiers, Mythic, Size and reach.
 5. *Resources*: Wounds, Fatigue and Luck maxima, Initiative, Perceptive
    Range, the Education limit and Test modifiers.
+6. *Load*: Carry Weight, thresholds and load bands.
+7. *Movement*: speeds after Changes and load.
+8. *Damage Resistance*: per location and damage type, with Armor fitted.
+9. *Test targets*: Characteristic, Skill and Education targets, Education
+   count.
+10. *Attacks*: the static part of each Attack Test.
 
 **Collection.** `collectActorItems` walks the Item collection once
 (an instrumentation test counts it), then resolves relationships from what
@@ -835,8 +841,10 @@ it recorded. Its result (`ActorCollection`):
 Contribution rules:
 - An abstract Item contributes when its own `active` is true; a Race or
   Soldier Type only when it is the selection.
-- A physical Item contributes when equipped, at its collection's root
-  (not stored) and not depleted (an exhausted Gear stack).
+- A physical Item contributes when equipped and carried (something left
+  behind can't be worn, even if its equipped flag stayed set), at its
+  collection's root (not stored) and not depleted (an exhausted Gear
+  stack).
 - A child grant also needs its parent to contribute, up the chain; only a
   reciprocal relationship counts (see "Grant ownership"). A supplement
   stands alone. A grant loop contributes nothing and is diagnosed.
@@ -995,10 +1003,173 @@ Test modifiers are kept apart from the statistics Tests are made against.
 and `<id>Tests` Changes. A Skill Test built on a Characteristic therefore
 adds Fatigue once, not twice.
 
+**Carrying capacity and load** (`derivation/load.ts`, Mythic pp.16–17,
+51, 87). Encumbrance is entirely derived; nothing about it is stored.
+
+    C = floor((STR + TOU + 10 × Mythic STR + 10 × Mythic TOU) / 2)
+
+`carryWeight` Changes apply to C (minimum 0), and every threshold derives
+from the resolved C. Load is the carried Felt Weight:
+
+| Load | State | Effect |
+|---|---|---|
+| ≤ C | normal | — |
+| > C | over-encumbered | −20 to physical-movement Tests |
+| ≥ 2C | heavily encumbered | −40 instead; movement halved |
+| ≥ 3C | immobile | no movement |
+
+Lift is 3C and push 5C. With C = 0, no load is normal and any load is
+immobile.
+
+Swimming uses the strongest band only:
+
+| Load | Swim Tests | Swim speed |
+|---|---|---|
+| > 0.5C | −10 | −1 |
+| > 0.75C | −30 | −2 |
+| ≥ 0.9C | −50 | −3 |
+| > C | can't swim | — |
+
+Flight, only with an authored flight mode: over 0.5C loses its doubling
+(halved); over 0.75C it can't fly.
+
+The Test penalties are published as named modifiers (`load.tests.movement`
+and `load.tests.swim`), never folded into Characteristics. Which Tests they
+apply to is a Test-execution question. The sheet's bars stay render-only
+(`encumbranceBands`) and show nothing when there is no C.
+
+**Movement** (`derivation/movement.ts`). Stored are the mode preference,
+which alternate modes and Sprints exist, and an optional formula per
+speed; every speed's value is derived.
+- **Land**, from b = AGI mod + Mythic AGI: Half b, Full 2b, Charge 3b,
+  Run 6b. With b ≤ 0 they are 0.5, 1, 2 and 3. AGI 0 means no natural
+  movement. Sprint has no baseline; it exists only where authored.
+- **Jump and leap.** Jump is STR mod ÷ 4. Leap is the greater of AGI
+  mod ÷ 2 and STR mod ÷ 2. Fractions are kept.
+- **Climbing on land** is the land Half Move.
+- **Swimming on land** has Full = STR mod, without Mythic STR, and Half
+  = Full ÷ 2 (an alpha convention). The swim band's speed penalty comes
+  off Full first.
+- **Alternate modes** use an authored formula as their baseline.
+  Without one, flight is twice the land baseline (p.87); the other modes
+  stay unresolved (null) rather than guessed.
+
+Every speed goes baseline → Changes (`allSpeeds`, then the mode's
+all-speeds key, then the speed's own key) → load restrictions. A `set` that
+a restriction then overrides is diagnosed. When the preferred mode isn't
+available, the sheet shows land (`movement.effectiveMode`) and the stored
+preference is left alone.
+
+**Damage Resistance** (`derivation/damage-resistance.ts`, Mythic p.23).
+For each Body Location of the resolved anatomy, and each damage type
+(piercing, slashing, bludgeoning):
+
+    DR = TOU mod + Mythic TOU + Armor Rating, then Changes, minimum 0
+
+- **Changes.** `allDamageResistance`, the location's category key
+  (`allArmDamageResistance`, …) and `drLocation:<id>` each apply once.
+  A `drLocation:` target the anatomy doesn't have is diagnosed.
+- **Universal** is the weakest of the three, never authored; the
+  Dashboard shows it. Its tooltip gives one breakdown when the tracks
+  agree, and one per type when they differ.
+- **What's stored.** `system.dr` is entirely derived. The authored body
+  state lives in `system.bodyState`, keyed by the anatomy source's Item id
+  and then the location id. Today that is only `destroyed`, so a
+  different Race never inherits another's injuries. A destroyed location
+  shows no operational DR (null), and preparation never heals or deletes
+  it.
+- **Armor fitting.** Only worn Armor counts: equipped, carried, and not
+  in a Container. Each protective region fits one location: an explicit
+  assignment (`system.armorAssignments`: Armor Item id → region id →
+  location id) when that location exists; otherwise the unique location
+  with the same type, placement and order. No match, several matches and
+  a stale assignment are each diagnosed, and such a region protects
+  nothing. Labels never decide a fit.
+- **Overlap** is a provisional preview, not layering: each type takes the
+  highest rating among the regions on a location, never the sum. The
+  overlap is diagnosed and named in the tooltip.
+- **Natural Armor** (p.87) has an integration point (`naturalArmor`,
+  halved under worn Armor) but no authored source yet.
+
+**Test targets** (`derivation/skills.ts`, Mythic pp.90, 105). These are
+prepared arithmetic, not rolls: signed, possibly over 100, never clamped,
+and rounded down once.
+- **Characteristic Test**: the value, plus that Characteristic's Test
+  Changes, plus Fatigue (once).
+- **Skill**: the selected Characteristic's Test target, plus:
+  - training: untrained Basic −20, untrained Advanced −40, trained 0, +10
+    or +20;
+  - the load's physical-movement penalty, for Movement-type Skills only;
+  - Skill Changes (`allSkills`, `untrainedSkills`, `basic`/
+    `advancedSkills`, `<id>Skills`, `skill:<identifier>`), each Change
+    once.
+
+  The swimming penalty stays a situational modifier (`load.tests.swim`)
+  because it depends on what the Test is for. A selected Characteristic
+  the Skill doesn't allow leaves the target null and is diagnosed. A
+  `skill:` Change for a Skill the Actor lacks is diagnosed; it never
+  creates one.
+- **Education**: the selected Characteristic's or Skill's target, plus +5
+  or +10. It keeps everything in the underlying target (an untrained
+  Advanced −40 included) and doesn't add Fatigue again. An invalid
+  selection is unresolved, never replaced.
+- **Education count.** `education.value` counts the purchased records.
+  Going over the limit is diagnosed, and nothing is removed or charged.
+- **What's stored.** Skill and Education records store their selections,
+  training and pins; their `value` and `contributions` are prepared.
+- **Conditional Notes.** Each prepared Test carries its Conditional Note
+  keys (`noteTargets`), and `notesForTest` reads them from the
+  collection's index. An Education inherits its underlying Test's keys.
+
+**Attacks** (`derivation/attacks.ts`). Every Attack Action on a usable Item
+gets the static part of its Attack Test:
+- the Attack's own Characteristic's Test target (WFR for ranged, WFM
+  otherwise, by default; the authored choice wins);
+- plus its Attack Bonus formula (an unreadable bonus leaves the target
+  unresolved, and is diagnosed);
+- plus `allAttacks`, `weaponAttacks` and the type's own key, each Change
+  once.
+
+`source` is the Weapon's nickname when it has one. `equipped` tells
+possession from readiness; a depleted Item's Attacks aren't offered.
+
+**The execution contract.** A future Test, Attack or chat card reads
+`actor.derivation` and never re-reads Items:
+- **Static, prepared:**
+  - Characteristic, Skill, Education and Attack targets (`tests`,
+    `attacks`), with Contributions and Conditional Note keys;
+  - DR per location and type;
+  - movement;
+  - load and its named Test penalties;
+  - the indexed Changes and notes (`collection.changes`,
+    `collection.conditionalNotes`).
+- **Execution-only:**
+  - difficulty, aim, range band, recoil, cover, firing mode and burst;
+  - handedness and Action cost;
+  - the target and its inbound and defense modifiers;
+  - the swimming penalty;
+  - every kind of damage (including Mythic STR on melee damage) and
+    damage Changes;
+  - critical results, Degrees and the zero-Characteristic rule.
+
+Damage and inbound-Attack Change targets are therefore deliberately left
+unconsumed (listed in `pendingTargets`). An execution captures the notes
+and Contribution labels it used as an immutable snapshot on its chat
+message. Existing `useAction` resource spending is unchanged.
+
+**NPC and Vehicle.** Both are declared Actor types with no data model and
+empty preparation hooks. The pure stages need only a collection and
+authored inputs, so an NPC model can reuse collection, physical
+accounting, composition, Characteristics, load, movement and DR once its
+schema exists. Rank (Bestiary: 1 Easy … 5 Nemesis) needs per-profile
+tables the owner hasn't chosen, so no rank formula is assumed. Vehicles
+need their own movement, armor and crew rules.
+
 **Context API.** `actor.derivation` (type `PcDerivation`) holds
 `collection`, `containment`, `physical`, `xp`, `finances`,
 `conditionalNotes`, `composition`, `characteristics` (with the formula
-`scope` later stages extend), `resources`, `pendingTargets` and
+`scope` later stages extend), `resources`, `load`, `movement`,
+`damageResistance`, `tests`, `attacks`, `pendingTargets` and
 `diagnostics`, and
 grows with each later stage.
 Sheets, macros and future Tests read it instead of re-deriving or

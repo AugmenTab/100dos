@@ -5,27 +5,27 @@ import { type Initiative, type PreparedRange } from "../initiative.js";
 import { type Luck, type LuckSource } from "../luck.js";
 import { type Wounds, type WoundsSource } from "../wounds.js";
 import { type Fatigue, type FatigueSource } from "../fatigue.js";
-import { type DamageResistanceLocations } from "../damage-resistance.js";
+import { type ArmorAssignmentsSource, type BodyStateSource, type DamageResistanceLocations } from "../damage-resistance.js";
 import { type ActorMovement } from "../movement.js";
+import { type MovementSource } from "../derivation/movement.js";
 import { type ExperienceLedger, type ExperienceLedgerSource } from "../xp.js";
 import { type Finances, type FinancesSource } from "../finances.js";
 import { type ConditionalNotes } from "../derivation/conditional-notes.js";
 import { type Encumbrance } from "../encumbrance.js";
 import { type Basic } from "../basic.js";
-import { type ActorSkills } from "../skill.js";
-import { type ActorEducations, type EducationRecord } from "../education.js";
+import { type ActorSkills, type ActorSkillsSource } from "../skill.js";
+import { type ActorEducations, type ActorEducationsSource, type EducationRecord } from "../education.js";
 import { characteristicsField } from "../characteristic.js";
 import { luckField } from "../luck.js";
 import { woundsField } from "../wounds.js";
 import { fatigueField } from "../fatigue.js";
-import { damageResistanceField } from "../damage-resistance.js";
+import { armorAssignmentsField, bodyStateField } from "../damage-resistance.js";
 import { actorMovementField } from "../movement.js";
 import { experienceLedgerField } from "../xp.js";
 import { financesField } from "../finances.js";
-import { encumbranceField } from "../encumbrance.js";
 import { basicField } from "../basic.js";
 import { skillsField } from "../skill.js";
-import { educationField, educationsField } from "../education.js";
+import { educationsField } from "../education.js";
 
 // What a PC stores and a preparation run reads: the authored fields of
 // defineSchema() below. Derived fields are absent here by design; they are
@@ -37,6 +37,11 @@ export type PcSource = {
   wounds: WoundsSource;
   fatigue: FatigueSource;
   luck: LuckSource;
+  movement: MovementSource;
+  bodyState: BodyStateSource;
+  armorAssignments: ArmorAssignmentsSource;
+  skills: ActorSkillsSource;
+  educations: ActorEducationsSource;
 };
 
 // The prepared shape of a PC's `actor.system`: the stored fields of
@@ -57,6 +62,8 @@ export type PcSystem = {
   wounds: Wounds;
   fatigue: Fatigue;
   dr: DamageResistanceLocations;
+  bodyState: BodyStateSource;
+  armorAssignments: ArmorAssignmentsSource;
   movement: ActorMovement;
   encumbrance: Encumbrance;
   skills: ActorSkills;
@@ -87,13 +94,18 @@ export class PcDataModel extends foundry.abstract.TypeDataModel {
       luck: luckField(),
       wounds: woundsField(),
       fatigue: fatigueField(),
-      // TODO: the fields below are placeholders (defaults 0/[]) until
-      // their derivation stages replace them.
-      dr: damageResistanceField(),
+      // Destroyed locations and explicit Armor fitting; Damage Resistance
+      // itself (`dr`) is derived (derivation/damage-resistance.ts).
+      bodyState: bodyStateField(),
+      armorAssignments: armorAssignmentsField(),
+      // The mode preference, which alternate modes exist, and optional
+      // per-speed formulas; speeds are derived (derivation/movement.ts).
       movement: actorMovementField(),
-      encumbrance: encumbranceField(),
+      // Encumbrance is entirely derived (derivation/physical.ts, load.ts).
+      // Skill and Education records store their selections and training;
+      // their Test targets, and the `education` count and limit, are
+      // derived (derivation/skills.ts, resources.ts).
       skills: skillsField(),
-      education: educationField(),
       educations: educationsField(),
       // TODO: no spellcasting subsystem is defined yet — this stays null
       // for the entire MVP (not in scope), and only exists so the Spells

@@ -1,15 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { type Encumbrance, encumbranceBands } from "./encumbrance.js";
+import { type Encumbrance, type Thresholds, encumbranceBands } from "./encumbrance.js";
 
 function threshold(value: number) {
   return { value, contributions: [] };
 }
 
-function encumbrance(felt: number): Encumbrance {
+function encumbrance(felt: number): Encumbrance & { thresholds: Thresholds } {
   return {
     carried: 0,
     felt,
     total: 0,
+    state: null,
+    swim: null,
+    flight: null,
     thresholds: {
       base: {
         carry: threshold(50),
@@ -84,6 +87,10 @@ describe("encumbranceBands", () => {
     const bands = encumbranceBands(zeroed, "land");
     expect(bands.every((band) => Number.isFinite(band.fillPercent))).toBe(true);
     expect(bands.every((band) => band.fillPercent === 0)).toBe(true);
+  });
+
+  it("returns no bands at all without a Carry Weight to measure against", () => {
+    expect(encumbranceBands({ felt: 30, thresholds: null }, "land")).toEqual([]);
   });
 
   it("keeps higher bands empty until every lower band is completely filled", () => {

@@ -346,11 +346,12 @@ should be derived, with no derivation anywhere in `src/`.
   creation points, advances, `temp` and Changes (Phase 07). The authored
   `creation` and `advances` fields exist, but no page edits them yet:
   the owner will design that page (likely Record → Basics).
-- **Skill `value`.** The test target: the governing Characteristic plus the
-  training bonus, with untrained penalties of −20 Basic or −40 Advanced.
-- **Education `value`** per Education, and the aggregate
-  `education.value` (Educations held). `education.max` is now derived
-  (2 × INT mod + `educationLimit` Changes).
+- ~~**Skill `value`.**~~ Derived Test targets (Phase 11): Characteristic,
+  training, Characteristic Test Changes, Fatigue, the load movement
+  penalty for Movement Skills, and Skill Changes.
+- ~~**Education `value`.**~~ Derived per Education (Phase 11). The
+  aggregate `education.value` counts the purchased records, and
+  `education.max` is 2 × INT mod + `educationLimit` Changes.
 - ~~**Mythic Characteristics.**~~ Derived per axis from composition; null
   means absent.
 - **Calculation notices.** `actor.derivation.diagnostics` has no sheet
@@ -368,20 +369,29 @@ should be derived, with no derivation anywhere in `src/`.
 
 ### Physical
 
-- **Movement.** Every speed carries a `formula` string that is never
-  evaluated.
-- **Damage Resistance.** Per-location values are stored only, one number
-  per location. Armor now authors per-region Piercing, Slashing and
-  Bludgeoning ratings, but nothing matches its regions to a wearer's Body
-  Locations or derives DR from them, and DR will need the same three
-  ratings (see docs/architecture.md, "Armor").
-- **Encumbrance thresholds.** `carried`, `felt` and `total` are now
-  derived from the owned Items (root Items only, following effective
-  carrying state), but the thresholds are still stored and aren't derived
-  from STR or TOU.
+- ~~**Movement.**~~ Derived (Phase 09). Authored formulas are evaluated
+  with the safe evaluator. No page authors alternate modes, Sprint or
+  formulas yet; that waits on the owner's page design.
+- ~~**Damage Resistance.**~~ Derived per location and damage type (Phase
+  10), with worn Armor fitted to the anatomy and a provisional
+  highest-rating overlap preview. Still open:
+  - No page yet authors destroyed state (`bodyState`) or manual Armor
+    assignments (`armorAssignments`); the Medical page is unstarted.
+  - Natural Armor has no authored source.
+  - Layering, shields, called shots and degradation are out of scope.
+- ~~**Encumbrance.**~~ Entirely derived (Phase 09): Carry Weight from STR,
+  TOU and Mythic, thresholds, load, swim and flight bands, and named
+  movement and swim Test penalties.
 
 ### Items and actions
 
+- **Attack targets** (Phase 12): the static part of each Attack Test is
+  derived into `actor.derivation.attacks`. No page shows it yet, because
+  the Combat tab is unstarted. Damage, inbound modifiers and everything
+  situational stay execution inputs (see docs/architecture.md, "The
+  execution contract").
+- **NPC and Vehicle preparation.** Both are still shells with no data
+  model; see docs/architecture.md, "NPC and Vehicle".
 - **Uses maximum.** `uses.formula` (pool and per-Action) is never
   evaluated; `max` is stored and set by hand. A charge-cost formula that is
   a plain number is used as that number; any other formula isn't

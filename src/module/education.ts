@@ -1,5 +1,5 @@
 import { CHARACTERISTIC_IDS, type CharacteristicId } from "./characteristic.js";
-import { type Contributions, contributionsField } from "./contribution.js";
+import { type Contributions } from "./contribution.js";
 import { SKILL_DIFFICULTIES, type SkillDifficulty, type SkillIdentifier } from "./skill.js";
 import { type EducationCost, type EducationSkill } from "./items/education.js";
 
@@ -37,12 +37,18 @@ export type ActorEducation = {
   selected: EducationTarget;
   characteristics: CharacteristicId[];
   skills: EducationSkill[];
-  value: number;
   pinned: boolean;
   description: string;
   cost: EducationCost;
+  // Prepared, never stored: the Test target (null when the selection is
+  // invalid or its Test unavailable) and its breakdown
+  // (derivation/skills.ts).
+  value: number | null;
   contributions: Contributions;
 };
+
+// What a record stores.
+export type ActorEducationSource = Omit<ActorEducation, "value" | "contributions">;
 
 // +5 → +10 returns cost.plus10; +10 → +5 returns -cost.plus10; same → 0.
 export function educationTrainingDelta(
@@ -62,7 +68,7 @@ export function educationRefund(training: EducationTraining, cost: EducationCost
   return -(cost.plus5 + cost.plus10);
 }
 
-export function createActorEducationFromDefinition(definition: EducationDefinition): ActorEducation {
+export function createActorEducationFromDefinition(definition: EducationDefinition): ActorEducationSource {
   const selected =
     definition.characteristics[0] ??
     definition.skills[0]?.identifier ??
@@ -74,32 +80,24 @@ export function createActorEducationFromDefinition(definition: EducationDefiniti
     selected,
     characteristics: [...definition.characteristics],
     skills: definition.skills.map(s => ({ identifier: s.identifier, name: s.name })),
-    value: 0,
     pinned: false,
     description: definition.description,
     cost: { plus5: definition.cost.plus5, plus10: definition.cost.plus10 },
-    contributions: [],
   };
 }
 
 export type ActorEducations = Record<EducationIdentifier, ActorEducation>;
+export type ActorEducationsSource = Record<EducationIdentifier, ActorEducationSource>;
 
 // The Actor's overall Education resource — a single aggregate, not keyed
-// like ActorEducations. `max` is prepared: 2 × Intellect modifier plus
-// `educationLimit` Changes, null when Intellect is unavailable. TODO:
-// `value` (Educations held) is still stored until Phase 11 counts them.
+// like ActorEducations, and entirely prepared: `value` counts the
+// purchased Educations, `max` is 2 × Intellect modifier plus
+// `educationLimit` Changes (null when Intellect is unavailable).
 export type EducationRecord = {
   value: number;
   max: number | null;
   contributions: Contributions;
 };
-
-export function educationField(): foundry.data.fields.SchemaField {
-  const { SchemaField, NumberField } = foundry.data.fields;
-  return new SchemaField({
-    value: new NumberField({ required: true, initial: 0, integer: true }),
-  });
-}
 
 function actorEducationField(): foundry.data.fields.SchemaField {
   const { SchemaField, StringField, NumberField, BooleanField, HTMLField, ArrayField } = foundry.data.fields;
@@ -124,14 +122,12 @@ function actorEducationField(): foundry.data.fields.SchemaField {
       }),
       { required: true, initial: [] },
     ),
-    value: new NumberField({ required: true, initial: 0, integer: true }),
     pinned: new BooleanField({ required: true, initial: false }),
     description: new HTMLField({ required: true, initial: "" }),
     cost: new SchemaField({
       plus5: new NumberField({ required: true, initial: 0, integer: true, min: 0 }),
       plus10: new NumberField({ required: true, initial: 0, integer: true, min: 0 }),
     }),
-    contributions: contributionsField(),
   });
 }
 

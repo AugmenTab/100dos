@@ -40,18 +40,34 @@
 
     <div class="simple-stat-table">
       <div>
-        <div>
-          <span class="eyebrow-label">{{localize "DOS100.encumbrance.thresholds.carry"}}</span>
-          <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.encumbrance.thresholds.carry") (localizeNumber actor.system.encumbrance.thresholds.base.carry.value) actor.system.encumbrance.thresholds.base.carry.contributions}}">{{localizeNumber actor.system.encumbrance.thresholds.base.carry.value}} {{localize "DOS100.inventory.table.weightUnit"}}</span>
-        </div>
-        <div>
-          <span class="eyebrow-label">{{localize "DOS100.encumbrance.thresholds.lift"}}</span>
-          <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.encumbrance.thresholds.lift") (localizeNumber actor.system.encumbrance.thresholds.base.lift.value) actor.system.encumbrance.thresholds.base.lift.contributions}}">{{localizeNumber actor.system.encumbrance.thresholds.base.lift.value}} {{localize "DOS100.inventory.table.weightUnit"}}</span>
-        </div>
-        <div>
-          <span class="eyebrow-label">{{localize "DOS100.encumbrance.thresholds.push"}}</span>
-          <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.encumbrance.thresholds.push") (localizeNumber actor.system.encumbrance.thresholds.base.push.value) actor.system.encumbrance.thresholds.base.push.contributions}}">{{localizeNumber actor.system.encumbrance.thresholds.base.push.value}} {{localize "DOS100.inventory.table.weightUnit"}}</span>
-        </div>
+        {{#with actor.system.encumbrance.thresholds.base as |base|}}
+          <div>
+            <span class="eyebrow-label">{{localize "DOS100.encumbrance.thresholds.carry"}}</span>
+            <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.encumbrance.thresholds.carry") (localizeNumber base.carry.value) base.carry.contributions}}">{{localizeNumber base.carry.value}} {{localize "DOS100.inventory.table.weightUnit"}}</span>
+          </div>
+          <div>
+            <span class="eyebrow-label">{{localize "DOS100.encumbrance.thresholds.lift"}}</span>
+            <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.encumbrance.thresholds.lift") (localizeNumber base.lift.value) base.lift.contributions}}">{{localizeNumber base.lift.value}} {{localize "DOS100.inventory.table.weightUnit"}}</span>
+          </div>
+          <div>
+            <span class="eyebrow-label">{{localize "DOS100.encumbrance.thresholds.push"}}</span>
+            <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.encumbrance.thresholds.push") (localizeNumber base.push.value) base.push.contributions}}">{{localizeNumber base.push.value}} {{localize "DOS100.inventory.table.weightUnit"}}</span>
+          </div>
+        {{else}}
+          {{!-- No Carry Weight without Strength and Toughness. --}}
+          <div>
+            <span class="eyebrow-label">{{localize "DOS100.encumbrance.thresholds.carry"}}</span>
+            <span data-tooltip="{{localize "DOS100.derivation.diagnostics.missingBaseCharacteristics"}}">—</span>
+          </div>
+          <div>
+            <span class="eyebrow-label">{{localize "DOS100.encumbrance.thresholds.lift"}}</span>
+            <span>—</span>
+          </div>
+          <div>
+            <span class="eyebrow-label">{{localize "DOS100.encumbrance.thresholds.push"}}</span>
+            <span>—</span>
+          </div>
+        {{/with}}
       </div>
     </div>
   </section>

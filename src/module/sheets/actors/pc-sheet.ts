@@ -50,7 +50,7 @@ import { type GearStacking, adjustedQuantity } from "../../items/gear-stacking.j
 
 export type DrCategory = {
   type: BodyLocationType;
-  locations: (DamageResistanceLocation & { key: string })[];
+  locations: DamageResistanceLocation[];
 };
 
 export type XpLedgerRow = ExperienceLedgerItem & {
@@ -329,8 +329,8 @@ export class PcActorSheet extends Dos100ActorSheet {
   // locations sorted for display; a category with zero locations is
   // omitted entirely rather than rendered as an empty cell.
   private drCategories(): DrCategory[] {
-    const dr = this.system.dr;
-    const entries = Object.entries(dr).map(([key, location]) => ({ key, ...location }));
+    // Each prepared location already carries its own key.
+    const entries = Object.values(this.system.dr);
     const categories: DrCategory[] = [];
     for (const type of BODY_LOCATION_TYPES) {
       const locations = sortLocationsForDisplay(entries.filter((location) => location.type === type));
@@ -599,7 +599,7 @@ export class PcActorSheet extends Dos100ActorSheet {
   // land/climb/burrow, swim, or fly) — see encumbranceBands() in
   // encumbrance.ts for the calculation itself.
   private encumbranceBands(): EncumbranceBand[] {
-    return encumbranceBands(this.system.encumbrance, this.system.movement.mode);
+    return encumbranceBands(this.system.encumbrance, this.system.movement.effectiveMode);
   }
 
   private movementModeOptions(): { value: MovementMode; label: string }[] {

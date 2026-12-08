@@ -13,15 +13,20 @@ const PILOT_GROUND = {
   training: "plus10",
   characteristic: "int",
   characteristics: ["agi", "int"],
-  value: 62,
   pinned: true,
   description: "<p>Operating wheeled and tracked ground vehicles.</p>",
-  contributions: [
-    { label: "Agility", value: 45 },
-    { label: "Trained", value: 10 },
-    { label: "Pilot Specialty", value: 5 },
-  ],
 };
+
+// A Race with AGI 45 and INT 30, so the selected Characteristic shows in
+// the Test target.
+async function addRace(page: Page, actorId: string): Promise<void> {
+  await page.evaluate(async (actorId) => {
+    const ids = ["str", "tou", "agi", "wfr", "wfm", "int", "per", "crg", "cha", "ldr"];
+    await game.actors.get(actorId)!.createEmbeddedDocuments("Item", [
+      { name: "Human", type: "race", system: { active: true, baseCharacteristics: Object.fromEntries(ids.map((id) => [id, id === "agi" ? 45 : 30])), baseSize: "normal", bodyLocations: {} } },
+    ]);
+  }, actorId);
+}
 
 async function updateActor(page: Page, actorId: string, data: Record<string, unknown>): Promise<void> {
   await page.evaluate(
@@ -69,10 +74,14 @@ test.describe("Skills page", () => {
     fixtureLane,
   }) => {
     const { actorId } = await resetFixtures(page, fixtureLane);
+    await addRace(page, actorId);
     await updateActor(page, actorId, { "system.skills.pilotGround": PILOT_GROUND });
     const sheetId = await openPcSheet(page, actorId);
     const panel = await openSkillsTab(page, sheetId);
     const row = skillsTable(panel).locator("tbody tr").filter({ hasText: "Pilot (Ground)" });
+    const target = row.locator("button.simple-button");
+    // INT 30 + 10.
+    await expect(target).toHaveText("40");
 
     const characteristicSelect = row.locator('select[name="system.skills.pilotGround.characteristic"]');
     const optionLabels = await characteristicSelect.locator("option").allTextContents();
@@ -83,10 +92,11 @@ test.describe("Skills page", () => {
     await expect
       .poll(async () => (await getSkill(page, actorId, "pilotGround"))?.characteristic)
       .toBe("agi");
-
-    const skill = await getSkill(page, actorId, "pilotGround");
-    expect(skill?.value).toBe(62);
-    expect(skill?.contributions).toEqual(PILOT_GROUND.contributions);
+    // AGI 45 + 10; the target is prepared, never stored.
+    await expect(target).toHaveText("55");
+    const stored = await page.evaluate((actorId) => (game.actors.get(actorId)!.toObject().system as { skills: Record<string, object> }).skills["pilotGround"], actorId);
+    expect(stored).not.toHaveProperty("value");
+    expect(stored).not.toHaveProperty("contributions");
   });
 
   test("the Training selector offers the four fixed options with the stored value selected, and updates only training once the XP prompt is skipped", async ({
@@ -115,7 +125,6 @@ test.describe("Skills page", () => {
       .toBe("plus20");
 
     const skill = await getSkill(page, actorId, "pilotGround");
-    expect(skill?.value).toBe(62);
     expect(skill?.characteristic).toBe("int");
     const ledger = await page.evaluate(
       (actorId) => (game.actors.get(actorId)?.system as { xp: { ledger: unknown[] } } | undefined)?.xp.ledger,
@@ -149,12 +158,22 @@ test.describe("Skills page", () => {
       .toBe(true);
   });
 
-  test("Edit and description controls carry the Skill's stable identifier and an accessible name; the value control shows the stored value via a simple button with the existing Contributions tooltip", async ({
+  test("Edit and description controls carry the Skill's stable identifier and an accessible name; the value control shows the derived Test target, explained, following Traits and Fatigue", async ({
     foundryPage: page,
     fixtureLane,
   }) => {
     const { actorId } = await resetFixtures(page, fixtureLane);
-    await updateActor(page, actorId, { "system.skills.pilotGround": PILOT_GROUND });
+    await addRace(page, actorId);
+    await page.evaluate(async (actorId) => {
+      await game.actors.get(actorId)!.createEmbeddedDocuments("Item", [
+        {
+          name: "Pilot Specialty",
+          type: "trait",
+          system: { active: true, changes: { computed: [{ id: "pilot", enabled: true, target: "skill:pilotGround", mode: "add", formula: "5", source: { id: "", name: "" } }], conditional: [] } },
+        },
+      ]);
+    }, actorId);
+    await updateActor(page, actorId, { "system.skills.pilotGround": PILOT_GROUND, "system.fatigue.value": 1 });
     const sheetId = await openPcSheet(page, actorId);
     const panel = await openSkillsTab(page, sheetId);
     const row = skillsTable(panel).locator("tbody tr").filter({ hasText: "Pilot (Ground)" });
@@ -167,8 +186,9 @@ test.describe("Skills page", () => {
     await expect(descriptionControl).toHaveAttribute("data-identifier", "pilotGround");
     await expect(descriptionControl).toHaveAttribute("aria-label", "View Skill Description: Pilot (Ground)");
 
+    // INT 30 − 5 Fatigue + 10 training + 5 from the Trait.
     const rollButton = row.locator("button.simple-button");
-    await expect(rollButton).toHaveText("62");
+    await expect(rollButton).toHaveText("40");
     await expect(rollButton).toHaveAttribute("aria-label", "Roll Pilot (Ground)");
 
     const tooltip = page.locator("#tooltip");
@@ -177,8 +197,17 @@ test.describe("Skills page", () => {
     await expect(tooltip).toHaveClass(/active/, { timeout: 3000 });
     const labels = await tooltip.locator(".dos100-tooltip-row-label").allTextContents();
     const values = await tooltip.locator(".dos100-tooltip-row-value").allTextContents();
-    expect(labels).toEqual(["Agility", "Trained", "Pilot Specialty"]);
-    expect(values.map(Number)).toEqual([45, 10, 5]);
+    expect(labels).toEqual(["Intellect", "Fatigue", "+10", "Pilot Specialty"]);
+    expect(values.map(Number)).toEqual([30, -5, 10, 5]);
+
+    // Deactivating the Trait, then resting, update the target on the open
+    // sheet each time.
+    await page.evaluate(async (actorId) => {
+      await game.actors.get(actorId)!.items.getName("Pilot Specialty")!.update({ "system.active": false });
+    }, actorId);
+    await expect(rollButton).toHaveText("35");
+    await updateActor(page, actorId, { "system.fatigue.value": 0 });
+    await expect(rollButton).toHaveText("40");
   });
 
   test("the record key is a Skill's stable identity and is never duplicated inside the persisted Skill object", async ({

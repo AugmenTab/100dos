@@ -3,6 +3,7 @@
 // as an Item's own preparation leaves them.
 import type { ChangeData, ConditionalChangeData } from "../change.js";
 import type { CollectableItem } from "./collect.js";
+import type { MovementSource } from "./movement.js";
 
 type Grant = Partial<CollectableItem["grant"]>;
 
@@ -68,6 +69,19 @@ export function physicalView(id: string, type: string, options: PhysicalOptions 
 
 export const active = (id: string, type: string, options: ItemOptions = {}) =>
   view(id, type, { ...options, system: { active: true, ...options.system } });
+
+// An Actor's authored movement with only land, and no formulas.
+export function landOnly(): MovementSource {
+  const speed = () => ({ formula: "" });
+  return {
+    mode: "land",
+    base: { half: speed(), full: speed(), charge: speed(), run: speed(), sprint: null, jump: speed(), leap: speed(), climb: speed(), swim: { half: speed(), full: speed() } },
+    climb: null,
+    swim: null,
+    fly: null,
+    burrow: null,
+  };
+}
 
 // Counts how many times the source collection is walked.
 export function countingIterable<T>(items: readonly T[]): { iterable: Iterable<T>; walks: () => number; reads: () => number } {

@@ -3,34 +3,11 @@ import { resetFixtures } from "./support/fixtures.js";
 import { openPcSheet, rerenderPcSheet, resizePcSheet } from "./support/pc-sheet.js";
 import { type Page } from "@playwright/test";
 
-// carried (45) < felt (38)? No — felt (38) is lower than carried (45),
-// representing equipped Armor's Felt Weight discount. Each track's own
-// thresholds are chosen relative to this one shared felt to land at
-// specific, exactly-checkable band states (see .local/seed-test-pc.js,
-// which this mirrors): base fully exceeds every threshold (all 3 bands
-// 100%), fly lands partway through its first band only, swim lands at an
-// exact 72% through the third of its 4 bands.
-const ENCUMBRANCE = {
-  thresholds: {
-    base: {
-      carry: { value: 20, contributions: [] },
-      encumbered: { value: 28, contributions: [] },
-      heavy: { value: 35, contributions: [] },
-      lift: { value: 35, contributions: [{ label: "Base", value: 35 }] },
-      push: { value: 60, contributions: [] },
-    },
-    swim: {
-      carry: { value: 10, contributions: [] },
-      encumbered: { value: 20, contributions: [] },
-      heavy: { value: 45, contributions: [] },
-      maximum: { value: 70, contributions: [] },
-    },
-    fly: {
-      carry: { value: 80, contributions: [] },
-      encumbered: { value: 120, contributions: [] },
-    },
-  },
-};
+// A Race with STR 40 and TOU 40 gives Carry Weight 40, so the thresholds
+// are base 40/80/120, swim 20/30/36/40 and fly 20/30, all derived. One
+// 45 kg load feels like 38 kg: 95% through the base track's first band,
+// half-way through the swim track's last, and past both flight bands.
+const SWIM_OR_FLY = { half: { formula: "" }, full: { formula: "" }, charge: { formula: "" }, run: { formula: "" }, sprint: null };
 
 async function updateActor(page: Page, actorId: string, data: Record<string, unknown>): Promise<void> {
   await page.evaluate(
@@ -52,38 +29,43 @@ test("switching movement mode changes the active bar track — 3 base / 4 swim /
   fixtureLane,
 }) => {
   const { actorId } = await resetFixtures(page, fixtureLane);
-  // Felt Weight is derived from what the Actor carries: one 45 kg load
-  // that feels like 38.
   await page.evaluate(async (actorId) => {
+    const ids = ["str", "tou", "agi", "wfr", "wfm", "int", "per", "crg", "cha", "ldr"];
     await game.actors.get(actorId)!.createEmbeddedDocuments("Item", [
+      { name: "Human", type: "race", system: { active: true, baseCharacteristics: Object.fromEntries(ids.map((id) => [id, 40])), baseSize: "normal", bodyLocations: {} } },
       { name: "Load", type: "gear", system: { weight: { actual: { base: 45 }, felt: { base: 38 } } } },
     ]);
   }, actorId);
-  await updateActor(page, actorId, { "system.encumbrance.thresholds": ENCUMBRANCE.thresholds, "system.movement.mode": "land" });
+  await updateActor(page, actorId, { "system.movement.mode": "land" });
   const sheetId = await openPcSheet(page, actorId);
   const sheet = page.locator(`#${sheetId}`);
   await sheet.locator('[role="tab"][data-group="primary"][data-tab="inventory"]').click();
 
   const fills = bandFills(sheet);
   await expect(fills).toHaveCount(3);
-  for (const style of await fills.evaluateAll((els) => els.map((el) => el.getAttribute("style")))) {
-    expect(style).toContain("width: 100%");
-  }
-  await expect(sheet.locator(".pc-encumbrance-bar-label").first()).toContainText("Normal (20 kgs)");
+  expect(await fills.evaluateAll((els) => els.map((el) => el.getAttribute("style")))).toEqual(["width: 95%", "width: 0%", "width: 0%"]);
+  await expect(sheet.locator(".pc-encumbrance-bar-label").first()).toContainText("Normal (40 kgs)");
 
+  // Preferring a mode the Actor doesn't have shows land, and leaves the
+  // preference alone.
   await updateActor(page, actorId, { "system.movement.mode": "swim" });
+  await rerenderPcSheet(page, actorId);
+  await sheet.locator('[role="tab"][data-group="primary"][data-tab="inventory"]').click();
+  await expect(bandFills(sheet)).toHaveCount(3);
+
+  await updateActor(page, actorId, { "system.movement.swim": SWIM_OR_FLY, "system.movement.fly": SWIM_OR_FLY });
   await rerenderPcSheet(page, actorId);
   await sheet.locator('[role="tab"][data-group="primary"][data-tab="inventory"]').click();
   const swimFills = bandFills(sheet);
   await expect(swimFills).toHaveCount(4);
   const swimStyles = await swimFills.evaluateAll((els) => els.map((el) => el.getAttribute("style")));
-  expect(swimStyles).toEqual(["width: 100%", "width: 100%", "width: 72%", "width: 0%"]);
+  expect(swimStyles).toEqual(["width: 100%", "width: 100%", "width: 100%", "width: 50%"]);
   const swimLabels = await sheet.locator(".pc-encumbrance-bar-label").allTextContents();
   expect(swimLabels.map((l) => l.trim())).toEqual([
-    "Normal (10 kgs)",
-    "Encumbered (20 kgs)",
-    "Heavy (45 kgs)",
-    "Maximum Load (70 kgs)",
+    "Normal (20 kgs)",
+    "Encumbered (30 kgs)",
+    "Heavy (36 kgs)",
+    "Maximum Load (40 kgs)",
   ]);
 
   await updateActor(page, actorId, { "system.movement.mode": "fly" });
@@ -92,7 +74,7 @@ test("switching movement mode changes the active bar track — 3 base / 4 swim /
   const flyFills = bandFills(sheet);
   await expect(flyFills).toHaveCount(2);
   const flyStyles = await flyFills.evaluateAll((els) => els.map((el) => el.getAttribute("style")));
-  expect(flyStyles).toEqual(["width: 47.5%", "width: 0%"]);
+  expect(flyStyles).toEqual(["width: 100%", "width: 100%"]);
 });
 
 test("the Armor table's Add control creates a blank Armor, opens its sheet, and its Carried toggle persists", async ({

@@ -999,7 +999,52 @@
           "agilityModifier": "Agility modifier",
           "mythicAgility": "Mythic Agility",
           "twicePerception": "2 × Perception",
-          "twiceIntellectModifier": "2 × Intellect modifier"
+          "twiceIntellectModifier": "2 × Intellect modifier",
+          "halfStrength": "Strength ÷ 2",
+          "halfToughness": "Toughness ÷ 2",
+          "mythicStrengthCarry": "Mythic Strength (+10 Strength) ÷ 2",
+          "mythicToughnessCarry": "Mythic Toughness (+10 Toughness) ÷ 2",
+          "carry": "Carry Weight",
+          "twiceCarry": "2 × Carry Weight",
+          "thriceCarry": "3 × Carry Weight",
+          "fiveTimesCarry": "5 × Carry Weight",
+          "halfCarry": "½ × Carry Weight",
+          "threeQuartersCarry": "¾ × Carry Weight",
+          "ninetyPercentCarry": "90% of Carry Weight",
+          "load": {
+            "overEncumbered": "Over-encumbered",
+            "heavilyEncumbered": "Heavily encumbered (halved)",
+            "immobile": "Immobile"
+          },
+          "swimLoad": {
+            "light": "Swimming load (over ½)",
+            "moderate": "Swimming load (over ¾)",
+            "severe": "Swimming load (90% or more)",
+            "cannotSwim": "Too heavy to swim"
+          },
+          "flightLoad": {
+            "reduced": "Flight load (over ½, not doubled)",
+            "cannotFly": "Too heavy to fly"
+          },
+          "authoredFormula": "Formula",
+          "noAgility": "Agility 0",
+          "minimumMovement": "Minimum movement",
+          "scaledAgilityModifier": "{factor} × Agility modifier",
+          "scaledMythicAgility": "{factor} × Mythic Agility",
+          "quarterStrengthModifier": "Strength modifier ÷ 4",
+          "halfAgilityModifier": "Agility modifier ÷ 2",
+          "halfStrengthModifier": "Strength modifier ÷ 2",
+          "strengthModifier": "Strength modifier",
+          "halfOfFull": "Half of Full",
+          "flightDoubled": "2 × {source}",
+          "toughnessModifier": "Toughness modifier",
+          "mythicToughness": "Mythic Toughness",
+          "naturalArmor": "Natural Armor",
+          "attackBonus": "Attack Bonus",
+          "untrained": {
+            "basic": "Untrained (Basic)",
+            "advanced": "Untrained (Advanced)"
+          }
         }
       },
       "diagnostics": {
@@ -1038,7 +1083,8 @@
         "armorRegionUnmatched": "{item}'s region {detail} matches no Body Location; it protects nothing until assigned.",
         "armorRegionAmbiguous": "{item}'s region {detail} matches more than one Body Location; it protects nothing until assigned.",
         "armorAssignmentInvalid": "{item}'s region {detail} is assigned to a Body Location this character doesn't have; the assignment is ignored.",
-        "armorOverlap": "More than one worn Armor covers {target}; the highest rating of each type is used, without layering."
+        "armorOverlap": "More than one worn Armor covers {target}; the highest rating of each type is used, without layering.",
+        "invalidAttackBonus": "{item}'s Attack {target} has an Attack Bonus that can't be calculated ({detail}), so it has no Test target."
       }
     },
     "basic": {
@@ -1050,6 +1096,8 @@
     "damageResistance": {
       "label": "Damage Resistance",
       "empty": "This character has no hit locations defined. Select a Race or Soldier Type with hit locations or set them yourself on the Medical tab.",
+      "destroyed": "Destroyed: no Damage Resistance",
+      "overlap": "Overlapping Armor (highest used)",
       "categories": {
         "head": "Head",
         "torso": "Torso",

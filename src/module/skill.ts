@@ -1,5 +1,5 @@
 import { CHARACTERISTIC_IDS, type CharacteristicId } from "./characteristic.js";
-import { type Contributions, contributionsField } from "./contribution.js";
+import { type Contributions } from "./contribution.js";
 
 export type SkillDifficulty = "basic" | "advanced";
 export const SKILL_DIFFICULTIES: SkillDifficulty[] = ["basic", "advanced"];
@@ -28,23 +28,29 @@ export type ActorSkill = {
   training: SkillTraining;
   // The Actor's currently selected Characteristic for this Skill, and the
   // ordered set of Characteristics valid to select — two different fields
-  // for two different jobs. TODO: nothing here enforces `characteristic`
-  // is a member of `characteristics`; that's left to whatever populates a
-  // Skill (chargen/Item grant), not this wireframe.
+  // for two different jobs. A selection outside the allowed set stays
+  // editable but has no Test target (derivation/skills.ts).
   characteristic: CharacteristicId;
   characteristics: CharacteristicId[];
-  value: number;
   pinned: boolean;
   description: string;
   cost: SkillCost;
+  // Prepared, never stored: the Test target (null when the record is
+  // invalid or its Characteristic unavailable) and its breakdown
+  // (derivation/skills.ts).
+  value: number | null;
   contributions: Contributions;
 };
 
+// What a record stores.
+export type ActorSkillSource = Omit<ActorSkill, "value" | "contributions">;
+
 export type ActorSkills = Record<SkillIdentifier, ActorSkill>;
+export type ActorSkillsSource = Record<SkillIdentifier, ActorSkillSource>;
 
 // The definition fields an Actor Skill is stamped from or manually authored.
-// Actor-only fields (training, characteristic, value, pinned, contributions)
-// are not part of the definition.
+// Actor-only fields (training, characteristic, pinned) are not part of the
+// definition.
 export type ActorSkillDefinition = {
   name: string;
   difficulty: SkillDifficulty;
@@ -59,7 +65,7 @@ export type ActorSkillDefinition = {
 // Skill creation. Actor-only fields are initialized to their established
 // defaults. Arrays and cost are independent copies, not references to the
 // source definition.
-export function createActorSkillRecord(def: ActorSkillDefinition): ActorSkill {
+export function createActorSkillRecord(def: ActorSkillDefinition): ActorSkillSource {
   return {
     name: def.name,
     difficulty: def.difficulty,
@@ -69,9 +75,7 @@ export function createActorSkillRecord(def: ActorSkillDefinition): ActorSkill {
     cost: { ...def.cost },
     training: SKILL_TRAININGS[0],
     characteristic: def.characteristics[0] ?? CHARACTERISTIC_IDS[0],
-    value: 0,
     pinned: false,
-    contributions: [],
   };
 }
 
@@ -95,7 +99,6 @@ function actorSkillField(): foundry.data.fields.SchemaField {
       required: true,
       initial: [],
     }),
-    value: new NumberField({ required: true, initial: 0, integer: true }),
     pinned: new BooleanField({ required: true, initial: false }),
     description: new HTMLField({ required: true, initial: "" }),
     cost: new SchemaField({
@@ -103,7 +106,6 @@ function actorSkillField(): foundry.data.fields.SchemaField {
       plus10: new NumberField({ required: true, initial: 0, integer: true, min: 0 }),
       plus20: new NumberField({ required: true, initial: 0, integer: true, min: 0 }),
     }),
-    contributions: contributionsField(),
   });
 }
 

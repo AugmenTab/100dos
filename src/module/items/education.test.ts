@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { type EducationData, type EducationCost, type EducationSkill } from "./education.js";
 import {
-  type ActorEducation,
+  type ActorEducationSource as ActorEducation,
   type EducationDefinition,
   createActorEducationFromDefinition,
   educationTrainingDelta,
@@ -199,9 +199,9 @@ describe("createActorEducationFromDefinition", () => {
   it("actor-only fields initialize correctly", () => {
     const education = createActorEducationFromDefinition(baseDefinition);
     expect(education.training).toBe("plus5");
-    expect(education.value).toBe(0);
     expect(education.pinned).toBe(false);
-    expect(education.contributions).toEqual([]);
+    expect(education).not.toHaveProperty("value");
+    expect(education).not.toHaveProperty("contributions");
   });
 
   it("selected initializes from first characteristic when available", () => {

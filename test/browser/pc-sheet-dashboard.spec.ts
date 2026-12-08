@@ -29,9 +29,21 @@ const CHARACTERISTIC_IDS = ["str", "tou", "agi", "wfr", "wfm", "int", "per", "cr
 
 const HUMANOID_DR_LOCATIONS: DrLocationFixture[] = [
   { key: "head", type: "head", label: "Head", value: 8 },
-  { key: "torso", type: "torso", label: "Torso", value: 12 },
+  {
+    key: "torso",
+    type: "torso",
+    label: "Torso",
+    value: 16,
+    piercing: { value: 19, contributions: [{ label: "Toughness modifier", value: 5 }, { label: "Vest", value: 14 }] },
+    slashing: { value: 25, contributions: [{ label: "Toughness modifier", value: 5 }, { label: "Mail", value: 20 }] },
+    bludgeoning: { value: 16, contributions: [{ label: "Toughness modifier", value: 5 }, { label: "Vest", value: 11 }] },
+    armorSources: [
+      { itemId: "mail", regionId: "t", label: "Mail" },
+      { itemId: "vest", regionId: "t", label: "Vest" },
+    ],
+  },
   { key: "leftArm", type: "arm", label: "Left Arm", value: 9 },
-  { key: "rightArm", type: "arm", label: "Right Arm", value: 11, destroyed: true },
+  { key: "rightArm", type: "arm", label: "Right Arm", value: null, destroyed: true },
   { key: "leftLeg", type: "leg", label: "Left Leg", value: 9 },
   { key: "rightLeg", type: "leg", label: "Right Leg", value: 9 },
 ];
@@ -72,6 +84,18 @@ test("Dashboard renders identity, resources, Characteristics, DR, and dynamic co
   for (const loc of HUMANOID_DR_LOCATIONS) {
     await expect(page.locator(`[data-dr-location-id="${loc.key}"]`)).toBeVisible();
   }
+  // Universal shown; differentiated tracks each explained, overlap named.
+  const torso = page.locator('[data-dr-location-id="torso"]');
+  await expect(torso).toHaveText("16");
+  const torsoTooltip = await torso.getAttribute("data-tooltip-html");
+  for (const text of ["Piercing", "19", "Slashing", "25", "Bludgeoning", "Mail", "Vest", "Overlapping Armor (highest used)"]) expect(torsoTooltip).toContain(text);
+  // A destroyed location has no operational figure, and says why.
+  const destroyed = page.locator('[data-dr-location-id="rightArm"]');
+  await expect(destroyed).toHaveText("—");
+  await expect(destroyed).toHaveClass(/destroyed/);
+  expect(await destroyed.getAttribute("data-tooltip-html")).toContain("Destroyed: no Damage Resistance");
+  // A uniform location lists one breakdown, without per-type headers.
+  expect(await page.locator('[data-dr-location-id="head"]').getAttribute("data-tooltip-html")).not.toContain("Piercing");
 
   await expect(page.locator(".pc-dashboard-quick-use .pc-dashboard-empty-state")).toBeVisible();
   await expect(page.locator(".pc-dashboard-pinned-skills .pc-dashboard-empty-state")).toBeVisible();

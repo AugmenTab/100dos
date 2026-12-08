@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { PcSource } from "../actors/pc.js";
 import { CHARACTERISTIC_IDS, type CharacteristicsSource } from "../characteristic.js";
+import type { PcSystem } from "../actors/pc.js";
 import { notesFor } from "./conditional-notes.js";
-import { preparePc } from "./prepare-pc.js";
-import { active, note, physicalView } from "./test-items.js";
+import { preparePc, publishPc } from "./prepare-pc.js";
+import { active, landOnly, note, physicalView } from "./test-items.js";
 
 const source = (overrides: Partial<PcSource> = {}): PcSource => ({
   xp: { ledger: [] },
@@ -12,6 +13,11 @@ const source = (overrides: Partial<PcSource> = {}): PcSource => ({
   wounds: { value: 0, temp: 0, upgrades: 0 },
   fatigue: { value: 0 },
   luck: { value: 0, purchased: 0, burnt: 0 },
+  movement: landOnly(),
+  bodyState: {},
+  armorAssignments: {},
+  skills: {},
+  educations: {},
   ...overrides,
 });
 
@@ -19,7 +25,36 @@ const source = (overrides: Partial<PcSource> = {}): PcSource => ({
 // look only at the ledgers'.
 const ledgerDiagnostics = (diagnostics: { code: string }[]) => diagnostics.filter((d) => d.code.startsWith("ledger") || d.code === "xpTierUnavailable");
 
-const rifle =(id: string, magazineId: string, options = {}) =>
+describe("publishPc", () => {
+  it("writes derived fields beside the authored ones without touching them, the same on every run", () => {
+    const race = active("r", "race", {
+      system: {
+        baseCharacteristics: Object.fromEntries(CHARACTERISTIC_IDS.map((id) => [id, 40])),
+        baseMythicCharacteristics: null,
+        baseSize: "normal",
+        bodyLocations: { head: {} },
+        advances: Object.fromEntries(CHARACTERISTIC_IDS.map((id) => [id, 0])),
+      },
+    });
+    const authored = source({ wounds: { value: 99, temp: 0, upgrades: 0 }, movement: { ...landOnly(), mode: "swim" } });
+    authored.movement.base.jump.formula = "3";
+    const system = { ...structuredClone(authored), education: { value: 0 } } as unknown as PcSystem;
+    publishPc(system, preparePc({ items: [race], source: authored }));
+    const first = structuredClone(system);
+    publishPc(system, preparePc({ items: [race], source: authored }));
+
+    expect(system).toEqual(first);
+    expect(system.wounds).toMatchObject({ value: 99, max: 48 });
+    expect(system.movement.mode).toBe("swim");
+    expect(system.movement.effectiveMode).toBe("land");
+    expect(system.movement.base.jump).toMatchObject({ formula: "3", value: 3 });
+    expect(system.movement.base.full.value).toBe(8);
+    expect(system.encumbrance.thresholds?.base.carry.value).toBe(40);
+    expect(system.characteristics.str).toMatchObject({ creation: 0, value: 40, mod: { value: 4 } });
+  });
+});
+
+const rifle = (id: string, magazineId: string, options = {}) =>
   physicalView(id, "weapon", { ...options, system: { ammunition: { type: "detachable", families: ["A"], caliber: "5mm", magazineId } } });
 
 const magazine = (id: string, options = {}) =>

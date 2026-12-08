@@ -267,8 +267,8 @@
                     <span
                       {{#if this.destroyed}}class="destroyed"{{/if}}
                       data-dr-location-id="{{this.key}}"
-                      data-tooltip-html="{{contributionTooltipHtml this.label this.value this.contributions}}"
-                    >{{this.value}}</span>
+                      data-tooltip-html="{{drTooltipHtml this}}"
+                    >{{localizeNumber this.value}}</span>
                   {{/each}}
                 </span>
               </div>
@@ -293,11 +293,13 @@
               {{selectOptions movementModeOptions selected=actor.system.movement.mode}}
             </select>
           {{else}}
-            <span class="eyebrow-label">{{localize (concat "DOS100.movement.modes." actor.system.movement.mode)}}</span>
+            <span class="eyebrow-label">{{localize (concat "DOS100.movement.modes." actor.system.movement.effectiveMode)}}</span>
           {{/if}}
         </h3>
         <div>
-          {{#if (eq actor.system.movement.mode "land")}}
+          {{!-- effectiveMode: the stored preference when the Actor has that
+               mode, otherwise land (see derivation/movement.ts). --}}
+          {{#if (eq actor.system.movement.effectiveMode "land")}}
             <div>
               <span class="eyebrow-label">{{localize "DOS100.movement.speed"}}</span>
               <span>
@@ -331,14 +333,14 @@
               <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.movement.swim") (localizeNumber actor.system.movement.base.swim.full.value) actor.system.movement.base.swim.full.contributions}}">{{localizeNumber actor.system.movement.base.swim.full.value}}</span>
             </div>
           {{else}}
-            {{#with (lookup actor.system.movement actor.system.movement.mode) as |current|}}
+            {{#with (lookup actor.system.movement actor.system.movement.effectiveMode) as |current|}}
               <div>
                 <span class="eyebrow-label">{{localize "DOS100.movement.speed"}}</span>
                 <span>
                   <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.movement.half") (localizeNumber current.half.value) current.half.contributions}}">{{localizeNumber current.half.value}}</span>
                   <span>/</span>
                   <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.movement.full") (localizeNumber current.full.value) current.full.contributions}}">{{localizeNumber current.full.value}}</span>
-                  {{#unless (eq @root.actor.system.movement.mode "burrow")}}
+                  {{#unless (eq @root.actor.system.movement.effectiveMode "burrow")}}
                     <span>/</span>
                     <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.movement.charge") (localizeNumber current.charge.value) current.charge.contributions}}">{{localizeNumber current.charge.value}}</span>
                     <span>/</span>
