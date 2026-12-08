@@ -985,7 +985,7 @@ CU1). Stored are only current values and purchases: Wounds `value`,
 | Fatigue max | 2 × TOU mod (p.40) | `fatigue` |
 | Fatigue penalty | −5 per current level, a Test modifier | — |
 | Luck max | 6 + purchases (only seven count; more is diagnosed) − burnt (pp.39, 50–51) | `luck` |
-| Initiative | AGI mod + half a positive Mythic AGI (at least 1; nothing for 0 or absent) + the Fatigue penalty (provisional, shown as its own Contribution, for review) | `initiative` |
+| Initiative | AGI mod + half a positive Mythic AGI (at least 1; nothing for 0 or absent) + the Fatigue penalty (shown as its own Contribution) | `initiative` |
 | Perceptive Range | 2 × PER metres (pp.8, 26) | `perceptiveRange` |
 | Education limit | 2 × INT mod (p.105) | `educationLimit` |
 

@@ -17,7 +17,7 @@ import type { DerivationLabels } from "./labels.js";
 //   Luck max     6 + purchases (at most 7, so 13) − burnt (pp.39, 50–51),
 //                then `luck` Changes
 //   Initiative   AGI mod + half of a positive Mythic AGI (minimum 1) +
-//                the Fatigue penalty (provisional, see below), then
+//                the Fatigue penalty (an Initiative Test is a Test), then
 //                `initiative` Changes; the modifier only, never a roll
 //   Perceptive Range  2 × PER metres (pp.8, 26), then `perceptiveRange`
 //   Education limit   2 × INT mod (p.105), then `educationLimit`
@@ -145,8 +145,7 @@ export function prepareResources(
     const contributions: Contribution[] = [{ label: term("agilityModifier"), value: agiMod }];
     const bonus = mythicInitiativeBonus(mythic.agi?.value ?? null);
     if (bonus !== 0) contributions.push({ label: term("mythicAgility"), value: bonus });
-    // Provisional: Fatigue's all-Test penalty also lowers Initiative, as
-    // the previous implementation did. Shown separately for review.
+    // Fatigue's all-Test penalty also lowers Initiative (owner ruling).
     contributions.push(...fatigue.contributions);
     const value = contributions.reduce((sum, entry) => sum + entry.value, 0);
     initiative = maximum(apply({ value, contributions }, ["initiative"]));
