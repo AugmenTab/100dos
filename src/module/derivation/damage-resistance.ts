@@ -40,9 +40,10 @@ import type { DerivationLabels } from "./labels.js";
 //
 // Natural Armor (p.87): one rating for every location and damage
 // type, from `naturalArmor` Changes (typically on a Race or Trait), whole
-// and never below 0. A location with worn Armor gets half of it, rounded
-// down; one without gets all of it. Halving it for headshots belongs to
-// damage execution, not here.
+// and never below 0. Where worn Armor gives the damage type a rating above
+// 0, it is halved, rounded down; where Items give that type 0 (no Armor,
+// or Armor rated 0), it counts in full. Halving it for headshots belongs
+// to damage execution, not here.
 
 
 export type DrTrack = { value: number | null; contributions: Contribution[] };
@@ -160,8 +161,9 @@ export function prepareDamageResistance(
       if (mythicTou !== null && mythicTou !== 0) contributions.push({ label: labels.term("mythicToughness"), value: mythicTou });
       const best = armor.reduce<Candidate | null>((top, entry) => (top === null || entry.rating[type] > top.rating[type] ? entry : top), null);
       if (best && best.rating[type] !== 0) contributions.push({ label: best.label, value: best.rating[type] });
-      const natural = armor.length > 0 ? Math.floor(naturalArmor / 2) : naturalArmor;
-      if (natural !== 0) contributions.push({ label: labels.term(armor.length > 0 ? "naturalArmorHalved" : "naturalArmor"), value: natural });
+      const armored = (best?.rating[type] ?? 0) > 0;
+      const natural = armored ? Math.floor(naturalArmor / 2) : naturalArmor;
+      if (natural !== 0) contributions.push({ label: labels.term(armored ? "naturalArmorHalved" : "naturalArmor"), value: natural });
       const base = contributions.reduce((sum, entry) => sum + entry.value, 0);
       // The same Changes apply to all three tracks: report their formula
       // failures once, from the first.

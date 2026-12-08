@@ -1048,11 +1048,12 @@ speed; every speed's value is derived.
   mod ÷ 2 and STR mod ÷ 2. Fractions are kept.
 - **Climbing on land** is the land Half Move.
 - **Swimming on land** has Full = STR mod, without Mythic STR, and Half
-  = Full ÷ 2 (an alpha convention). The swim band's speed penalty comes
-  off Full first.
+  = Full ÷ 2, rounded down. The swim band's speed penalty comes off Full
+  first.
 - **Alternate modes** use an authored formula as their baseline.
-  Without one, flight is twice the land baseline (p.87); the other modes
-  stay unresolved (null) rather than guessed.
+  Without one, flight is twice the land baseline (p.87), climb and
+  burrow are the land baseline, and a swim mode stays unresolved (null)
+  rather than guessed. Sprint never has a baseline.
 
 Every speed goes baseline → Changes (`allSpeeds`, then the mode's
 all-speeds key, then the speed's own key) → load restrictions. A `set` that
@@ -1090,7 +1091,8 @@ For each Body Location of the resolved anatomy, and each damage type
   overlap is diagnosed and named in the tooltip.
 - **Natural Armor** (p.87) is one rating for every location and damage
   type, from `naturalArmor` Changes (typically on a Race or Trait), whole
-  and never below 0. A location with worn Armor gets half, rounded down.
+  and never below 0. Where worn Armor rates a damage type above 0 it is
+  halved, rounded down; where Items rate that type 0 it counts in full.
   Halving it for headshots is left to damage execution.
 
 **Test targets** (`derivation/skills.ts`, Mythic pp.90, 105). These are

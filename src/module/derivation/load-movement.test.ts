@@ -91,7 +91,7 @@ describe("movement", () => {
     expect(movement.base.jump.value).toBe(1.25);
     expect(movement.base.leap.value).toBe(2.5);
     expect(movement.base.climb.value).toBe(5);
-    expect(movement.base.swim).toMatchObject({ full: { value: 5 }, half: { value: 2.5 } });
+    expect(movement.base.swim).toMatchObject({ full: { value: 5 }, half: { value: 2 } });
   });
 
   it("distinguishes a zero modifier from zero Agility", () => {
@@ -107,7 +107,7 @@ describe("movement", () => {
   });
 
   it("takes the swim band's speed penalty off Full before Half, and stops swimming over capacity", () => {
-    expect(prepare([race({ str: 50, tou: 50 })], 40).movement.base.swim).toMatchObject({ full: { value: 3 }, half: { value: 1.5 } });
+    expect(prepare([race({ str: 50, tou: 50 })], 40).movement.base.swim).toMatchObject({ full: { value: 3 }, half: { value: 1 } });
     expect(prepare([race({ str: 50, tou: 50 })], 51).movement.base.swim.full.value).toBe(0);
   });
 
@@ -125,11 +125,18 @@ describe("movement", () => {
     expect(prepare([race({ agi: 40, str: 40, tou: 40 })], 0, flyer).load.thresholds?.fly?.encumbered.value).toBe(30);
   });
 
-  it("uses an authored formula as a mode's baseline and leaves a mode without one unresolved", () => {
+  it("uses an authored formula as a mode's baseline, else land for climb and burrow, and leaves swim unresolved", () => {
     const climber = prepare([race({ agi: 40 })], 0, withModes({ climb: mode("@agi.mod") }));
     expect(climber.movement.climb?.full.value).toBe(4);
-    const unknown = prepare([race({ agi: 40 })], 0, withModes({ burrow: { half: { formula: "" }, full: { formula: "" } } }));
-    expect(unknown.movement.burrow?.half.value).toBeNull();
+    const items = [race({ agi: 40, str: 30, tou: 30 })];
+    const plain = withModes({ climb: mode(), burrow: { half: { formula: "" }, full: { formula: "" } }, swim: mode() });
+    const { movement, codes } = prepare(items, 0, plain);
+    expect([movement.climb?.half.value, movement.climb?.full.value, movement.climb?.charge.value, movement.climb?.run.value]).toEqual([4, 8, 12, 24]);
+    expect([movement.burrow?.half.value, movement.burrow?.full.value]).toEqual([4, 8]);
+    expect(movement.swim?.full.value).toBeNull();
+    expect(codes.filter((code) => code === "unavailableInput")).toHaveLength(4);
+    // Load restricts them like land, once.
+    expect(prepare(items, 60, plain).movement.burrow?.full.value).toBe(4);
   });
 
   it("shows land when the preferred mode isn't available, without changing the preference", () => {

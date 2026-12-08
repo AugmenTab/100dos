@@ -18,13 +18,13 @@ import type { LoadStage } from "./load.js";
 // Sprint has no baseline; it exists only where authored.
 // Jump STR mod ÷ 4 m; leap the greater of AGI mod ÷ 2 and STR mod ÷ 2 m;
 // fractions kept. Climbing (land) is the land Half Move. Swimming (land)
-// Full is STR mod, without Mythic STR; Half is half of Full (an alpha
-// presentation convention).
+// Full is STR mod, without Mythic STR; Half is Full ÷ 2, rounded down.
 //
 // An alternate mode (climb, swim, fly, burrow) exists only where authored.
 // A speed's authored formula, when given, replaces its rule baseline.
-// Flight without a formula is twice the land baseline (p.87); other modes
-// without one are unresolved, never guessed.
+// Without one: flight is twice the land baseline (p.87); climb and burrow
+// are the land baseline; a swim mode is unresolved, never guessed. Sprint
+// never has a baseline.
 //
 // Order for every speed: baseline → Changes (allSpeeds, then the mode's
 // all-speeds key, then the speed's own key, applied together) → load
@@ -175,8 +175,9 @@ export function prepareMovement(source: MovementSource, stage: CharacteristicSta
   const strMod = characteristics.str.mod.value;
   const mythicAgi = mythic.agi?.value ?? 0;
 
-  // Land rule baselines, before any Change or restriction; flight doubles
-  // these, so a land Change or load halving is never applied twice.
+  // Land rule baselines, before any Change or restriction; climb, burrow
+  // and flight build on these, so a land Change or load halving is never
+  // applied twice.
   const landRule = (key: Exclude<SpeedKey, "sprint">): Statistic | null => {
     if (agiValue === null || agiMod === null) return null;
     if (agiValue === 0) return { value: 0, contributions: [{ label: term("noAgility"), value: 0 }] };
@@ -219,20 +220,21 @@ export function prepareMovement(source: MovementSource, stage: CharacteristicSta
     full: swimFull,
     half: swimFull.value === null
       ? { value: null, contributions: [] }
-      : { value: tidy(swimFull.value / 2), contributions: [{ label: term("halfOfFull"), value: tidy(swimFull.value / 2) }] },
+      : { value: Math.floor(swimFull.value / 2), contributions: [{ label: term("halfOfFull"), value: Math.floor(swimFull.value / 2) }] },
   };
 
   const mode = (key: "climb" | "swim" | "fly", modeSource: ModeSource | null, restriction: Restriction): ModeSpeeds | null => {
     if (!modeSource) return null;
     const targets = (speedKey: SpeedKey) => ["allSpeeds", MODE_ALL[key], `${MODE_PREFIX[key]}${capitalize(speedKey)}`];
     const rule = (speedKey: Exclude<SpeedKey, "sprint">): Statistic | null => {
-      if (key !== "fly") return null;
+      if (key === "swim") return null;
       const land = landRule(speedKey);
-      return land && { value: 2 * land.value, contributions: land.contributions.map((entry) => ({ label: term("flightDoubled", { source: entry.label }), value: 2 * entry.value })) };
+      if (key === "climb" || !land) return land;
+      return { value: 2 * land.value, contributions: land.contributions.map((entry) => ({ label: term("flightDoubled", { source: entry.label }), value: 2 * entry.value })) };
     };
     const one = (speedKey: Exclude<SpeedKey, "sprint">) => {
       const result = speed(rule(speedKey), modeSource[speedKey], targets(speedKey), restriction, context);
-      if (result.value === null && key !== "fly") diagnostics.push({ code: "unavailableInput", target: targets(speedKey).at(-1)!, detail: "formula" });
+      if (result.value === null && key === "swim") diagnostics.push({ code: "unavailableInput", target: targets(speedKey).at(-1)!, detail: "formula" });
       return result;
     };
     return {
@@ -246,8 +248,8 @@ export function prepareMovement(source: MovementSource, stage: CharacteristicSta
 
   const burrow = source.burrow
     ? {
-        half: speed(null, source.burrow.half, ["allSpeeds", MODE_ALL.burrow, "burrowHalf"], "land", context),
-        full: speed(null, source.burrow.full, ["allSpeeds", MODE_ALL.burrow, "burrowFull"], "land", context),
+        half: speed(landRule("half"), source.burrow.half, ["allSpeeds", MODE_ALL.burrow, "burrowHalf"], "land", context),
+        full: speed(landRule("full"), source.burrow.full, ["allSpeeds", MODE_ALL.burrow, "burrowFull"], "land", context),
       }
     : null;
 
