@@ -342,14 +342,18 @@ should be derived, with no derivation anywhere in `src/`.
 
 ### Characteristics and tests
 
-- **Characteristic `value`.** Should combine `base`, `advancement`, `temp`
-  and Change contributions. **`mod`** should be the tens digit (rules
-  reference).
+- ~~**Characteristic `value` and `mod`.**~~ Derived from composition,
+  creation points, advances, `temp` and Changes (Phase 07). The authored
+  `creation` and `advances` fields exist, but no page edits them yet:
+  the owner will design that page (likely Record → Basics).
 - **Skill `value`.** The test target: the governing Characteristic plus the
   training bonus, with untrained penalties of −20 Basic or −40 Advanced.
 - **Education `value`**, and the aggregate `education.value/max` (the TODO
   says the relationship to purchased Educations is undefined).
-- **Mythic Characteristics.** Stored only.
+- ~~**Mythic Characteristics.**~~ Derived per axis from composition; null
+  means absent.
+- **Calculation notices.** `actor.derivation.diagnostics` has no sheet
+  presentation yet; that waits on the owner's page design.
 
 ### Resources
 

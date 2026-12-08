@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PcSource } from "../actors/pc.js";
+import { CHARACTERISTIC_IDS, type CharacteristicsSource } from "../characteristic.js";
 import { notesFor } from "./conditional-notes.js";
 import { preparePc } from "./prepare-pc.js";
 import { active, note, physicalView } from "./test-items.js";
@@ -7,10 +8,15 @@ import { active, note, physicalView } from "./test-items.js";
 const source = (overrides: Partial<PcSource> = {}): PcSource => ({
   xp: { ledger: [] },
   finances: { ledger: [] },
+  characteristics: Object.fromEntries(CHARACTERISTIC_IDS.map((id) => [id, { creation: 0, advances: 0, temp: 0 }])) as CharacteristicsSource,
   ...overrides,
 });
 
-const rifle = (id: string, magazineId: string, options = {}) =>
+// An Item-less Actor also reports its missing composition; these tests
+// look only at the ledgers'.
+const ledgerDiagnostics = (diagnostics: { code: string }[]) => diagnostics.filter((d) => d.code.startsWith("ledger") || d.code === "xpTierUnavailable");
+
+const rifle =(id: string, magazineId: string, options = {}) =>
   physicalView(id, "weapon", { ...options, system: { ammunition: { type: "detachable", families: ["A"], caliber: "5mm", magazineId } } });
 
 const magazine = (id: string, options = {}) =>
@@ -37,13 +43,13 @@ describe("preparePc: ledgers", () => {
     });
     expect(result.xp).toEqual({ earned: 1500, spent: 200, available: 1300, tier: 2 });
     expect(result.finances).toEqual({ received: 90, spent: 0, available: 90, carried: 0 });
-    expect(result.diagnostics).toEqual([]);
+    expect(ledgerDiagnostics(result.diagnostics)).toEqual([]);
   });
 
   it("reports ledger rows that look wrong without reinterpreting them", () => {
     const result = preparePc({ items: [], source: source({ xp: { ledger: [{ id: "neg", type: "reward", value: -5, description: "", recordedBy: null, worldTime: null, realTime: 0 }] } }) });
     expect(result.xp.earned).toBe(-5);
-    expect(result.diagnostics).toEqual([{ code: "ledgerRowNegative", target: "xp", detail: "neg" }]);
+    expect(ledgerDiagnostics(result.diagnostics)).toEqual([{ code: "ledgerRowNegative", target: "xp", detail: "neg" }]);
   });
 });
 

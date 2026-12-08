@@ -103,6 +103,29 @@ test("all ten Characteristics render in order with accessible names and editable
   expect(new Set(boxes).size).toBe(1);
 });
 
+test("an unavailable Characteristic reads as a dash that says why, and an absent Mythic axis is a dash, not +0", async ({ page }) => {
+  const characteristics = Object.fromEntries(
+    CHARACTERISTIC_IDS.map((id) => [id, { value: id === "str" ? null : 40, temp: 0, advancement: 0, contributions: [] }]),
+  );
+  const context = buildDashboardContext({
+    actor: {
+      system: {
+        characteristics,
+        mythicCharacteristics: { str: { value: 0, contributions: [] }, tou: null, agi: { value: 2, contributions: [] } },
+      },
+    },
+  } as Parameters<typeof buildDashboardContext>[0]);
+  await page.setContent(renderPage("actors/pc/dashboard.hbs", context, { wrapperClass: "pc-sheet-body" }));
+
+  const str = page.locator('[data-characteristic-id="str"] button');
+  await expect(str).toHaveText("—");
+  await expect(str).toHaveAttribute("data-tooltip", /Base Characteristics/);
+  await expect(page.locator('[data-characteristic-id="tou"] button')).toHaveText("40");
+
+  const mythic = page.getByRole("group", { name: "Mythic", exact: true });
+  await expect(mythic.locator("> div > div > span:last-child")).toHaveText(["+0", "—", "+2"]);
+});
+
 test("Movement speeds accept decimal values, stored at full precision but displayed rounded to 2 places without padding whole numbers", async ({
   page,
 }) => {

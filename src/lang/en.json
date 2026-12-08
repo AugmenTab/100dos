@@ -971,6 +971,22 @@
       "label": "Calculation Notices",
       "unavailable": "Unavailable",
       "unavailableHint": "Can't be calculated: {reason}",
+      "noNotices": "Everything could be calculated.",
+      "contribution": {
+        "set": "{source} (set)",
+        "rounding": "Rounding",
+        "minimum": "Limit",
+        "base": "{source} (Base)",
+        "creation": "Creation Points",
+        "advances": "{source} (Advances)",
+        "personalAdvances": "Purchased Advances",
+        "advanceCap": "Advancement cap",
+        "temporary": "Temporary",
+        "naturalModifier": "Natural modifier",
+        "sizeStep": "{source} (Size)",
+        "sizeBaseline": "Size",
+        "terms": {}
+      },
       "diagnostics": {
         "compositionConflict": "{item} is one of several active of its kind ({target}); none is used until only one is selected.",
         "grantCycle": "{item} is part of a loop of granted Items, so it doesn't contribute.",

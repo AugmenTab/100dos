@@ -340,13 +340,11 @@ export class PcActorSheet extends Dos100ActorSheet {
   }
 
   // Render context, not persisted data: whether the Mythic Characteristics
-  // table should be shown at all. system.mythicCharacteristics is nullable
-  // (no Mythic Awakening yet); even once populated, a PC could still have all
-  // three at 0, which should read the same as not having the table.
+  // table should be shown at all: whenever the character has any Mythic
+  // Characteristic, even at 0 (a real value). Absent axes (null) read as a
+  // dash in the table, never as a phantom +0.
   private hasMythicCharacteristics(): boolean {
-    const mythic = this.system.mythicCharacteristics;
-    if (mythic === null) return false;
-    return mythic.str.value > 0 || mythic.tou.value > 0 || mythic.agi.value > 0;
+    return Object.values(this.system.mythicCharacteristics).some((axis) => axis !== null);
   }
 
   // Render context, not persisted data: pinned Actor Skills, alphabetized —

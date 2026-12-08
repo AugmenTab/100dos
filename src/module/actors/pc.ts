@@ -1,5 +1,6 @@
-import { type Characteristics } from "../characteristic.js";
+import { type Characteristics, type CharacteristicsSource } from "../characteristic.js";
 import { type MythicCharacteristics } from "../mythic-characteristic.js";
+import { type ActorSize } from "../size.js";
 import { type Initiative } from "../initiative.js";
 import { type Luck } from "../luck.js";
 import { type Wounds } from "../wounds.js";
@@ -14,7 +15,6 @@ import { type Basic } from "../basic.js";
 import { type ActorSkills } from "../skill.js";
 import { type ActorEducations, type EducationRecord } from "../education.js";
 import { characteristicsField } from "../characteristic.js";
-import { mythicCharacteristicsField } from "../mythic-characteristic.js";
 import { initiativeField } from "../initiative.js";
 import { luckField } from "../luck.js";
 import { woundsField } from "../wounds.js";
@@ -34,6 +34,7 @@ import { educationField, educationsField } from "../education.js";
 export type PcSource = {
   xp: ExperienceLedgerSource;
   finances: FinancesSource;
+  characteristics: CharacteristicsSource;
 };
 
 // The prepared shape of a PC's `actor.system`: the stored fields of
@@ -46,7 +47,8 @@ export type PcSystem = {
   biography: string;
   notes: string;
   characteristics: Characteristics;
-  mythicCharacteristics: MythicCharacteristics | null;
+  mythicCharacteristics: MythicCharacteristics;
+  size: ActorSize;
   initiative: Initiative;
   luck: Luck;
   wounds: Wounds;
@@ -72,10 +74,12 @@ export class PcDataModel extends foundry.abstract.TypeDataModel {
       basic: basicField(),
       biography: new HTMLField({ required: true, initial: "" }),
       notes: new HTMLField({ required: true, initial: "" }),
-      // TODO: all fields below are unrelated placeholders (defaults 0/[])
-      // until a calculation system derives them from real game rules.
+      // Authored creation allocation, personal advances and temporary
+      // adjustment; values, modifiers, Mythic Characteristics and Size are
+      // derived (derivation/characteristics.ts).
       characteristics: characteristicsField(),
-      mythicCharacteristics: mythicCharacteristicsField(),
+      // TODO: the fields below are placeholders (defaults 0/[]) until
+      // their derivation stages replace them.
       initiative: initiativeField(),
       luck: luckField(),
       wounds: woundsField(),

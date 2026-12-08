@@ -1,15 +1,37 @@
-import { type Contributions, contributionsField } from "./contribution.js";
+// advances.ts imports CHARACTERISTIC_IDS from here; the limits are only
+// read when a schema is built, after both modules have loaded.
+import { MAX_ADVANCE, MIN_ADVANCE } from "./advances.js";
+import { type Contributions } from "./contribution.js";
+
+// What a player authors for one Characteristic. Everything else about it is
+// derived (see derivation/characteristics.ts).
+//   creation  the points allocated at character creation (no budget is
+//             enforced: the GM checks the allowance)
+//   advances  the character's own purchased Advancements, 0–5
+//   temp      a signed temporary adjustment
+export type CharacteristicSource = {
+  creation: number;
+  advances: number;
+  temp: number;
+};
 
 export type CharacteristicModifier = {
-  value: number;
+  // Null when the Characteristic itself is unavailable.
+  value: number | null;
   contributions: Contributions;
 };
 
-export type Characteristic = {
-  base: number;
-  temp: number;
-  value: number;
+// A prepared Characteristic: the authored fields plus what preparation
+// derives. `value` is null when no Race or Soldier Type supplies Base
+// Characteristics: an incomplete character, not a row of zeroes.
+export type Characteristic = CharacteristicSource & {
+  base: number | null;
+  // The applied Advancement count (0–5) from every source, and whether
+  // the sources together reach the cap (a further personal advance would
+  // be wasted).
   advancement: number;
+  advancesAtCap: boolean;
+  value: number | null;
   contributions: Contributions;
   mod: CharacteristicModifier;
 };
@@ -52,18 +74,16 @@ export function isCharacteristicId(value: string): value is CharacteristicId {
   return (CHARACTERISTIC_IDS as string[]).includes(value);
 }
 
+export type CharacteristicsSource = Record<CharacteristicId, CharacteristicSource>;
+
+// Only the authored fields are stored. Prepared fields stored by older
+// development builds are dropped on load and never read.
 function characteristicField(): foundry.data.fields.SchemaField {
   const { SchemaField, NumberField } = foundry.data.fields;
   return new SchemaField({
-    base: new NumberField({ required: true, initial: 0, integer: true }),
+    creation: new NumberField({ required: true, initial: 0, integer: true, min: 0 }),
+    advances: new NumberField({ required: true, initial: 0, integer: true, min: MIN_ADVANCE, max: MAX_ADVANCE }),
     temp: new NumberField({ required: true, initial: 0, integer: true }),
-    value: new NumberField({ required: true, initial: 0, integer: true }),
-    advancement: new NumberField({ required: true, initial: 0, integer: true }),
-    contributions: contributionsField(),
-    mod: new SchemaField({
-      value: new NumberField({ required: true, initial: 0, integer: true }),
-      contributions: contributionsField(),
-    }),
   });
 }
 

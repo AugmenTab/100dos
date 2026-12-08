@@ -126,7 +126,8 @@ export function buildDashboardContext(overrides: DashboardContextOverrides = {})
       buildCompositionSelector("race", overrides.races),
       buildCompositionSelector("soldierType", overrides.soldierTypes),
     ],
-    hasMythicCharacteristics: Object.keys(overrides.actor?.system?.mythicCharacteristics ?? {}).length > 0,
+    // Mirrors PcSheet#hasMythicCharacteristics: any axis present, even at 0.
+    hasMythicCharacteristics: Object.values(overrides.actor?.system?.mythicCharacteristics ?? {}).some((axis) => axis !== null),
     drCategories: overrides.drCategories ?? [],
     hasAlternateMovementModes: false,
     movementModeOptions: [],

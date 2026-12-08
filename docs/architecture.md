@@ -811,6 +811,8 @@ prepared shape sheets read.
 **Stages.** Each stage reads only what earlier stages produced:
 1. *Collection* (`derivation/collect.ts`): one walk of the owned Items.
 2. *Independent*: ledgers, physical accounting, Conditional Notes.
+3. *Composition*: the Race, Soldier Type and Template profile.
+4. *Characteristics*: values, modifiers, Mythic, Size and reach.
 
 **Collection.** `collectActorItems` walks the Item collection once
 (an instrumentation test counts it), then resolves relationships from what
@@ -882,9 +884,91 @@ keys, in key order, once per owning Item and Change (two Items with the
 same text are two notes). A future Test keeps its notes as an immutable
 snapshot on its chat message.
 
+**Composition** (`derivation/composition.ts`). Base Characteristics, Size
+and Body Locations resolve whole: from the selected Race if it supplies
+them, otherwise from the selected Soldier Type. Two anatomies are never
+merged, and an empty Race anatomy counts as absent. Each Mythic
+Characteristic resolves separately, Race first; zero is a value and null
+is absence. Advances come from the selected Race, the selected Soldier
+Type and every active Template, whichever of them supplies the base. A
+property no Item supplies is null and diagnosed. It is never a profile of
+zeroes or an assumed humanoid.
+
+**Body Location identity.** The anatomy in play is identified by its
+source Item's id together with each location's author-entered identifier.
+Per-Actor medical state (Phase 10) is keyed by both, so switching away
+from a Race and back restores its limbs, and a different anatomy never
+inherits another's destroyed locations. A `drLocation:<id>` Change names
+a location identifier in the resolved anatomy. If the anatomy has no such
+location, the Change is diagnosed and ignored.
+
+**Characteristics** (`derivation/characteristics.ts`). Stored per
+Characteristic are `creation` (points allocated at creation; no budget is
+enforced), `advances` (the character's own purchased Advancements, 0–5)
+and `temp` (a signed temporary adjustment). Everything else is derived:
+
+    value = max(0, base + creation + 5 × clamp(0, 5, Σ advances) + temp
+                    + Characteristic Changes)
+    mod   = floor(value / 10) + modifier Changes
+
+`Σ advances` adds the counts from the composition's sources and the
+character's own. The cap is shown as its own Contribution, and no source
+is altered. `advancesAtCap` tells a future purchase control that a further
+advance would be wasted. There is no upper bound on a value. With no Base
+Characteristics, `value` and `mod` are null (the Dashboard shows a dash),
+not zero. Mythic values are prepared separately and never folded into
+ordinary modifiers.
+
+**Size and reach.** Size starts from the composition. `size` Changes are
+add-only category steps, clamped to the scale (Mini to Vast); a `set` is
+diagnosed. Unscalable can't step. Reach starts from Mythic p.8's table
+(Mini 0, Small and Normal 1, Large 2, Huge and Hulking 3, Giant and
+Immense 4, Massive 5, Great 6, Monumental 7, Colossal 10, Vast 25), then
+`reach` Changes apply. Unscalable has no baseline: reach stays null unless
+a `set` Change supplies it. Both are published as `system.size`.
+
+**Formulas** (`derivation/formula.ts`). Change formulas are evaluated by
+a restricted recursive-descent parser, not a roll engine, `eval` or
+`Function`. The grammar:
+
+    sum     := product (("+" | "-") product)*
+    product := unary (("*" | "/") unary)*
+    unary   := ("+" | "-") unary | number | reference | "(" sum ")"
+
+A reference is one of `@<id>.base`, `@<id>.value` or `@<id>.mod` for each
+of the ten Characteristics, or `@mythic.str|tou|agi`. Each stage exposes
+only values resolved before it:
+- Characteristic Changes see every `.base` (base + creation + advances)
+  and the Mythic values.
+- Modifier Changes also see every `.value`.
+- Size and reach see every value and modifier.
+
+A reference to something unresolved, unknown or absent, a syntax error,
+division by zero, or a non-finite result is diagnosed with the owning
+Item and Change. That Change then contributes nothing. There is no
+fallback to zero or to a stale value. Dice and Action cost formulas are
+untouched.
+
+**Applying Changes** (`derivation/changes.ts`):
+- Changes apply in the order of owning Item id, then Change id.
+- One `set`, or several sets that agree, replaces the stage's baseline.
+  Sets that disagree are all diagnosed and none applies.
+- Adds are then summed.
+- Whole-number statistics round down once, at the end, and then take
+  their minimum.
+- A set, the rounding and the minimum each appear as their own
+  Contribution, so a breakdown always sums to its value.
+- `changesFor(index, targets)` gathers several selector keys' Changes once
+  each, so overlapping selectors never double-count.
+
+Targets that no stage consumes yet are kept in
+`actor.derivation.pendingTargets`, never dropped.
+
 **Context API.** `actor.derivation` (type `PcDerivation`) holds
 `collection`, `containment`, `physical`, `xp`, `finances`,
-`conditionalNotes` and `diagnostics`, and grows with each later stage.
+`conditionalNotes`, `composition`, `characteristics` (with the formula
+`scope` later stages extend), `pendingTargets` and `diagnostics`, and
+grows with each later stage.
 Sheets, macros and future Tests read it instead of re-deriving or
 re-scanning Items.
 

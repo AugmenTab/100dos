@@ -34,61 +34,70 @@ async function updateActor(page: Page, actorId: string, data: Record<string, unk
   );
 }
 
-test("the contribution tooltip presents stored Contributions in order with correctly signed values, and still appears (empty) when the collection is empty", async ({
+test("Characteristics derive from composition, creation, advances, temp and Changes, explain themselves in order, and read as unavailable without a profile", async ({
   foundryPage: page,
   fixtureLane,
 }) => {
   const { actorId } = await resetFixtures(page, fixtureLane);
-  await updateActor(page, actorId, {
-    "system.characteristics.str.value": 63,
-    "system.characteristics.str.contributions": [
-      { label: "Base", value: 15 },
-      { label: "Human (Race)", value: 25 },
-      { label: "Rookie", value: 5 },
-      { label: "Laborer (Background)", value: 3 },
-      { label: "Belt of Giant Strength (Item)", value: 5 },
-      { label: "Rage (Effect)", value: 10 },
-      { label: "Broken Arm", value: -20 },
-    ],
-  });
   const sheetId = await openPcSheet(page, actorId);
   const sheet = page.locator(`#${sheetId}`);
-
-  // Foundry's native TooltipManager (game.tooltip) only activates on real
-  // pointer hover — not focus — so this exercises the actual mechanism
-  // rather than a keyboard-accessible substitute; that's an accepted
-  // limitation shared with the rest of Foundry's own core UI.
   const strButton = sheet.locator('[data-characteristic-id="str"] button');
-  await expect(strButton).toHaveText("63");
 
+  // No Race or Soldier Type: an incomplete character, not ten zeroes.
+  await expect(strButton).toHaveText("—");
+  await expect(sheet.getByRole("group", { name: "Mythic", exact: true })).toHaveCount(0);
+
+  const ledgerBefore = await page.evaluate((actorId) => (game.actors.get(actorId)!.system["xp"] as { ledger: unknown[] }).ledger.length, actorId);
+  await page.evaluate(async (actorId) => {
+    const actor = game.actors.get(actorId)!;
+    const lineup = Object.fromEntries(["str", "tou", "agi", "wfr", "wfm", "int", "per", "crg", "cha", "ldr"].map((id) => [id, 30]));
+    const none = Object.fromEntries(Object.keys(lineup).map((id) => [id, 0]));
+    await actor.createEmbeddedDocuments("Item", [
+      { name: "Human", type: "race", system: { active: true, baseCharacteristics: lineup, baseMythicCharacteristics: { str: 0, tou: null, agi: null }, baseSize: "normal", bodyLocations: {} } },
+      { name: "Rookie", type: "template", system: { active: true, advances: { ...none, str: 1 } } },
+      {
+        name: "Belt",
+        type: "ability",
+        system: { active: true, changes: { computed: [{ id: "belt", enabled: true, target: "str", mode: "add", formula: "5", source: { id: "", name: "" } }], conditional: [] } },
+      },
+    ]);
+    await actor.update({ "system.characteristics.str": { creation: 10, advances: 1, temp: -3 } });
+  }, actorId);
+
+  // 30 + 10 + 5 + 5 − 3 + 5
+  await expect(strButton).toHaveText("52");
+  // Foundry's TooltipManager only activates on real pointer hover.
   const tooltip = page.locator("#tooltip");
-  await expect(tooltip).not.toHaveClass(/active/);
-
   await strButton.hover();
   await expect(tooltip).toHaveClass(/active/, { timeout: 3000 });
-  const labels = await tooltip.locator(".dos100-tooltip-row-label").allTextContents();
-  const values = await tooltip.locator(".dos100-tooltip-row-value").allTextContents();
-  expect(labels).toEqual([
-    "Base",
-    "Human (Race)",
-    "Rookie",
-    "Laborer (Background)",
-    "Belt of Giant Strength (Item)",
-    "Rage (Effect)",
-    "Broken Arm",
+  expect(await tooltip.locator(".dos100-tooltip-row-label").allTextContents()).toEqual([
+    "Human (Base)",
+    "Creation Points",
+    "Rookie (Advances)",
+    "Purchased Advances",
+    "Temporary",
+    "Belt",
   ]);
-  expect(values.map(Number)).toEqual([15, 25, 5, 3, 5, 10, -20]);
+  expect((await tooltip.locator(".dos100-tooltip-row-value").allTextContents()).map(Number)).toEqual([30, 10, 5, 5, -3, 5]);
 
-  // Every value carries a tooltip unconditionally, even with zero
-  // Contributions — an empty breakdown (header, no rows) is the visible
-  // signal that a value's calculation has a bug, rather than silently
-  // hiding the tooltip.
-  const touButton = sheet.locator('[data-characteristic-id="tou"] button');
-  await expect(touButton).toHaveText("0");
-  await expect(touButton).toHaveAttribute("data-tooltip-html", /.+/);
-  await touButton.hover();
-  await expect(tooltip).toHaveClass(/active/, { timeout: 3000 });
-  await expect(tooltip.locator(".dos100-tooltip-row")).toHaveCount(0);
+  // Mythic STR of 0 is a real value; the absent axes read as a dash.
+  const mythic = sheet.getByRole("group", { name: "Mythic", exact: true });
+  await expect(mythic).toContainText("+0");
+  await expect(mythic).toContainText("—");
+
+  // Deactivating the Template takes its advance away; nothing was charged,
+  // and nothing derived is stored.
+  await page.evaluate(async (actorId) => {
+    const actor = game.actors.get(actorId)!;
+    await actor.items.getName("Rookie")!.update({ "system.active": false });
+  }, actorId);
+  await expect(strButton).toHaveText("47");
+  const after = await page.evaluate((actorId) => {
+    const actor = game.actors.get(actorId)!;
+    return { ledger: (actor.system["xp"] as { ledger: unknown[] }).ledger.length, stored: actor.toObject().system["characteristics"] as Record<string, object> };
+  }, actorId);
+  expect(after.ledger).toBe(ledgerBefore);
+  expect(after.stored["str"]).toEqual({ creation: 10, advances: 1, temp: -3 });
 });
 
 test("Initiative, Luck, Wounds, Fatigue, and all six Damage Resistance locations render stored schema values", async ({

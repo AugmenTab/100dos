@@ -1,32 +1,14 @@
-import { type Contributions, contributionsField } from "./contribution.js";
+import { type Contributions } from "./contribution.js";
+import { type MythicCharacteristicId } from "./base-mythic-characteristics.js";
 
+// A prepared Mythic Characteristic. Nothing is stored on the Actor: each
+// axis comes from the selected Race, else Soldier Type (see
+// derivation/composition.ts).
 export type MythicCharacteristic = {
   value: number;
   contributions: Contributions;
 };
 
-export type MythicCharacteristics = {
-  str: MythicCharacteristic;
-  tou: MythicCharacteristic;
-  agi: MythicCharacteristic;
-};
-
-function mythicCharacteristicField(): foundry.data.fields.SchemaField {
-  const { SchemaField, NumberField } = foundry.data.fields;
-  return new SchemaField({
-    value: new NumberField({ required: true, initial: 0, integer: true }),
-    contributions: contributionsField(),
-  });
-}
-
-export function mythicCharacteristicsField(): foundry.data.fields.SchemaField {
-  const { SchemaField } = foundry.data.fields;
-  return new SchemaField(
-    {
-      str: mythicCharacteristicField(),
-      tou: mythicCharacteristicField(),
-      agi: mythicCharacteristicField(),
-    },
-    { required: false, nullable: true, initial: null },
-  );
-}
+// Per axis: null means the character doesn't have that Mythic
+// Characteristic, which differs from having it at zero.
+export type MythicCharacteristics = Record<MythicCharacteristicId, MythicCharacteristic | null>;

@@ -100,11 +100,19 @@
             <h3 class="pc-dashboard-characteristic-abbr" aria-hidden="true">{{localize (concat "DOS100.characteristic." @key ".abbr")}}</h3>
             {{!-- TODO: not wired up yet — no roll system exists to trigger a
                  Characteristic test. --}}
-            <button
-              type="button"
-              class="simple-button"
-              data-tooltip-html="{{contributionTooltipHtml (localize (concat "DOS100.characteristic." @key ".full")) (localizeNumber this.value) this.contributions}}"
-            >{{localizeNumber this.value}}</button>
+            {{#if (eq this.value null)}}
+              <button
+                type="button"
+                class="simple-button"
+                data-tooltip="{{localize "DOS100.derivation.diagnostics.missingBaseCharacteristics"}}"
+              >—</button>
+            {{else}}
+              <button
+                type="button"
+                class="simple-button"
+                data-tooltip-html="{{contributionTooltipHtml (localize (concat "DOS100.characteristic." @key ".full")) (localizeNumber this.value) this.contributions}}"
+              >{{localizeNumber this.value}}</button>
+            {{/if}}
             <label class="pc-dashboard-characteristic-modifier">
               <span aria-hidden="true">{{localize "DOS100.characteristic.temporaryModifierAbbr"}}</span>
               <input
@@ -135,7 +143,11 @@
             {{#each actor.system.mythicCharacteristics}}
               <div>
                 <span class="eyebrow-label">{{localize (concat "DOS100.characteristic." @key ".abbr")}}</span>
-                <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.mythicCharacteristic.fullName" name=(localize (concat "DOS100.characteristic." @key ".full"))) (numberFormat this.value decimals=0 sign=true) this.contributions}}">{{numberFormat this.value decimals=0 sign=true}}</span>
+                {{#if this}}
+                  <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.mythicCharacteristic.fullName" name=(localize (concat "DOS100.characteristic." @key ".full"))) (numberFormat this.value decimals=0 sign=true) this.contributions}}">{{numberFormat this.value decimals=0 sign=true}}</span>
+                {{else}}
+                  <span>—</span>
+                {{/if}}
               </div>
             {{/each}}
           </div>

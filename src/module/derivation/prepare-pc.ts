@@ -7,6 +7,10 @@ import { type ActorCollection, type CollectableItem, collectActorItems } from ".
 import { type ConditionalNotes, conditionalNotesRecord } from "./conditional-notes.js";
 import type { Diagnostics } from "./diagnostics.js";
 import { type PhysicalTotals, physicalTotals } from "./physical.js";
+import { type Composition, resolveComposition } from "./composition.js";
+import { CHARACTERISTIC_STAGE_TARGETS, type CharacteristicStage, prepareCharacteristics } from "./characteristics.js";
+import { type DerivationText, PLAIN_TEXT, derivationLabels } from "./labels.js";
+import { CHARACTERISTIC_IDS } from "../characteristic.js";
 
 // ── PC preparation ──────────────────────────────────────────────────────
 //
@@ -19,19 +23,13 @@ import { type PhysicalTotals, physicalTotals } from "./physical.js";
 // Stages (each reads only what earlier ones produced):
 //   1. collection   — one walk of the Items (collect.ts)
 //   2. independent  — ledgers, physical accounting, Conditional Notes
+//   3. composition  — Race/Soldier Type/Template profile (composition.ts)
+//   4. characteristics — values, modifiers, Mythic, Size and reach
+//
+// Change targets no stage consumes yet are listed in `pendingTargets`:
+// collected and kept, never silently dropped, until their stage exists.
 
-export type DerivationText = {
-  localize: (key: string) => string;
-  format: (key: string, data: Record<string, string>) => string;
-  number: (value: number) => string;
-};
-
-// Untranslated text, for tests and anywhere without a game: keys stay keys.
-export const PLAIN_TEXT: DerivationText = {
-  localize: (key) => key,
-  format: (key) => key,
-  number: (value) => String(value),
-};
+export { type DerivationText, PLAIN_TEXT };
 
 export type PcDerivationInput = {
   items: Iterable<CollectableItem>;
@@ -49,6 +47,9 @@ export type PcDerivation = {
   xp: ExperienceSummary;
   finances: FinanceSummary & { carried: number };
   conditionalNotes: ConditionalNotes;
+  composition: Composition;
+  characteristics: CharacteristicStage;
+  pendingTargets: string[];
   diagnostics: Diagnostics;
 };
 
@@ -73,7 +74,12 @@ export function publishPc(system: PcSystem, derivation: PcDerivation): void {
   system.encumbrance.felt = derivation.physical.carriedFelt;
   system.encumbrance.total = derivation.physical.totalActual;
   system.conditionalNotes = derivation.conditionalNotes;
+  for (const id of CHARACTERISTIC_IDS) Object.assign(system.characteristics[id], derivation.characteristics.characteristics[id]);
+  system.mythicCharacteristics = derivation.characteristics.mythic;
+  system.size = derivation.characteristics.size;
 }
+
+const CONSUMED_TARGETS: ReadonlySet<string> = new Set(CHARACTERISTIC_STAGE_TARGETS);
 
 export function preparePc(input: PcDerivationInput): PcDerivation {
   const text = input.text ?? PLAIN_TEXT;
@@ -91,7 +97,16 @@ export function preparePc(input: PcDerivationInput): PcDerivation {
   const containment = resolveContainment(collection.graph, breakdownLabels(text));
   const physical = physicalTotals(containment);
 
+  // 3–4. Composition, then Characteristics.
+  const labels = derivationLabels(text);
+  const composition = resolveComposition(collection, diagnostics);
+  const characteristics = prepareCharacteristics(composition, input.source.characteristics, collection.changes, labels, diagnostics);
+  const pendingTargets = [...collection.changes.keys()].filter((target) => !CONSUMED_TARGETS.has(target)).sort();
+
   return {
+    composition,
+    characteristics,
+    pendingTargets,
     collection,
     containment,
     physical,

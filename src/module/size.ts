@@ -33,6 +33,15 @@ export const SIZES: Size[] = [
   "unscalable",
 ];
 
+// An Actor's prepared Size and reach (metres). Size is null when no Race
+// or Soldier Type supplies one; reach is null when Size is missing, or
+// Unscalable with no `set` Change supplying it. Never stored.
+export type ActorSize = {
+  value: Size | null;
+  contributions: { label: string; value: number }[];
+  reach: { value: number | null; contributions: { label: string; value: number }[] };
+};
+
 export function isSize(value: unknown): value is Size {
   return typeof value === "string" && (SIZES as string[]).includes(value);
 }
