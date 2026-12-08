@@ -1,0 +1,112 @@
+import { describe, expect, it } from "vitest";
+import type { PcSource } from "../actors/pc.js";
+import { notesFor } from "./conditional-notes.js";
+import { preparePc } from "./prepare-pc.js";
+import { active, note, physicalView } from "./test-items.js";
+
+const source = (overrides: Partial<PcSource> = {}): PcSource => ({
+  xp: { ledger: [] },
+  finances: { ledger: [] },
+  ...overrides,
+});
+
+const rifle = (id: string, magazineId: string, options = {}) =>
+  physicalView(id, "weapon", { ...options, system: { ammunition: { type: "detachable", families: ["A"], caliber: "5mm", magazineId } } });
+
+const magazine = (id: string, options = {}) =>
+  physicalView(id, "magazine", {
+    ...options,
+    system: {
+      storage: {
+        type: "magazine",
+        ammunition: { s: { weight: { actual: { base: 0.01 }, felt: { base: 0.01 } }, price: { base: 1 } } },
+        sequence: [{ ammunitionId: "s", quantity: 30 }],
+        pattern: null,
+      },
+    },
+  });
+
+describe("preparePc: ledgers", () => {
+  it("derives XP and Finances from their ledgers only", () => {
+    const result = preparePc({
+      items: [],
+      source: source({
+        xp: { ledger: [{ id: "a", type: "reward", value: 1500, description: "", recordedBy: null, worldTime: null, realTime: 0 }, { id: "b", type: "purchase", value: 200, description: "", recordedBy: null, worldTime: null, realTime: 0 }] },
+        finances: { ledger: [{ id: "c", type: "income", value: 90, description: "", recordedBy: null, worldTime: null, realTime: 0 }] },
+      }),
+    });
+    expect(result.xp).toEqual({ earned: 1500, spent: 200, available: 1300, tier: 2 });
+    expect(result.finances).toEqual({ received: 90, spent: 0, available: 90, carried: 0 });
+    expect(result.diagnostics).toEqual([]);
+  });
+
+  it("reports ledger rows that look wrong without reinterpreting them", () => {
+    const result = preparePc({ items: [], source: source({ xp: { ledger: [{ id: "neg", type: "reward", value: -5, description: "", recordedBy: null, worldTime: null, realTime: 0 }] } }) });
+    expect(result.xp.earned).toBe(-5);
+    expect(result.diagnostics).toEqual([{ code: "ledgerRowNegative", target: "xp", detail: "neg" }]);
+  });
+});
+
+describe("preparePc: physical accounting", () => {
+  it("sums each object once through its outermost Container, with carried and felt figures", () => {
+    const items = [
+      // A worn Rucksack (1 kg) halving its contents' felt weight, holding
+      // a Fixed case (2 kg, contents invisible outside) and a stack.
+      physicalView("rucksack", "container", { actual: 1, price: 10, equipped: true, system: { weightBehavior: { type: "percent", value: 50, when: "equipped" } } }),
+      physicalView("case", "container", { in: "rucksack", actual: 2, price: 5, system: { weightBehavior: { type: "fixed" } } }),
+      physicalView("ingot", "gear", { in: "case", actual: 10, price: 100 }),
+      physicalView("rations", "gear", { in: "rucksack", actual: 4, price: 8, system: { stacking: { type: "stack", quantity: 4 } } }),
+      // A Rifle with its installed Magazine, both at the root.
+      rifle("rifle", "mag", { actual: 4, price: 100 }),
+      magazine("mag", { actual: 0.5, price: 10 }),
+      // An exhausted stack weighs nothing; two identical Plates both count.
+      physicalView("empty", "gear", { actual: 0, price: 0, system: { stacking: { type: "stack", quantity: 0 } } }),
+      physicalView("plateA", "armor", { name: "Plate", actual: 3, price: 50 }),
+      physicalView("plateB", "armor", { name: "Plate", actual: 3, price: 50 }),
+      // An uncarried crate: counts toward the total only.
+      physicalView("crate", "container", { actual: 5, price: 1, carried: false }),
+      physicalView("anvil", "gear", { in: "crate", actual: 50, price: 20, carried: true }),
+    ];
+    const { physical, finances } = preparePc({ items, source: source() });
+    // Rucksack 1 + Case 2 (fixed) + Rations 4 = 7; Rifle 4 + Magazine 0.8;
+    // Plates 6; Crate 55 (uncarried).
+    expect(physical.carriedActual).toBeCloseTo(7 + 4.8 + 6);
+    expect(physical.totalActual).toBeCloseTo(7 + 4.8 + 6 + 55);
+    // Felt: the Rucksack's contents (Case 2 + Rations 4) are halved.
+    expect(physical.carriedFelt).toBeCloseTo(1 + 3 + 4.8 + 6);
+    // Price is inclusive, the ingot included despite the Fixed case.
+    expect(finances.carried).toBe(10 + 5 + 100 + 8 + 100 + 40 + 100);
+  });
+
+  it("keeps meaningful fractions", () => {
+    const { physical } = preparePc({ items: [physicalView("a", "gear", { actual: 0.1, price: 0.25 }), physicalView("b", "gear", { actual: 0.2, price: 0.5 })], source: source() });
+    expect(physical.carriedActual).toBe(0.3);
+    expect(physical.carriedPrice).toBe(0.75);
+  });
+});
+
+describe("preparePc: Conditional Notes", () => {
+  it("publish contributing Items' notes by target, and drop them when deactivated", () => {
+    const trait = (isActive: boolean) => ({ ...active("t", "trait", { notes: [note("allSkills", "+10 in rain", { id: "n1" }), note("skill:swim", "+5", { id: "n2" })] }), ...(isActive ? {} : { system: { active: false, changes: { computed: [], conditional: [note("allSkills", "+10 in rain")] } } }) });
+    const on = preparePc({ items: [trait(true)], source: source() });
+    expect(on.conditionalNotes.allSkills).toEqual([expect.objectContaining({ id: "n1", itemId: "t", value: "+10 in rain", sourceLabel: "t" })]);
+    expect(notesFor(on.collection.conditionalNotes, ["allSkills", "skill:swim", "allSkills"]).map((entry) => entry.id)).toEqual(["n1", "n2"]);
+    expect(preparePc({ items: [trait(false)], source: source() }).conditionalNotes).toEqual({});
+  });
+
+  it("keeps identical notes from two Items apart", () => {
+    const items = [active("a", "trait", { notes: [note("initiative", "+1", { id: "same" })] }), active("b", "trait", { notes: [note("initiative", "+1", { id: "same" })] })];
+    expect(notesFor(preparePc({ items, source: source() }).collection.conditionalNotes, ["initiative"])).toHaveLength(2);
+  });
+});
+
+describe("preparePc: repeat runs", () => {
+  it("gives identical results for identical input", () => {
+    const items = [physicalView("pack", "container", { actual: 1, equipped: true }), physicalView("rope", "gear", { in: "pack", actual: 2 }), active("t", "trait", { notes: [note("initiative", "x")] })];
+    const first = preparePc({ items, source: source() });
+    const second = preparePc({ items, source: source() });
+    expect(second.physical).toEqual(first.physical);
+    expect(second.conditionalNotes).toEqual(first.conditionalNotes);
+    expect(second.diagnostics).toEqual(first.diagnostics);
+  });
+});

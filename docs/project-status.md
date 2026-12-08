@@ -154,10 +154,11 @@ Status terms used below:
 
 In rough order of how much they block:
 
-1. **No derivation layer.** `Dos100Actor._preparePcData/_prepareNpcData/
-   _prepareVehicleData` and `Dos100Item._prepareAbilityData/
-   _prepareTraitData` are all empty. Every "derived" value in §4 is stored
-   and stays at its default.
+1. **Derivation layer is partial.** `Dos100Actor._preparePcData` now runs
+   the Actor derivation (docs/architecture.md, "Actor derivation"): one
+   collection pass, XP and Finances summaries, physical accounting and
+   Conditional Notes. The remaining "derived" values in §4 are still
+   stored and stay at their defaults. NPC and Vehicle have none.
 2. **Core stats can't be entered.** No sheet field writes Characteristic
    `base`, `advancement` or `value`; Wounds, Luck or Fatigue `max`;
    Initiative; Movement speeds; DR; Mythic Characteristics; or encumbrance
@@ -324,7 +325,7 @@ special rule or opposed test (see §4).
 |---|---|
 | Dashboard | Rest button (no replenishment trigger); Characteristic and Initiative roll buttons. (The Race and Soldier Type selectors and their Add controls are wired.) |
 | Record → Basics | Placeholder page. |
-| Record → XP / Finances | Ledgers display, but there's no Add-transaction modal and no delete. XP rows are only ever appended by Skill, Education and Ability XP prompts. **Finance rows have no creation path at all.** |
+| Record → XP / Finances | Add opens a transaction dialog (type, description, whole positive amount) and the summaries derive from the ledger. There's no delete. |
 | Combat, Medical, Settings, Spells | Placeholder pages ("This page doesn't have any content yet"). `spellSources` is an empty tab group extension point. |
 | Features | Templates, Abilities, Traits and Miscellaneous tables render owned Items. The Template Add button creates a blank Template and opens it; the Ability, Trait and Miscellaneous Add buttons are inert (no add flow, no Miscellaneous Item type). Row roll icons are inert. |
 | Inventory | The Miscellaneous table renders permanently empty (no such Item type). Row roll buttons are inert. There is no gift control; gifting is a possible future feature. |
@@ -354,14 +355,9 @@ should be derived, with no derivation anywhere in `src/`.
 
 - **Wounds `max`**, Luck `max`, Fatigue `max` and `penalty`, and
   Initiative.
-- **XP `earned`, `spent`, `available` and `tier`.** These are never
-  recalculated from the ledger. The visible effect: a PC can buy Skills,
-  Educations and Abilities, each purchase lands in the ledger, and
-  "Available" still reads 0.
-- **Finances `received`, `spent` and `available`.** Same, from the ledger.
-  `finances.carried` is meant to be "the value of carried Items". Physical
-  Items now derive `price.total`, and `inventoryValue` (`assembled.ts`)
-  states how to count it once; nothing sums it onto the Actor yet.
+- ~~**XP and Finances summaries.**~~ Derived from the ledgers every
+  preparation (no longer stored), with `finances.carried` from physical
+  accounting.
 
 ### Physical
 
@@ -372,14 +368,10 @@ should be derived, with no derivation anywhere in `src/`.
   Bludgeoning ratings, but nothing matches its regions to a wearer's Body
   Locations or derives DR from them, and DR will need the same three
   ratings (see docs/architecture.md, "Armor").
-- **Encumbrance.** Each Item derives its own weight totals, but `carried`,
-  `felt` and `total` aren't summed onto the Actor, and the thresholds
-  aren't derived from STR or TOU. The band display works, but its inputs
-  are always 0. The sum must follow effective carrying state: an
-  installed Magazine counts as carried with its Weapon, and a stored Item
-  as its outermost Container. Containers resolve their own figures; the
-  Actor should sum only root Items' external figures (`rootTotals`; see
-  docs/architecture.md, "Containers").
+- **Encumbrance thresholds.** `carried`, `felt` and `total` are now
+  derived from the owned Items (root Items only, following effective
+  carrying state), but the thresholds are still stored and aren't derived
+  from STR or TOU.
 
 ### Items and actions
 
@@ -441,12 +433,11 @@ sheet's own placeholders:
 1. ~~**Recharge skips most Action-bearing Items.**~~ Fixed:
    `rechargeUpdates()` now covers every `ACTIONS_ITEM_TYPES` Item, matching
    `useAction()`, instead of `ability` only.
-2. **XP totals never move** (§4). The ledger and the summary disagree as
-   soon as one purchase is recorded.
+2. ~~**XP totals never move.**~~ Fixed: derived from the ledger.
 3. ~~**Gear Actions can't be edited from its own sheet.**~~ Fixed: Gear
    has the full shared sheet (Phase 04).
-4. **Finance ledger rows can't be created**, and their `id` defaults to
-   `""` where XP rows use `randomID()`.
+4. ~~**Finance ledger rows can't be created.**~~ Fixed: the Add dialog
+   creates them, and their `id` defaults to `randomID()`.
 5. **Mythic Characteristics cover only STR/TOU/AGI** in the schema, while
    `.local/project_state.md` and the race description assume all ten. If
    the three-Characteristic Mythic scope is the intended rule, the docs need

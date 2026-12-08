@@ -1,4 +1,4 @@
-import type { StaticConditionalNoteTarget } from "./change.js";
+import type { ConditionalNoteTarget, StaticConditionalNoteTarget } from "./change.js";
 import type { ActorContext } from "./change-targets.js";
 
 export type ConditionalNoteTargetCategoryId =
@@ -65,6 +65,13 @@ const STATIC_CATEGORY_DEFS: readonly StaticCategoryDef[] = [
     targets: ["allSpeeds", "land", "climb", "swim", "flight", "burrow"],
   },
 ];
+
+export const STATIC_CONDITIONAL_NOTE_TARGETS: ReadonlySet<string> = new Set(STATIC_CATEGORY_DEFS.flatMap((def) => def.targets));
+
+export function isConditionalNoteTarget(target: string): target is ConditionalNoteTarget {
+  if (STATIC_CONDITIONAL_NOTE_TARGETS.has(target)) return true;
+  return target.startsWith("skill:") && target.length > "skill:".length;
+}
 
 export function buildConditionalNoteTargetCategories(
   localize: (key: string) => string,

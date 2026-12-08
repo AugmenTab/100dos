@@ -481,7 +481,8 @@ track (`deriveEquippedFeltWeight`). For such a type:
   (the actual weight, then the equipped reduction) as the tooltip;
 - the Inventory's felt column shows the derived value.
 
-The Actor's encumbrance sum (later) just adds each Item's `felt.total`.
+The Actor's encumbrance sum adds each carried root's Felt Weight (see
+"Actor derivation").
 Open question: whether a future Item-scoped Change to felt weight (a
 Trait that lightens worn armor) applies before or after the equipped
 factor.
@@ -649,8 +650,8 @@ occupies no Carrying Units; a Weapon's `assembled` figures are never
 summed. Inclusive figures are computed on demand for sheets; nothing is
 persisted.
 
-**Accounting contract for the Actor derivation** (`rootTotals`, not yet
-wired): resolve the Actor's Items once, then sum each *root* Item's
+**Accounting contract for the Actor derivation** (`rootTotals`; wired by
+`physicalTotals`, see "Actor derivation"): resolve the Actor's Items once, then sum each *root* Item's
 `external` figures. Contained Items already count through their
 outermost Container; nothing inside a Container is added again. For
 carried Weight, keep only roots whose effective carried state is true;
@@ -785,6 +786,107 @@ changes. On the PC Inventory, type tables list only root Items, and the
 Containers section lists root Containers, each expandable (view state of
 the open sheet) into its contents at any depth; stored rows have no
 Carried/Equipped toggles of their own, and the ordinary row controls.
+
+---
+
+## Actor derivation
+
+**Authoritative preparation.** A PC's statistics are computed by
+`Dos100Actor._preparePcData`, which Foundry runs on every preparation
+after every owned Item has prepared, whether or not a sheet is open. It
+hands plain views of the Items and the Actor's authored `system` to the
+pure `preparePc` (`derivation/prepare-pc.ts`), publishes the derived fields
+onto `actor.system` (`publishPc`), and keeps the whole result as
+`actor.derivation` (never stored). Derivation writes no document, rolls no
+dice, posts no chat, and awards, spends, heals or refills nothing. The
+same input always gives the same output.
+
+**Authored versus derived.** A derived field is not in the schema: it is
+assigned by every preparation and absent from `actor.toObject()`. Stored
+summaries from older development data are pruned on load and never read,
+so yesterday's derived values can't become today's input. `PcSource`
+(`actors/pc.ts`) is the stored shape a run reads; `PcSystem` is the
+prepared shape sheets read.
+
+**Stages.** Each stage reads only what earlier stages produced:
+1. *Collection* (`derivation/collect.ts`): one walk of the owned Items.
+2. *Independent*: ledgers, physical accounting, Conditional Notes.
+
+**Collection.** `collectActorItems` walks the Item collection once
+(an instrumentation test counts it), then resolves relationships from what
+it recorded. Its result (`ActorCollection`):
+- `itemsById`, and `itemsByType` buckets sorted by name then id;
+- the Race and Soldier Type selection (`none`, `selected`, or `conflict`
+  when several are active: nothing is picked, and each is diagnosed) and
+  the active Templates;
+- the physical Items and their containment graph (Phase 05's
+  `containmentGraph`, built once);
+- `contributing` (Items whose Changes, Notes and advances apply) and
+  `usable` (Items whose Actions may be presented), equipped Armor, Actions
+  of usable Items, and pinned Items;
+- Changes indexed by target and Conditional Notes by target, each with
+  its owning Item id and source label, ordered by Item id then Change id,
+  so iteration order never matters.
+
+Contribution rules:
+- An abstract Item contributes when its own `active` is true; a Race or
+  Soldier Type only when it is the selection.
+- A physical Item contributes when equipped, at its collection's root
+  (not stored) and not depleted (an exhausted Gear stack).
+- A child grant also needs its parent to contribute, up the chain; only a
+  reciprocal relationship counts (see "Grant ownership"). A supplement
+  stands alone. A grant loop contributes nothing and is diagnosed.
+- Stamps (Skill, Education) and anything without an activation contract
+  never contribute. Authored `system.grants` are definitions, never
+  counted: a granted child counts once, as the owned Item it is.
+- Disabled Changes are skipped. An unknown target or mode is diagnosed
+  and skipped.
+
+**Diagnostics** (`derivation/diagnostics.ts`) record what a run couldn't
+use or decide: a code (localized as
+`DOS100.derivation.diagnostics.<code>`), with the owning Item, Change and
+target where relevant. A diagnostic never changes a value by itself.
+
+**Ledgers.** The XP and Finances ledgers are the only stored record;
+`xpSummary` and `financeSummary` fold each once. XP: rewards add to
+Earned, purchases to Spent, refunds take from Spent; Available is Earned
+less Spent. Finances: income adds to Received, purchases to Spent.
+Nothing is clamped, so an overspent character reads as one. A row whose
+amount is negative or not whole is counted as written and diagnosed, never
+reinterpreted. Deleting an Item or changing a selection never writes a
+refund. Rows created through the sheet's Add dialog have a positive whole
+amount; the type carries the direction.
+
+**XP Tier.** Tier 0 is 0–500 XP earned; each later Tier doubles the upper
+bound (`xpTierMaximum(t) = 500 × 2^t`), with no ceiling, so Tier 8 is
+64001–128000 and Tier 9 128001–256000 (Mythic's table ends at Tier 8; the
+owner extends it). `xpTier` takes the logarithm as a candidate and checks
+it against the exact limits. Earned that isn't a safe integer has no Tier
+(null, shown as a dash, diagnosed). Spending never changes Tier.
+
+**Physical accounting** (`derivation/physical.ts`) applies the
+Containers accounting contract: the collection's graph is resolved once
+(`resolveContainment`), then one pass over its root objects gives
+`encumbrance.total` (Actual Weight of everything owned),
+`encumbrance.carried` (Actual Weight carried), `encumbrance.felt` (Felt
+Weight carried, after Container reductions and worn-Armor factors) and
+`finances.carried` (inclusive Price carried). Fractions are kept. The
+Actor's body weight is not included. The PC sheet's Inventory reuses the
+same graph and resolution.
+
+**Conditional Notes.** `system.conditionalNotes` is rebuilt every run:
+contributing Items' enabled notes by target, each keeping its Change id,
+text, target, owning Item id and source label. Nothing applies them.
+`notesFor(index, targets)` returns the notes for a Test's applicable
+keys, in key order, once per owning Item and Change (two Items with the
+same text are two notes). A future Test keeps its notes as an immutable
+snapshot on its chat message.
+
+**Context API.** `actor.derivation` (type `PcDerivation`) holds
+`collection`, `containment`, `physical`, `xp`, `finances`,
+`conditionalNotes` and `diagnostics`, and grows with each later stage.
+Sheets, macros and future Tests read it instead of re-deriving or
+re-scanning Items.
 
 ---
 

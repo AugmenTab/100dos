@@ -69,6 +69,35 @@ test.describe("Finances ledger page", () => {
   });
 });
 
+test("both Add controls open the transaction dialog for their own ledger, and an undeterminable Tier reads as a dash", async ({ page }) => {
+  await page.setContent(renderXp({ xp: { earned: 2 ** 60, spent: 0, available: 2 ** 60, tier: null } }));
+  await expect(page.locator('thead [data-action="addLedgerTransaction"]')).toHaveAttribute("data-ledger", "xp");
+  await expect(page.locator(".simple-stat-table > div > div").nth(3)).toContainText("—");
+  await page.setContent(renderFinances());
+  await expect(page.locator('thead [data-action="addLedgerTransaction"]')).toHaveAttribute("data-ledger", "finances");
+});
+
+test("the transaction dialog offers the ledger's types, a description, and a whole positive amount", async ({ page }) => {
+  const context = {
+    kind: "finances",
+    types: [
+      { value: "income", label: "Income" },
+      { value: "purchase", label: "Purchase" },
+    ],
+    selectedType: "income",
+  };
+  await page.setContent(renderPage("actors/dialogs/ledger-transaction.hbs", context));
+  await expect(page.locator('select[name="type"] option')).toHaveText(["Income", "Purchase"]);
+  await expect(page.locator('select[name="type"]')).toHaveValue("income");
+  await expect(page.locator('input[name="description"]')).toHaveValue("");
+  const amount = page.locator('input[name="value"]');
+  await expect(amount).toHaveAttribute("min", "1");
+  await expect(amount).toHaveAttribute("step", "1");
+  await expect(page.locator("label")).toHaveText(["Type", "Description", "Value"]);
+  await expect(page.locator('button[data-action="record"]')).toHaveText("Record");
+  await expect(page.locator('button[data-action="cancelDialog"]')).toHaveText("Cancel");
+});
+
 test("XP and Finances ledgers remain usable, without whole-sheet overflow, at representative sheet widths", async ({ page }) => {
   const xpRow: LedgerRowFixture = { type: "reward", description: "Completed Investigation", value: 100 };
   const financesRow: LedgerRowFixture = { type: "income", description: "Mission Payment", value: 1000 };

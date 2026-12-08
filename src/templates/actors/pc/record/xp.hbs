@@ -22,7 +22,7 @@
       </div>
       <div>
         <span class="eyebrow-label">{{localize "DOS100.xp.tier"}}</span>
-        <span>{{localizeNumber actor.system.xp.tier}}</span>
+        <span>{{#if (eq actor.system.xp.tier null)}}—{{else}}{{localizeNumber actor.system.xp.tier}}{{/if}}</span>
       </div>
     </div>
   </div>
@@ -37,10 +37,11 @@
           <th scope="col">{{localize "DOS100.xp.ledger.gameDate"}}</th>
           <th scope="col">{{localize "DOS100.xp.ledger.recordedBy"}}</th>
           <th scope="col">
-            {{!-- TODO: not wired up yet — no Add-transaction modal exists. --}}
             <button
               type="button"
               class="icon-button"
+              data-action="addLedgerTransaction"
+              data-ledger="xp"
               aria-label="{{localize "DOS100.xp.ledger.add"}}"
             ><i class="fa-solid fa-plus" inert></i></button>
           </th>

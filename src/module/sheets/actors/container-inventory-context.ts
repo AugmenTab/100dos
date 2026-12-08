@@ -1,4 +1,4 @@
-import { type ContainmentItem, containmentGraph, immediateContainer, immediateContents, isStored, resolveContainment, rootIds } from "../../items/containment.js";
+import { type ContainmentGraph, type ContainmentItem, type ContainmentResolution, containmentGraph, immediateContainer, immediateContents, isStored, resolveContainment, rootIds } from "../../items/containment.js";
 import type { WeaponAmmunition } from "../../items/weapon-ammunition.js";
 
 // The Inventory's Containers section: every root Container, and, under
@@ -34,9 +34,14 @@ export type ContainerInventoryRow = {
   installedIn: string | null;
 };
 
-export function containerInventoryRows(items: readonly ContainmentItem[], expanded: ReadonlySet<string>): ContainerInventoryRow[] {
-  const graph = containmentGraph(items);
-  const resolution = resolveContainment(graph);
+// An Actor's sheet passes the resolution its preparation already built
+// (actor.derivation), so nothing is resolved twice.
+export function containerInventoryRows(
+  items: readonly ContainmentItem[],
+  expanded: ReadonlySet<string>,
+  resolution: ContainmentResolution = resolveContainment(containmentGraph(items)),
+): ContainerInventoryRow[] {
+  const graph = resolution.graph;
   const rows: ContainerInventoryRow[] = [];
   const visit = (id: string, depth: number): void => {
     const item = graph.items.get(id);
@@ -76,7 +81,6 @@ export function containerInventoryRows(items: readonly ContainmentItem[], expand
 // The Items shown at the Inventory's top level, in their type tables:
 // everything not stored in a Container (and every non-physical Item,
 // which the type tables ignore).
-export function rootInventoryItems<T extends ContainmentItem>(items: readonly T[]): T[] {
-  const graph = containmentGraph(items);
+export function rootInventoryItems<T extends ContainmentItem>(items: readonly T[], graph: ContainmentGraph = containmentGraph(items)): T[] {
   return items.filter((item) => !graph.items.has(item.id) || !isStored(graph, item.id));
 }

@@ -46,6 +46,10 @@ interface E2EActorDocument {
     _onDrop(event: object): unknown;
   };
   readonly statuses: Set<string>;
+  // The latest preparation's full result (Dos100Actor#derivation).
+  readonly derivation: Record<string, unknown> | undefined;
+  toObject(): { system: Record<string, unknown> } & Record<string, unknown>;
+  prepareData(): void;
   readonly items: {
     get(id: string): E2EItemDocument | undefined;
     getName(name: string): E2EItemDocument | undefined;

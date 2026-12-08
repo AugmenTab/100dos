@@ -34,9 +34,9 @@ export type Thresholds = {
   fly: FlyThresholds | null;
 };
 
-// TODO: carried/felt/total and every threshold value below default to 0 —
-// no calculation engine derives them from Items/Effects/rules yet. This is
-// a wireframe/schema pass only.
+// carried: Actual Weight of carried possessions; felt: their Felt Weight
+// (what burdens the bearer); total: Actual Weight of everything owned,
+// carried or not. TODO (Phase 09): thresholds still default to 0.
 export type Encumbrance = {
   carried: number;
   felt: number;
@@ -85,12 +85,11 @@ function nullableFlyThresholdsField(): foundry.data.fields.SchemaField {
   return new SchemaField(flyThresholdsFields(), { required: false, nullable: true, initial: null });
 }
 
+// carried, felt and total are derived from the Actor's possessions on
+// every preparation (see derivation/physical.ts) and never stored.
 export function encumbranceField(): foundry.data.fields.SchemaField {
-  const { SchemaField, NumberField } = foundry.data.fields;
+  const { SchemaField } = foundry.data.fields;
   return new SchemaField({
-    carried: new NumberField({ required: true, initial: 0, min: 0 }),
-    felt: new NumberField({ required: true, initial: 0, min: 0 }),
-    total: new NumberField({ required: true, initial: 0, min: 0 }),
     thresholds: new SchemaField({
       base: baseThresholdsField(),
       swim: swimThresholdsField(),

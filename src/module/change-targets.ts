@@ -1,4 +1,4 @@
-import type { StaticChangeTarget } from "./change.js";
+import type { ChangeTarget, StaticChangeTarget } from "./change.js";
 
 export type ChangeTargetCategoryId =
   | "characteristicTests"
@@ -117,6 +117,19 @@ const STATIC_CATEGORY_DEFS: readonly StaticCategoryDef[] = [
     ],
   },
 ];
+
+// Every static Change target, for validating authored data.
+export const STATIC_CHANGE_TARGETS: ReadonlySet<string> = new Set(STATIC_CATEGORY_DEFS.flatMap((def) => def.targets));
+
+export const DYNAMIC_CHANGE_TARGET_PREFIXES = ["skill:", "drLocation:"] as const;
+
+// Whether a stored target names something in the vocabulary: a static
+// target, or a dynamic prefix with a nonempty key. Whether the key exists
+// on a given Actor is the consuming stage's question.
+export function isChangeTarget(target: string): target is ChangeTarget {
+  if (STATIC_CHANGE_TARGETS.has(target)) return true;
+  return DYNAMIC_CHANGE_TARGET_PREFIXES.some((prefix) => target.startsWith(prefix) && target.length > prefix.length);
+}
 
 export function buildChangeTargetCategories(
   localize: (key: string) => string,

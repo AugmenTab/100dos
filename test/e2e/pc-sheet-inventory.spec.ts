@@ -11,9 +11,6 @@ import { type Page } from "@playwright/test";
 // 100%), fly lands partway through its first band only, swim lands at an
 // exact 72% through the third of its 4 bands.
 const ENCUMBRANCE = {
-  carried: 45,
-  felt: 38,
-  total: 127,
   thresholds: {
     base: {
       carry: { value: 20, contributions: [] },
@@ -55,7 +52,14 @@ test("switching movement mode changes the active bar track — 3 base / 4 swim /
   fixtureLane,
 }) => {
   const { actorId } = await resetFixtures(page, fixtureLane);
-  await updateActor(page, actorId, { "system.encumbrance": ENCUMBRANCE, "system.movement.mode": "land" });
+  // Felt Weight is derived from what the Actor carries: one 45 kg load
+  // that feels like 38.
+  await page.evaluate(async (actorId) => {
+    await game.actors.get(actorId)!.createEmbeddedDocuments("Item", [
+      { name: "Load", type: "gear", system: { weight: { actual: { base: 45 }, felt: { base: 38 } } } },
+    ]);
+  }, actorId);
+  await updateActor(page, actorId, { "system.encumbrance.thresholds": ENCUMBRANCE.thresholds, "system.movement.mode": "land" });
   const sheetId = await openPcSheet(page, actorId);
   const sheet = page.locator(`#${sheetId}`);
   await sheet.locator('[role="tab"][data-group="primary"][data-tab="inventory"]').click();

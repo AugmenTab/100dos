@@ -25,7 +25,7 @@
             <div>
               <div>
                 <span class="eyebrow-label">{{localize "DOS100.xp.tier"}}</span>
-                <span>{{localizeNumber actor.system.xp.tier}}</span>
+                <span>{{#if (eq actor.system.xp.tier null)}}—{{else}}{{localizeNumber actor.system.xp.tier}}{{/if}}</span>
               </div>
               <div>
                 <span class="eyebrow-label">{{localize "DOS100.xp.earned"}}</span>

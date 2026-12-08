@@ -1,4 +1,5 @@
 import { type GrantData } from "../items/grants.js";
+import { ABSTRACT_ITEM_TYPES, ACTIONS_ITEM_TYPES, COMPOSITION_ITEM_TYPES, QUANTITY_USES_ITEM_TYPES } from "../items/item-types.js";
 import { type Actions, type QuantityActionsPoolUses, type UsagePeriod, isSingleUsePool, shouldRecharge } from "../items/action.js";
 import { ACTION_USE_REFUSALS, planActionUse } from "../items/action-use.js";
 import type { GearData } from "../items/gear.js";
@@ -40,24 +41,7 @@ function operationCollection(operation: { parent?: Actor | null; pack?: string |
   return { kind: "world" };
 }
 
-// Character-composition Item types: built on the shared BaseItemData
-// (Changes, child links, activation) without Actions, and not themselves
-// linkable as another Item's children/supplements. Their Actions come from
-// linked child Items.
-export const COMPOSITION_ITEM_TYPES = new Set(["template", "race", "soldierType"]);
-
-// Item types whose system data carries the shared Actions structure —
-// checked explicitly rather than duck-typed, since not every Item type
-// has (or will have) one.
-export const ACTIONS_ITEM_TYPES = new Set(["ability", "trait", "effect", "armor", "gear", "weapon", "container"]);
-
-// Item types whose shared Actions pool is quantity-backed (see
-// actionsField's `quantityUses`): a discriminated object that may be
-// Single, which a stack of that type then consumes.
-export const QUANTITY_USES_ITEM_TYPES = new Set(["gear"]);
-
-// Item types that can be linked as children/supplements in the Link tab.
-export const ABSTRACT_ITEM_TYPES = new Set(["ability", "trait", "effect"]);
+export { ABSTRACT_ITEM_TYPES, ACTIONS_ITEM_TYPES, COMPOSITION_ITEM_TYPES, QUANTITY_USES_ITEM_TYPES };
 
 // All item types that carry system.identifier and receive automatic seeding
 // on creation (superset of ABSTRACT_ITEM_TYPES).

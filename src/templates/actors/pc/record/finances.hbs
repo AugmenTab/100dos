@@ -33,10 +33,11 @@
           <th scope="col">{{localize "DOS100.finances.ledger.gameDate"}}</th>
           <th scope="col">{{localize "DOS100.finances.ledger.recordedBy"}}</th>
           <th scope="col">
-            {{!-- TODO: not wired up yet — no Add-transaction modal exists. --}}
             <button
               type="button"
               class="icon-button"
+              data-action="addLedgerTransaction"
+              data-ledger="finances"
               aria-label="{{localize "DOS100.finances.ledger.add"}}"
             ><i class="fa-solid fa-plus" inert></i></button>
           </th>

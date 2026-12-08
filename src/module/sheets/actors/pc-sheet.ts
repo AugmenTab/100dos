@@ -1,6 +1,8 @@
 import { Dos100ActorSheet } from "../actor-sheet.js";
 import { type PcSystem } from "../../actors/pc.js";
-import { Dos100Item, ACTIONS_ITEM_TYPES } from "../../documents/item.js";
+import { Dos100Item } from "../../documents/item.js";
+import { type Dos100Actor } from "../../documents/actor.js";
+import { type PcDerivation } from "../../derivation/prepare-pc.js";
 import { AbilityAcquisitionDialog } from "./ability-acquisition-dialog.js";
 import { ActorSkillDialog } from "./actor-skill-dialog.js";
 import { ActorEducationDialog } from "./actor-education-dialog.js";
@@ -11,8 +13,9 @@ import { type MovementMode } from "../../movement.js";
 import { type EncumbranceBand, encumbranceBands } from "../../encumbrance.js";
 import { type DamageResistanceLocation } from "../../damage-resistance.js";
 import { BODY_LOCATION_TYPES, type BodyLocationType, sortLocationsForDisplay } from "../../body-location.js";
-import { type ExperienceLedgerItem, type ExperienceTransactionType } from "../../xp.js";
-import { type FinanceLedgerItem } from "../../finances.js";
+import { EXPERIENCE_TRANSACTION_TYPES, type ExperienceLedgerItem, type ExperienceTransactionType } from "../../xp.js";
+import { FINANCE_TRANSACTION_TYPES, type FinanceLedgerItem, type FinanceTransactionType } from "../../finances.js";
+import { LedgerTransactionDialog } from "./ledger-transaction-dialog.js";
 import {
   type ActorSkill,
   type ActorSkillDefinition,
@@ -184,6 +187,7 @@ export class PcActorSheet extends Dos100ActorSheet {
       toggleContainerExpanded: PcActorSheet.prototype.onToggleContainerExpanded,
       createEffect: PcActorSheet.prototype.onCreateEffect,
       adjustQuantity: PcActorSheet.prototype.onAdjustQuantity,
+      addLedgerTransaction: PcActorSheet.prototype.onAddLedgerTransaction,
     },
   };
 
@@ -219,13 +223,16 @@ export class PcActorSheet extends Dos100ActorSheet {
     const movementModeOptions = this.movementModeOptions();
     const pinnedSkills = this.pinnedSkills();
     const pinnedEducations = this.pinnedEducations();
-    // Every per-type table reads from this one alphabetized bucketing of
-    // the owned Items, and every status list from this one palette, rather
-    // than each re-scanning the Actor on every render.
-    const items = this.itemsByType();
+    // Every per-type table reads from the preparation's one alphabetized
+    // bucketing of the owned Items (actor.derivation), and every status
+    // list from this one palette, rather than each re-scanning the Actor
+    // on every render.
+    const derivation = this.derivation;
+    const items = this.itemsByType(derivation);
     const effects = this.effectRowsByGroup(items.get("effect") ?? []);
     const statuses = this.statusButtonRows();
-    const rootItems = rootInventoryItems(Array.from(this.actor.items));
+    const physical = derivation.collection.physical;
+    const rootItems = rootInventoryItems(physical, derivation.collection.graph);
     return {
       ...(await super._prepareContext(options)),
       sheetId: this.id,
@@ -237,11 +244,7 @@ export class PcActorSheet extends Dos100ActorSheet {
       compositionSelectors: COMPOSITION_SELECTOR_TYPES.map((type) => this.compositionSelector(items, type)),
       // An Effect's click behavior differs from an ordinary Item's (toggles
       // `active` rather than invoking an Action) — see onUseQuickItem below.
-      quickUseItems: this.actor.items.filter(
-        (item) =>
-          ACTIONS_ITEM_TYPES.has(item.type) &&
-          (item.system as { actions?: Actions }).actions?.pinned === true,
-      ),
+      quickUseItems: derivation.collection.pinned,
       pinnedSkills,
       pinnedEducations,
       hasNoPinnedSkillsOrEducations: pinnedSkills.length === 0 && pinnedEducations.length === 0,
@@ -266,7 +269,7 @@ export class PcActorSheet extends Dos100ActorSheet {
       weaponItems: weaponRows(rootItems),
       ammunitionItems: ammunitionRows(rootItems),
       magazineItems: magazineRows(rootItems),
-      containerItems: containerInventoryRows(Array.from(this.actor.items), this.expandedContainers),
+      containerItems: containerInventoryRows(physical, this.expandedContainers, derivation.containment),
       encumbranceBands: this.encumbranceBands(),
       // Render context, not persisted data: which movement modes this Actor
       // currently has available. "land" (system.movement.base) is always
@@ -506,17 +509,22 @@ export class PcActorSheet extends Dos100ActorSheet {
     return rows;
   }
 
-  // Owned Items bucketed by type in one pass, each bucket alphabetized —
-  // shared by every page that groups owned Items into per-type tables
-  // (Features, Inventory, Effects).
-  private itemsByType(): Map<string, Dos100Item[]> {
+  // The preparation that this render presents. A PC is always prepared
+  // before its sheet renders.
+  private get derivation(): PcDerivation {
+    const derivation = (this.actor as Dos100Actor).derivation;
+    if (!derivation) throw new Error(`${this.actor.name} has not been prepared.`);
+    return derivation;
+  }
+
+  // The documents of the preparation's alphabetized type buckets, shared
+  // by every page that groups owned Items into per-type tables (Features,
+  // Effects). Each is a lookup by id, not a scan.
+  private itemsByType(derivation: PcDerivation): Map<string, Dos100Item[]> {
     const buckets = new Map<string, Dos100Item[]>();
-    for (const item of this.actor.items) {
-      const bucket = buckets.get(item.type);
-      if (bucket) bucket.push(item as Dos100Item);
-      else buckets.set(item.type, [item as Dos100Item]);
+    for (const [type, views] of derivation.collection.itemsByType) {
+      buckets.set(type, views.flatMap((view) => (this.actor.items.get(view.id) as Dos100Item | undefined) ?? []));
     }
-    for (const bucket of buckets.values()) bucket.sort((a, b) => a.name.localeCompare(b.name));
     return buckets;
   }
 
@@ -807,6 +815,32 @@ export class PcActorSheet extends Dos100ActorSheet {
       realTime: Date.now(),
     };
     return { "system.xp.ledger": [...ledger, entry] };
+  }
+
+  // A manual ledger entry (an XP reward, a purchase made outside the
+  // sheet's own prompts, income): recorded with its recorder and time.
+  // The summary fields follow on the next preparation.
+  private async onAddLedgerTransaction(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const kind = target.dataset.ledger;
+    if (kind !== "xp" && kind !== "finances") return;
+    const types = kind === "xp" ? EXPERIENCE_TRANSACTION_TYPES : FINANCE_TRANSACTION_TYPES;
+    const result = await LedgerTransactionDialog.prompt(kind, types);
+    if (result.action === "cancel") return;
+    const { type, description, value } = result.transaction;
+    if (kind === "xp") {
+      await this.actor.update(this.xpLedgerUpdate(type as ExperienceTransactionType, description, value));
+      return;
+    }
+    const entry: FinanceLedgerItem = {
+      id: foundry.utils.randomID(),
+      type: type as FinanceTransactionType,
+      description,
+      value,
+      recordedBy: game.user?.id ?? null,
+      worldTime: null,
+      realTime: Date.now(),
+    };
+    await this.actor.update({ "system.finances.ledger": [...this.system.finances.ledger, entry] });
   }
 
   private async onTogglePinnedSkill(event: PointerEvent, target: HTMLElement): Promise<void> {

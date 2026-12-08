@@ -1,0 +1,22 @@
+<div class="ability-acquisition">
+  <div class="dos100-form-group">
+    <label for="ledger-transaction-type">{{localize (concat "DOS100." kind ".ledger.type")}}</label>
+    <select id="ledger-transaction-type" name="type">
+      {{#each types}}
+        <option value="{{value}}"{{#if (eq value ../selectedType)}} selected{{/if}}>{{label}}</option>
+      {{/each}}
+    </select>
+  </div>
+  <div class="dos100-form-group">
+    <label for="ledger-transaction-description">{{localize (concat "DOS100." kind ".ledger.description")}}</label>
+    <input type="text" id="ledger-transaction-description" name="description" value="" />
+  </div>
+  <div class="dos100-form-group">
+    <label for="ledger-transaction-value">{{localize (concat "DOS100." kind ".ledger.value")}}</label>
+    <input type="number" id="ledger-transaction-value" name="value" value="" min="1" step="1" required />
+  </div>
+  <div class="ability-acquisition-buttons">
+    <button type="button" data-action="record">{{localize "DOS100.ledger.record"}}</button>
+    <button type="button" data-action="cancelDialog">{{localize "DOS100.ledger.cancel"}}</button>
+  </div>
+</div>

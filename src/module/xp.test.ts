@@ -1,19 +1,87 @@
 import { describe, expect, it } from "vitest";
-import { type ExperienceTransactionType } from "./xp.js";
+import { type ExperienceLedgerItem, ledgerRowProblem, xpSummary, xpTier, xpTierMaximum } from "./xp.js";
 
-describe("ExperienceTransactionType", () => {
-  it("accepts reward", () => {
-    const t: ExperienceTransactionType = "reward";
-    expect(t).toBe("reward");
+const row = (type: ExperienceLedgerItem["type"], value: number, id = `${type}${value}`): ExperienceLedgerItem => ({
+  id,
+  type,
+  description: "",
+  value,
+  recordedBy: null,
+  worldTime: null,
+  realTime: 0,
+});
+
+describe("xpTierMaximum", () => {
+  it("doubles from 500 without a ceiling", () => {
+    expect([0, 1, 2, 8, 9, 20].map(xpTierMaximum)).toEqual([500, 1000, 2000, 128000, 256000, 500 * 2 ** 20]);
+  });
+});
+
+describe("xpTier", () => {
+  it("places every boundary of the Mythic table and beyond it", () => {
+    const cases: [number, number][] = [
+      [-10, 0],
+      [0, 0],
+      [500, 0],
+      [501, 1],
+      [1000, 1],
+      [1001, 2],
+      [2000, 2],
+      [64000, 7],
+      [64001, 8],
+      [128000, 8],
+      [128001, 9],
+      [256000, 9],
+      [256001, 10],
+    ];
+    for (const [earned, tier] of cases) expect(xpTier(earned), `${earned}`).toBe(tier);
   });
 
-  it("accepts purchase", () => {
-    const t: ExperienceTransactionType = "purchase";
-    expect(t).toBe("purchase");
+  it("checks the logarithm against exact limits up to large safe integers", () => {
+    for (let tier = 1; tier <= 43; tier++) {
+      const max = xpTierMaximum(tier);
+      expect(xpTier(max)).toBe(tier);
+      expect(xpTier(max + 1)).toBe(tier + 1);
+    }
   });
 
-  it("accepts refund", () => {
-    const t: ExperienceTransactionType = "refund";
-    expect(t).toBe("refund");
+  it("refuses unsafe or non-finite input instead of looping", () => {
+    expect(xpTier(Number.POSITIVE_INFINITY)).toBeNull();
+    expect(xpTier(Number.NaN)).toBeNull();
+    expect(xpTier(2 ** 60)).toBeNull();
+    expect(xpTier(1.5)).toBeNull();
+  });
+});
+
+describe("xpSummary", () => {
+  it("is all zeroes for an empty ledger", () => {
+    expect(xpSummary([])).toEqual({ earned: 0, spent: 0, available: 0, tier: 0, problems: [] });
+  });
+
+  it("adds rewards to Earned, purchases to Spent, and takes refunds from Spent", () => {
+    const summary = xpSummary([row("reward", 1200), row("purchase", 300), row("refund", 100), row("purchase", 50)]);
+    expect(summary).toMatchObject({ earned: 1200, spent: 250, available: 950, tier: 2 });
+  });
+
+  it("never clamps an overspent character, and spending doesn't change Tier", () => {
+    const summary = xpSummary([row("reward", 600), row("purchase", 900)]);
+    expect(summary).toMatchObject({ earned: 600, spent: 900, available: -300, tier: 1 });
+  });
+
+  it("counts a negative or fractional row as written, and reports it", () => {
+    const summary = xpSummary([row("reward", 100, "a"), row("reward", -20, "b"), row("purchase", 2.5, "c")]);
+    expect(summary).toMatchObject({ earned: 80, spent: 2.5 });
+    expect(summary.problems).toEqual([
+      { id: "b", problem: "negative" },
+      { id: "c", problem: "notFiniteInteger" },
+    ]);
+  });
+});
+
+describe("ledgerRowProblem", () => {
+  it("accepts nonnegative whole amounts", () => {
+    expect(ledgerRowProblem({ id: "x", value: 0 })).toBeNull();
+    expect(ledgerRowProblem({ id: "x", value: 12 })).toBeNull();
+    expect(ledgerRowProblem({ id: "x", value: Number.NaN })).toEqual({ id: "x", problem: "notFiniteInteger" });
   });
 });

@@ -6,8 +6,9 @@ import { type Wounds } from "../wounds.js";
 import { type Fatigue } from "../fatigue.js";
 import { type DamageResistanceLocations } from "../damage-resistance.js";
 import { type ActorMovement } from "../movement.js";
-import { type ExperienceLedger } from "../xp.js";
-import { type Finances } from "../finances.js";
+import { type ExperienceLedger, type ExperienceLedgerSource } from "../xp.js";
+import { type Finances, type FinancesSource } from "../finances.js";
+import { type ConditionalNotes } from "../derivation/conditional-notes.js";
 import { type Encumbrance } from "../encumbrance.js";
 import { type Basic } from "../basic.js";
 import { type ActorSkills } from "../skill.js";
@@ -27,11 +28,20 @@ import { basicField } from "../basic.js";
 import { skillsField } from "../skill.js";
 import { educationField, educationsField } from "../education.js";
 
-// The prepared shape of a PC's `actor.system`, mirroring defineSchema()
-// below field for field — kept beside it so the two change together.
+// What a PC stores and a preparation run reads: the authored fields of
+// defineSchema() below. Derived fields are absent here by design; they are
+// built afresh by every preparation (see derivation/prepare-pc.ts).
+export type PcSource = {
+  xp: ExperienceLedgerSource;
+  finances: FinancesSource;
+};
+
+// The prepared shape of a PC's `actor.system`: the stored fields of
+// defineSchema() below, plus everything preparation derives onto them.
 export type PcSystem = {
   xp: ExperienceLedger;
   finances: Finances;
+  conditionalNotes: ConditionalNotes;
   basic: Basic;
   biography: string;
   notes: string;
