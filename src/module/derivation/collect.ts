@@ -68,9 +68,12 @@ export type ActorCollection = {
   graph: ContainmentGraph;
   // Items whose Changes, Conditional Notes and advances apply.
   contributing: ReadonlySet<string>;
-  // Items whose Actions may be presented as usable now: not deactivated
-  // by their own state or a parent's, and not depleted. Possession isn't
-  // availability; retrieval and action economy are execution's concern.
+  // Items whose Actions may be used now: not deactivated by their own
+  // state, and not depleted. A granted child is usable only while its
+  // granting parent is active (contributes): a child of an unequipped,
+  // stored or uncarried Weapon isn't, though the Weapon itself is.
+  // Possession isn't availability; retrieval and action economy are
+  // execution's concern.
   usable: ReadonlySet<string>;
   // Contributing, equipped Armor (never stored).
   equippedArmor: readonly CollectableItem[];
@@ -106,12 +109,24 @@ function ownActivation(item: CollectableItem, graph: ContainmentGraph): { contri
 
 // The Item that really grants this one as a child (a reciprocal
 // relationship), or null. A supplement doesn't follow its parent's
-// activation, so it isn't gated by it.
-function childParent(item: CollectableItem, itemsById: ReadonlyMap<string, CollectableItem>): CollectableItem | null {
+// activation, so it isn't gated by it. `childSets` indexes each parent's
+// child ids once, so a parent with many children is checked in constant
+// time per child.
+function childParent(
+  item: CollectableItem,
+  itemsById: ReadonlyMap<string, CollectableItem>,
+  childSets: Map<string, ReadonlySet<string>>,
+): CollectableItem | null {
   const parentId = item.grant.grantedBy;
   if (!parentId) return null;
   const parent = itemsById.get(parentId);
-  return parent && parent.grant.childItemIds.includes(item.id) ? parent : null;
+  if (!parent) return null;
+  let children = childSets.get(parent.id);
+  if (!children) {
+    children = new Set(parent.grant.childItemIds);
+    childSets.set(parent.id, children);
+  }
+  return children.has(item.id) ? parent : null;
 }
 
 function selection(candidates: readonly CollectableItem[], type: string, diagnostics: Diagnostics): CompositionSelection {
@@ -145,7 +160,10 @@ export function collectActorItems(source: Iterable<CollectableItem>, diagnostics
   if (soldierType.status === "selected") selected.add(soldierType.item.id);
 
   // Contribution follows the Item's own state and, for a child, its
-  // parent's, up the chain. Memoized; a grant loop deactivates its members.
+  // parent's, up the chain. A child's Actions follow the parent's
+  // activation (contribution), not merely the parent's own usability.
+  // Memoized; a grant loop deactivates its members.
+  const childSets = new Map<string, ReadonlySet<string>>();
   const state = new Map<string, { contributes: boolean; usable: boolean } | "visiting">();
   const resolve = (item: CollectableItem): { contributes: boolean; usable: boolean } => {
     const known = state.get(item.id);
@@ -158,11 +176,11 @@ export function collectActorItems(source: Iterable<CollectableItem>, diagnostics
     let own = ownActivation(item, graph);
     // Of the exclusive types, only the selection contributes.
     if (item.type === "race" || item.type === "soldierType") own = { contributes: own.contributes && selected.has(item.id), usable: own.usable && selected.has(item.id) };
-    const parent = childParent(item, itemsById);
+    const parent = childParent(item, itemsById, childSets);
     const result = parent
       ? (() => {
           const above = resolve(parent);
-          return { contributes: own.contributes && above.contributes, usable: own.usable && above.usable };
+          return { contributes: own.contributes && above.contributes, usable: own.usable && above.contributes };
         })()
       : own;
     state.set(item.id, result);

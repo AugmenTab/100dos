@@ -127,6 +127,19 @@ test("all ten Characteristics render in order with accessible names and editable
   expect(new Set(boxes).size).toBe(1);
 });
 
+test("calculation problems show as one compact line with each in its tooltip, and nothing when there are none", async ({ page }) => {
+  const notices = ["A Change to str has a formula that cannot be read", "The Vest region Wing matches no Body Location"];
+  await page.setContent(renderPage("actors/pc/dashboard.hbs", buildDashboardContext({ derivationNotices: notices }), { wrapperClass: "pc-sheet-body" }));
+  const line = page.locator("[data-derivation-notices]");
+  await expect(line).toHaveText(/\(2\)/);
+  const tooltip = await line.getAttribute("data-tooltip-html");
+  expect(tooltip).toContain("Calculation problems");
+  for (const notice of notices) expect(tooltip).toContain(notice);
+
+  await page.setContent(renderPage("actors/pc/dashboard.hbs", buildDashboardContext(), { wrapperClass: "pc-sheet-body" }));
+  await expect(page.locator("[data-derivation-notices]")).toHaveCount(0);
+});
+
 test("an unavailable Characteristic reads as a dash that says why, and an absent Mythic axis is a dash, not +0", async ({ page }) => {
   const characteristics = Object.fromEntries(
     CHARACTERISTIC_IDS.map((id) => [id, { value: id === "str" ? null : 40, temp: 0, advancement: 0, contributions: [] }]),

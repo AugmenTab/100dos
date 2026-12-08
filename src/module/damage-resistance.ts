@@ -14,9 +14,13 @@ export type DamageResistanceLocations = Record<string, DamageResistanceLocation>
 export type BodyStateSource = Record<string, Record<string, { destroyed: boolean }>>;
 
 // Explicit Armor fitting, for regions that don't match a location by type,
-// placement and order alone: Armor Item id → protective region id →
-// location id. Written only by an author's action, never by preparation.
-export type ArmorAssignmentsSource = Record<string, Record<string, string>>;
+// placement and order alone, scoped like body state: anatomy source Item
+// id → Armor Item id → protective region id → location id. Location ids
+// are unique only within one source, so an assignment made for one
+// anatomy never lands on another that happens to share the id; switching
+// away and back keeps it. Written only by an author's action, never by
+// preparation.
+export type ArmorAssignmentsSource = Record<string, Record<string, Record<string, string>>>;
 
 export function bodyStateField(): foundry.data.fields.TypedObjectField {
   const { BooleanField, SchemaField, TypedObjectField } = foundry.data.fields;
@@ -26,5 +30,6 @@ export function bodyStateField(): foundry.data.fields.TypedObjectField {
 
 export function armorAssignmentsField(): foundry.data.fields.TypedObjectField {
   const { StringField, TypedObjectField } = foundry.data.fields;
-  return new TypedObjectField(new TypedObjectField(new StringField({ required: true, blank: false })), { required: true, initial: {} });
+  const regions = new TypedObjectField(new StringField({ required: true, blank: false }));
+  return new TypedObjectField(new TypedObjectField(regions), { required: true, initial: {} });
 }

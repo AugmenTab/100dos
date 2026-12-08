@@ -110,12 +110,22 @@ test("Initiative, Luck, Wounds, Fatigue and Damage Resistance derive while curre
         type: "ability",
         system: { active: true, changes: { computed: [{ id: "hardy", enabled: true, target: "wounds", mode: "add", formula: "2", source: { id: "", name: "" } }], conditional: [] } },
       },
+      // A malformed formula: ignored, and said so on the Dashboard.
+      {
+        name: "Broken",
+        type: "ability",
+        system: { active: true, changes: { computed: [{ id: "broken", enabled: true, target: "wounds", mode: "add", formula: "2 +", source: { id: "", name: "" } }], conditional: [] } },
+      },
       {
         name: "Vest",
         type: "armor",
         system: {
           equipped: true,
-          protection: { chest: { location: { type: "torso", label: "Chest", placement: "none", order: 0 }, rating: { piercing: 12, slashing: 18, bludgeoning: 9 }, permutationHardpoints: 0 } },
+          protection: {
+            chest: { location: { type: "torso", label: "Chest", placement: "none", order: 0 }, rating: { piercing: 12, slashing: 18, bludgeoning: 9 }, permutationHardpoints: 0 },
+            // This body has no wing: the region protects nothing, visibly.
+            wing: { location: { type: "wing", label: "Wing", placement: "left", order: 0 }, rating: { piercing: 4, slashing: 4, bludgeoning: 4 }, permutationHardpoints: 0 },
+          },
         },
       },
     ]);
@@ -130,6 +140,13 @@ test("Initiative, Luck, Wounds, Fatigue and Damage Resistance derive while curre
   });
   const sheetId = await openPcSheet(page, actorId);
   const sheet = page.locator(`#${sheetId}`);
+
+  // What the preparation couldn't use is named on the Dashboard, with the
+  // owning Item and target, rather than silently ignored.
+  const notices = sheet.locator("[data-derivation-notices]");
+  await expect(notices).toBeVisible();
+  await expect(notices).toHaveAttribute("data-tooltip-html", /Broken.{0,20}Change to wounds/);
+  await expect(notices).toHaveAttribute("data-tooltip-html", /Vest.{0,20}region Wing matches no Body Location/);
 
   // AGI mod 4 + half Mythic AGI 1 − 5 for one Fatigue level.
   await expect(sheet.getByRole("group", { name: "Initiative" })).toContainText("+0");
@@ -252,6 +269,63 @@ test("pinning an Ability surfaces it as a quick-use control that delegates to th
       ),
     )
     .toBe(0);
+});
+
+test("a pinned child of an inactive granting Item stays visible but can't be used, and spends nothing", async ({
+  foundryPage: page,
+  fixtureLane,
+}) => {
+  const { actorId } = await resetFixtures(page, fixtureLane);
+  const { harnessId, drillId } = await page.evaluate(async (actorId) => {
+    const actor = game.actors.get(actorId)!;
+    await actor.createEmbeddedDocuments("Item", [
+      { name: "Harness", type: "armor", system: { equipped: false } },
+      {
+        name: "Drill",
+        type: "ability",
+        system: {
+          active: true,
+          actions: {
+            pinned: true,
+            items: {
+              go: {
+                id: "go",
+                name: "Go",
+                activation: { type: "free", cost: null },
+                uses: { per: "encounter", value: 1, max: 1, formula: "", itemCost: { value: 0, formula: "", perAttack: false }, actionCost: { value: 1, formula: "", perAttack: false } },
+              },
+            },
+          },
+        },
+      },
+    ]);
+    const harness = actor.items.getName("Harness")!;
+    const drill = actor.items.getName("Drill")!;
+    // A reciprocal child grant: the Drill follows the Harness's activation.
+    await harness.update({ [`flags.${game.system.id}.childItemIds`]: [drill.id] });
+    await drill.update({ [`flags.${game.system.id}.grantedBy`]: harness.id });
+    return { harnessId: harness.id!, drillId: drill.id! };
+  }, actorId);
+  const sheet = page.locator(`#${await openPcSheet(page, actorId)}`);
+  const uses = () =>
+    page.evaluate(({ actorId, drillId }) => {
+      const actions = game.actors.get(actorId)!.items.get(drillId)!.system.actions as { items: Record<string, { uses: { value: number } }> };
+      return actions.items["go"]!.uses.value;
+    }, { actorId, drillId });
+
+  // Pinned, so still shown; but the Harness isn't worn, so using it is refused.
+  const control = sheet.locator(".pc-dashboard-quick-use-item");
+  await expect(control).toHaveCount(1);
+  await control.click();
+  await expect(page.locator("#notifications")).toContainText("Not available now");
+  expect(await uses()).toBe(1);
+
+  // Wearing the Harness makes the same control spend the use.
+  await page.evaluate(async ({ actorId, harnessId }) => {
+    await game.actors.get(actorId)!.items.get(harnessId)!.update({ "system.equipped": true });
+  }, { actorId, harnessId });
+  await sheet.locator(".pc-dashboard-quick-use-item").click();
+  await expect.poll(uses).toBe(0);
 });
 
 test("pinned Skills and pinned Educations render as two separate alphabetized clusters, not merged, in the Dashboard's Pinned Skills & Educations region", async ({

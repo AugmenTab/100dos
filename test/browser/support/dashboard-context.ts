@@ -56,6 +56,7 @@ export function buildDrCategories(locations: DrLocationFixture[]): DrCategoryFix
     const loc: DamageResistanceLocation = {
       placement: "none",
       order: 0,
+      sourceItemId: "race",
       destroyed: false,
       piercing: track(),
       slashing: track(),
@@ -107,6 +108,7 @@ export type DashboardContextOverrides = {
   pinnedEducations?: { name: string }[];
   activeStatuses?: unknown[];
   activeEffects?: unknown[];
+  derivationNotices?: string[];
 };
 
 export function buildDashboardContext(overrides: DashboardContextOverrides = {}) {
@@ -153,5 +155,6 @@ export function buildDashboardContext(overrides: DashboardContextOverrides = {})
     hasNoPinnedSkillsOrEducations: pinnedSkills.length === 0 && pinnedEducations.length === 0,
     activeStatuses,
     activeEffects,
+    derivationNotices: overrides.derivationNotices ?? [],
   };
 }

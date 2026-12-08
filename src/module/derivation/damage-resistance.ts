@@ -1,6 +1,7 @@
 import { ARMOR_RATING_DAMAGE_TYPES, type ArmorRating, type ArmorRatingDamageType } from "../armor-rating.js";
 import { type BodyLocation, type BodyLocationType, orderedBodyLocations } from "../body-location.js";
 import type { ChangeTarget } from "../change.js";
+import { drLocationTarget, parseDrLocationTarget } from "../change-targets.js";
 import type { Contribution } from "../contribution.js";
 import type { ArmorAssignmentsSource as ArmorAssignments, BodyStateSource as BodyState } from "../damage-resistance.js";
 import type { ArmorProtections } from "../items/armor-protection.js";
@@ -16,15 +17,19 @@ import type { DerivationLabels } from "./labels.js";
 // Per Body Location of the resolved anatomy, per damage type (piercing,
 // slashing, bludgeoning):
 //   DR = TOU mod + Mythic TOU + Armor Rating, then `allDamageResistance`,
-//        the location's category key and `drLocation:<id>` Changes (each
-//        once), floored at 0
+//        the location's category key and the exact-location
+//        `drLocation:<sourceItemId>.<id>` Changes (each once), floored at 0
+// A location's identity is its anatomy source Item plus its id there: ids
+// repeat across sources (a duplicated Race keeps them), so exact-location
+// Changes and explicit Armor assignments are both scoped by source.
 // Universal is the weakest of the three, never authored.
 //
 // Armor: only equipped Armor at its collection's root (the collection's
 // `equippedArmor`). Each protective region maps to one location:
-//   1. an explicit assignment (Armor Item id + region id → location id),
-//      when that location exists in the anatomy; an assignment to a
-//      location that doesn't is reported and ignored
+//   1. an explicit assignment made for the current anatomy source (source
+//      id → Armor Item id → region id → location id), when that location
+//      exists; one to a location that doesn't is reported and ignored.
+//      Assignments made for another source are kept but not consulted.
 //   2. otherwise the single location with the same type, placement and
 //      order; none or several is reported, and the region protects nothing
 // Labels are presentation only, never identity.
@@ -50,6 +55,9 @@ export type DrTrack = { value: number | null; contributions: Contribution[] };
 
 export type PreparedDrLocation = BodyLocation & {
   key: string;
+  // The anatomy source Item this location belongs to; with `key`, its
+  // identity (see drLocationTarget).
+  sourceItemId: string;
   destroyed: boolean;
   piercing: DrTrack;
   slashing: DrTrack;
@@ -75,13 +83,14 @@ const CATEGORY_TARGETS: Record<BodyLocationType, ChangeTarget> = {
   tail: "allTailDamageResistance",
 };
 
-// drLocation:<id> targets are dynamic: consumed when the location exists,
-// diagnosed (unknownDrLocationTarget) when it doesn't.
+// drLocation:<sourceItemId>.<id> targets are dynamic: consumed when that
+// source is the current anatomy and has the location, diagnosed
+// (unknownDrLocationTarget) otherwise, including an unscoped legacy form.
 export const DR_STAGE_TARGETS: readonly string[] = ["allDamageResistance", ...Object.values(CATEGORY_TARGETS), "naturalArmor"];
 
 type Candidate = { itemId: string; regionId: string; label: string; rating: ArmorRating };
 
-const sameShape = (a: BodyLocation, b: BodyLocation) => a.type === b.type && a.placement === b.placement && a.order === b.order;
+const shapeKey = (location: BodyLocation) => `${location.type}|${location.placement}|${location.order}`;
 
 export function prepareDamageResistance(
   anatomy: Anatomy | null,
@@ -96,20 +105,30 @@ export function prepareDamageResistance(
   const locations: Record<string, PreparedDrLocation> = {};
   const regions: DrStage["regions"] = [];
 
-  // drLocation:<id> Changes naming a location this anatomy doesn't have.
+  // Exact-location Changes naming a location this anatomy doesn't have.
   for (const target of changes.keys()) {
     if (!target.startsWith("drLocation:")) continue;
-    const id = target.slice("drLocation:".length);
-    if (anatomy?.locations[id]) continue;
+    const parsed = parseDrLocationTarget(target);
+    if (parsed && anatomy && parsed.sourceItemId === anatomy.source.itemId && anatomy.locations[parsed.locationId]) continue;
     for (const change of changes.get(target) ?? []) diagnostics.push({ code: "unknownDrLocationTarget", itemId: change.itemId, changeId: change.id, target });
   }
   if (!anatomy) return { locations, regions };
+  const sourceItemId = anatomy.source.itemId;
+
+  // Locations by shape, built once, so fitting a region is a lookup.
+  const byShape = new Map<string, string[]>();
+  for (const [key, location] of Object.entries(anatomy.locations)) {
+    const list = byShape.get(shapeKey(location));
+    if (list) list.push(key);
+    else byShape.set(shapeKey(location), [key]);
+  }
 
   // Map every equipped region to a location.
   const covering = new Map<string, Candidate[]>();
+  const sourceAssignments = assignments[sourceItemId] ?? {};
   for (const armor of equippedArmor) {
     const protection = (armor.system as { protection?: ArmorProtections }).protection ?? {};
-    const assigned = assignments[armor.id] ?? {};
+    const assigned = sourceAssignments[armor.id] ?? {};
     for (const regionId of Object.keys(protection).sort()) {
       const region = protection[regionId]!;
       let locationId: string | null = null;
@@ -119,9 +138,9 @@ export function prepareDamageResistance(
         locationId = explicit;
       } else {
         if (explicit !== undefined) diagnostics.push({ code: "armorAssignmentInvalid", itemId: armor.id, detail: region.location.label || regionId, target: explicit });
-        const matches = Object.entries(anatomy.locations).filter(([, location]) => sameShape(location, region.location));
+        const matches = byShape.get(shapeKey(region.location)) ?? [];
         if (matches.length === 1) {
-          locationId = matches[0]![0];
+          locationId = matches[0]!;
         } else {
           problem = matches.length === 0 ? "unmatched" : "ambiguous";
           diagnostics.push({ code: problem === "unmatched" ? "armorRegionUnmatched" : "armorRegionAmbiguous", itemId: armor.id, detail: region.location.label || regionId });
@@ -139,7 +158,7 @@ export function prepareDamageResistance(
   const touMod = stage.characteristics.tou.mod.value;
   const mythicTou = stage.mythic.tou?.value ?? null;
   if (touMod === null) diagnostics.push({ code: "unavailableInput", target: "allDamageResistance", detail: "tou" });
-  const sourceState = bodyState[anatomy.source.itemId] ?? {};
+  const sourceState = bodyState[sourceItemId] ?? {};
   const naturalArmor = applyChanges({ value: 0, contributions: [] }, changesFor(changes, ["naturalArmor"]), {
     scope: stage.scope,
     labels: labels.changes,
@@ -153,7 +172,7 @@ export function prepareDamageResistance(
     const destroyed = sourceState[key]?.destroyed ?? false;
     const armor = covering.get(key) ?? [];
     if (armor.length > 1) diagnostics.push({ code: "armorOverlap", target: shape.label || key, detail: armor.map((entry) => entry.label).join(", ") });
-    const locationChanges = changesFor(changes, ["allDamageResistance", CATEGORY_TARGETS[shape.type], `drLocation:${key}`]);
+    const locationChanges = changesFor(changes, ["allDamageResistance", CATEGORY_TARGETS[shape.type], drLocationTarget(sourceItemId, key)]);
 
     const track = (type: ArmorRatingDamageType): DrTrack => {
       if (destroyed || touMod === null) return { value: null, contributions: [] };
@@ -181,6 +200,7 @@ export function prepareDamageResistance(
     locations[key] = {
       ...shape,
       key,
+      sourceItemId,
       destroyed,
       ...tracks,
       value: values.some((value) => value === null) ? null : Math.min(...(values as number[])),

@@ -746,6 +746,9 @@ test("Target picker shows actor-specific DR locations and persists a dynamic DR 
     },
     { actorId },
   );
+  // A location's target names its anatomy source as well as its id.
+  const raceId = await page.evaluate(({ actorId }) => game.actors.get(actorId)!.items.getName("One-headed")!.id!, { actorId });
+  const exactTarget = `drLocation:${raceId}.head1`;
 
   const sheetId = await openItemSheet(page, actorId, itemId);
   const sheet = page.locator(`#${sheetId}`);
@@ -762,7 +765,7 @@ test("Target picker shows actor-specific DR locations and persists a dynamic DR 
   await picker.locator("nav button").filter({ hasText: "Defense" }).click();
 
   // The seeded DR location should appear
-  const drTarget = picker.locator('button[data-action="pickTarget"][data-target="drLocation:head1"]');
+  const drTarget = picker.locator(`button[data-action="pickTarget"][data-target="${exactTarget}"]`);
   await expect(drTarget).toBeVisible();
   await expect(drTarget).toHaveText("Head 1 Damage Resistance");
   await drTarget.click();
@@ -781,7 +784,7 @@ test("Target picker shows actor-specific DR locations and persists a dynamic DR 
       },
       { actorId, itemId },
     ),
-  ).toBe("drLocation:head1");
+  ).toBe(exactTarget);
 });
 
 test("Conditional Note target picker opens; switching category and selecting a static target persists correctly", async ({

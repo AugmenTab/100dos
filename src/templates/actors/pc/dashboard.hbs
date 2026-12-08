@@ -8,6 +8,13 @@
 >
   <div class="pc-dashboard">
 
+    {{#if derivationNotices.length}}
+      <p class="dos100-hint" data-derivation-notices data-tooltip-html="{{noticesTooltipHtml derivationNotices}}">
+        <i class="fa-solid fa-triangle-exclamation" inert></i>
+        {{localize "DOS100.derivation.notices.summary" count=derivationNotices.length}}
+      </p>
+    {{/if}}
+
     <header class="pc-dashboard-identity">
       <img
         class="pc-dashboard-portrait"

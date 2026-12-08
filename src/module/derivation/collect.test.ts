@@ -112,6 +112,41 @@ describe("collectActorItems", () => {
     expect(collection.usable.has("spare")).toBe(true);
   });
 
+  it("makes a granted child's Actions follow the parent's activation, not just its usability", () => {
+    const actions = { actions: { pinned: true, items: { go: { name: "Go" } } } };
+    const weapon = (options: Parameters<typeof physicalView>[2]) =>
+      physicalView("rifle", "weapon", { ...options, grant: { childItemIds: ["drill"], supplementItemIds: ["manual"] }, system: { ...actions } });
+    const child = active("drill", "ability", { grant: { grantedBy: "rifle" }, system: { ...actions } });
+    const supplement = active("manual", "ability", { grant: { grantedBy: "rifle" }, system: { ...actions } });
+    const usableIds = (options: Parameters<typeof physicalView>[2], extra: Parameters<typeof collect>[0] = []) => {
+      const { collection } = collect([weapon(options), child, supplement, ...extra]);
+      return { usable: [...collection.usable].sort(), actions: collection.actions.map((a) => a.itemId).sort() };
+    };
+    // Equipped and carried: the parent contributes, so its child is usable.
+    expect(usableIds({ equipped: true }).usable).toEqual(["drill", "manual", "rifle"]);
+    // Unequipped, uncarried or stored: the Weapon's own Actions stay usable;
+    // its stale active child's don't; the supplement is independent.
+    expect(usableIds({ equipped: false })).toEqual({ usable: ["manual", "rifle"], actions: ["manual", "rifle"] });
+    expect(usableIds({ equipped: true, carried: false }).usable).toEqual(["manual", "rifle"]);
+    expect(usableIds({ equipped: true, in: "pack" }, [physicalView("pack", "container", { equipped: true })]).usable).toEqual(["manual", "pack", "rifle"]);
+  });
+
+  it("indexes a high-fanout parent's children without rescanning its child list", () => {
+    const ids = Array.from({ length: 2000 }, (_, i) => `k${String(i).padStart(4, "0")}`);
+    let reads = 0;
+    const childItemIds = new Proxy(ids, {
+      get(target, key, receiver) {
+        if (key === Symbol.iterator || key === "includes" || key === "indexOf") reads += 1;
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    const parent = active("p", "ability", { grant: { childItemIds } });
+    const children = ids.map((id) => active(id, "trait", { grant: { grantedBy: "p" } }));
+    const { collection } = collect([parent, ...children]);
+    expect(collection.contributing.size).toBe(2001);
+    expect(reads).toBe(1);
+  });
+
   it("never infers activation for stamps", () => {
     const { collection } = collect([view("skill", "skill", { changes: [change("str", "1")] }), view("edu", "education")]);
     expect(collection.contributing.size).toBe(0);

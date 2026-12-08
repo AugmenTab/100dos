@@ -832,8 +832,13 @@ it recorded. Its result (`ActorCollection`):
 - the physical Items and their containment graph (Phase 05's
   `containmentGraph`, built once);
 - `contributing` (Items whose Changes, Notes and advances apply) and
-  `usable` (Items whose Actions may be presented), equipped Armor, Actions
-  of usable Items, and pinned Items;
+  `usable` (Items whose Actions may be used now), equipped Armor, Actions
+  of usable Items, and pinned Items. A granted child is usable only while
+  its granting parent contributes: a child of an unequipped, stored or
+  uncarried Weapon isn't, though the Weapon's own Actions are. Supplements
+  don't follow their parent. `Item#useAction`, the one entry point for
+  sheets and macros, refuses an Action of an Item that isn't usable before
+  spending anything; pinned Items stay shown either way;
 - Changes indexed by target and Conditional Notes by target, each with
   its owning Item id and source label, ordered by Item id then Change id,
   so iteration order never matters.
@@ -858,6 +863,10 @@ Contribution rules:
 use or decide: a code (localized as
 `DOS100.derivation.diagnostics.<code>`), with the owning Item, Change and
 target where relevant. A diagnostic never changes a value by itself.
+The PC sheet shows them as one compact line at the top of the Dashboard,
+only when there are any, with each localized sentence (Item name, target,
+detail; repeats removed) in its tooltip (`derivation-notices.ts`). They
+are never sent as notifications, so preparing doesn't spam.
 
 **Ledgers.** The XP and Finances ledgers are the only stored record;
 `xpSummary` and `financeSummary` fold each once. XP: rewards add to
@@ -908,9 +917,13 @@ zeroes or an assumed humanoid.
 source Item's id together with each location's author-entered identifier.
 Per-Actor medical state (Phase 10) is keyed by both, so switching away
 from a Race and back restores its limbs, and a different anatomy never
-inherits another's destroyed locations. A `drLocation:<id>` Change names
-a location identifier in the resolved anatomy. If the anatomy has no such
-location, the Change is diagnosed and ignored.
+inherits another's destroyed locations. Location ids repeat across
+sources (a duplicated Race keeps them), so everything that names one
+location is scoped the same way: an exact-location Change targets
+`drLocation:<sourceItemId>.<locationId>`, and Armor assignments are
+keyed by source first. A Change naming another source, a missing
+location, or the unscoped form is diagnosed and ignored; switching back
+to its source makes it apply again.
 
 **Characteristics** (`derivation/characteristics.ts`). Stored per
 Characteristic are `creation` (points allocated at creation; no budget is
@@ -1021,6 +1034,12 @@ from the resolved C. Load is the carried Felt Weight:
 Lift is 3C and push 5C. With C = 0, no load is normal and any load is
 immobile.
 
+STR 0 "can't Lift, Carry, or Push any objects" (p.7), while p.17's
+formula still gives C from TOU. Neither overrides the other silently: C
+stays as the formula gives it, and `load.canLiftCarryPush` (false at
+STR 0) is prepared beside it for execution and the sheet. Whether C
+itself should become 0 awaits an owner ruling.
+
 Swimming uses the strongest band only:
 
 | Load | Swim Tests | Swim speed |
@@ -1042,14 +1061,19 @@ apply to is a Test-execution question. The sheet's bars stay render-only
 which alternate modes and Sprints exist, and an optional formula per
 speed; every speed's value is derived.
 - **Land**, from b = AGI mod + Mythic AGI: Half b, Full 2b, Charge 3b,
-  Run 6b. With b ≤ 0 they are 0.5, 1, 2 and 3. AGI 0 means no natural
-  movement. Sprint has no baseline; it exists only where authored.
+  Run 6b. With b ≤ 0 they are 0.5, 1, 2 and 3. Sprint has no baseline;
+  it exists only where authored.
+- **AGI 0** prevents all Movement Actions "not including benefits from
+  Equipment or Armor" (p.7): every speed of every mode, jump, leap, climb
+  and swim included, starts at 0 whatever its rule or formula, and only
+  Changes from physical Items still apply.
 - **Jump and leap.** Jump is STR mod ÷ 4. Leap is the greater of AGI
   mod ÷ 2 and STR mod ÷ 2. Fractions are kept.
 - **Climbing on land** is the land Half Move.
-- **Swimming on land** has Full = STR mod, without Mythic STR, and Half
-  = Full ÷ 2, rounded down. The swim band's speed penalty comes off Full
-  first.
+- **Swimming on land** has Full = STR mod, without Mythic STR. Half is
+  its authored formula when there is one, else Full ÷ 2, rounded down.
+  The swim band's speed penalty comes off each once: off an authored
+  Half directly, and off Full before the default Half is taken.
 - **Alternate modes** use an authored formula as their baseline.
   Without one, flight is twice the land baseline (p.87), climb and
   burrow are the land baseline, and a swim mode stays unresolved (null)
@@ -1068,8 +1092,9 @@ For each Body Location of the resolved anatomy, and each damage type
     DR = TOU mod + Mythic TOU + Armor Rating, then Changes, minimum 0
 
 - **Changes.** `allDamageResistance`, the location's category key
-  (`allArmDamageResistance`, …) and `drLocation:<id>` each apply once.
-  A `drLocation:` target the anatomy doesn't have is diagnosed.
+  (`allArmDamageResistance`, …) and the exact
+  `drLocation:<sourceItemId>.<id>` each apply once. An exact target the
+  current anatomy doesn't have is diagnosed (see Body Location identity).
 - **Universal** is the weakest of the three, never authored; the
   Dashboard shows it. Its tooltip gives one breakdown when the tracks
   agree, and one per type when they differ.
@@ -1081,8 +1106,9 @@ For each Body Location of the resolved anatomy, and each damage type
   it.
 - **Armor fitting.** Only worn Armor counts: equipped, carried, and not
   in a Container. Each protective region fits one location: an explicit
-  assignment (`system.armorAssignments`: Armor Item id → region id →
-  location id) when that location exists; otherwise the unique location
+  assignment (`system.armorAssignments`: anatomy source Item id → Armor
+  Item id → region id → location id, consulting only the current
+  source's) when that location exists; otherwise the unique location
   with the same type, placement and order. No match, several matches and
   a stale assignment are each diagnosed, and such a region protects
   nothing. Labels never decide a fit.

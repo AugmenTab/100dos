@@ -43,6 +43,7 @@ import { type WeaponAmmunition } from "../../items/weapon-ammunition.js";
 import { independentItemCopy } from "../../items/grant-relationships.js";
 import { PHYSICAL_ITEM_TYPES } from "../../items/physical-item.js";
 import { containerInventoryRows, rootInventoryItems } from "./container-inventory-context.js";
+import { derivationNotices } from "./derivation-notices.js";
 import { duplicateTree, hasTreeToCopy, moveToContainer, placeDroppedItem } from "../../items/container-operations.js";
 import { deleteItem } from "../delete-item.js";
 import { ammunitionRows, armorRows, duplicateData, gearRows, magazineRows, weaponRows } from "./weapon-inventory-context.js";
@@ -245,6 +246,13 @@ export class PcActorSheet extends Dos100ActorSheet {
       // An Effect's click behavior differs from an ordinary Item's (toggles
       // `active` rather than invoking an Action) — see onUseQuickItem below.
       quickUseItems: derivation.collection.pinned,
+      // What the preparation couldn't use or decide, as one compact line on
+      // the Dashboard with the details in its tooltip.
+      derivationNotices: derivationNotices(
+        derivation.diagnostics,
+        (id) => derivation.collection.itemsById.get(id)?.name,
+        (key, data) => game.i18n.format(key, data),
+      ),
       pinnedSkills,
       pinnedEducations,
       hasNoPinnedSkillsOrEducations: pinnedSkills.length === 0 && pinnedEducations.length === 0,

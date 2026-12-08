@@ -20,6 +20,13 @@ import type { TestModifier } from "./resources.js";
 // Lift is 3C and push 5C. With C = 0, no load is normal and any load is
 // immobile.
 //
+// STR 0 "can't Lift, Carry, or Push any objects" (p.7), while the capacity
+// formula above (p.17) still gives C from TOU. Neither rule silently
+// overrides the other: C stays as the formula gives it, and the
+// capability is prepared alongside it (`canLiftCarryPush`) for execution
+// and the sheet to honour. Whether C itself should become 0 is an owner
+// ruling, not decided here.
+//
 // Swimming (p.16), the strongest band only:
 //   > 0.5C  −10 swim Tests, −1 swim speed
 //   > 0.75C −30, −2
@@ -47,6 +54,8 @@ export type LoadStage = {
   state: LoadState | null;
   swim: { state: SwimLoadState; speedPenalty: number } | null;
   flight: FlightLoadState | null;
+  // False at STR 0 (p.7); null when STR is unavailable.
+  canLiftCarryPush: boolean | null;
   // Named Test modifiers for later Skill and Action use. Physical-movement
   // Tests take `movement`; swim Tests take `swim` instead.
   tests: { movement: TestModifier; swim: TestModifier };
@@ -102,7 +111,14 @@ export function prepareLoad(
   const tou = characteristics.tou.value;
   if (str === null || tou === null) {
     diagnostics.push({ code: "unavailableInput", target: "carryWeight", detail: str === null ? "str" : "tou" });
-    return { thresholds: null, state: null, swim: null, flight: null, tests: { movement: noModifier(), swim: noModifier() } };
+    return {
+      thresholds: null,
+      state: null,
+      swim: null,
+      flight: null,
+      canLiftCarryPush: str === null ? null : str > 0,
+      tests: { movement: noModifier(), swim: noModifier() },
+    };
   }
 
   // Each Mythic value adds 10 to its Characteristic before halving.
@@ -153,6 +169,7 @@ export function prepareLoad(
     state,
     swim: { state: swimState, speedPenalty: swimBand?.speed ?? 0 },
     flight: hasFlight ? flightLoadState(felt, c) : null,
+    canLiftCarryPush: str > 0,
     tests: {
       movement: { value: movementPenalty, contributions: movementPenalty === 0 ? [] : [{ label: term(`load.${state}`), value: movementPenalty }] },
       swim: { value: swimBand?.test ?? 0, contributions: swimBand ? [{ label: term(`swimLoad.${swimState}`), value: swimBand.test }] : [] },

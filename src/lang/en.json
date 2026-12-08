@@ -1049,6 +1049,10 @@
           }
         }
       },
+      "notices": {
+        "label": "Calculation problems",
+        "summary": "Some values can't be calculated as authored ({count}). Hover for details."
+      },
       "diagnostics": {
         "compositionConflict": "{item} is one of several active of its kind ({target}); none is used until only one is selected.",
         "grantCycle": "{item} is part of a loop of granted Items, so it doesn't contribute.",
@@ -1613,6 +1617,7 @@
       },
       "uses": {
         "exhausted": "{name}: No uses remaining.",
+        "unavailable": "{name}: Not available now, because it or the Item that grants it isn't active.",
         "invalidCost": "{name}: Action has an invalid cost (costs must be whole numbers of at least 0) and cannot be used.",
         "item": "ITEM",
         "action": "ACTION",

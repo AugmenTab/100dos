@@ -14,11 +14,16 @@ import type { LoadStage } from "./load.js";
 // Land, from b = AGI mod + Mythic AGI:
 //   b > 0       Half b, Full 2b, Charge 3b, Run 6b
 //   b ≤ 0       Half 0.5, Full 1, Charge 2, Run 3
-//   AGI 0       no natural movement: every land speed 0
 // Sprint has no baseline; it exists only where authored.
 // Jump STR mod ÷ 4 m; leap the greater of AGI mod ÷ 2 and STR mod ÷ 2 m;
 // fractions kept. Climbing (land) is the land Half Move. Swimming (land)
-// Full is STR mod, without Mythic STR; Half is Full ÷ 2, rounded down.
+// Full is STR mod, without Mythic STR; Half is its authored formula when
+// given, else Full ÷ 2, rounded down.
+//
+// AGI 0 prevents all Movement Actions "not including benefits from
+// Equipment or Armor" (p.7): every speed, of every mode, starts at 0
+// whatever its rule or formula, and only Changes from physical Items
+// (Equipment and Armor) apply to it.
 //
 // An alternate mode (climb, swim, fly, burrow) exists only where authored.
 // A speed's authored formula, when given, replaces its rule baseline.
@@ -115,6 +120,9 @@ type Context = {
   changes: ChangeIndex;
   labels: DerivationLabels;
   diagnostics: Diagnostics;
+  // AGI 0: no natural movement; only Equipment and Armor help.
+  noAgility: boolean;
+  equipment: ReadonlySet<string>;
 };
 
 // The baseline for one speed: the authored formula when there is one,
@@ -155,9 +163,11 @@ function restrict(statistic: Statistic & { replaced: boolean }, restriction: Res
 
 function speed(rule: Statistic | null, source: SpeedSource | null, targets: string[], restriction: Restriction, context: Context, swimPenalty = true): Speed {
   const target = targets.at(-1)!;
-  const start = baseline(source, rule, target, context);
+  const start = context.noAgility ? { value: 0, contributions: [{ label: context.labels.term("noAgility"), value: 0 }] } : baseline(source, rule, target, context);
   if (!start) return { value: null, contributions: [] };
-  const applied = applyChanges(start, changesFor(context.changes, targets as ChangeTarget[]), {
+  const all = changesFor(context.changes, targets as ChangeTarget[]);
+  const applicable = context.noAgility ? all.filter((change) => context.equipment.has(change.itemId)) : all;
+  const applied = applyChanges(start, applicable, {
     scope: context.stage.scope,
     labels: context.labels.changes,
     diagnostics: context.diagnostics,
@@ -166,11 +176,21 @@ function speed(rule: Statistic | null, source: SpeedSource | null, targets: stri
   return restrict(applied, restriction, target, context, swimPenalty);
 }
 
-export function prepareMovement(source: MovementSource, stage: CharacteristicStage, load: LoadStage, changes: ChangeIndex, labels: DerivationLabels, diagnostics: Diagnostics): PreparedMovement {
-  const context: Context = { stage, load, changes, labels, diagnostics };
+// `equipment` holds the ids of the Actor's physical Items, whose Changes
+// still apply at AGI 0.
+export function prepareMovement(
+  source: MovementSource,
+  stage: CharacteristicStage,
+  load: LoadStage,
+  changes: ChangeIndex,
+  labels: DerivationLabels,
+  diagnostics: Diagnostics,
+  equipment: ReadonlySet<string> = new Set(),
+): PreparedMovement {
   const term = labels.term;
   const { characteristics, mythic } = stage;
   const agiValue = characteristics.agi.value;
+  const context: Context = { stage, load, changes, labels, diagnostics, noAgility: agiValue === 0, equipment };
   const agiMod = characteristics.agi.mod.value;
   const strMod = characteristics.str.mod.value;
   const mythicAgi = mythic.agi?.value ?? 0;
@@ -179,8 +199,8 @@ export function prepareMovement(source: MovementSource, stage: CharacteristicSta
   // and flight build on these, so a land Change or load halving is never
   // applied twice.
   const landRule = (key: Exclude<SpeedKey, "sprint">): Statistic | null => {
+    // AGI 0 is handled for every speed alike, in speed().
     if (agiValue === null || agiMod === null) return null;
-    if (agiValue === 0) return { value: 0, contributions: [{ label: term("noAgility"), value: 0 }] };
     const b = agiMod + mythicAgi;
     if (b <= 0) return { value: MINIMUM_SPEEDS[key], contributions: [{ label: term("minimumMovement"), value: MINIMUM_SPEEDS[key] }] };
     const factor = String(LAND_MULTIPLIERS[key]);
@@ -216,11 +236,16 @@ export function prepareMovement(source: MovementSource, stage: CharacteristicSta
   };
 
   const swimFull = speed(strMod === null ? null : { value: strMod, contributions: [{ label: term("strengthModifier"), value: strMod }] }, source.base.swim.full, ["allSpeeds", "swim"], "swim", context);
+  // An authored Half replaces the default; like Full, it takes the swim
+  // Changes and the swim band's penalty, once.
+  const swimHalfSource = source.base.swim.half;
   base.swim = {
     full: swimFull,
-    half: swimFull.value === null
-      ? { value: null, contributions: [] }
-      : { value: Math.floor(swimFull.value / 2), contributions: [{ label: term("halfOfFull"), value: Math.floor(swimFull.value / 2) }] },
+    half: swimHalfSource.formula.trim() !== ""
+      ? speed(null, swimHalfSource, ["allSpeeds", "swim"], "swim", context)
+      : swimFull.value === null
+        ? { value: null, contributions: [] }
+        : { value: Math.floor(swimFull.value / 2), contributions: [{ label: term("halfOfFull"), value: Math.floor(swimFull.value / 2) }] },
   };
 
   const mode = (key: "climb" | "swim" | "fly", modeSource: ModeSource | null, restriction: Restriction): ModeSpeeds | null => {

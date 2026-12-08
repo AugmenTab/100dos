@@ -2,6 +2,7 @@ import { type GrantData } from "../items/grants.js";
 import { ABSTRACT_ITEM_TYPES, ACTIONS_ITEM_TYPES, COMPOSITION_ITEM_TYPES, QUANTITY_USES_ITEM_TYPES } from "../items/item-types.js";
 import { type Actions, type QuantityActionsPoolUses, type UsagePeriod, isSingleUsePool, shouldRecharge } from "../items/action.js";
 import { ACTION_USE_REFUSALS, planActionUse } from "../items/action-use.js";
+import type { Dos100Actor } from "./actor.js";
 import type { GearData } from "../items/gear.js";
 import { type GearStacking, exhaustionAdjustment, gearJointErrors, stackingConversionError } from "../items/gear-stacking.js";
 import { displayName } from "../display-name.js";
@@ -517,10 +518,15 @@ export class Dos100Item extends Item {
     return use;
   }
 
+  // The one entry point for using an Action (sheet, macro or script): it
+  // honours the owning Actor's prepared availability, so an inactive Item,
+  // or a child of an inactive granting parent, spends nothing.
   private async _useAction(actionId: string): Promise<void> {
     if (!ACTIONS_ITEM_TYPES.has(this.type)) return;
     const system = this.system as { actions: Actions<QuantityActionsPoolUses>; stacking?: GearStacking };
-    const plan = planActionUse(system.actions, actionId, this.type === "gear" ? (system.stacking ?? null) : null);
+    const derivation = (this.parent as Dos100Actor | null)?.derivation;
+    const available = derivation ? derivation.collection.usable.has(this.id!) : true;
+    const plan = planActionUse(system.actions, actionId, this.type === "gear" ? (system.stacking ?? null) : null, available);
     switch (plan.type) {
       case "ignored":
         return;

@@ -4,6 +4,7 @@ import { emptyAdvances } from "../advances.js";
 import type { BodyLocation, BodyLocations } from "../body-location.js";
 import type { ArmorProtection } from "../items/armor-protection.js";
 import type { ArmorAssignmentsSource, BodyStateSource } from "../damage-resistance.js";
+import { drLocationTarget } from "../change-targets.js";
 import { type CollectableItem, collectActorItems } from "./collect.js";
 import { resolveComposition } from "./composition.js";
 import { prepareCharacteristics } from "./characteristics.js";
@@ -33,9 +34,10 @@ const CENTAUR: BodyLocations = {
   rearRightLeg: loc("leg", "right", 1),
 };
 
-const race = (bodyLocations: BodyLocations, tou = 50, mythicTou: number | null = 2) =>
-  active("race", "race", {
+const race = (bodyLocations: BodyLocations, tou = 50, mythicTou: number | null = 2, id = "race", selected = true) =>
+  active(id, "race", {
     system: {
+      active: selected,
       advances: emptyAdvances(),
       baseCharacteristics: Object.fromEntries(CHARACTERISTIC_IDS.map((id) => [id, id === "tou" ? tou : 30])),
       baseMythicCharacteristics: mythicTou === null ? null : { str: null, tou: mythicTou, agi: null },
@@ -96,7 +98,7 @@ describe("Damage Resistance", () => {
 
   it("applies the general, category and exact-location Changes once each, floored at 0", () => {
     const ability = active("a", "ability", {
-      changes: [change("allDamageResistance", "1"), change("allLegDamageResistance", "2"), change("drLocation:rearLeftLeg", "3"), change("allHeadDamageResistance", "-20")],
+      changes: [change("allDamageResistance", "1"), change("allLegDamageResistance", "2"), change(drLocationTarget("race", "rearLeftLeg"), "3"), change("allHeadDamageResistance", "-20")],
     });
     const { locations } = prepare([race(CENTAUR), ability]);
     expect(locations["torso"]!.value).toBe(8);
@@ -118,9 +120,39 @@ describe("Damage Resistance", () => {
     expect(prepare([race(HUMANOID), negative]).locations["head"]!.value).toBe(7);
   });
 
-  it("diagnoses a Change to a location the anatomy doesn't have", () => {
-    const { diagnostics } = prepare([race(HUMANOID), active("a", "ability", { changes: [change("drLocation:tail", "3")] })]);
-    expect(diagnostics.map((d) => d.code)).toContain("unknownDrLocationTarget");
+  it("diagnoses a Change to a location the anatomy doesn't have, or in the unscoped form", () => {
+    for (const target of [drLocationTarget("race", "tail"), "drLocation:head"]) {
+      const { diagnostics, locations } = prepare([race(HUMANOID), active("a", "ability", { changes: [change(target, "3")] })]);
+      expect(diagnostics.map((d) => d.code)).toContain("unknownDrLocationTarget");
+      expect(locations["head"]!.value).toBe(7);
+    }
+  });
+
+  it("scopes exact-location Changes and Armor assignments to the anatomy source, so a shared local id never leaks", () => {
+    // Two Races share the local id "limb", for different body parts.
+    const armed: BodyLocations = { head: loc("head"), limb: loc("arm", "left") };
+    const tailed: BodyLocations = { head: loc("head"), limb: loc("tail") };
+    // Its region matches no shape on either body, so only the assignment fits it.
+    const glove = armor("glove", { g: region(loc("arm", "left", 5), 5) });
+    const ability = active("a", "ability", { changes: [change(drLocationTarget("alpha", "limb"), "3")] });
+    const assignments: ArmorAssignmentsSource = { alpha: { glove: { g: "limb" } } };
+    const withSelected = (alpha: boolean) =>
+      prepare([race(armed, 50, 2, "alpha", alpha), race(tailed, 50, 2, "beta", !alpha), glove, ability], assignments);
+
+    const first = withSelected(true);
+    expect(first.locations["limb"]).toMatchObject({ sourceItemId: "alpha", value: 15 });
+    expect(first.diagnostics.map((d) => d.code)).not.toContain("unknownDrLocationTarget");
+
+    // The duplicate's "limb" is a tail: neither the Change nor the
+    // assignment reaches it, and the stale Change is diagnosed.
+    const second = withSelected(false);
+    expect(second.locations["limb"]).toMatchObject({ sourceItemId: "beta", type: "tail", value: 7 });
+    expect(second.diagnostics.map((d) => d.code)).toContain("unknownDrLocationTarget");
+    expect(second.regions).toEqual([{ itemId: "glove", regionId: "g", locationId: null, problem: "unmatched" }]);
+
+    // Switching back finds both again; nothing was rewritten.
+    expect(withSelected(true).locations["limb"]!.value).toBe(15);
+    expect(assignments).toEqual({ alpha: { glove: { g: "limb" } } });
   });
 });
 
@@ -150,8 +182,8 @@ describe("Armor fitting", () => {
   it("uses an explicit assignment, and reports one to a location that no longer exists", () => {
     const twinHeads: BodyLocations = { head1: loc("head"), head2: loc("head") };
     const helm = armor("helm", { h: region(loc("head"), 5) });
-    expect(prepare([race(twinHeads), helm], { helm: { h: "head2" } }).locations["head2"]!.value).toBe(12);
-    const stale = prepare([race(HUMANOID), helm], { helm: { h: "head2" } });
+    expect(prepare([race(twinHeads), helm], { race: { helm: { h: "head2" } } }).locations["head2"]!.value).toBe(12);
+    const stale = prepare([race(HUMANOID), helm], { race: { helm: { h: "head2" } } });
     expect(stale.locations["head"]!.value).toBe(12);
     expect(stale.diagnostics.map((d) => d.code)).toContain("armorAssignmentInvalid");
   });

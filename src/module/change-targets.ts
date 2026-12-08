@@ -25,7 +25,7 @@ export type ChangeTargetCategory = {
 export type ActorContext = {
   system: {
     skills?: Record<string, { name: string }>;
-    dr?: Record<string, { label: string }>;
+    dr?: Record<string, { label: string; sourceItemId: string }>;
   };
 } | null;
 
@@ -123,6 +123,24 @@ export const STATIC_CHANGE_TARGETS: ReadonlySet<string> = new Set(STATIC_CATEGOR
 
 export const DYNAMIC_CHANGE_TARGET_PREFIXES = ["skill:", "drLocation:"] as const;
 
+// An exact-location Damage Resistance target names the location by its
+// anatomy source (the owned Race or Soldier Type supplying Body Locations)
+// and the location's id within it: `drLocation:<sourceItemId>.<locationId>`.
+// Location ids are only unique within one source, so two anatomies sharing
+// a local id (a duplicated Race, say) never share a target. Ids are
+// document keys, which never contain ".".
+export function drLocationTarget(sourceItemId: string, locationId: string): `drLocation:${string}` {
+  return `drLocation:${sourceItemId}.${locationId}`;
+}
+
+export function parseDrLocationTarget(target: string): { sourceItemId: string; locationId: string } | null {
+  if (!target.startsWith("drLocation:")) return null;
+  const rest = target.slice("drLocation:".length);
+  const dot = rest.indexOf(".");
+  if (dot <= 0 || dot === rest.length - 1) return null;
+  return { sourceItemId: rest.slice(0, dot), locationId: rest.slice(dot + 1) };
+}
+
 // Whether a stored target names something in the vocabulary: a static
 // target, or a dynamic prefix with a nonempty key. Whether the key exists
 // on a given Actor is the consuming stage's question.
@@ -150,7 +168,7 @@ export function buildChangeTargetCategories(
 
     if (def.id === "defense" && actor?.system.dr) {
       const dynamic = Object.entries(actor.system.dr)
-        .map(([key, loc]) => ({ target: `drLocation:${key}`, label: `${loc.label} Damage Resistance` }))
+        .map(([key, loc]) => ({ target: drLocationTarget(loc.sourceItemId, key), label: `${loc.label} Damage Resistance` }))
         .sort((a, b) => a.label.localeCompare(b.label));
       targets.push(...dynamic);
     }
@@ -186,9 +204,9 @@ export function resolveTargetLabel(
     return actor?.system.skills?.[key]?.name ?? target;
   }
   if (target.startsWith("drLocation:")) {
-    const key = target.slice("drLocation:".length);
-    const loc = actor?.system.dr?.[key];
-    return loc ? `${loc.label} Damage Resistance` : target;
+    const parsed = parseDrLocationTarget(target);
+    const loc = parsed ? actor?.system.dr?.[parsed.locationId] : undefined;
+    return loc && parsed && loc.sourceItemId === parsed.sourceItemId ? `${loc.label} Damage Resistance` : target;
   }
   return localize(`DOS100.item.changeTarget.${target}`);
 }

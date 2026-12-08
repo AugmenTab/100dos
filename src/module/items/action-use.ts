@@ -1,7 +1,7 @@
 import { type ActionData, type Actions, type QuantityActionsPoolUses, isSingleUsePool, resolvedChargeCost } from "./action.js";
 import { type GearStacking, isExhausted } from "./gear-stacking.js";
 
-export type ActionUseRefusal = "invalidCost" | "exhausted" | "depleted" | "separateFirst" | "unsupported";
+export type ActionUseRefusal = "invalidCost" | "exhausted" | "depleted" | "unavailable" | "separateFirst" | "unsupported";
 
 export type ActionUsePlan =
   | { type: "ignored" }
@@ -13,6 +13,7 @@ export const ACTION_USE_REFUSALS: Record<ActionUseRefusal, string> = {
   invalidCost: "DOS100.action.uses.invalidCost",
   exhausted: "DOS100.action.uses.exhausted",
   depleted: "DOS100.gear.errors.useExhausted",
+  unavailable: "DOS100.action.uses.unavailable",
   separateFirst: "DOS100.gear.errors.separateFirst",
   unsupported: "DOS100.gear.errors.singleWithoutStack",
 };
@@ -37,10 +38,16 @@ function validCost(cost: number): boolean {
 // represented on its own. Consuming quantity only removes members, and is
 // always allowed. An exhausted stack represents no objects, so none of its
 // Actions can be used.
+//
+// `available` is the owning Actor's prepared availability for the Item
+// (derivation `collection.usable`): false for an inactive Item, or a child
+// whose granting parent isn't active. An unavailable Action is refused
+// before anything is spent. An Item outside any prepared Actor passes true.
 export function planActionUse(
   actions: Actions<QuantityActionsPoolUses>,
   actionId: string,
   stacking: GearStacking | null,
+  available = true,
 ): ActionUsePlan {
   const action: ActionData | undefined = actions.items[actionId];
   if (!action || action.activation.type === "passive") return { type: "ignored" };
@@ -49,6 +56,7 @@ export function planActionUse(
   const actionCost = resolvedChargeCost(action.uses.actionCost);
   if (!validCost(itemCost) || !validCost(actionCost)) return { type: "refused", reason: "invalidCost" };
   if (stacking !== null && isExhausted(stacking)) return { type: "refused", reason: "depleted" };
+  if (!available) return { type: "refused", reason: "unavailable" };
 
   const shared = actions.uses;
   const own = action.uses;

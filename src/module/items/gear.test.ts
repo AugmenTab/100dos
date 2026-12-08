@@ -320,6 +320,13 @@ describe("Single-use resources", () => {
     for (const key of Object.values(ACTION_USE_REFUSALS)) expect(hasKey(key), key).toBe(true);
   });
 
+  it("refuses an unavailable Item's Action before spending anything", () => {
+    const ability = actions({ per: "encounter", value: 2, max: 2, formula: "2" }, act("strike", { itemCost: cost(1) }));
+    expect(planActionUse(ability, "strike", null, false)).toEqual({ type: "refused", reason: "unavailable" });
+    // A depleted stack still says why it's depleted.
+    expect(planActionUse(medical(), "dress", stack(0), false)).toEqual({ type: "refused", reason: "depleted" });
+  });
+
   it("checks the Action's own pool before spending anything", () => {
     const limited = actions({ per: "single" }, act("flare", { per: "day", value: 0, max: 1, itemCost: cost(0, "1"), actionCost: cost(1) }));
     expect(planActionUse(limited, "flare", stack(1))).toEqual({ type: "refused", reason: "exhausted" });

@@ -8,7 +8,7 @@ import type { Diagnostics } from "./diagnostics.js";
 import { PLAIN_TEXT, derivationLabels } from "./labels.js";
 import { flightLoadState, loadState, prepareLoad, swimLoadState } from "./load.js";
 import { type MovementSource, prepareMovement } from "./movement.js";
-import { active, change, landOnly } from "./test-items.js";
+import { active, change, landOnly, physicalView } from "./test-items.js";
 
 const race = (values: Record<string, number>, mythic: Record<string, number | null> | null = null) =>
   active("race", "race", {
@@ -30,7 +30,8 @@ function prepare(items: CollectableItem[], felt = 0, movement: MovementSource = 
   const stage = prepareCharacteristics(resolveComposition(collection, diagnostics), authored, collection.changes, labels, diagnostics);
   const before = structuredClone(stage.characteristics);
   const load = prepareLoad(stage, felt, movement.fly !== null, collection.changes, labels, diagnostics);
-  const prepared = prepareMovement(movement, stage, load, collection.changes, labels, diagnostics);
+  const equipment = new Set(collection.physical.map((item) => item.id));
+  const prepared = prepareMovement(movement, stage, load, collection.changes, labels, diagnostics, equipment);
   expect(stage.characteristics).toEqual(before);
   return { load, movement: prepared, codes: diagnostics.map((d) => d.code) };
 }
@@ -99,6 +100,27 @@ describe("movement", () => {
     expect(prepare([race({ agi: 0 })]).movement.base.full.value).toBe(0);
   });
 
+  it("stops every natural movement at AGI 0, keeping only Equipment and Armor benefits", () => {
+    const modes = withModes({ climb: mode(), swim: mode("5"), fly: mode(), burrow: { half: { formula: "" }, full: { formula: "" } } });
+    const boost = (id: string) => ({ changes: [change("allSpeeds", "2", { id: `${id}-boost` })] });
+    const items = [race({ agi: 0, str: 50, tou: 50 }), active("t", "trait", boost("t"))];
+    const { movement } = prepare(items, 0, modes);
+    const { base } = movement;
+    expect([base.half, base.full, base.charge, base.run, base.jump, base.leap, base.climb, base.swim.full, base.swim.half].map((s) => s.value)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect([movement.climb?.full.value, movement.swim?.full.value, movement.fly?.full.value, movement.burrow?.full.value]).toEqual([0, 0, 0, 0]);
+    expect(base.jump.contributions[0]!.label).toBe(derivationLabels(PLAIN_TEXT).term("noAgility"));
+    // Worn Armor's Change still applies; the Trait's doesn't.
+    const boots = physicalView("boots", "armor", { equipped: true, ...boost("boots") });
+    expect(prepare([...items, boots], 0, modes).movement.base.full.value).toBe(2);
+  });
+
+  it("prepares STR 0 as unable to lift, carry or push, without overwriting Carry Weight", () => {
+    const weak = prepare([race({ str: 0, tou: 50 })]).load;
+    expect(weak.canLiftCarryPush).toBe(false);
+    expect(weak.thresholds?.base.carry.value).toBe(25);
+    expect(prepare([race({ str: 10, tou: 50 })]).load.canLiftCarryPush).toBe(true);
+  });
+
   it("applies Changes before load, halves when heavy and stops when immobile", () => {
     const items = [race({ agi: 40, str: 30, tou: 30 }), active("a", "ability", { changes: [change("allSpeeds", "2"), change("landFull", "1")] })];
     expect(prepare(items).movement.base.full.value).toBe(11);
@@ -109,6 +131,17 @@ describe("movement", () => {
   it("takes the swim band's speed penalty off Full before Half, and stops swimming over capacity", () => {
     expect(prepare([race({ str: 50, tou: 50 })], 40).movement.base.swim).toMatchObject({ full: { value: 3 }, half: { value: 1 } });
     expect(prepare([race({ str: 50, tou: 50 })], 51).movement.base.swim.full.value).toBe(0);
+  });
+
+  it("honours an authored swim Half, restricted once, and otherwise rounds Full ÷ 2 down", () => {
+    const authored = landOnly();
+    authored.base.swim = { full: { formula: "8" }, half: { formula: "3" } };
+    expect(prepare([race({ str: 50, tou: 50 })], 0, authored).movement.base.swim).toMatchObject({ full: { value: 8 }, half: { value: 3 } });
+    // The moderate swim band (−2) comes off each once.
+    expect(prepare([race({ str: 50, tou: 50 })], 40, authored).movement.base.swim).toMatchObject({ full: { value: 6 }, half: { value: 1 } });
+    const fullOnly = landOnly();
+    fullOnly.base.swim = { full: { formula: "7" }, half: { formula: "" } };
+    expect(prepare([race({ str: 50, tou: 50 })], 0, fullOnly).movement.base.swim.half.value).toBe(3);
   });
 
   it("flags a set Change that a load restriction then overrides", () => {

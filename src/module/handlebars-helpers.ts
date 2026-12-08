@@ -96,6 +96,14 @@ export function registerHandlebarsHelpers(): void {
     }
     return `<div class="dos100-tooltip">${tooltipHeader(dr.label, dr.value)}${body}</div>`;
   });
+
+  // The preparation's notices (derivation-notices.ts), one row each, in
+  // the same tooltip markup.
+  Handlebars.registerHelper("noticesTooltipHtml", (notices: unknown) => {
+    const list = notices as string[];
+    const header = tooltipHeader(game.i18n.localize("DOS100.derivation.notices.label"), list.length);
+    return `<div class="dos100-tooltip">${header}${tooltipRows(list.map((notice) => ({ label: notice, value: "" })))}</div>`;
+  });
 }
 
 type TooltipRow = { label: unknown; value: unknown };
