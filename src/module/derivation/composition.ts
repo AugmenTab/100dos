@@ -75,19 +75,27 @@ export function resolveComposition(collection: ActorCollection, diagnostics: Dia
   const race = selected(collection.race);
   const soldierType = selected(collection.soldierType);
   const order: [CollectableItem | null, CollectableItem | null] = [race, soldierType];
+  // Nothing chosen at all is one problem, not three: the missing Base
+  // Characteristics, Size and Body Locations are reported separately only
+  // when a selection exists but doesn't supply them (or several conflict).
+  const nothingSelected = collection.race.status === "none" && collection.soldierType.status === "none";
+  const report = (code: "missingBaseCharacteristics" | "missingSize" | "missingAnatomy") => {
+    if (!nothingSelected) diagnostics.push({ code });
+  };
+  if (nothingSelected) diagnostics.push({ code: "noComposition" });
 
   const baseCharacteristics = firstSupplied<BaseCharacteristics>(order.map((item) => [item, (system) => system.baseCharacteristics]));
-  if (!baseCharacteristics) diagnostics.push({ code: "missingBaseCharacteristics" });
+  if (!baseCharacteristics) report("missingBaseCharacteristics");
 
   const mythic = Object.fromEntries(
     MYTHIC_CHARACTERISTIC_IDS.map((id) => [id, firstSupplied<number>(order.map((item) => [item, (system) => system.baseMythicCharacteristics?.[id]]))]),
   ) as Record<MythicCharacteristicId, Sourced<number> | null>;
 
   const size = firstSupplied<Size>(order.map((item) => [item, (system) => system.baseSize]));
-  if (!size) diagnostics.push({ code: "missingSize" });
+  if (!size) report("missingSize");
 
   const anatomySource = firstSupplied<BodyLocations>(order.map((item) => [item, (system) => nonEmpty(system.bodyLocations)]));
-  if (!anatomySource) diagnostics.push({ code: "missingAnatomy" });
+  if (!anatomySource) report("missingAnatomy");
 
   const advanceSources: AdvanceSource[] = [];
   const advancing: [AdvanceSource["kind"], CollectableItem | null][] = [

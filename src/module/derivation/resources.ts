@@ -105,7 +105,8 @@ export function prepareResources(
   // Fatigue penalty first: it depends only on authored current Fatigue.
   const levels = Math.max(0, sources.fatigue.value);
   const fatigue: TestModifier = {
-    value: FATIGUE_PENALTY_PER_LEVEL * levels,
+    // No levels is 0, not −5 × 0 = −0 (which displays as "-0").
+    value: levels === 0 ? 0 : FATIGUE_PENALTY_PER_LEVEL * levels,
     contributions: levels === 0 ? [] : [{ label: term("fatigue"), value: FATIGUE_PENALTY_PER_LEVEL * levels }],
   };
 

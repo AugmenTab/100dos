@@ -4,7 +4,7 @@ import { CHARACTERISTIC_IDS, type CharacteristicsSource } from "../characteristi
 import type { PcSystem } from "../actors/pc.js";
 import { notesFor } from "./conditional-notes.js";
 import { preparePc, publishPc } from "./prepare-pc.js";
-import { active, landOnly, note, physicalView } from "./test-items.js";
+import { active, change, landOnly, note, physicalView } from "./test-items.js";
 
 const source = (overrides: Partial<PcSource> = {}): PcSource => ({
   xp: { ledger: [] },
@@ -152,5 +152,43 @@ describe("preparePc: repeat runs", () => {
     expect(second.physical).toEqual(first.physical);
     expect(second.conditionalNotes).toEqual(first.conditionalNotes);
     expect(second.diagnostics).toEqual(first.diagnostics);
+  });
+});
+
+describe("preparePc: diagnostics name a missing composition once", () => {
+  const skills = {
+    athletics: { name: "Athletics", difficulty: "basic", type: [], training: "none", characteristic: "str", characteristics: ["str"], pinned: false, description: "", cost: { trained: 0, plus10: 0, plus20: 0 } },
+  } as unknown as PcSource["skills"];
+  const items = () => [
+    // Refers to a Characteristic: unavailable only because nothing supplies one.
+    active("a", "ability", { changes: [change("wounds", "@tou.mod * 2")] }),
+    // A real authoring problem, reported whatever the composition.
+    active("b", "ability", { changes: [change("luck", "2 +")] }),
+  ];
+
+  it("with nothing selected: one notice for the composition, none repeated per value, and real problems kept", () => {
+    const run = preparePc({ items: items(), source: source({ skills, fatigue: { value: 0 } }) });
+    const codes = run.diagnostics.map((d) => d.code).filter((code) => code !== "xpTierUnavailable");
+    expect(codes).toEqual(["noComposition", "formulaSyntax"]);
+    // The values are still unavailable, not zero.
+    expect([run.resources.woundsMax.value, run.resources.initiative.value, run.tests.skills["athletics"]!.value]).toEqual([null, null, null]);
+    // A genuine 0 (no Fatigue) is a value, not a problem.
+    expect(run.resources.tests.fatigue.value).toBe(0);
+  });
+
+  it("with a Race that lacks Base Characteristics: that one notice, still without the repeats", () => {
+    const race = active("r", "race", { system: { baseCharacteristics: null, baseSize: "normal", bodyLocations: { head: { type: "head", label: "Head", placement: "none", order: 0 } } } });
+    const codes = preparePc({ items: [race, ...items()], source: source({ skills }) })
+      .diagnostics.map((d) => d.code)
+      .filter((code) => code !== "xpTierUnavailable");
+    expect(codes).toEqual(["missingBaseCharacteristics", "formulaSyntax"]);
+  });
+
+  it("with a complete profile, an unavailable reference that isn't a Characteristic is still reported", () => {
+    const race = active("r", "race", {
+      system: { baseCharacteristics: Object.fromEntries(CHARACTERISTIC_IDS.map((id) => [id, 30])), baseMythicCharacteristics: null, baseSize: "normal", bodyLocations: { head: { type: "head", label: "Head", placement: "none", order: 0 } } },
+    });
+    const codes = preparePc({ items: [race, active("m", "ability", { changes: [change("wounds", "@mythic.str")] })], source: source() }).diagnostics.map((d) => d.code);
+    expect(codes).toContain("formulaUnavailableReference");
   });
 });

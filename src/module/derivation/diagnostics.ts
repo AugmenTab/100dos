@@ -1,3 +1,5 @@
+import { CHARACTERISTIC_IDS } from "../characteristic.js";
+
 // Something a preparation run couldn't use, or couldn't decide, recorded
 // instead of guessed. A diagnostic never changes a value by itself: the
 // stage that raised it has already left the value unavailable, or computed
@@ -28,6 +30,7 @@ export type DiagnosticCode =
   | "conflictingSets"
   | "unsupportedChangeMode"
   // Composition
+  | "noComposition"
   | "missingBaseCharacteristics"
   | "missingSize"
   | "missingAnatomy"
@@ -65,3 +68,27 @@ export type DerivationDiagnostic = {
 export type Diagnostics = DerivationDiagnostic[];
 
 export const DIAGNOSTIC_LABEL_PREFIX = "DOS100.derivation.diagnostics.";
+
+// A Characteristic is unavailable (null) only when no Base Characteristics
+// are supplied, and that root cause is already reported (missingBase-
+// Characteristics, or noComposition when nothing is selected). Every
+// value built on a Characteristic would otherwise repeat it: each
+// resource, Carry Weight, Damage Resistance and every Skill and Education
+// ("can't be calculated without TOU"), and each Change formula that
+// refers to one ("@str.mod is unavailable"). With the root present,
+// those repeats are dropped, so an unfinished character reads as one
+// notice. The values themselves still read as unavailable, explained in
+// their own tooltips. Stages still report the repeats, so each stage
+// stays diagnosable on its own; this runs once, on the finished run.
+const CHARACTERISTIC_INPUT = new Set(CHARACTERISTIC_IDS as readonly string[]);
+const CHARACTERISTIC_REFERENCE = new RegExp(`^@(${CHARACTERISTIC_IDS.join("|")})\\.(base|value|mod)$`);
+
+export function withoutRepeatedCauses(diagnostics: Diagnostics): Diagnostics {
+  const rootMissing = diagnostics.some((d) => d.code === "missingBaseCharacteristics" || d.code === "noComposition");
+  if (!rootMissing) return diagnostics;
+  return diagnostics.filter(
+    (d) =>
+      !(d.code === "unavailableInput" && d.detail !== undefined && CHARACTERISTIC_INPUT.has(d.detail)) &&
+      !(d.code === "formulaUnavailableReference" && d.detail !== undefined && CHARACTERISTIC_REFERENCE.test(d.detail)),
+  );
+}

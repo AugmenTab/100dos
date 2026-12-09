@@ -5,7 +5,7 @@ import { financeSummary, type FinanceSummary } from "../finances.js";
 import type { PcSource, PcSystem } from "../actors/pc.js";
 import { type ActorCollection, type CollectableItem, collectActorItems } from "./collect.js";
 import { type ConditionalNotes, conditionalNotesRecord } from "./conditional-notes.js";
-import type { Diagnostics } from "./diagnostics.js";
+import { type Diagnostics, withoutRepeatedCauses } from "./diagnostics.js";
 import { type PhysicalTotals, physicalTotals } from "./physical.js";
 import { type Composition, resolveComposition } from "./composition.js";
 import { CHARACTERISTIC_STAGE_TARGETS, type CharacteristicStage, prepareCharacteristics } from "./characteristics.js";
@@ -229,6 +229,6 @@ export function preparePc(input: PcDerivationInput): PcDerivation {
     xp,
     finances: { ...finance, carried: physical.carriedPrice },
     conditionalNotes: conditionalNotesRecord(collection.conditionalNotes),
-    diagnostics,
+    diagnostics: withoutRepeatedCauses(diagnostics),
   };
 }

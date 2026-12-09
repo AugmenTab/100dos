@@ -1082,6 +1082,7 @@
         "formulaNotFinite": "{item}'s Change to {target} doesn't give a finite number; it is ignored.",
         "conflictingSets": "{item} sets {target} to a different value than another Change does; no set is applied until they agree.",
         "unsupportedChangeMode": "{item}'s Change to {target} uses a mode that target doesn't support ({detail}); it is ignored.",
+        "noComposition": "No Race or Soldier Type is selected, so Characteristics, Size, Body Locations and everything built on them can't be calculated.",
         "missingBaseCharacteristics": "No active Race or Soldier Type supplies Base Characteristics, so Characteristics and everything built on them can't be calculated.",
         "missingSize": "No active Race or Soldier Type supplies a Size.",
         "missingAnatomy": "No active Race or Soldier Type supplies Body Locations.",

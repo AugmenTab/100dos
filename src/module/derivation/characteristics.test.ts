@@ -60,9 +60,9 @@ describe("composition", () => {
     expect(stage.mythic.agi).toBeNull();
   });
 
-  it("with no selection, reports what's missing and leaves dependent values unavailable instead of zero", () => {
+  it("with no selection, reports that once and leaves dependent values unavailable instead of zero", () => {
     const { stage, codes } = prepare([]);
-    expect(codes).toEqual(["missingBaseCharacteristics", "missingSize", "missingAnatomy"]);
+    expect(codes).toEqual(["noComposition"]);
     expect(stage.characteristics.str).toMatchObject({ base: null, value: null, mod: { value: null } });
     expect(stage.size).toEqual({ value: null, contributions: [], reach: { value: null, contributions: [] } });
   });
@@ -71,6 +71,14 @@ describe("composition", () => {
     const { composition, codes } = prepare([race("r1"), race("r2"), view("s", "soldierType", { system: { active: false, baseCharacteristics: lineup(40) } })]);
     expect(composition.baseCharacteristics).toBeNull();
     expect(codes).toContain("compositionConflict");
+    // A selection was attempted, so each missing part is named.
+    expect(codes).toContain("missingBaseCharacteristics");
+    expect(codes).not.toContain("noComposition");
+  });
+
+  it("names each part a selected Race doesn't supply", () => {
+    const { codes } = prepare([race("r", { baseCharacteristics: null, baseSize: null, bodyLocations: {} })]);
+    expect(codes).toEqual(["missingBaseCharacteristics", "missingSize", "missingAnatomy"]);
   });
 });
 

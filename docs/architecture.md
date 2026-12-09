@@ -863,6 +863,19 @@ Contribution rules:
 use or decide: a code (localized as
 `DOS100.derivation.diagnostics.<code>`), with the owning Item, Change and
 target where relevant. A diagnostic never changes a value by itself.
+Diagnostics only report what's missing or invalid, never a 0: a 0
+(no Fatigue, an empty ledger) is a real value. A problem is reported once,
+at its root. With neither a Race nor a Soldier Type selected, the single
+notice is `noComposition`, not separate Base Characteristics, Size and
+Body Locations ones. A Characteristic is unavailable only when no Base
+Characteristics are supplied, so while that root is reported,
+`withoutRepeatedCauses` drops every per-value repeat of it: each
+resource's, Carry Weight's, DR's, Skill's and Education's "can't be
+calculated without <Characteristic>", and each Change formula's
+"<@str.mod> is unavailable". Those values still read as unavailable, and
+their tooltips say why. Stages still report the repeats themselves (so
+each stays diagnosable alone); the filter runs once, on the finished
+run.
 The PC sheet shows them as one compact line beside the character's name on
 the Dashboard ("Calculation problems (n)"), only when there are any, with
 each localized sentence (Item name, target, detail; repeats removed) in its
