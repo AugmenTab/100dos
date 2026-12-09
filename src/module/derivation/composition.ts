@@ -33,7 +33,9 @@ export type SourceRef = { itemId: string; label: string };
 
 export type Sourced<T> = { value: T; source: SourceRef };
 
-export type AdvanceSource = SourceRef & { advances: Advances };
+// Which part of the composition supplies the advances, so a breakdown can
+// say so (the Item's name alone doesn't).
+export type AdvanceSource = SourceRef & { kind: "race" | "soldierType" | "template"; advances: Advances };
 
 // The Body Locations in play, and the Item they come from. Per-Actor
 // medical state is keyed by that Item's id and each location's
@@ -88,9 +90,14 @@ export function resolveComposition(collection: ActorCollection, diagnostics: Dia
   if (!anatomySource) diagnostics.push({ code: "missingAnatomy" });
 
   const advanceSources: AdvanceSource[] = [];
-  for (const item of [race, soldierType, ...collection.templates]) {
+  const advancing: [AdvanceSource["kind"], CollectableItem | null][] = [
+    ["race", race],
+    ["soldierType", soldierType],
+    ...collection.templates.map((item): [AdvanceSource["kind"], CollectableItem] => ["template", item]),
+  ];
+  for (const [kind, item] of advancing) {
     const advances = foundation(item)?.advances;
-    if (item && advances) advanceSources.push({ ...ref(item), advances });
+    if (item && advances) advanceSources.push({ ...ref(item), kind, advances });
   }
 
   return {

@@ -24,6 +24,8 @@ export type DerivationLabels = {
   base: (source: string) => string;
   creation: string;
   advances: (source: string) => string;
+  // "Race: <source>", "Template: <source>", …: an Advancement source by kind.
+  advanceSource: (kind: "race" | "soldierType" | "template", source: string) => string;
   personalAdvances: string;
   advanceCap: string;
   temporary: string;
@@ -48,6 +50,7 @@ export function derivationLabels(text: DerivationText): DerivationLabels {
     base: (source) => format("base", { source }),
     creation: text.localize(`${P}creation`),
     advances: (source) => format("advances", { source }),
+    advanceSource: (kind, source) => format(`advanceSource.${kind}`, { source }),
     personalAdvances: text.localize(`${P}personalAdvances`),
     advanceCap: text.localize(`${P}advanceCap`),
     temporary: text.localize(`${P}temporary`),

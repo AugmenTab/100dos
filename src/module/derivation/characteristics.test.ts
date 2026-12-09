@@ -90,6 +90,14 @@ describe("Characteristics", () => {
     expect(str.advancement).toBe(4);
     expect(total(str.contributions)).toBe(str.value);
     expect(str.mod.value).toBe(5);
+    // The applied count, by kind of source and purchase.
+    const key = "DOS100.derivation.contribution.";
+    expect(str.advancementContributions).toEqual([
+      { label: `${key}advanceSource.race`, value: 1 },
+      { label: `${key}advanceSource.soldierType`, value: 1 },
+      { label: `${key}advanceSource.template`, value: 1 },
+      { label: `${key}personalAdvances`, value: 1 },
+    ]);
   });
 
   it("caps advances at five, explains the cap, and keeps every source's count intact", () => {
@@ -102,6 +110,10 @@ describe("Characteristics", () => {
     expect(agi.advancesAtCap).toBe(true);
     expect(agi.value).toBe(55);
     expect(agi.contributions.at(-1)).toEqual({ label: "DOS100.derivation.contribution.advanceCap", value: -15 });
+    // The breakdown counts the same sources and cap in Advancements, and
+    // sums to the applied count.
+    expect(agi.advancementContributions.map((entry) => entry.value)).toEqual([3, 2, 2, 1, -3]);
+    expect(total(agi.advancementContributions)).toBe(agi.advancement);
   });
 
   it("applies set before adds, floors at zero without a ceiling, and keeps modifier Changes separate", () => {

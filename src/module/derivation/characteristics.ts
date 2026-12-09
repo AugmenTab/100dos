@@ -82,22 +82,31 @@ function advanceContributions(
   composition: Composition,
   personal: number,
   labels: DerivationLabels,
-): { count: number; atCap: boolean; contributions: Contribution[] } {
+): { count: number; atCap: boolean; contributions: Contribution[]; breakdown: Contribution[] } {
+  // `breakdown` counts Advancements, by kind of source; `contributions`
+  // is the same in Characteristic points (5 each) for the value's own
+  // explanation.
+  const breakdown: Contribution[] = [];
   const contributions: Contribution[] = [];
   let total = 0;
   for (const source of composition.advanceSources) {
     const count = source.advances[id] ?? 0;
     if (count === 0) continue;
     total += count;
+    breakdown.push({ label: labels.advanceSource(source.kind, source.label), value: count });
     contributions.push({ label: labels.advances(source.label), value: 5 * count });
   }
   if (personal !== 0) {
     total += personal;
+    breakdown.push({ label: labels.personalAdvances, value: personal });
     contributions.push({ label: labels.personalAdvances, value: 5 * personal });
   }
   const count = Math.min(MAX_ADVANCE, Math.max(MIN_ADVANCE, total));
-  if (count !== total) contributions.push({ label: labels.advanceCap, value: 5 * (count - total) });
-  return { count, atCap: total >= MAX_ADVANCE, contributions };
+  if (count !== total) {
+    breakdown.push({ label: labels.advanceCap, value: count - total });
+    contributions.push({ label: labels.advanceCap, value: 5 * (count - total) });
+  }
+  return { count, atCap: total >= MAX_ADVANCE, contributions, breakdown };
 }
 
 function prepareSize(composition: Composition, changes: ChangeIndex, scope: Map<string, number | null>, labels: DerivationLabels, diagnostics: Diagnostics): ActorSize {
@@ -156,14 +165,14 @@ export function prepareCharacteristics(
 
   // Substage 1: every base before any Change, so `@<id>.base` never
   // depends on another Characteristic's Changes.
-  const baselines = new Map<CharacteristicId, { statistic: Statistic | null; advancement: number; atCap: boolean }>();
+  const baselines = new Map<CharacteristicId, { statistic: Statistic | null; advancement: number; atCap: boolean; breakdown: Contribution[] }>();
   const bases = composition.baseCharacteristics;
   for (const id of CHARACTERISTIC_IDS) {
     const own = authored[id];
     const advances = advanceContributions(id, composition, own.advances, labels);
     if (!bases) {
       scope.set(`${id}.base`, null);
-      baselines.set(id, { statistic: null, advancement: advances.count, atCap: advances.atCap });
+      baselines.set(id, { statistic: null, advancement: advances.count, atCap: advances.atCap, breakdown: advances.breakdown });
       continue;
     }
     const contributions: Contribution[] = [{ label: labels.base(bases.source.label), value: bases.value[id] }];
@@ -172,7 +181,7 @@ export function prepareCharacteristics(
     const value = sum(contributions);
     scope.set(`${id}.base`, value);
     if (own.temp !== 0) contributions.push({ label: labels.temporary, value: own.temp });
-    baselines.set(id, { statistic: { value: sum(contributions), contributions }, advancement: advances.count, atCap: advances.atCap });
+    baselines.set(id, { statistic: { value: sum(contributions), contributions }, advancement: advances.count, atCap: advances.atCap, breakdown: advances.breakdown });
   }
 
   // Substage 2: values.
@@ -187,7 +196,7 @@ export function prepareCharacteristics(
   const characteristics = {} as PreparedCharacteristics;
   for (const id of CHARACTERISTIC_IDS) {
     const value = values.get(id) ?? null;
-    const { advancement, atCap } = baselines.get(id)!;
+    const { advancement, atCap, breakdown } = baselines.get(id)!;
     let mod: PreparedModifier = { value: null, contributions: [] };
     if (value) {
       const natural = Math.floor(value.value / 10);
@@ -196,6 +205,7 @@ export function prepareCharacteristics(
     characteristics[id] = {
       base: bases ? bases.value[id] : null,
       advancement,
+      advancementContributions: breakdown,
       advancesAtCap: atCap,
       value: value?.value ?? null,
       contributions: value?.contributions ?? [],

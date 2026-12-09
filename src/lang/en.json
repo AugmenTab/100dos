@@ -982,6 +982,11 @@
         "base": "{source} (Base)",
         "creation": "Creation Points",
         "advances": "{source} (Advances)",
+        "advanceSource": {
+          "race": "Race: {source}",
+          "soldierType": "Soldier Type: {source}",
+          "template": "Template: {source}"
+        },
         "personalAdvances": "Purchased Advances",
         "advanceCap": "Advancement cap",
         "temporary": "Temporary",

@@ -30,6 +30,10 @@ export type Characteristic = CharacteristicSource & {
   // the sources together reach the cap (a further personal advance would
   // be wasted).
   advancement: number;
+  // Where the applied count comes from, in Advancements: each Race,
+  // Soldier Type and Template source, the character's purchases, and any
+  // cap adjustment. Sums to `advancement`.
+  advancementContributions: Contributions;
   advancesAtCap: boolean;
   value: number | null;
   contributions: Contributions;
