@@ -114,11 +114,17 @@ describe("movement", () => {
     expect(prepare([...items, boots], 0, modes).movement.base.full.value).toBe(2);
   });
 
-  it("prepares STR 0 as unable to lift, carry or push, without overwriting Carry Weight", () => {
-    const weak = prepare([race({ str: 0, tou: 50 })]).load;
+  it("drops Carry Weight to 0 at STR 0, so any load is immobile", () => {
+    const boost = active("a", "ability", { changes: [change("carryWeight", "10")] });
+    const weak = prepare([race({ str: 0, tou: 50 }), boost], 1).load;
     expect(weak.canLiftCarryPush).toBe(false);
-    expect(weak.thresholds?.base.carry.value).toBe(25);
-    expect(prepare([race({ str: 10, tou: 50 })]).load.canLiftCarryPush).toBe(true);
+    expect(weak.thresholds?.base.carry).toEqual({ value: 0, contributions: [{ label: derivationLabels(PLAIN_TEXT).term("noStrength"), value: 0 }] });
+    expect(weak.thresholds?.base.lift.value).toBe(0);
+    expect(weak.state).toBe("immobile");
+    expect(prepare([race({ str: 0, tou: 50 })]).load.state).toBe("normal");
+    const strong = prepare([race({ str: 10, tou: 50 }), boost]).load;
+    expect(strong.canLiftCarryPush).toBe(true);
+    expect(strong.thresholds?.base.carry.value).toBe(40);
   });
 
   it("applies Changes before load, halves when heavy and stops when immobile", () => {

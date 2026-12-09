@@ -1029,6 +1029,7 @@
           },
           "authoredFormula": "Formula",
           "noAgility": "Agility 0",
+          "noStrength": "Strength 0",
           "minimumMovement": "Minimum movement",
           "scaledAgilityModifier": "{factor} × Agility modifier",
           "scaledMythicAgility": "{factor} × Mythic Agility",

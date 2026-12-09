@@ -20,12 +20,11 @@ import type { TestModifier } from "./resources.js";
 // Lift is 3C and push 5C. With C = 0, no load is normal and any load is
 // immobile.
 //
-// STR 0 "can't Lift, Carry, or Push any objects" (p.7), while the capacity
-// formula above (p.17) still gives C from TOU. Neither rule silently
-// overrides the other: C stays as the formula gives it, and the
-// capability is prepared alongside it (`canLiftCarryPush`) for execution
-// and the sheet to honour. Whether C itself should become 0 is an owner
-// ruling, not decided here.
+// STR 0 "can't Lift, Carry, or Push any objects" (p.7). By owner ruling
+// that overrides the capacity formula: C is 0 (shown as a "Strength 0"
+// contribution, with no `carryWeight` Changes), so every threshold is 0
+// and any load is immobile. `canLiftCarryPush` states the same capability
+// directly for execution and the sheet.
 //
 // Swimming (p.16), the strongest band only:
 //   > 0.5C  −10 swim Tests, −1 swim speed
@@ -133,13 +132,16 @@ export function prepareLoad(
   const exact = tidy(contributions.reduce((sum, entry) => sum + entry.value, 0));
   const floored = Math.floor(exact);
   if (floored !== exact) contributions.push({ label: labels.changes.rounding, value: tidy(floored - exact) });
-  const carry = applyChanges({ value: floored, contributions }, changesFor(changes, ["carryWeight"]), {
-    scope,
-    labels: labels.changes,
-    diagnostics,
-    integer: true,
-    minimum: 0,
-  });
+  const carry =
+    str === 0
+      ? { value: 0, contributions: [{ label: term("noStrength"), value: 0 }] }
+      : applyChanges({ value: floored, contributions }, changesFor(changes, ["carryWeight"]), {
+          scope,
+          labels: labels.changes,
+          diagnostics,
+          integer: true,
+          minimum: 0,
+        });
   const c = carry.value;
   const scaled = (factor: number, key: string): Threshold => ({ value: tidy(factor * c), contributions: [{ label: term(key), value: tidy(factor * c) }] });
 

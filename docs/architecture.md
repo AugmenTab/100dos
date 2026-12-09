@@ -1034,11 +1034,11 @@ from the resolved C. Load is the carried Felt Weight:
 Lift is 3C and push 5C. With C = 0, no load is normal and any load is
 immobile.
 
-STR 0 "can't Lift, Carry, or Push any objects" (p.7), while p.17's
-formula still gives C from TOU. Neither overrides the other silently: C
-stays as the formula gives it, and `load.canLiftCarryPush` (false at
-STR 0) is prepared beside it for execution and the sheet. Whether C
-itself should become 0 awaits an owner ruling.
+STR 0 "can't Lift, Carry, or Push any objects" (p.7). By owner ruling
+this overrides p.17's formula: C is 0, shown as a "Strength 0"
+contribution with no `carryWeight` Changes, so any load is immobile.
+`load.canLiftCarryPush` (false at STR 0) states the same capability
+directly for execution and the sheet.
 
 Swimming uses the strongest band only:
 
