@@ -30,8 +30,7 @@ function prepare(items: CollectableItem[], felt = 0, movement: MovementSource = 
   const stage = prepareCharacteristics(resolveComposition(collection, diagnostics), authored, collection.changes, labels, diagnostics);
   const before = structuredClone(stage.characteristics);
   const load = prepareLoad(stage, felt, movement.fly !== null, collection.changes, labels, diagnostics);
-  const equipment = new Set(collection.physical.map((item) => item.id));
-  const prepared = prepareMovement(movement, stage, load, collection.changes, labels, diagnostics, equipment);
+  const prepared = prepareMovement(movement, stage, load, collection.changes, labels, diagnostics, collection.equipment);
   expect(stage.characteristics).toEqual(before);
   return { load, movement: prepared, codes: diagnostics.map((d) => d.code) };
 }
@@ -112,6 +111,37 @@ describe("movement", () => {
     // Worn Armor's Change still applies; the Trait's doesn't.
     const boots = physicalView("boots", "armor", { equipped: true, ...boost("boots") });
     expect(prepare([...items, boots], 0, modes).movement.base.full.value).toBe(2);
+  });
+
+  it("keeps Equipment benefits granted through reciprocal children at AGI 0, and nothing else", () => {
+    const weak = race({ agi: 0 });
+    const plus2 = () => [change("landFull", "2")];
+    const full = (...items: CollectableItem[]) => prepare([weak, ...items]).movement.base.full;
+    const vest = (options: Parameters<typeof physicalView>[2] = {}) =>
+      physicalView("vest", "armor", { equipped: true, ...options, grant: { childItemIds: ["fitting"], supplementItemIds: ["manual"], ...options.grant } });
+    const fitting = (options: Parameters<typeof active>[2] = {}) => active("fitting", "trait", { ...options, grant: { grantedBy: "vest", ...options.grant } });
+
+    // On the Armor itself.
+    const direct = full(vest({ changes: plus2() }));
+    expect(direct.value).toBe(2);
+    // The same Change on its granted child, and on a nested child.
+    const child = full(vest(), fitting({ changes: plus2() }));
+    expect(child.value).toBe(2);
+    expect(child.contributions.at(-1)).toMatchObject({ label: "fitting", value: 2 });
+    const nested = [vest(), fitting({ grant: { childItemIds: ["servo"] } })];
+    expect(full(...nested, active("servo", "ability", { grant: { grantedBy: "fitting" }, changes: plus2() })).value).toBe(2);
+    // An inactive link breaks the chain.
+    expect(full(vest(), fitting({ system: { active: false }, grant: { childItemIds: ["servo"] } }), active("servo", "ability", { grant: { grantedBy: "fitting" }, changes: plus2() })).value).toBe(0);
+    // An independent Trait, a linked supplement, and children of unequipped, uncarried or stored Armor don't count.
+    expect(full(vest(), active("own", "trait", { changes: plus2() })).value).toBe(0);
+    expect(full(vest(), active("manual", "ability", { grant: { grantedBy: "vest" }, changes: plus2() })).value).toBe(0);
+    expect(full(vest({ equipped: false }), fitting({ changes: plus2() })).value).toBe(0);
+    expect(full(vest({ carried: false }), fitting({ changes: plus2() })).value).toBe(0);
+    expect(full(physicalView("pack", "container", { equipped: true }), vest({ in: "pack" }), fitting({ changes: plus2() })).value).toBe(0);
+    // With Agility, the same child applies as any Change does.
+    const able = prepare([race({ agi: 40 })]).movement.base.full.value;
+    expect(able).not.toBeNull();
+    expect(prepare([race({ agi: 40 }), vest(), fitting({ changes: plus2() })]).movement.base.full.value).toBe(able! + 2);
   });
 
   it("drops Carry Weight to 0 at STR 0, so any load is immobile", () => {

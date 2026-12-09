@@ -1066,7 +1066,11 @@ speed; every speed's value is derived.
 - **AGI 0** prevents all Movement Actions "not including benefits from
   Equipment or Armor" (p.7): every speed of every mode, jump, leap, climb
   and swim included, starts at 0 whatever its rule or formula, and only
-  Changes from physical Items still apply.
+  Equipment benefits' Changes still apply. Collection marks these
+  (`collection.equipment`) in its grant-resolution pass: a contributing
+  physical Item, or a contributing reciprocal child of one at any depth.
+  A supplement linked to a physical Item isn't one, and nothing under an
+  unequipped, uncarried or stored parent contributes.
 - **Jump and leap.** Jump is STR mod ÷ 4. Leap is the greater of AGI
   mod ÷ 2 and STR mod ÷ 2. Fractions are kept.
 - **Climbing on land** is the land Half Move.

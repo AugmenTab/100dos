@@ -176,8 +176,8 @@ function speed(rule: Statistic | null, source: SpeedSource | null, targets: stri
   return restrict(applied, restriction, target, context, swimPenalty);
 }
 
-// `equipment` holds the ids of the Actor's physical Items, whose Changes
-// still apply at AGI 0.
+// `equipment` holds the ids of the Items that are Equipment or Armor
+// benefits (collection's `equipment`), whose Changes still apply at AGI 0.
 export function prepareMovement(
   source: MovementSource,
   stage: CharacteristicStage,

@@ -75,6 +75,11 @@ export type ActorCollection = {
   // Possession isn't availability; retrieval and action economy are
   // execution's concern.
   usable: ReadonlySet<string>;
+  // Contributing Items that are Equipment or Armor benefits: a physical
+  // Item itself, or a contributing reciprocal child of one, at any depth.
+  // A supplement linked to a physical Item isn't one; it doesn't follow its
+  // parent's activation. AGI 0 keeps only these Items' movement Changes.
+  equipment: ReadonlySet<string>;
   // Contributing, equipped Armor (never stored).
   equippedArmor: readonly CollectableItem[];
   actions: readonly CollectedAction[];
@@ -162,33 +167,39 @@ export function collectActorItems(source: Iterable<CollectableItem>, diagnostics
   // Contribution follows the Item's own state and, for a child, its
   // parent's, up the chain. A child's Actions follow the parent's
   // activation (contribution), not merely the parent's own usability.
+  // Equipment provenance follows the same chain: a child is an Equipment
+  // benefit when its parent is a physical Item or one in turn.
   // Memoized; a grant loop deactivates its members.
+  type Resolved = { contributes: boolean; usable: boolean; equipment: boolean };
   const childSets = new Map<string, ReadonlySet<string>>();
-  const state = new Map<string, { contributes: boolean; usable: boolean } | "visiting">();
-  const resolve = (item: CollectableItem): { contributes: boolean; usable: boolean } => {
+  const state = new Map<string, Resolved | "visiting">();
+  const resolve = (item: CollectableItem): Resolved => {
     const known = state.get(item.id);
     if (known === "visiting") {
       diagnostics.push({ code: "grantCycle", itemId: item.id });
-      return { contributes: false, usable: false };
+      return { contributes: false, usable: false, equipment: false };
     }
     if (known) return known;
     state.set(item.id, "visiting");
     let own = ownActivation(item, graph);
     // Of the exclusive types, only the selection contributes.
     if (item.type === "race" || item.type === "soldierType") own = { contributes: own.contributes && selected.has(item.id), usable: own.usable && selected.has(item.id) };
+    const physicalItem = PHYSICAL_ITEM_TYPES.has(item.type);
     const parent = childParent(item, itemsById, childSets);
-    const result = parent
+    const result: Resolved = parent
       ? (() => {
           const above = resolve(parent);
-          return { contributes: own.contributes && above.contributes, usable: own.usable && above.contributes };
+          const contributes = own.contributes && above.contributes;
+          return { contributes, usable: own.usable && above.contributes, equipment: contributes && (physicalItem || above.equipment) };
         })()
-      : own;
+      : { ...own, equipment: own.contributes && physicalItem };
     state.set(item.id, result);
     return result;
   };
 
   const contributing = new Set<string>();
   const usable = new Set<string>();
+  const equipment = new Set<string>();
   const changes = new Map<ChangeTarget, CollectedChange[]>();
   const conditionalNotes = new Map<ConditionalNoteTarget, CollectedConditionalNote[]>();
   const actions: CollectedAction[] = [];
@@ -206,6 +217,7 @@ export function collectActorItems(source: Iterable<CollectableItem>, diagnostics
     if (status.usable) usable.add(item.id);
     if (!status.contributes) continue;
     contributing.add(item.id);
+    if (status.equipment) equipment.add(item.id);
     if (item.type === "template") templates.push(item);
     if (item.type === "armor") equippedArmor.push(item);
     for (const change of system.changes?.computed ?? []) {
@@ -249,6 +261,7 @@ export function collectActorItems(source: Iterable<CollectableItem>, diagnostics
     graph,
     contributing,
     usable,
+    equipment,
     equippedArmor,
     actions,
     pinned,

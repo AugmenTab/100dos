@@ -192,8 +192,7 @@ export function preparePc(input: PcDerivationInput): PcDerivation {
   // 6–7. Load, then movement.
   const movementSource = input.source.movement;
   const load = prepareLoad(characteristics, physical.carriedFelt, movementSource.fly !== null, collection.changes, labels, diagnostics);
-  const equipment = new Set(collection.physical.map((item) => item.id));
-  const movement = prepareMovement(movementSource, characteristics, load, collection.changes, labels, diagnostics, equipment);
+  const movement = prepareMovement(movementSource, characteristics, load, collection.changes, labels, diagnostics, collection.equipment);
 
   // 8. Damage Resistance.
   const damageResistance = prepareDamageResistance(
