@@ -1,7 +1,8 @@
 /* Stat table: shared shape for every bordered label/value stat readout
-   (Mythic Characteristics, Initiative, Wounds, Fatigue, Luck, Tier/XP,
-   Damage Resistance, Movement). Unscoped — not tied to the PC Dashboard
-   tab or the PC actor type, so it can be reused anywhere on any sheet. */
+   (Mythic Characteristics, Initiative, Perceptive Range, Wounds, Fatigue,
+   Luck, Tier/XP, Movement, the XP and Finances summaries). Unscoped — not
+   tied to the PC Dashboard tab or the PC actor type, so it can be reused
+   anywhere on any sheet. */
 
 .simple-stat-table {
   display: flex;
@@ -29,6 +30,13 @@
       grid-template-columns: 1fr auto;
       align-items: center;
       gap: 0.5rem;
+
+      /* The control sits on the header's own line: a full-height form
+         select would make this header taller than its neighbours'. */
+      > select {
+        height: auto;
+        padding-block: 0;
+      }
     }
 
     &[role="button"] {
@@ -98,9 +106,9 @@
     font-size: var(--font-size-20, 1.25rem);
   }
 
-  /* A cell holding explanatory prose instead of a stat value (e.g. DR's
-     no-locations-defined state) — the value styling above is tuned for a
-     short, bold, non-wrapping number, which is wrong for a sentence. */
+  /* A cell holding explanatory prose instead of a stat value (e.g. an
+     empty state) — the value styling above is tuned for a short, bold,
+     non-wrapping number, which is wrong for a sentence. */
   .message-cell > *:last-child {
     font-size: var(--font-size-12, 0.75rem);
     font-weight: normal;

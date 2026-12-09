@@ -15,7 +15,8 @@
     gap: var(--spacer-8, 0.5rem);
 
     /* The only div child of .pc-dashboard-identity — no separate class
-       needed to select it. */
+       needed to select it. A size container, so the name row can respond
+       to this column's width rather than the window's. */
     > div {
       display: flex;
       flex-direction: column;
@@ -23,6 +24,7 @@
       gap: 0.25rem;
       flex: 1 1 12rem;
       min-width: 10rem;
+      container-type: inline-size;
     }
   }
 
@@ -35,8 +37,22 @@
 
   .pc-dashboard-name-xp {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--spacer-8, 0.5rem);
+
+    /* The calculation-problems line, beside the name: a row that's there
+       anyway, so it costs no height. When the identity column is too
+       narrow for all three, it's the line that moves under the name and
+       Tier/XP, not Tier/XP. */
+    > [data-derivation-notices] {
+      flex: 0 1 auto;
+      margin: 0;
+
+      @container (width < 36rem) {
+        order: 1;
+      }
+    }
 
     > h1 {
       flex: 1 1 auto;
@@ -197,40 +213,43 @@
     }
   }
 
+  /* Mythic, Wounds, Fatigue, Luck (and later Energy Shields): each table
+     starts at its own content width and the row's spare width is shared
+     among whichever are present, so a conditional table joins or leaves
+     without a hole or a reserved slot. Wraps to more lines when narrow. */
   .pc-dashboard-resources {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: var(--spacer-8, 0.5rem);
-  }
-
-  .pc-dashboard-dr-movement-row {
     display: flex;
     flex-wrap: wrap;
     gap: var(--spacer-8, 0.5rem);
 
     > * {
-      flex: 1 1 16rem;
+      flex: 1 1 auto;
     }
 
-    /* Movement's column count is fixed; DR's isn't (future armor
-       locations could add more). Movement takes only the width its own
-       content needs instead of splitting the row evenly, so DR can grow
-       into the rest — the same relationship as a grid's `1fr auto`, kept
-       as flex so the row still wraps to stacked sections at narrow
-       widths instead of overflowing. */
-    > *:last-child {
-      flex: 0 1 auto;
+    /* Slightly tighter cells than the shared stat table's, here only:
+       with Mythic present, a fifth table (Energy Shields) of Luck's size
+       still fits one line at the default width (measured: 2px short at
+       the shared padding). */
+    > .simple-stat-table > div > div {
+      padding-inline: 0.375rem;
     }
   }
 
-  /* A destroyed DR location's value stays visible (see
-     damage-resistance.ts — destroyed locations are preserved, never
-     deleted) but reads as struck out. DR is the only current source of
-     this state, so it lives here rather than in the shared stat-table
-     component. */
-  .destroyed {
-    text-decoration: line-through;
+  /* Movement, Initiative, Perceptive Range. Movement's columns vary with
+     the mode (and Sprint), so it starts at its content width and takes
+     most of the spare width; the two single values take the rest. */
+  .pc-dashboard-secondary-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacer-8, 0.5rem);
+
+    > * {
+      flex: 1 1 auto;
+    }
+
+    > :first-child {
+      flex-grow: 4;
+    }
   }
 
   .pc-dashboard-empty-state {
@@ -268,7 +287,7 @@
   }
 
   .pc-dashboard-pinned-skills {
-    padding-top: 0.5rem;
+    padding-top: 0.25rem;
   }
 
   .pc-dashboard-pinned-skills-list {

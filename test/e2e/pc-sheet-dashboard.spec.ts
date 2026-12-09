@@ -47,7 +47,11 @@ test("Characteristics derive from composition, creation, advances, temp and Chan
     const lineup = Object.fromEntries(["str", "tou", "agi", "wfr", "wfm", "int", "per", "crg", "cha", "ldr"].map((id) => [id, 30]));
     const none = Object.fromEntries(Object.keys(lineup).map((id) => [id, 0]));
     await actor.createEmbeddedDocuments("Item", [
-      { name: "Human", type: "race", system: { active: true, baseCharacteristics: lineup, baseMythicCharacteristics: { str: 0, tou: null, agi: null }, baseSize: "normal", bodyLocations: {} } },
+      {
+        name: "Human",
+        type: "race",
+        system: { active: true, baseCharacteristics: lineup, baseMythicCharacteristics: { str: 0, tou: null, agi: null }, baseSize: "normal", bodyLocations: {}, advances: { ...none, str: 1 } },
+      },
       { name: "Rookie", type: "template", system: { active: true, advances: { ...none, str: 1 } } },
       {
         name: "Belt",
@@ -58,8 +62,8 @@ test("Characteristics derive from composition, creation, advances, temp and Chan
     await actor.update({ "system.characteristics.str": { creation: 10, advances: 1, temp: -3 } });
   }, actorId);
 
-  // 30 + 10 + 5 + 5 − 3 + 5
-  await expect(strButton).toHaveText("52");
+  // 30 + 10 + 5 + 5 + 5 − 3 + 5
+  await expect(strButton).toHaveText("57");
   // Foundry's TooltipManager only activates on real pointer hover.
   const tooltip = page.locator("#tooltip");
   await strButton.hover();
@@ -67,12 +71,21 @@ test("Characteristics derive from composition, creation, advances, temp and Chan
   expect(await tooltip.locator(".dos100-tooltip-row-label").allTextContents()).toEqual([
     "Human (Base)",
     "Creation Points",
+    "Human (Advances)",
     "Rookie (Advances)",
     "Purchased Advances",
     "Temporary",
     "Belt",
   ]);
-  expect((await tooltip.locator(".dos100-tooltip-row-value").allTextContents()).map(Number)).toEqual([30, 10, 5, 5, -3, 5]);
+  expect((await tooltip.locator(".dos100-tooltip-row-value").allTextContents()).map(Number)).toEqual([30, 10, 5, 5, 5, -3, 5]);
+
+  // The pips are the applied count from every source, and say which.
+  const pips = sheet.locator('[data-characteristic-id="str"] .pc-dashboard-characteristic-pips');
+  await expect(pips.locator(".filled")).toHaveCount(3);
+  await pips.hover();
+  await expect(tooltip).toContainText("Strength Advancements");
+  expect(await tooltip.locator(".dos100-tooltip-row-label").allTextContents()).toEqual(["Race: Human", "Template: Rookie", "Purchased Advances"]);
+  expect((await tooltip.locator(".dos100-tooltip-row-value").allTextContents()).map(Number)).toEqual([1, 1, 1]);
 
   // Mythic STR of 0 is a real value; the absent axes read as a dash.
   const mythic = sheet.getByRole("group", { name: "Mythic", exact: true });
@@ -85,7 +98,8 @@ test("Characteristics derive from composition, creation, advances, temp and Chan
     const actor = game.actors.get(actorId)!;
     await actor.items.getName("Rookie")!.update({ "system.active": false });
   }, actorId);
-  await expect(strButton).toHaveText("47");
+  await expect(strButton).toHaveText("52");
+  await expect(pips.locator(".filled")).toHaveCount(2);
   const after = await page.evaluate((actorId) => {
     const actor = game.actors.get(actorId)!;
     return { ledger: (actor.system["xp"] as { ledger: unknown[] }).ledger.length, stored: actor.toObject().system["characteristics"] as Record<string, object> };
@@ -94,7 +108,7 @@ test("Characteristics derive from composition, creation, advances, temp and Chan
   expect(after.stored["str"]).toEqual({ creation: 10, advances: 1, temp: -3 });
 });
 
-test("Initiative, Luck, Wounds, Fatigue and Damage Resistance derive while current values and body state stay as entered", async ({
+test("Initiative, Perceptive Range, Luck, Wounds and Fatigue show derived values while current values stay as entered; Damage Resistance derives off the Dashboard", async ({
   foundryPage: page,
   fixtureLane,
 }) => {
@@ -148,8 +162,11 @@ test("Initiative, Luck, Wounds, Fatigue and Damage Resistance derive while curre
   await expect(notices).toHaveAttribute("data-tooltip-html", /Broken.{0,20}Change to wounds/);
   await expect(notices).toHaveAttribute("data-tooltip-html", /Vest.{0,20}region Wing matches no Body Location/);
 
-  // AGI mod 4 + half Mythic AGI 1 − 5 for one Fatigue level.
-  await expect(sheet.getByRole("group", { name: "Initiative" })).toContainText("+0");
+  // Beside Movement now: AGI mod 4 + half Mythic AGI 1 − 5 for one
+  // Fatigue level; Perceptive Range 2 × PER 30.
+  const secondary = sheet.locator(".pc-dashboard-secondary-row");
+  await expect(secondary.getByRole("group", { name: "Initiative" })).toContainText("+0");
+  await expect(secondary.getByRole("group", { name: "Perceptive Range" })).toContainText("60 m");
 
   // 6 + 2 purchased − 1 burnt.
   const luckGroup = sheet.getByRole("group", { name: "Luck" });
@@ -175,22 +192,40 @@ test("Initiative, Luck, Wounds, Fatigue and Damage Resistance derive while curre
   const stored = await page.evaluate((actorId) => game.actors.get(actorId)!.toObject().system["wounds"], actorId);
   expect(stored).toEqual({ value: 66, temp: 0, upgrades: 1 });
 
+  // Damage Resistance is no longer on the Dashboard (the Combat tab will
+  // show all three types per location), but it still derives, with its
+  // diagnostics (the Vest's unfitted Wing, above) still on the Dashboard.
+  await expect(sheet.locator("[data-dr-location-id]")).toHaveCount(0);
+  await expect(sheet.getByRole("region", { name: "Damage Resistance" })).toHaveCount(0);
+  type Track = { value: number | null };
+  type Location = { value: number | null; destroyed: boolean; piercing: Track; slashing: Track; bludgeoning: Track; armorSources: { label: string }[] };
+  const dr = () => page.evaluate((actorId) => game.actors.get(actorId)!.system["dr"] as Record<string, Location>, actorId);
+
   // TOU mod 5 + Mythic TOU 2 everywhere; the Vest's 12/18/9 on the torso
   // gives 19/25/16, Universal 16. The destroyed arm has no figure.
-  const dr = (id: string) => sheet.locator(`[data-dr-location-id="${id}"]`);
-  const shown = { head: "7", torso: "16", leftArm: "7", rightArm: "—", leftLeg: "7", rightLeg: "7" };
-  for (const [id, text] of Object.entries(shown)) await expect(dr(id)).toHaveText(text);
-  await expect(dr("torso")).toHaveAttribute("data-tooltip-html", /Slashing.*25/);
+  const initial = await dr();
+  expect(Object.fromEntries(Object.entries(initial).map(([id, location]) => [id, location.value]))).toEqual({
+    head: 7,
+    torso: 16,
+    leftArm: 7,
+    rightArm: null,
+    leftLeg: 7,
+    rightLeg: 7,
+  });
+  expect([initial["torso"]!.piercing.value, initial["torso"]!.slashing.value, initial["torso"]!.bludgeoning.value]).toEqual([19, 25, 16]);
+  expect(initial["torso"]!.armorSources.map((source) => source.label)).toEqual(["Vest (Chest)"]);
+  expect([initial["rightArm"]!.destroyed, initial["leftArm"]!.destroyed]).toEqual([true, false]);
 
   // Editing the region, then taking the Vest off, change the torso alone.
   await page.evaluate(async ({ actorId, vestId }) => {
     await game.actors.get(actorId)!.items.get(vestId)!.update({ "system.protection.chest.rating.bludgeoning": 14 });
   }, { actorId, vestId });
-  await expect(dr("torso")).toHaveText("19");
+  await expect.poll(async () => (await dr())["torso"]!.value).toBe(19);
   await page.evaluate(async ({ actorId, vestId }) => {
     await game.actors.get(actorId)!.items.get(vestId)!.update({ "system.equipped": false });
   }, { actorId, vestId });
-  await expect(dr("torso")).toHaveText("7");
+  await expect.poll(async () => (await dr())["torso"]!.value).toBe(7);
+  expect((await dr())["head"]!.value).toBe(7);
 
   // The destroyed state is authored data: it survives every preparation
   // and nothing derived is stored.
@@ -199,24 +234,8 @@ test("Initiative, Luck, Wounds, Fatigue and Damage Resistance derive while curre
     return { bodyState: system["bodyState"], dr: system["dr"] };
   }, actorId);
   expect(storedBody).toEqual({ bodyState: { [raceId]: { rightArm: { destroyed: true } } }, dr: undefined });
-
-  // Left/right pairs land in the same category cell, sorted left before
-  // right — not one column per location.
-  const armCategory = sheet.locator('[data-dr-location-id="leftArm"]').locator("..");
-  const armLocationIds = await armCategory
-    .locator("[data-dr-location-id]")
-    .evaluateAll((els) => els.map((el) => el.getAttribute("data-dr-location-id")));
-  expect(armLocationIds).toEqual(["leftArm", "rightArm"]);
-
-  // Destroyed locations stay visible (never deleted) but read struck out.
-  await expect(sheet.locator('[data-dr-location-id="rightArm"]')).toHaveClass(/destroyed/);
-  await expect(sheet.locator('[data-dr-location-id="leftArm"]')).not.toHaveClass(/destroyed/);
-
-  // WING and TAIL have no locations in this seed data — their category
-  // cells shouldn't render at all.
-  const drSection = sheet.locator(".pc-dashboard-dr-movement-row");
-  await expect(drSection).not.toContainText("Wing");
-  await expect(drSection).not.toContainText("Tail");
+  // The anatomy is exactly the Race's: no invented wing or tail.
+  expect(Object.keys(await dr()).sort()).toEqual([...DR_LOCATION_IDS].sort());
 });
 
 test("pinning an Ability surfaces it as a quick-use control that delegates to the existing Action-use path", async ({
@@ -313,17 +332,22 @@ test("a pinned child of an inactive granting Item stays visible but can't be use
       return actions.items["go"]!.uses.value;
     }, { actorId, drillId });
 
-  // Pinned, so still shown; but the Harness isn't worn, so using it is refused.
+  // Pinned, so still shown, but reads unavailable and says why; the
+  // Harness isn't worn, so using it is refused.
   const control = sheet.locator(".pc-dashboard-quick-use-item");
   await expect(control).toHaveCount(1);
+  await expect(control).toHaveAttribute("data-unavailable", "");
+  await expect(control).toHaveAttribute("data-tooltip", /Not available now/);
   await control.click();
   await expect(page.locator("#notifications")).toContainText("Not available now");
   expect(await uses()).toBe(1);
 
-  // Wearing the Harness makes the same control spend the use.
+  // Wearing the Harness makes the same control available, and it spends
+  // the use.
   await page.evaluate(async ({ actorId, harnessId }) => {
     await game.actors.get(actorId)!.items.get(harnessId)!.update({ "system.equipped": true });
   }, { actorId, harnessId });
+  await expect(sheet.locator(".pc-dashboard-quick-use-item")).not.toHaveAttribute("data-unavailable");
   await sheet.locator(".pc-dashboard-quick-use-item").click();
   await expect.poll(uses).toBe(0);
 });
@@ -390,7 +414,7 @@ test("pinned Skills and pinned Educations render as two separate alphabetized cl
   await expect(lists.nth(1).locator("li")).toHaveText(["Engineering"]);
 });
 
-test("only active Effects appear in the active-Effects Dashboard region", async ({ foundryPage: page, fixtureLane }) => {
+test("only effectively active Effects appear in the active-Effects Dashboard region, and a pinned Effect still toggles", async ({ foundryPage: page, fixtureLane }) => {
   const { actorId } = await resetFixtures(page, fixtureLane);
   await page.evaluate(async (actorId) => {
     const actor = game.actors.get(actorId);
@@ -398,7 +422,14 @@ test("only active Effects appear in the active-Effects Dashboard region", async 
     await actor.createEmbeddedDocuments("Item", [
       { name: "[E2E] Active Effect", type: "effect", system: { active: true } },
       { name: "[E2E] Inactive Effect", type: "effect", system: { active: false } },
+      { name: "[E2E] Stim Pack", type: "ability", system: { active: false } },
+      // On by its own flag, but granted by the inactive Stim Pack; pinned.
+      { name: "[E2E] Stimmed", type: "effect", system: { active: true, actions: { pinned: true, items: {} } } },
     ]);
+    const parent = actor.items.getName("[E2E] Stim Pack")!;
+    const child = actor.items.getName("[E2E] Stimmed")!;
+    await parent.update({ [`flags.${game.system.id}.childItemIds`]: [child.id] });
+    await child.update({ [`flags.${game.system.id}.grantedBy`]: parent.id });
   }, actorId);
   const sheetId = await openPcSheet(page, actorId);
   const sheet = page.locator(`#${sheetId}`);
@@ -407,18 +438,46 @@ test("only active Effects appear in the active-Effects Dashboard region", async 
   await expect(effectsList.locator("li")).toHaveCount(1);
   await expect(effectsList).toContainText("[E2E] Active Effect");
   await expect(effectsList).not.toContainText("[E2E] Inactive Effect");
+  await expect(effectsList).not.toContainText("[E2E] Stimmed");
+
+  // Its pinned control reads unavailable but still toggles its own flag:
+  // that's authoring, not using an Action.
+  const stimmed = sheet.locator('.pc-dashboard-quick-use-item[aria-label="[E2E] Stimmed"]');
+  await expect(stimmed).toHaveAttribute("data-unavailable", "");
+  await stimmed.click();
+  await expect
+    .poll(() => page.evaluate((actorId) => (game.actors.get(actorId)!.items.getName("[E2E] Stimmed")!.system as unknown as { active: boolean }).active, actorId))
+    .toBe(false);
+
+  // Activating the granting Ability and the Effect makes it effectively active.
+  await page.evaluate(async (actorId) => {
+    const actor = game.actors.get(actorId)!;
+    await actor.items.getName("[E2E] Stim Pack")!.update({ "system.active": true });
+    await actor.items.getName("[E2E] Stimmed")!.update({ "system.active": true });
+  }, actorId);
+  await expect(effectsList.locator("li")).toHaveCount(2);
+  await expect(effectsList).toContainText("[E2E] Stimmed");
+  await expect(stimmed).not.toHaveAttribute("data-unavailable");
 });
 
 test("Dashboard remains usable, without overlap or overflow, at representative sheet widths", async ({ foundryPage: page, fixtureLane }) => {
   const { actorId } = await resetFixtures(page, fixtureLane);
-  // DR is empty without an anatomy: select a humanoid Race so the
-  // DR/Movement row (whose content, not just presence, matters for
-  // overflow testing) has something to wrap/overflow-check against.
+  // Populated enough to stress the rows that wrap: Mythic joins the
+  // resource row, flight with Sprint widens Movement, and a malformed
+  // Change puts the calculation-problems line beside the name.
   await page.evaluate(async ({ actorId, locations }) => {
     const lineup = Object.fromEntries(["str", "tou", "agi", "wfr", "wfm", "int", "per", "crg", "cha", "ldr"].map((id) => [id, 30]));
-    await game.actors.get(actorId)!.createEmbeddedDocuments("Item", [
-      { name: "Human", type: "race", system: { active: true, baseCharacteristics: lineup, baseSize: "normal", bodyLocations: locations } },
+    const actor = game.actors.get(actorId)!;
+    await actor.createEmbeddedDocuments("Item", [
+      { name: "Human", type: "race", system: { active: true, baseCharacteristics: lineup, baseMythicCharacteristics: { str: 1, tou: 1, agi: 1 }, baseSize: "normal", bodyLocations: locations } },
+      {
+        name: "Broken",
+        type: "ability",
+        system: { active: true, changes: { computed: [{ id: "broken", enabled: true, target: "wounds", mode: "add", formula: "2 +", source: { id: "", name: "" } }], conditional: [] } },
+      },
     ]);
+    const speed = { formula: "" };
+    await actor.update({ "system.movement.base.sprint": { formula: "20" }, "system.movement.fly": { half: speed, full: speed, charge: speed, run: speed, sprint: { formula: "40" } } });
   }, { actorId, locations: HUMANOID_BODY });
   const sheetId = await openPcSheet(page, actorId);
   const sheet = page.locator(`#${sheetId}`);
@@ -428,20 +487,21 @@ test("Dashboard remains usable, without overlap or overflow, at representative s
   // checked per-width here: resizing only affects layout/CSS
   // (setPosition()), never DOM order, and that exact assertion is already
   // proven once by the lightweight tier's "all ten Characteristics render
-  // in order..." (test/browser/pc-sheet-dashboard.spec.ts) — re-asserting
-  // an already-covered, width-invariant fact 3 more times added no
-  // coverage. DR-location presence/visibility and the overflow measurement
-  // stay at every width: unlike tile order, they interact with the same
-  // auto-fit/minmax responsive grid flagged below as capable of behaving
-  // differently as columns reflow.
+  // in order..." (test/browser/pc-sheet-dashboard.spec.ts). The secondary
+  // statistics and the overflow measurement stay at every width: they wrap
+  // as the window narrows.
   const widths = [1000, 720, 360];
   for (const width of widths) {
     await resizePcSheet(page, sheetId, width);
 
-    await expect(sheet.locator("[data-dr-location-id]")).toHaveCount(DR_LOCATION_IDS.length);
-    for (const id of DR_LOCATION_IDS) {
-      await expect(sheet.locator(`[data-dr-location-id="${id}"]`)).toBeVisible();
+    for (const name of ["Mythic", "Wounds", "Fatigue", "Luck", "Initiative", "Perceptive Range"]) {
+      await expect(sheet.getByRole("group", { name, exact: true })).toBeVisible();
     }
+    await expect(sheet.getByRole("region", { name: "Movement" })).toBeVisible();
+    await expect(sheet.locator("[data-derivation-notices]")).toBeVisible();
+    // Combined values (Movement's speeds) stay on one line, never wrapped.
+    const speeds = sheet.getByRole("region", { name: "Movement" }).locator("> div > div > span:last-child").first();
+    expect(await speeds.evaluate((el) => el.getBoundingClientRect().height)).toBeLessThan(30);
 
     // .pc-dashboard-characteristics-grid uses `repeat(auto-fit, minmax(4rem,
     // max-content))` + `justify-content: space-between` — a combination
@@ -456,15 +516,21 @@ test("Dashboard remains usable, without overlap or overflow, at representative s
     const overflow = await dashboard.evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(overflow).toBeLessThanOrEqual(4);
 
-    // Was previously guarded by `width === 900`, which never matches any
-    // value in `widths` — this alignment check has never actually run.
-    // Found while reviewing this test for this pass; fixed alongside it
-    // since it's a one-line correction directly in the code being touched.
     if (width === 1000) {
       const tops = await sheet
         .locator("[data-characteristic-id]")
         .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().top));
       expect(new Set(tops).size).toBe(1);
+      // At the default width each statistics row is a single line: the
+      // four resources share one, Movement/Initiative/Perceptive Range
+      // the next, and the notice sits beside the name.
+      for (const row of [".pc-dashboard-resources", ".pc-dashboard-secondary-row"]) {
+        const rowTops = await sheet.locator(`${row} > *`).evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+        expect(new Set(rowTops).size).toBe(1);
+      }
+      const nameTop = await sheet.locator(".pc-dashboard-name-xp > h1").evaluate((el) => el.getBoundingClientRect().bottom);
+      const noticeTop = await sheet.locator("[data-derivation-notices]").evaluate((el) => el.getBoundingClientRect().top);
+      expect(noticeTop).toBeLessThan(nameTop);
     }
   }
 });

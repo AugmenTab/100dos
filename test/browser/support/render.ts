@@ -119,6 +119,16 @@ function compileTemplate(relativePath: string): HandlebarsTemplateDelegate {
   return compiled;
 }
 
+/**
+ * Renders an inline template string with the same helpers, for a
+ * production helper that no page template currently uses (e.g.
+ * drTooltipHtml, kept for the Combat tab). Returns the bare markup.
+ */
+export function renderFragment(source: string, context: Record<string, unknown>): string {
+  ensureHelpersRegistered();
+  return Handlebars.compile(source)(context);
+}
+
 export type RenderOptions = {
   /** Partial paths relative to dist/templates/, registered before compiling. */
   partials?: string[];

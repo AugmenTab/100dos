@@ -9,8 +9,7 @@ import { type PcSystem } from "../../../src/module/actors/pc.js";
 import { type CompositionSelector } from "../../../src/module/sheets/actors/pc-sheet.js";
 import { type CharacteristicId, type Characteristic } from "../../../src/module/characteristic.js";
 import { type Contribution } from "../../../src/module/contribution.js";
-import { type DamageResistanceLocation } from "../../../src/module/damage-resistance.js";
-import { type BodyLocationType } from "../../../src/module/body-location.js";
+import { type QuickUseRow } from "../../../src/module/sheets/actors/quick-use-context.js";
 import { type DeepPartial } from "./deep-partial.js";
 
 type ValueWithContributions = { value: number; contributions?: Contribution[] };
@@ -31,44 +30,15 @@ function defaultMovementBase(): Record<string, unknown> {
     jump: zeroMovementStat(),
     leap: zeroMovementStat(),
     climb: zeroMovementStat(),
-    swim: { full: zeroMovementStat() },
+    swim: { half: zeroMovementStat(), full: zeroMovementStat() },
     sprint: null,
   };
 }
 
 function defaultCharacteristics(): Partial<Record<CharacteristicId, DeepPartial<Characteristic>>> {
   const out: Partial<Record<CharacteristicId, DeepPartial<Characteristic>>> = {};
-  for (const id of CHARACTERISTIC_IDS) out[id] = { value: 0, temp: 0, advancement: 0, contributions: [] };
+  for (const id of CHARACTERISTIC_IDS) out[id] = { value: 0, temp: 0, advancement: 0, advancementContributions: [], contributions: [] };
   return out;
-}
-
-export type DrLocationFixture = Pick<DamageResistanceLocation, "key" | "type" | "label" | "value"> &
-  Partial<Omit<DamageResistanceLocation, "key" | "type" | "label" | "value">>;
-
-type DrCategoryFixture = { type: BodyLocationType; locations: DamageResistanceLocation[] };
-
-/** Groups locations by type, mirroring the real context's drCategories shape. */
-export function buildDrCategories(locations: DrLocationFixture[]): DrCategoryFixture[] {
-  const byType = new Map<BodyLocationType, DamageResistanceLocation[]>();
-  for (const rawLoc of locations) {
-    // A uniform location by default: all three tracks at the shown value.
-    const track = () => ({ value: rawLoc.value, contributions: [] });
-    const loc: DamageResistanceLocation = {
-      placement: "none",
-      order: 0,
-      sourceItemId: "race",
-      destroyed: false,
-      piercing: track(),
-      slashing: track(),
-      bludgeoning: track(),
-      armorSources: [],
-      ...rawLoc,
-    };
-    const list = byType.get(loc.type) ?? [];
-    list.push(loc);
-    byType.set(loc.type, list);
-  }
-  return Array.from(byType.entries()).map(([type, locs]) => ({ type, locations: locs }));
 }
 
 // One owned Race/Soldier Type as a selector option; `active` marks the
@@ -102,13 +72,13 @@ export type DashboardContextOverrides = {
     name?: string;
     system?: DeepPartial<PcSystem>;
   };
-  drCategories?: DrCategoryFixture[];
-  quickUseItems?: { id: string; name: string; img: string }[];
+  quickUseItems?: QuickUseRow[];
   pinnedSkills?: { name: string }[];
   pinnedEducations?: { name: string }[];
   activeStatuses?: unknown[];
   activeEffects?: unknown[];
   derivationNotices?: string[];
+  movementModeOptions?: { value: string; label: string }[];
 };
 
 export function buildDashboardContext(overrides: DashboardContextOverrides = {}) {
@@ -129,11 +99,13 @@ export function buildDashboardContext(overrides: DashboardContextOverrides = {})
         characteristics: overrides.actor?.system?.characteristics ?? defaultCharacteristics(),
         mythicCharacteristics: overrides.actor?.system?.mythicCharacteristics ?? {},
         initiative: overrides.actor?.system?.initiative ?? { value: 0, contributions: [] },
+        perceptiveRange: overrides.actor?.system?.perceptiveRange ?? { value: 0, contributions: [] },
         wounds: overrides.actor?.system?.wounds ?? { value: 0, max: 0, temp: 0, contributions: [] },
         fatigue: overrides.actor?.system?.fatigue ?? { value: 0, max: 0, penalty: 0, contributions: [] },
         luck: overrides.actor?.system?.luck ?? { value: 0, max: 0, contributions: [] },
-        // The shown mode is prepared (effectiveMode); a fixture's preferred
-        // mode stands in for it unless the fixture says otherwise.
+        // The shown mode is prepared (effectiveMode), the stored mode in
+        // valid data; a fixture's mode stands in for it unless it says
+        // otherwise.
         movement: (() => {
           const movement = overrides.actor?.system?.movement ?? { mode: "land", base: defaultMovementBase() };
           return { effectiveMode: movement.mode, ...movement };
@@ -146,9 +118,8 @@ export function buildDashboardContext(overrides: DashboardContextOverrides = {})
     ],
     // Mirrors PcSheet#hasMythicCharacteristics: any axis present, even at 0.
     hasMythicCharacteristics: Object.values(overrides.actor?.system?.mythicCharacteristics ?? {}).some((axis) => axis !== null),
-    drCategories: overrides.drCategories ?? [],
-    hasAlternateMovementModes: false,
-    movementModeOptions: [],
+    hasAlternateMovementModes: (overrides.movementModeOptions ?? []).length > 1,
+    movementModeOptions: overrides.movementModeOptions ?? [],
     quickUseItems,
     pinnedSkills,
     pinnedEducations,

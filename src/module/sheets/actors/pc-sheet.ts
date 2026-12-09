@@ -9,10 +9,8 @@ import { ActorEducationDialog } from "./actor-education-dialog.js";
 import { EducationXpDialog } from "./education-xp-dialog.js";
 import { EducationDeleteDialog } from "./education-delete-dialog.js";
 import { SkillTrainingChangeDialog } from "./skill-training-change-dialog.js";
-import { type MovementMode } from "../../movement.js";
+import { type MovementMode, availableMovementModes } from "../../movement.js";
 import { type EncumbranceBand, encumbranceBands } from "../../encumbrance.js";
-import { type DamageResistanceLocation } from "../../damage-resistance.js";
-import { BODY_LOCATION_TYPES, type BodyLocationType, sortLocationsForDisplay } from "../../body-location.js";
 import { EXPERIENCE_TRANSACTION_TYPES, type ExperienceLedgerItem, type ExperienceTransactionType } from "../../xp.js";
 import { FINANCE_TRANSACTION_TYPES, type FinanceLedgerItem, type FinanceTransactionType } from "../../finances.js";
 import { LedgerTransactionDialog } from "./ledger-transaction-dialog.js";
@@ -44,15 +42,11 @@ import { independentItemCopy } from "../../items/grant-relationships.js";
 import { PHYSICAL_ITEM_TYPES } from "../../items/physical-item.js";
 import { containerInventoryRows, rootInventoryItems } from "./container-inventory-context.js";
 import { derivationNotices } from "./derivation-notices.js";
+import { quickUseRows } from "./quick-use-context.js";
 import { duplicateTree, hasTreeToCopy, moveToContainer, placeDroppedItem } from "../../items/container-operations.js";
 import { deleteItem } from "../delete-item.js";
 import { ammunitionRows, armorRows, duplicateData, gearRows, magazineRows, weaponRows } from "./weapon-inventory-context.js";
 import { type GearStacking, adjustedQuantity } from "../../items/gear-stacking.js";
-
-export type DrCategory = {
-  type: BodyLocationType;
-  locations: DamageResistanceLocation[];
-};
 
 export type XpLedgerRow = ExperienceLedgerItem & {
   recordedByName: string;
@@ -230,7 +224,7 @@ export class PcActorSheet extends Dos100ActorSheet {
     // on every render.
     const derivation = this.derivation;
     const items = this.itemsByType(derivation);
-    const effects = this.effectRowsByGroup(items.get("effect") ?? []);
+    const effects = this.effectRowsByGroup(items.get("effect") ?? [], derivation.collection.contributing);
     const statuses = this.statusButtonRows();
     const physical = derivation.collection.physical;
     const rootItems = rootInventoryItems(physical, derivation.collection.graph);
@@ -245,7 +239,7 @@ export class PcActorSheet extends Dos100ActorSheet {
       compositionSelectors: COMPOSITION_SELECTOR_TYPES.map((type) => this.compositionSelector(items, type)),
       // An Effect's click behavior differs from an ordinary Item's (toggles
       // `active` rather than invoking an Action) — see onUseQuickItem below.
-      quickUseItems: derivation.collection.pinned,
+      quickUseItems: quickUseRows(derivation.collection, (key, data) => game.i18n.format(key, data)),
       // What the preparation couldn't use or decide, as one compact line on
       // the Dashboard with the details in its tooltip.
       derivationNotices: derivationNotices(
@@ -286,7 +280,6 @@ export class PcActorSheet extends Dos100ActorSheet {
       movementModeOptions,
       hasAlternateMovementModes: movementModeOptions.length > 1,
       hasMythicCharacteristics: this.hasMythicCharacteristics(),
-      drCategories: this.drCategories(),
       xpLedger: this.xpLedger(),
       financesLedger: this.financesLedger(),
       skillRows: this.skillRows(),
@@ -328,23 +321,6 @@ export class PcActorSheet extends Dos100ActorSheet {
         game.i18n.localize("DOS100.finances.ledger.unknownRecorder"),
       realTimeDisplay: new Date(item.realTime).toLocaleString(game.i18n.lang),
     }));
-  }
-
-  // Render context, not persisted data: system.dr is a keyed collection of
-  // arbitrary locations (see damage-resistance.ts), not one fixed field per
-  // humanoid location. Grouped by category in the Dashboard's fixed
-  // presentation order (head/torso/arm/leg/wing/tail), each category's
-  // locations sorted for display; a category with zero locations is
-  // omitted entirely rather than rendered as an empty cell.
-  private drCategories(): DrCategory[] {
-    // Each prepared location already carries its own key.
-    const entries = Object.values(this.system.dr);
-    const categories: DrCategory[] = [];
-    for (const type of BODY_LOCATION_TYPES) {
-      const locations = sortLocationsForDisplay(entries.filter((location) => location.type === type));
-      if (locations.length > 0) categories.push({ type, locations });
-    }
-    return categories;
   }
 
   // Render context, not persisted data: whether the Mythic Characteristics
@@ -497,7 +473,10 @@ export class PcActorSheet extends Dos100ActorSheet {
   // The (already alphabetized) Effect Items split into their lifecycle
   // groups, plus the Dashboard's currently-active subset across all groups
   // — one pass over the Effects rather than one scan per table.
-  private effectRowsByGroup(effects: Dos100Item[]): Record<
+  // `active` lists the Effects that are effectively active: on, and not
+  // held off by an inactive granting Item (the preparation's
+  // `contributing`). The group tables show authored state, as before.
+  private effectRowsByGroup(effects: Dos100Item[], contributing: ReadonlySet<string>): Record<
     "linked" | "permanent" | "temporary" | "active",
     ItemActionsRow[]
   > {
@@ -510,7 +489,7 @@ export class PcActorSheet extends Dos100ActorSheet {
     for (const item of effects) {
       const row = this.itemActionsRow(item);
       rows[this.effectGroup(item)].push(row);
-      if ((item.system as EffectData).active) rows.active.push(row);
+      if (contributing.has(item.id)) rows.active.push(row);
     }
     return rows;
   }
@@ -611,13 +590,7 @@ export class PcActorSheet extends Dos100ActorSheet {
   }
 
   private movementModeOptions(): { value: MovementMode; label: string }[] {
-    const movement = this.system.movement;
-    const modes: MovementMode[] = ["land"];
-    if (movement.climb !== null) modes.push("climb");
-    if (movement.swim !== null) modes.push("swim");
-    if (movement.fly !== null) modes.push("fly");
-    if (movement.burrow !== null) modes.push("burrow");
-    return modes.map((mode) => ({ value: mode, label: game.i18n.localize(`DOS100.movement.modes.${mode}`) }));
+    return availableMovementModes(this.system.movement).map((mode) => ({ value: mode, label: game.i18n.localize(`DOS100.movement.modes.${mode}`) }));
   }
 
   // The core tab-click handler toggles the "active" CSS class on tab

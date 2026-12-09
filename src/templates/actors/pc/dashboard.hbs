@@ -8,13 +8,6 @@
 >
   <div class="pc-dashboard">
 
-    {{#if derivationNotices.length}}
-      <p class="dos100-hint" data-derivation-notices data-tooltip-html="{{noticesTooltipHtml derivationNotices}}">
-        <i class="fa-solid fa-triangle-exclamation" inert></i>
-        {{localize "DOS100.derivation.notices.summary" count=derivationNotices.length}}
-      </p>
-    {{/if}}
-
     <header class="pc-dashboard-identity">
       <img
         class="pc-dashboard-portrait"
@@ -28,6 +21,16 @@
           <h1>
             <input name="name" type="text" value="{{actor.name}}" placeholder="{{localize "DOS100.actor.name"}}" />
           </h1>
+          {{!-- What the preparation couldn't use or decide: one short line
+               beside the name, each problem in its tooltip. It sits in a
+               row that's there anyway, so it adds no height and moves
+               nothing when it appears. --}}
+          {{#if derivationNotices.length}}
+            <p class="dos100-hint" data-derivation-notices data-tooltip-html="{{noticesTooltipHtml derivationNotices}}">
+              <i class="fa-solid fa-triangle-exclamation" inert></i>
+              {{localize "DOS100.derivation.notices.summary" count=derivationNotices.length}}
+            </p>
+          {{/if}}
           <div class="simple-stat-table pc-dashboard-info-box-joined">
             <div>
               <div>
@@ -91,10 +94,6 @@
       </div>
     </header>
 
-    {{!-- TODO: Initiative/Luck/Wounds/Fatigue removed pending their own
-         layout pass (a CURRENT/MAXIMUM/TEMP/PEN joined-box presentation).
-         Initiative has no place in the current reference layout at all. --}}
-
     <section class="pc-dashboard-characteristics" aria-label="{{localize "DOS100.characteristic.label"}}">
       <div class="pc-dashboard-characteristics-grid">
         {{#each actor.system.characteristics}}
@@ -129,9 +128,12 @@
                 aria-label="{{localize "DOS100.characteristic.temporaryModifierFor" name=(localize (concat "DOS100.characteristic." @key ".full"))}}"
               />
             </label>
+            {{!-- The applied count from every source, not only purchases;
+                 the tooltip says where each Advancement comes from. --}}
             <div
               class="pc-dashboard-characteristic-pips"
               aria-label="{{localize "DOS100.characteristic.advancement"}} {{this.advancement}}/5"
+              data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.characteristic.advancementFor" name=(localize (concat "DOS100.characteristic." @key ".full"))) (concat this.advancement "/5") this.advancementContributions}}"
             >
               {{#each (filledPips this.advancement 5)}}
                 <span class="pc-dashboard-pip{{#if this}} filled{{/if}}"></span>
@@ -142,6 +144,9 @@
       </div>
     </section>
 
+    {{!-- Each resource is one stat table and the row shares its width among
+         whichever are present, so a conditional one (Mythic now, Energy
+         Shields later) joins or leaves without leaving a gap. --}}
     <section class="pc-dashboard-resources" aria-label="{{localize "DOS100.resource.label"}}">
       {{#if hasMythicCharacteristics}}
         <div class="simple-stat-table" role="group" aria-label="{{localize "DOS100.mythicCharacteristic.label"}}">
@@ -160,26 +165,6 @@
           </div>
         </div>
       {{/if}}
-
-      <div class="simple-stat-table" role="group" aria-label="{{localize "DOS100.initiative"}}">
-        {{!-- TODO: not wired up yet — no roll system exists to trigger an
-             Initiative roll. --}}
-        <h3
-          role="button"
-          tabindex="0"
-          data-action="rollInitiative"
-          aria-label="{{localize "DOS100.pc.dashboard.rollInitiative"}}"
-        ><i class="fa-solid fa-dice" inert></i> {{localize "DOS100.initiative"}}</h3>
-        <div>
-          <div class="large-value">
-            {{#if (eq actor.system.initiative.value null)}}
-              <span data-tooltip="{{localize "DOS100.derivation.diagnostics.missingBaseCharacteristics"}}">—</span>
-            {{else}}
-              <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.initiative") (numberFormat actor.system.initiative.value decimals=0 sign=true) actor.system.initiative.contributions}}">{{numberFormat actor.system.initiative.value decimals=0 sign=true}}</span>
-            {{/if}}
-          </div>
-        </div>
-      </div>
 
       <div class="simple-stat-table" role="group" aria-label="{{localize "DOS100.wounds"}}">
         <h3 aria-hidden="true">{{localize "DOS100.wounds"}}</h3>
@@ -260,52 +245,29 @@
       </div>
     </section>
 
-    <div class="pc-dashboard-dr-movement-row">
-      <section class="simple-stat-table" aria-label="{{localize "DOS100.damageResistance.label"}}">
-        <h3 aria-hidden="true">{{localize "DOS100.damageResistance.label"}}</h3>
-        <div>
-          {{#if drCategories.length}}
-            {{#each drCategories}}
-              <div>
-                <span class="eyebrow-label">{{localize (concat "DOS100.damageResistance.categories." this.type)}}</span>
-                <span>
-                  {{#each this.locations}}
-                    {{#unless @first}}<span>/</span>{{/unless}}
-                    <span
-                      {{#if this.destroyed}}class="destroyed"{{/if}}
-                      data-dr-location-id="{{this.key}}"
-                      data-tooltip-html="{{drTooltipHtml this}}"
-                    >{{localizeNumber this.value}}</span>
-                  {{/each}}
-                </span>
-              </div>
-            {{/each}}
-          {{else}}
-            <div class="message-cell">
-              <p>{{localize "DOS100.damageResistance.empty"}}</p>
-            </div>
-          {{/if}}
-        </div>
-      </section>
-
+    {{!-- Damage Resistance isn't on the Dashboard: three damage types for
+         every Body Location need the Combat tab's room. Movement takes the
+         width it needs; Initiative and Perceptive Range sit beside it. --}}
+    <div class="pc-dashboard-secondary-row">
       <section class="simple-stat-table" aria-label="{{localize "DOS100.movement.label"}}">
         <h3 class="stat-table-header-control">
           <span aria-hidden="true">{{localize "DOS100.movement.label"}}</span>
+          {{!-- The selector, the table and the Inventory's load track all
+               read the current mode (effectiveMode: the stored mode, which
+               writes keep available; see movement.ts). --}}
           {{#if hasAlternateMovementModes}}
             <select
               class="eyebrow-label"
               name="system.movement.mode"
               aria-label="{{localize "DOS100.movement.modeSelect"}}"
             >
-              {{selectOptions movementModeOptions selected=actor.system.movement.mode}}
+              {{selectOptions movementModeOptions selected=actor.system.movement.effectiveMode}}
             </select>
           {{else}}
             <span class="eyebrow-label">{{localize (concat "DOS100.movement.modes." actor.system.movement.effectiveMode)}}</span>
           {{/if}}
         </h3>
         <div>
-          {{!-- effectiveMode: the stored preference when the Actor has that
-               mode, otherwise land (see derivation/movement.ts). --}}
           {{#if (eq actor.system.movement.effectiveMode "land")}}
             <div>
               <span class="eyebrow-label">{{localize "DOS100.movement.speed"}}</span>
@@ -335,9 +297,15 @@
               <span class="eyebrow-label">{{localize "DOS100.movement.climb"}}</span>
               <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.movement.climb") (localizeNumber actor.system.movement.base.climb.value) actor.system.movement.base.climb.contributions}}">{{localizeNumber actor.system.movement.base.climb.value}}</span>
             </div>
+            {{!-- Ordinary swimming, Half / Full, each as prepared (Half is
+                 its own derivation, not Full ÷ 2 here). --}}
             <div class="narrow">
               <span class="eyebrow-label">{{localize "DOS100.movement.swim"}}</span>
-              <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.movement.swim") (localizeNumber actor.system.movement.base.swim.full.value) actor.system.movement.base.swim.full.contributions}}">{{localizeNumber actor.system.movement.base.swim.full.value}}</span>
+              <span>
+                <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.movement.swimHalf") (localizeNumber actor.system.movement.base.swim.half.value) actor.system.movement.base.swim.half.contributions}}">{{localizeNumber actor.system.movement.base.swim.half.value}}</span>
+                <span>/</span>
+                <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.movement.swimFull") (localizeNumber actor.system.movement.base.swim.full.value) actor.system.movement.base.swim.full.contributions}}">{{localizeNumber actor.system.movement.base.swim.full.value}}</span>
+              </span>
             </div>
           {{else}}
             {{#with (lookup actor.system.movement actor.system.movement.effectiveMode) as |current|}}
@@ -363,6 +331,40 @@
           {{/if}}
         </div>
       </section>
+
+      <div class="simple-stat-table" role="group" aria-label="{{localize "DOS100.initiative"}}">
+        {{!-- TODO: not wired up yet — no roll system exists to trigger an
+             Initiative roll. --}}
+        <h3
+          role="button"
+          tabindex="0"
+          data-action="rollInitiative"
+          aria-label="{{localize "DOS100.pc.dashboard.rollInitiative"}}"
+        ><i class="fa-solid fa-dice" inert></i> {{localize "DOS100.initiative"}}</h3>
+        <div>
+          <div class="large-value">
+            {{#if (eq actor.system.initiative.value null)}}
+              <span data-tooltip="{{localize "DOS100.derivation.diagnostics.missingBaseCharacteristics"}}">—</span>
+            {{else}}
+              <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.initiative") (numberFormat actor.system.initiative.value decimals=0 sign=true) actor.system.initiative.contributions}}">{{numberFormat actor.system.initiative.value decimals=0 sign=true}}</span>
+            {{/if}}
+          </div>
+        </div>
+      </div>
+
+      {{!-- Informational: derived from Perception, never edited here. --}}
+      <div class="simple-stat-table" role="group" aria-label="{{localize "DOS100.perceptiveRange.label"}}">
+        <h3 aria-hidden="true">{{localize "DOS100.perceptiveRange.label"}}</h3>
+        <div>
+          <div class="large-value">
+            {{#if (eq actor.system.perceptiveRange.value null)}}
+              <span data-tooltip="{{localize "DOS100.derivation.diagnostics.missingBaseCharacteristics"}}">—</span>
+            {{else}}
+              <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.perceptiveRange.label") (localize "DOS100.perceptiveRange.value" value=(localizeNumber actor.system.perceptiveRange.value)) actor.system.perceptiveRange.contributions}}">{{localize "DOS100.perceptiveRange.value" value=(localizeNumber actor.system.perceptiveRange.value)}}</span>
+            {{/if}}
+          </div>
+        </div>
+      </div>
     </div>
 
     <div class="pc-dashboard-pinned-row">
@@ -371,16 +373,19 @@
           <h3 class="pc-section-heading" aria-hidden="true">{{localize "DOS100.pc.dashboard.quickUse.label"}}</h3>
           {{#if quickUseItems.length}}
             <div class="pc-dashboard-quick-use-grid">
+              {{!-- Pinned Items stay whatever their state; an unavailable one
+                   reads depleted and its tooltip says why. --}}
               {{#each quickUseItems}}
                 <button
                   type="button"
                   class="pc-dashboard-quick-use-item"
                   data-action="useQuickItem"
                   data-item-id="{{this.id}}"
-                  data-tooltip="{{this.name}}"
+                  data-tooltip="{{this.tooltip}}"
                   aria-label="{{this.name}}"
+                  {{#if this.unavailable}}data-unavailable aria-description="{{this.tooltip}}"{{/if}}
                 >
-                  <img src="{{this.img}}" alt="" />
+                  <img src="{{this.img}}" alt=""{{#if this.unavailable}} class="depleted"{{/if}} />
                 </button>
               {{/each}}
             </div>

@@ -916,6 +916,10 @@
       "penalty": "Penalty"
     },
     "initiative": "Initiative",
+    "perceptiveRange": {
+      "label": "Perceptive Range",
+      "value": "{value} m"
+    },
     "mythicCharacteristic": {
       "label": "Mythic",
       "fullName": "Mythic {name}"
@@ -1057,7 +1061,7 @@
       },
       "notices": {
         "label": "Calculation problems",
-        "summary": "Some values can't be calculated as authored ({count}). Hover for details."
+        "summary": "Calculation problems ({count})"
       },
       "diagnostics": {
         "compositionConflict": "{item} is one of several active of its kind ({target}); none is used until only one is selected.",
@@ -1107,7 +1111,6 @@
     },
     "damageResistance": {
       "label": "Damage Resistance",
-      "empty": "This character has no hit locations defined. Select a Race or Soldier Type with hit locations or set them yourself on the Medical tab.",
       "destroyed": "Destroyed: no Damage Resistance",
       "overlap": "Overlapping Armor (highest used)",
       "categories": {
@@ -1126,6 +1129,8 @@
       "jumpLeap": "Jump / Leap",
       "climb": "Climb",
       "swim": "Swim",
+      "swimHalf": "Swim (Half)",
+      "swimFull": "Swim (Full)",
       "half": "Half",
       "full": "Full",
       "charge": "Charge",
@@ -1146,6 +1151,7 @@
       "temporaryModifierFor": "Temporary modifier for {name}",
       "temporaryModifierAbbr": "TEMP",
       "advancement": "Advancement",
+      "advancementFor": "{name} Advancements",
       "str": {
         "abbr": "STR",
         "full": "Strength"
@@ -1543,7 +1549,8 @@
         "rollInitiative": "Roll Initiative",
         "quickUse": {
           "label": "Pinned Attacks & Abilities",
-          "empty": "No pinned items"
+          "empty": "No pinned items",
+          "inactiveEffect": "{name}: Inactive. Click to activate."
         },
         "pinnedSkills": {
           "label": "Pinned Skills & Educations",
