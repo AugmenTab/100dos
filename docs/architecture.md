@@ -863,10 +863,15 @@ Contribution rules:
 use or decide: a code (localized as
 `DOS100.derivation.diagnostics.<code>`), with the owning Item, Change and
 target where relevant. A diagnostic never changes a value by itself.
-The PC sheet shows them as one compact line at the top of the Dashboard,
-only when there are any, with each localized sentence (Item name, target,
-detail; repeats removed) in its tooltip (`derivation-notices.ts`). They
-are never sent as notifications, so preparing doesn't spam.
+The PC sheet shows them as one compact line beside the character's name on
+the Dashboard ("Calculation problems (n)"), only when there are any, with
+each localized sentence (Item name, target, detail; repeats removed) in its
+tooltip (`derivation-notices.ts`). It shares the name row, so it costs no
+height and moves nothing when it appears; when the identity column is
+narrow it wraps under the name rather than displacing Tier/XP. This covers
+every stage, so Armor-fitting and anatomy problems stay visible although
+Damage Resistance itself is no longer on the Dashboard. They are never
+sent as notifications, so preparing doesn't spam.
 
 **Ledgers.** The XP and Finances ledgers are the only stored record;
 `xpSummary` and `financeSummary` fold each once. XP: rewards add to
@@ -936,7 +941,11 @@ and `temp` (a signed temporary adjustment). Everything else is derived:
 
 `Σ advances` adds the counts from the composition's sources and the
 character's own. The cap is shown as its own Contribution, and no source
-is altered. `advancesAtCap` tells a future purchase control that a further
+is altered. `advancement` is the applied count (what the Dashboard's five
+pips show, not only purchases), and `advancementContributions` explains it
+in Advancements: one entry per Race, Soldier Type and Template source,
+labelled by kind ("Race: Human"), then the purchases, then any cap
+adjustment. It sums to `advancement`. `advancesAtCap` tells a future purchase control that a further
 advance would be wasted. There is no upper bound on a value. With no Base
 Characteristics, `value` and `mod` are null (the Dashboard shows a dash),
 not zero. Mythic values are prepared separately and never folded into
@@ -1057,7 +1066,7 @@ and `load.tests.swim`), never folded into Characteristics. Which Tests they
 apply to is a Test-execution question. The sheet's bars stay render-only
 (`encumbranceBands`) and show nothing when there is no C.
 
-**Movement** (`derivation/movement.ts`). Stored are the mode preference,
+**Movement** (`derivation/movement.ts`). Stored are the current mode,
 which alternate modes and Sprints exist, and an optional formula per
 speed; every speed's value is derived.
 - **Land**, from b = AGI mod + Mythic AGI: Half b, Full 2b, Charge 3b,
@@ -1085,9 +1094,26 @@ speed; every speed's value is derived.
 
 Every speed goes baseline → Changes (`allSpeeds`, then the mode's
 all-speeds key, then the speed's own key) → load restrictions. A `set` that
-a restriction then overrides is diagnosed. When the preferred mode isn't
-available, the sheet shows land (`movement.effectiveMode`) and the stored
-preference is left alone.
+a restriction then overrides is diagnosed.
+
+**The current movement mode** is where the Actor is now, not a
+preference. It is always a mode the Actor has: `Dos100Actor._preUpdate`
+(and `_preCreate`) apply `movementModeCorrection` (`movement.ts`) to every
+write, so removing the capability of the mode the Actor is in, or
+choosing a mode it doesn't have, stores land in the same write. Restoring
+the capability later doesn't restore the mode. Preparation never writes:
+`movement.effectiveMode` is the stored mode, falling back to land with a
+`movementModeUnavailable` diagnostic only for data that somehow names a
+missing mode. The Dashboard selector, its Movement table and the
+Inventory's load track all read `effectiveMode`, so they always agree.
+
+**Sprint is a known modeling gap.** Sprint should be a capability that an
+Ability or other granting Item provides. Today it is a nullable authored
+`sprint` object per mode, and the Dashboard shows Sprint only when the
+prepared Actor has one. How an Item grants Sprint (and the other
+movement capabilities) is for the movement-capability design. Custom
+movement formulas and movement configuration controls belong to the
+Settings design.
 
 **Damage Resistance** (`derivation/damage-resistance.ts`, Mythic p.23).
 For each Body Location of the resolved anatomy, and each damage type
@@ -1099,9 +1125,19 @@ For each Body Location of the resolved anatomy, and each damage type
   (`allArmDamageResistance`, …) and the exact
   `drLocation:<sourceItemId>.<id>` each apply once. An exact target the
   current anatomy doesn't have is diagnosed (see Body Location identity).
-- **Universal** is the weakest of the three, never authored; the
-  Dashboard shows it. Its tooltip gives one breakdown when the tracks
-  agree, and one per type when they differ.
+- **Universal** is the weakest of the three, never authored. The
+  `drTooltipHtml` helper gives one breakdown when the tracks agree, one
+  per type when they differ, and names overlap and destruction.
+- **Presentation** belongs to the Combat tab, not the Dashboard (removed
+  in Phase 13: three types per location didn't fit a compact table). The
+  Combat tab's DR design must:
+  - show Bludgeoning, Piercing and Slashing together for every location;
+  - handle any anatomy and any number of locations;
+  - keep each figure's breakdown in a tooltip (`drTooltipHtml`);
+  - tell a destroyed location apart from an intact one with 0
+    protection;
+  - give a place to inspect and manage Armor fitting
+    (`system.armorAssignments`).
 - **What's stored.** `system.dr` is entirely derived. The authored body
   state lives in `system.bodyState`, keyed by the anatomy source's Item id
   and then the location id. Today that is only `destroyed`, so a

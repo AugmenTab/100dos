@@ -132,6 +132,25 @@ shape; the sidebar matches every other physical sheet. The two capacities
 have their own labels. Gear and Containers no longer have a nickname
 (Weapons and Armor keep theirs).
 
+**Update (2026-12-08, `phase-13`): Dashboard refinement.** With Actor
+derivation complete (Phases 06–12), the Dashboard reads as: identity;
+Characteristics; a resource row (Mythic when present, Wounds, Fatigue,
+Luck); a row of Movement, Initiative and Perceptive Range; then Quick
+Use and pinned Skills & Educations beside Active Effects. Damage
+Resistance left the Dashboard for the Combat tab (still fully derived; its
+Combat-tab requirements are in docs/architecture.md, "Actor derivation").
+The calculation-problems line sits beside the name instead of above the
+page. At the default 1000 × 760 the populated Dashboard no longer scrolls
+(it overflowed by 33–52 px before), and the resource row has room for a
+future Energy Shields table. Other changes:
+- The movement mode is now the Actor's current mode, kept available on
+  every write: losing a capability while in it returns the Actor to land.
+- Ordinary swimming shows Half / Full.
+- The advancement pips explain their count by Race, Soldier Type,
+  Template, purchases and cap.
+- Active Effects lists only effectively active Effects.
+- Unavailable pinned Items read depleted and say why.
+
 The short version: the **PC sheet and the Item editors are far along as
 authoring and record-keeping tools**, but **the system computes almost
 nothing**. `Dos100Actor.prepareDerivedData()` still dispatches to three empty
@@ -263,7 +282,8 @@ special rule or opposed test (see §4).
   it as one update, warning when uses are exhausted, a cost is invalid, or
   a stack would need to be separated first. It's reachable from the
   Dashboard's pinned quick-use buttons, which only support single-Action
-  Items so far.
+  Items so far. A pinned Item whose Actions are unavailable stays listed,
+  dimmed, with the reason in its tooltip.
 - Encounter recharge runs on `combatStart` and `deleteCombat`, GM-only,
   with one batched update per Actor.
 - The `shouldRecharge()` cascade is unit-tested.
@@ -271,7 +291,8 @@ special rule or opposed test (see §4).
 ### Effects tab and statuses
 
 - Linked, Permanent and Temporary Effect tables, with an active toggle, a
-  create button and the Dashboard's active-Effects list.
+  create button and the Dashboard's active-Effects list (Effects that are
+  effectively active, so not one held off by an inactive granting Item).
 - A 23-status palette registered as `CONFIG.statusEffects`, which toggles
   real Foundry statuses on and off.
 
