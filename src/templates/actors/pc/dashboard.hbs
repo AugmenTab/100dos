@@ -26,9 +26,15 @@
                row that's there anyway, so it adds no height and moves
                nothing when it appears. --}}
           {{#if derivationNotices.length}}
-            <p class="dos100-hint" data-derivation-notices data-tooltip-html="{{noticesTooltipHtml derivationNotices}}">
+            <p
+              class="dos100-hint"
+              role="note"
+              aria-label="{{localize "DOS100.derivation.notices.summary" count=derivationNotices.length}}"
+              data-derivation-notices
+              data-tooltip-html="{{noticesTooltipHtml derivationNotices}}"
+            >
               <i class="fa-solid fa-triangle-exclamation" inert></i>
-              {{localize "DOS100.derivation.notices.summary" count=derivationNotices.length}}
+              {{localize "DOS100.derivation.notices.count" count=derivationNotices.length}}
             </p>
           {{/if}}
           <div class="simple-stat-table pc-dashboard-info-box-joined">

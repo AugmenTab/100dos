@@ -1061,7 +1061,8 @@
       },
       "notices": {
         "label": "Calculation problems",
-        "summary": "Calculation problems ({count})"
+        "summary": "Calculation problems ({count})",
+        "count": "({count})"
       },
       "diagnostics": {
         "compositionConflict": "{item} is one of several active of its kind ({target}); none is used until only one is selected.",

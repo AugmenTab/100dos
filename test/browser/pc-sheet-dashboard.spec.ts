@@ -120,11 +120,15 @@ test("all ten Characteristics render in order with accessible names, editable te
 test("calculation problems show as one compact line beside the name with each in its tooltip, and nothing when there are none", async ({ page }) => {
   const notices = ["A Change to str has a formula that cannot be read", "The Vest region Wing matches no Body Location"];
   await page.setContent(render(buildDashboardContext({ derivationNotices: notices })));
+  // Only the icon and the count show; the phrase is its accessible name.
   const line = page.locator(".pc-dashboard-name-xp [data-derivation-notices]");
-  await expect(line).toHaveText(/\(2\)/);
+  await expect(line).toHaveText("(2)");
+  await expect(line.locator("i.fa-triangle-exclamation")).toHaveCount(1);
+  await expect(line).toHaveAttribute("aria-label", "Calculation problems (2)");
+  // The tooltip lists each problem as a bullet.
   const tooltip = await line.getAttribute("data-tooltip-html");
   expect(tooltip).toContain("Calculation problems");
-  for (const notice of notices) expect(tooltip).toContain(notice);
+  for (const notice of notices) expect(tooltip).toContain(`<li>${notice}</li>`);
 
   await page.setContent(render(buildDashboardContext()));
   await expect(page.locator("[data-derivation-notices]")).toHaveCount(0);

@@ -97,12 +97,14 @@ export function registerHandlebarsHelpers(): void {
     return `<div class="dos100-tooltip">${tooltipHeader(dr.label, dr.value)}${body}</div>`;
   });
 
-  // The preparation's notices (derivation-notices.ts), one row each, in
-  // the same tooltip markup.
+  // The preparation's notices (derivation-notices.ts) under the same
+  // tooltip header, as a bulleted list: they're sentences, not values.
   Handlebars.registerHelper("noticesTooltipHtml", (notices: unknown) => {
+    const esc = foundry.utils.escapeHTML;
     const list = notices as string[];
     const header = tooltipHeader(game.i18n.localize("DOS100.derivation.notices.label"), list.length);
-    return `<div class="dos100-tooltip">${header}${tooltipRows(list.map((notice) => ({ label: notice, value: "" })))}</div>`;
+    const items = list.map((notice) => `<li>${esc(notice)}</li>`).join("");
+    return `<div class="dos100-tooltip">${header}<ul class="dos100-tooltip-list">${items}</ul></div>`;
   });
 }
 

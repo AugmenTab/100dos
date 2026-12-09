@@ -32,4 +32,15 @@
     border-bottom: 1px solid currentColor;
     margin-bottom: 0.25rem;
   }
+
+  /* Sentences rather than label/value rows (e.g. calculation problems). */
+  .dos100-tooltip-list {
+    margin: 0;
+    padding-left: 1.25rem;
+    list-style: disc;
+
+    > li + li {
+      margin-top: 0.125rem;
+    }
+  }
 }
