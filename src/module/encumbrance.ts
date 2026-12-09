@@ -53,7 +53,8 @@ function band(min: number, max: number, felt: number, labelKey: EncumbranceBandK
 // "Bar Fill Calculation" and "Prepared bar percentages are render data"
 // requirements). Track selection mirrors the existing
 // land/climb/burrow -> base, swim -> swim, fly -> fly mapping already
-// driving the Dashboard's Movement table (system.movement.mode).
+// driving the Dashboard's Movement table (system.movement.effectiveMode,
+// the current mode).
 export function encumbranceBands(encumbrance: Pick<Encumbrance, "felt" | "thresholds">, mode: MovementMode): EncumbranceBand[] {
   const { felt, thresholds } = encumbrance;
   // No capacity to measure against: no bars, never a fake percentage.

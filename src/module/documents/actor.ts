@@ -1,4 +1,5 @@
-import type { PcSystem } from "../actors/pc.js";
+import type { PcSource, PcSystem } from "../actors/pc.js";
+import { movementModeCorrection } from "../movement.js";
 import { collectableItems, gameText } from "../derivation/foundry-adapter.js";
 import { type PcDerivation, preparePc, publishPc } from "../derivation/prepare-pc.js";
 
@@ -12,6 +13,27 @@ export class Dos100Actor extends Actor {
 
   override prepareBaseData(): void {
     super.prepareBaseData();
+  }
+
+  // A PC's current movement mode stays one it has, however the update
+  // arrives (the Dashboard selector, removing a capability, a macro):
+  // the write that would strand it also returns it to land. `changes` is
+  // already expanded and not yet validated, so the added mode is validated
+  // with the rest. Preparation itself never writes (see effectiveMode).
+  protected override async _preUpdate(changes: Record<string, unknown>, options: object, user: unknown): Promise<boolean | void> {
+    if ((await super._preUpdate(changes, options, user)) === false) return false;
+    if (this.type !== "pc") return;
+    const stored = (this.toObject().system as PcSource).movement;
+    const mode = movementModeCorrection(stored, foundry.utils.getProperty(changes, "system.movement"));
+    if (mode) foundry.utils.setProperty(changes, "system.movement.mode", mode);
+  }
+
+  protected override async _preCreate(data: Record<string, unknown>, options: object, user: unknown): Promise<boolean | void> {
+    if ((await super._preCreate(data, options, user)) === false) return false;
+    if (this.type !== "pc") return;
+    const stored = (this.toObject().system as PcSource).movement;
+    const mode = movementModeCorrection(stored, { mode: stored.mode });
+    if (mode) this.updateSource({ "system.movement.mode": mode });
   }
 
   override prepareDerivedData(): void {

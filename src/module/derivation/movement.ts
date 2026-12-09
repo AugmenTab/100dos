@@ -26,6 +26,9 @@ import type { LoadStage } from "./load.js";
 // (Equipment and Armor) apply to it.
 //
 // An alternate mode (climb, swim, fly, burrow) exists only where authored.
+// Sprint likewise: a nullable authored object stands in for a capability
+// that an Ability or other granting Item should supply; how an Item grants
+// it is a later movement-capability design (see docs/architecture.md).
 // A speed's authored formula, when given, replaces its rule baseline.
 // Without one: flight is twice the land baseline (p.87); climb and burrow
 // are the land baseline; a swim mode is unresolved, never guessed. Sprint
@@ -67,7 +70,10 @@ type ModeSource = { half: SpeedSource; full: SpeedSource; charge: SpeedSource; r
 export type Speed = { value: number | null; contributions: Contribution[] };
 
 export type PreparedMovement = {
-  // The mode shown: the stored preference when it's available, else land.
+  // The current mode, as every presentation reads it. Authored data keeps
+  // the mode available (movementModeCorrection, on every write), so this
+  // is the stored mode; only invalid data that names a missing mode reads
+  // as land, diagnosed. It is a guard, never a remembered preference.
   effectiveMode: MovementMode;
   base: {
     half: Speed;

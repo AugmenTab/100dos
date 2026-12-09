@@ -147,6 +147,10 @@ declare class Actor {
   readonly sheet: { render(force?: boolean): unknown } | null;
   update(data: Record<string, unknown>, options?: { render?: boolean }): Promise<unknown>;
   toggleStatusEffect(statusId: string, options?: { active?: boolean }): Promise<unknown>;
+  toObject(): Record<string, unknown>;
+  updateSource(changes: Record<string, unknown>, options?: { recursive?: boolean }): object;
+  protected _preCreate(data: Record<string, unknown>, options: object, user: unknown): Promise<boolean | void>;
+  protected _preUpdate(changes: Record<string, unknown>, options: object, user: unknown): Promise<boolean | void>;
 }
 
 declare class Item {

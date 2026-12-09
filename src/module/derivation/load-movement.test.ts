@@ -208,7 +208,9 @@ describe("movement", () => {
     expect(prepare(items, 60, plain).movement.burrow?.full.value).toBe(4);
   });
 
-  it("shows land when the preferred mode isn't available, without changing the preference", () => {
+  // Writes keep the mode available (movementModeCorrection); this is the
+  // read-only guard for data that names a missing mode anyway.
+  it("reads invalid data naming a missing mode as land, diagnosed, without writing", () => {
     const source = withModes({}, "fly");
     const { movement, codes } = prepare([race({})], 0, source);
     expect(movement.effectiveMode).toBe("land");

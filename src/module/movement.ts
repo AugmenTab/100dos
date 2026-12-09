@@ -33,8 +33,10 @@ export type LandMovement = {
 };
 
 export type ActorMovement = {
-  // The stored preference, and the mode shown: the preference when the
-  // Actor has it, otherwise land (the preference is never rewritten).
+  // The Actor's current mode: always one it has (see
+  // movementModeCorrection). `effectiveMode` is the mode preparation
+  // reads: the same, except that data which somehow names a missing mode
+  // reads as land, with a diagnostic, rather than as a broken mode.
   mode: MovementMode;
   effectiveMode: MovementMode;
   base: Movement & LandMovement;
@@ -43,6 +45,37 @@ export type ActorMovement = {
   fly: Movement | null;
   burrow: BaseMovement | null;
 };
+
+// The modes beyond land, each available only while its authored object
+// exists. Land always is.
+export const ALTERNATE_MOVEMENT_MODES = ["climb", "swim", "fly", "burrow"] as const;
+export type AlternateMovementMode = (typeof ALTERNATE_MOVEMENT_MODES)[number];
+
+type MovementCapabilities = Record<AlternateMovementMode, unknown>;
+
+// The modes the Actor can be in now, land first.
+export function availableMovementModes(movement: MovementCapabilities): MovementMode[] {
+  return ["land", ...ALTERNATE_MOVEMENT_MODES.filter((mode) => movement[mode] !== null && movement[mode] !== undefined)];
+}
+
+// The mode an update must also write so the Actor's current mode stays one
+// it has, or null when nothing needs writing. `stored` is the authored
+// movement before the update; `change` is the update's expanded
+// `system.movement`, if any. Removing the capability of the mode the Actor
+// is in returns it to land, and so does choosing a mode it doesn't have:
+// the mode is where the Actor is now, not a preference kept for later, so
+// restoring the capability doesn't restore the mode.
+export function movementModeCorrection(
+  stored: MovementCapabilities & { mode: MovementMode },
+  change: unknown,
+): MovementMode | null {
+  if (!change || typeof change !== "object") return null;
+  const written = change as Partial<MovementCapabilities & { mode: MovementMode }>;
+  const next = { ...stored };
+  for (const mode of ALTERNATE_MOVEMENT_MODES) if (mode in written) next[mode] = written[mode];
+  const mode = written.mode ?? stored.mode;
+  return availableMovementModes(next).includes(mode) ? null : "land";
+}
 
 function movementSpeedFields(): Record<string, foundry.data.fields.DataField> {
   const { StringField } = foundry.data.fields;

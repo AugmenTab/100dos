@@ -1085,7 +1085,7 @@
         "invalidSkillCharacteristic": "The Skill {target} uses a Characteristic it doesn't allow ({detail}), so it has no Test target.",
         "invalidEducationSelection": "The Education {target} has no valid Characteristic or Skill selected ({detail}), so it has no Test target.",
         "educationOverLimit": "{detail} Educations are purchased, more than the maximum. None is removed.",
-        "movementModeUnavailable": "The chosen movement mode ({detail}) isn't available; Land is shown.",
+        "movementModeUnavailable": "The current movement mode ({detail}) isn't available; Land is used.",
         "movementOverride": "{item}'s Change to {target} would override a load restriction; restrictions still apply.",
         "armorRegionUnmatched": "{item}'s region {detail} matches no Body Location; it protects nothing until assigned.",
         "armorRegionAmbiguous": "{item}'s region {detail} matches more than one Body Location; it protects nothing until assigned.",
