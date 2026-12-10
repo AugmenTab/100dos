@@ -35,9 +35,16 @@ function representative(): CollectableItem[] {
     }),
     active("soldier", "soldierType", { name: "Scout", system: { advances: { ...emptyAdvances(), per: 1 } } }),
     active("template", "template", { name: "Veteran", system: { advances: { ...emptyAdvances(), wfr: 2 } } }),
-    active("keen", "trait", { name: "Keen", changes: [change("allSkills", "5"), change("rangedAttacks", "5")], notes: [note("allAttacks", "+10 against prey")] }),
-    view("dormant", "trait", { name: "Dormant", system: { active: false }, changes: [change("allSkills", "50")] }),
-    physicalView("barding", "armor", { name: "Barding", equipped: true, actual: 20, felt: 10, system: { protection: {
+    active("keen", "trait", {
+      name: "Keen",
+      changes: [change("allSkills", "5"), change("rangedAttacks", "5"), change("energyShieldIntegrity", "20")],
+      notes: [note("allAttacks", "+10 against prey")],
+      // A stackable shield alongside the primary: an Overshield, untouched
+      // by the Actor's shield Changes, even its own Item's.
+      system: { energyShield: { stacking: "stackable", integrity: 25, rechargeDelay: 1, rechargeRate: 5 } },
+    }),
+    view("dormant", "trait", { name: "Dormant", system: { active: false, energyShield: { stacking: "overshieldOnly", integrity: 50, rechargeDelay: 0, rechargeRate: 0 } }, changes: [change("allSkills", "50")] }),
+    physicalView("barding", "armor", { name: "Barding", equipped: true, actual: 20, felt: 10, system: { energyShield: { stacking: "exclusive", integrity: 80, rechargeDelay: 3, rechargeRate: 15 }, protection: {
       chest: { location: BODY.torso, rating: { piercing: 12, slashing: 18, bludgeoning: 9 }, permutationHardpoints: 0 },
       fl: { location: BODY.frontLeftLeg, rating: { piercing: 4, slashing: 4, bludgeoning: 4 }, permutationHardpoints: 0 },
     } } }),
@@ -61,6 +68,7 @@ const authored = (): PcSource => ({
   movement: landOnly(),
   bodyState: { race: { rearRightLeg: { destroyed: true } } },
   armorAssignments: {},
+  energyShields: { primarySourceId: "barding", sources: { barding: { integrity: 45, remainingDelay: 2 }, keen: { integrity: 20, remainingDelay: 0 } } },
   skills: {
     survival: { name: "Survival", difficulty: "basic", type: ["fieldcraft"], training: "trained", characteristic: "per", characteristics: ["per", "int"], pinned: true, description: "", cost: { trained: 0, plus10: 0, plus20: 0 } },
     medicine: { name: "Medicine", difficulty: "advanced", type: [], training: "none", characteristic: "int", characteristics: ["int"], pinned: false, description: "", cost: { trained: 0, plus10: 0, plus20: 0 } },
@@ -95,6 +103,15 @@ describe("a representative PC", () => {
     expect(run.attacks.find((a) => a.actionId === "slash")).toMatchObject({ equipped: false, test: { value: 45 } });
     expect(run.attacks.some((a) => a.actionId === "throw")).toBe(false);
     expect(notesForTest(run.collection.conditionalNotes, shoot.test).map((n) => n.value)).toEqual(["+10 against prey"]);
+
+    // Energy Shields: the worn barding is the primary (80 + Keen's 20);
+    // Keen's own stackable shield is Overshield at its grant; the
+    // inactive Trait's shield isn't a source.
+    const shields = run.energyShields;
+    expect([shields.primary?.itemId, shields.primary?.integrity, shields.primary?.maximum.value]).toEqual(["barding", 45, 100]);
+    expect(shields.overshields.map((s) => [s.itemId, s.integrity, s.maximum.value])).toEqual([["keen", 20, 25]]);
+    expect([shields.overshield, shields.available]).toEqual([{ value: 20, max: 25 }, 65]);
+    expect(run.diagnostics.filter((d) => d.code.startsWith("energyShield"))).toEqual([]);
 
     // Physical: nested contents counted once; the barding feels lighter.
     expect(run.physical.carriedActual).toBe(20 + 4 + 1 + 2 + 0.5 + 3);

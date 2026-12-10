@@ -1102,7 +1102,11 @@
         "armorRegionAmbiguous": "{item}'s region {detail} matches more than one Body Location; it protects nothing until assigned.",
         "armorAssignmentInvalid": "{item}'s region {detail} is assigned to a Body Location this character doesn't have; the assignment is ignored.",
         "armorOverlap": "More than one worn Armor covers {target}; the highest rating of each type is used, without layering.",
-        "invalidAttackBonus": "{item}'s Attack {target} has an Attack Bonus that can't be calculated ({detail}), so it has no Test target."
+        "invalidAttackBonus": "{item}'s Attack {target} has an Attack Bonus that can't be calculated ({detail}), so it has no Test target.",
+        "energyShieldStalePrimary": "The selected primary Energy Shield ({detail}) isn't available to this character; no primary shield is used.",
+        "energyShieldInvalidPrimary": "{item} is selected as the primary Energy Shield, but it can only be an Overshield.",
+        "energyShieldStateMissing": "{item}'s Energy Shield has no recorded Integrity yet, so it isn't counted.",
+        "energyShieldStaleState": "Energy Shield Integrity is recorded for {item}{detail}, which isn't protecting this character; it is ignored."
       }
     },
     "basic": {

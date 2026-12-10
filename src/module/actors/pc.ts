@@ -15,6 +15,7 @@ import { type Encumbrance } from "../encumbrance.js";
 import { type Basic } from "../basic.js";
 import { type ActorSkills, type ActorSkillsSource } from "../skill.js";
 import { type ActorEducations, type ActorEducationsSource, type EducationRecord } from "../education.js";
+import { type EnergyShields, type EnergyShieldsSource, energyShieldsField } from "../energy-shield.js";
 import { characteristicsField } from "../characteristic.js";
 import { luckField } from "../luck.js";
 import { woundsField } from "../wounds.js";
@@ -40,6 +41,7 @@ export type PcSource = {
   movement: MovementSource;
   bodyState: BodyStateSource;
   armorAssignments: ArmorAssignmentsSource;
+  energyShields: EnergyShieldsSource;
   skills: ActorSkillsSource;
   educations: ActorEducationsSource;
 };
@@ -64,6 +66,7 @@ export type PcSystem = {
   dr: DamageResistanceLocations;
   bodyState: BodyStateSource;
   armorAssignments: ArmorAssignmentsSource;
+  energyShields: EnergyShields;
   movement: ActorMovement;
   encumbrance: Encumbrance;
   skills: ActorSkills;
@@ -98,6 +101,12 @@ export class PcDataModel extends foundry.abstract.TypeDataModel {
       // itself (`dr`) is derived (derivation/damage-resistance.ts).
       bodyState: bodyStateField(),
       armorAssignments: armorAssignmentsField(),
+      // The primary Energy Shield's owned Item id and each contributing
+      // source's remaining Integrity and countdown; maxima, roles and
+      // totals are derived (derivation/energy-shields.ts), and the
+      // lifecycle (energy-shield-lifecycle.ts) writes it, never
+      // preparation.
+      energyShields: energyShieldsField(),
       // The mode preference, which alternate modes exist, and optional
       // per-speed formulas; speeds are derived (derivation/movement.ts).
       movement: actorMovementField(),

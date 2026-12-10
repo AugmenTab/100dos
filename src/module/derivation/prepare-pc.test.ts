@@ -16,6 +16,7 @@ const source = (overrides: Partial<PcSource> = {}): PcSource => ({
   movement: landOnly(),
   bodyState: {},
   armorAssignments: {},
+  energyShields: { primarySourceId: null, sources: {} },
   skills: {},
   educations: {},
   ...overrides,

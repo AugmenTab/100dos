@@ -53,7 +53,12 @@ export type DiagnosticCode =
   | "armorAssignmentInvalid"
   | "armorOverlap"
   // Attacks
-  | "invalidAttackBonus";
+  | "invalidAttackBonus"
+  // Energy Shields: authored state the lifecycle hasn't corrected yet
+  | "energyShieldStalePrimary"
+  | "energyShieldInvalidPrimary"
+  | "energyShieldStateMissing"
+  | "energyShieldStaleState";
 
 export type DerivationDiagnostic = {
   code: DiagnosticCode;

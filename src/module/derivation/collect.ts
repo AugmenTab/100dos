@@ -6,7 +6,9 @@ import { type GearStacking, isExhausted } from "../items/gear-stacking.js";
 import { ACTIONS_ITEM_TYPES, ACTIVE_ITEM_TYPES } from "../items/item-types.js";
 import { PHYSICAL_ITEM_TYPES } from "../items/physical-item.js";
 import type { ActionData, Actions } from "../items/action.js";
+import { energyShieldGrantOf } from "../energy-shield.js";
 import type { Diagnostics } from "./diagnostics.js";
+import type { EligibleShieldSource } from "./energy-shields.js";
 
 // ── Collection ──────────────────────────────────────────────────────────
 //
@@ -85,6 +87,9 @@ export type ActorCollection = {
   actions: readonly CollectedAction[];
   // Items with the shared Actions `pinned` flag, whether usable or not.
   pinned: readonly CollectableItem[];
+  // Contributing Items' Energy Shield grants, by Item id: the sources
+  // available to the Actor, whether or not one is selected.
+  energyShields: readonly EligibleShieldSource[];
   changes: ChangeIndex;
   conditionalNotes: ConditionalNoteIndex;
 };
@@ -206,6 +211,7 @@ export function collectActorItems(source: Iterable<CollectableItem>, diagnostics
   const pinned: CollectableItem[] = [];
   const equippedArmor: CollectableItem[] = [];
   const templates: CollectableItem[] = [];
+  const energyShields: EligibleShieldSource[] = [];
 
   for (const item of itemsById.values()) {
     const status = resolve(item);
@@ -220,6 +226,8 @@ export function collectActorItems(source: Iterable<CollectableItem>, diagnostics
     if (status.equipment) equipment.add(item.id);
     if (item.type === "template") templates.push(item);
     if (item.type === "armor") equippedArmor.push(item);
+    const shield = energyShieldGrantOf(item.system);
+    if (shield) energyShields.push({ itemId: item.id, name: item.name, img: item.img, grant: shield });
     for (const change of system.changes?.computed ?? []) {
       if (!change.enabled) continue;
       if (!isChangeTarget(change.target)) {
@@ -250,6 +258,7 @@ export function collectActorItems(source: Iterable<CollectableItem>, diagnostics
   templates.sort(byNameThenId);
   equippedArmor.sort(byNameThenId);
   pinned.sort(byNameThenId);
+  energyShields.sort((a, b) => a.itemId.localeCompare(b.itemId));
 
   return {
     itemsById,
@@ -265,6 +274,7 @@ export function collectActorItems(source: Iterable<CollectableItem>, diagnostics
     equippedArmor,
     actions,
     pinned,
+    energyShields,
     changes,
     conditionalNotes,
   };
