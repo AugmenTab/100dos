@@ -2,6 +2,7 @@ import type { PcSource, PcSystem } from "../actors/pc.js";
 import { movementModeCorrection } from "../movement.js";
 import { collectableItems, gameText } from "../derivation/foundry-adapter.js";
 import { type PcDerivation, preparePc, publishPc } from "../derivation/prepare-pc.js";
+import { refreshEnergyShields, selectPrimaryEnergyShield } from "../energy-shield-reconciler.js";
 
 export class Dos100Actor extends Actor {
   // The latest preparation's full result: indexes, resolved physical
@@ -58,6 +59,18 @@ export class Dos100Actor extends Actor {
     const derivation = preparePc({ items: collectableItems(this.items, game.system.id), source: system, text: gameText() });
     publishPc(system, derivation);
     this.derivation = derivation;
+  }
+
+  // The manual Energy Shield refresh, for the sheet's control and macros
+  // (see refreshEnergyShields); itemIds limits it to those sources.
+  refreshEnergyShields(itemIds?: readonly string[]): Promise<boolean> {
+    return refreshEnergyShields(this, itemIds);
+  }
+
+  // Makes an eligible source the primary Energy Shield (see
+  // selectPrimaryEnergyShield).
+  selectPrimaryEnergyShield(itemId: string): Promise<boolean> {
+    return selectPrimaryEnergyShield(this, itemId);
   }
 
   protected _prepareNpcData(): void {}

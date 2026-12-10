@@ -18,6 +18,7 @@ import { magazineJointErrors, type MagazineData } from "../items/magazine.js";
 import { reloadTimeErrors } from "../items/reload-time.js";
 import { hasGrantRelationships, independentItemCopy, isReciprocalGrant, ownedGrantIds } from "../items/grant-relationships.js";
 import { storageTypeChangeError, type AmmunitionStorage } from "../items/storage.js";
+import { beginShieldOperation, endShieldOperation } from "../energy-shield-reconciler.js";
 import {
   type WeaponAmmunition,
   installedMagazineId,
@@ -150,7 +151,10 @@ export class Dos100Item extends Item {
   // copy of it starts clean too. Authored grants are kept.
   protected override async _preCreate(data: Record<string, unknown>, options: object, user: unknown): Promise<boolean | void> {
     if ((await super._preCreate(data, options, user)) === false) return false;
-    if (this.parent) return;
+    if (this.parent) {
+      beginShieldOperation(this.parent);
+      return;
+    }
     const source = this.toObject();
     if (!hasGrantRelationships(source, game.system.id)) return;
     this.updateSource({ flags: independentItemCopy(source, game.system.id)["flags"] ?? {} }, { recursive: false });
@@ -237,8 +241,9 @@ export class Dos100Item extends Item {
     this._enforceExclusiveActivation();
     if (this.type === "weapon") void this._reconcileMagazineLink();
     const grants = (this.system as { grants?: GrantData[] }).grants;
-    if (!grants?.length) return;
-    void this._createGrants(grants);
+    if (grants?.length) void this._createGrants(grants);
+    // After the cascades above have started, so they join this burst.
+    endShieldOperation(this.actor);
   }
 
   // A Weapon arriving on an Actor (acquired, duplicated, transferred) gets
@@ -281,6 +286,9 @@ export class Dos100Item extends Item {
   // and Caliber against contents are joint validation; see validateJoint.)
   protected override async _preUpdate(changes: Record<string, unknown>, options: object, user: unknown): Promise<boolean | void> {
     if ((await super._preUpdate(changes, options, user)) === false) return false;
+    // Shield state follows whatever this write changes (see
+    // energy-shield-reconciler.ts); a refused write is given up on.
+    beginShieldOperation(this.parent);
     if (PHYSICAL_ITEM_TYPES.has(this.type) && this._preUpdateContainment(changes) === false) return false;
     if (this.type === "gear") return this._preUpdateGear(changes);
     if (this.type !== "magazine") return;
@@ -371,6 +379,7 @@ export class Dos100Item extends Item {
   // its Weapon.
   protected override async _preDelete(options: Record<string, unknown>, user: unknown): Promise<boolean | void> {
     if ((await super._preDelete(options, user)) === false) return false;
+    beginShieldOperation(this.parent);
     if (this.type !== "magazine" || !this.actor || options[DELETE_INTERNAL_MAGAZINE] === true) return;
     const holder = this.holdingWeapon;
     if (holder && (holder.system as { ammunition: WeaponAmmunition }).ammunition.type === "internal") {
@@ -390,10 +399,16 @@ export class Dos100Item extends Item {
   protected override _onUpdate(data: object, options: object, userId: string): void {
     super._onUpdate(data, options, userId);
     if (game.user?.id !== userId || !this.actor) return;
-    // Children follow their parent's activation: `active` for an abstract
-    // Item, `equipped` for a physical one.
+    this._propagateActivation(data);
+    // After the cascade above has started, so it joins this burst.
+    endShieldOperation(this.actor);
+  }
+
+  // Children follow their parent's activation: `active` for an abstract
+  // Item, `equipped` for a physical one.
+  private _propagateActivation(data: object): void {
     const path = activationPath(this.type);
-    if (!foundry.utils.hasProperty(data, path)) return;
+    if (!this.actor || !foundry.utils.hasProperty(data, path)) return;
     this._enforceExclusiveActivation();
     // Only children that name this Item as their parent follow it.
     const childIds = this.ownedGrantIds("childItemIds");
@@ -426,6 +441,7 @@ export class Dos100Item extends Item {
         const holder = weaponHolding(this._siblingWeapons(), this.id);
         if (holder) void (actor.items.get(holder.id) as Item | undefined)?.update({ "system.ammunition.magazineId": null });
       }
+      endShieldOperation(actor);
     }
     super._onDelete(options, userId);
   }

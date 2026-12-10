@@ -97,6 +97,18 @@ export function registerHandlebarsHelpers(): void {
     return `<div class="dos100-tooltip">${tooltipHeader(dr.label, dr.value)}${body}</div>`;
   });
 
+  // The Energy Shield sources protecting the Actor, primary first: each
+  // one's role and its own remaining Integrity against its maximum.
+  Handlebars.registerHelper("energyShieldsTooltipHtml", (sources: unknown) => {
+    const list = sources as { name: string; role: string; integrity: number | null; maximum: { value: number } }[];
+    const format = localizedNumberFormat();
+    const rows = list.map((source) => ({
+      label: `${source.name} (${game.i18n.localize(`DOS100.energyShield.role.${source.role}`)})`,
+      value: `${source.integrity === null ? "—" : format.format(source.integrity)} / ${format.format(source.maximum.value)}`,
+    }));
+    return `<div class="dos100-tooltip">${tooltipHeader(game.i18n.localize("DOS100.energyShield.label"), list.length)}${tooltipRows(rows)}</div>`;
+  });
+
   // The preparation's notices (derivation-notices.ts) under the same
   // tooltip header, as a bulleted list: they're sentences, not values.
   Handlebars.registerHelper("noticesTooltipHtml", (notices: unknown) => {

@@ -45,6 +45,9 @@ import { derivationNotices } from "./derivation-notices.js";
 import { quickUseRows } from "./quick-use-context.js";
 import { duplicateTree, hasTreeToCopy, moveToContainer, placeDroppedItem } from "../../items/container-operations.js";
 import { deleteItem } from "../delete-item.js";
+import { shieldDashboard } from "../energy-shield-context.js";
+import { manageEnergyShields, refreshEnergyShields } from "../../energy-shield-reconciler.js";
+import { EnergyShieldSourcesDialog } from "./energy-shield-sources-dialog.js";
 import { ammunitionRows, armorRows, duplicateData, gearRows, magazineRows, weaponRows } from "./weapon-inventory-context.js";
 import { type GearStacking, adjustedQuantity } from "../../items/gear-stacking.js";
 
@@ -183,8 +186,21 @@ export class PcActorSheet extends Dos100ActorSheet {
       createEffect: PcActorSheet.prototype.onCreateEffect,
       adjustQuantity: PcActorSheet.prototype.onAdjustQuantity,
       addLedgerTransaction: PcActorSheet.prototype.onAddLedgerTransaction,
+      refreshEnergyShields: PcActorSheet.prototype.onRefreshEnergyShields,
+      manageEnergyShields: PcActorSheet.prototype.onManageEnergyShields,
     },
   };
+
+  // The manual Energy Shield refresh: one Actor update; nothing else.
+  private async onRefreshEnergyShields(_event: PointerEvent, _target: HTMLElement): Promise<void> {
+    await refreshEnergyShields(this.actor);
+  }
+
+  // Adjusts each source's state and picks the primary, in one update.
+  private async onManageEnergyShields(_event: PointerEvent, _target: HTMLElement): Promise<void> {
+    const result = await EnergyShieldSourcesDialog.prompt(this.derivation.energyShields);
+    if (result) await manageEnergyShields(this.actor, result.primary, result.edits);
+  }
 
   // TODO: `spellSources` has no tabs yet. It is an extension point for a
   // future dynamic secondary group (one tab per spell grant source),
@@ -280,6 +296,8 @@ export class PcActorSheet extends Dos100ActorSheet {
       movementModeOptions,
       hasAlternateMovementModes: movementModeOptions.length > 1,
       hasMythicCharacteristics: this.hasMythicCharacteristics(),
+      // Null while nothing protects the Actor (the table isn't shown).
+      energyShields: shieldDashboard(derivation.energyShields),
       xpLedger: this.xpLedger(),
       financesLedger: this.financesLedger(),
       skillRows: this.skillRows(),

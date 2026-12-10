@@ -908,6 +908,68 @@
         "extend": "Extend"
       }
     },
+    "energyShield": {
+      "label": "Energy Shields",
+      "source": "Source",
+      "integrity": "Integrity",
+      "maximum": "Maximum Integrity",
+      "rechargeDelay": "Recharge Delay",
+      "rechargeRate": "Recharge Rate",
+      "rechargeRateHint": "Integrity regained each Round once the delay has passed. Negative drains it; zero never recharges.",
+      "delay": "Delay",
+      "recharge": "Recharge",
+      "refresh": "Refresh Energy Shields",
+      "refreshHint": "Refresh: every shield that recharges returns to full with no delay.",
+      "primaryIntegrityFor": "{name} Integrity",
+      "noPrimary": "No primary",
+      "noPrimaryHint": "Only Overshields protect this character; no primary shield is selected.",
+      "overshieldHint": "Overshield: {value} / {max}, the sum of every Overshield's own pool.",
+      "useAsPrimary": "Use as primary shield",
+      "stacking": {
+        "label": "Stacking",
+        "hint": "Exclusive: only ever the primary shield. Stackable: the primary, or an Overshield beside another primary. Overshield Only: never the primary.",
+        "exclusive": "Exclusive",
+        "stackable": "Stackable",
+        "overshieldOnly": "Overshield Only"
+      },
+      "role": {
+        "label": "Role",
+        "primary": "Primary",
+        "overshield": "Overshield",
+        "unselected": "Unselected",
+        "unavailable": "Not active"
+      },
+      "grant": {
+        "addTitle": "Add Energy Shield",
+        "editTitle": "Edit Energy Shield",
+        "delete": "Remove Energy Shield",
+        "empty": "This Item grants no Energy Shield.",
+        "invalid": {
+          "stacking": "Choose a stacking policy.",
+          "integrity": "Integrity must be a whole number, 0 or more.",
+          "rechargeDelay": "Recharge Delay must be a whole number, 0 or more.",
+          "rechargeRate": "Recharge Rate must be a whole number."
+        }
+      },
+      "decision": {
+        "replaceTitle": "Replace Primary Energy Shield?",
+        "chooseTitle": "Choose Primary Energy Shield",
+        "replaceQuestion": "{name} gained an exclusive Energy Shield. Switch the primary shield to it? Cancel keeps the current shield as it is.",
+        "chooseQuestion": "{name} gained several Energy Shields that could be primary. Which one?",
+        "current": "Current",
+        "useAsPrimary": "Use {name} as the primary shield",
+        "switch": "Switch",
+        "select": "Select",
+        "cancel": "Cancel"
+      },
+      "sources": {
+        "title": "Manage Energy Shields",
+        "hint": "Adjusts each shield's own remaining Integrity and recharge delay. A newly selected primary that held no state starts full.",
+        "integrityFor": "{name} Integrity",
+        "remainingDelayFor": "{name} remaining delay",
+        "invalid": "Enter a whole number, 0 or more."
+      }
+    },
     "resource": {
       "label": "Resources",
       "current": "Current",

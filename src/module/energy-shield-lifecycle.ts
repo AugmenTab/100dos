@@ -171,6 +171,19 @@ export function shieldStateDiff(before: EnergyShieldsSource, after: EnergyShield
   return { ...(primaryChanged ? { primarySourceId: after.primarySourceId } : {}), set, remove };
 }
 
+// Manual adjustments to contributing sources' state (until Combat
+// automates it). Only sources that have state are touched: an edit for a
+// source that doesn't contribute is ignored, never a way to create one.
+export function adjustShields(state: EnergyShieldsSource, edits: Readonly<Record<string, Partial<EnergyShieldState>>>): EnergyShieldsSource {
+  const sources = { ...state.sources };
+  for (const [id, edit] of Object.entries(edits)) {
+    const current = sources[id];
+    if (!current || shieldStateError(edit) !== null) continue;
+    sources[id] = { ...current, ...edit };
+  }
+  return { primarySourceId: state.primarySourceId, sources };
+}
+
 // A manual adjustment to one source's state: whole, nonnegative values.
 export function shieldStateError(state: Partial<EnergyShieldState>): "integrity" | "remainingDelay" | null {
   for (const key of ["integrity", "remainingDelay"] as const) {

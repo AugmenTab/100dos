@@ -1,5 +1,7 @@
 import { debug } from "./logger.js";
 import { registerHandlebarsHelpers } from "./handlebars-helpers.js";
+import { registerShieldDecisionPrompt } from "./energy-shield-reconciler.js";
+import { EnergyShieldDecisionDialog } from "./sheets/actors/energy-shield-decision-dialog.js";
 import { PcDataModel } from "./actors/pc.js";
 import { Dos100Actor } from "./documents/actor.js";
 import { Dos100Item } from "./documents/item.js";
@@ -119,6 +121,10 @@ Hooks.once("init", (): void => {
     "systems/100dos/templates/items/dialogs/body-location.hbs",
     "systems/100dos/templates/items/dialogs/body-location-fields.hbs",
     "systems/100dos/templates/items/dialogs/armor-protection.hbs",
+    "systems/100dos/templates/items/dialogs/energy-shield-grant.hbs",
+    "systems/100dos/templates/items/shell/energy-shield.hbs",
+    "systems/100dos/templates/actors/dialogs/energy-shield-decision.hbs",
+    "systems/100dos/templates/actors/dialogs/energy-shield-sources.hbs",
     "systems/100dos/templates/actors/dialogs/ability-acquisition.hbs",
     "systems/100dos/templates/actors/dialogs/actor-skill.hbs",
     "systems/100dos/templates/actors/dialogs/actor-education.hbs",
@@ -266,6 +272,7 @@ Hooks.once("init", (): void => {
   });
 
   registerInventoryExecutor();
+  registerShieldDecisionPrompt((actor, decision, input) => EnergyShieldDecisionDialog.prompt(actor, decision, input));
 
   debug("Initializing");
   game.dos100 = {

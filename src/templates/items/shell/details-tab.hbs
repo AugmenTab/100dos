@@ -160,6 +160,11 @@
   </div>
   {{/if}}
 
+  {{#if energyShield}}
+    {{#if (or typeDetailsPartial hasActions)}}<hr />{{/if}}
+    {{> "systems/100dos/templates/items/shell/energy-shield.hbs"}}
+  {{/if}}
+
   <hr />
 
   {{!-- Advanced --}}

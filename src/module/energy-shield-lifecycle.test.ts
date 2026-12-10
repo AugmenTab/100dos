@@ -3,6 +3,7 @@ import type { EnergyShieldGrant, EnergyShieldsSource } from "./energy-shield.js"
 import type { EligibleShieldSource } from "./derivation/energy-shields.js";
 import {
   type ShieldPlanningInput,
+  adjustShields,
   promotionCandidate,
   reconcileShields,
   refreshShields,
@@ -174,6 +175,14 @@ describe("diffs and manual adjustments", () => {
     expect(shieldStateDiff(before, after)).toEqual({ set: { s: { integrity: 25, remainingDelay: 0 } }, remove: ["gone"] });
     expect(shieldStateDiff(after, { ...after, primarySourceId: "s" })).toEqual({ primarySourceId: "s", set: {}, remove: [] });
     expect(shieldStateDiff(after, structuredClone(after))).toBeNull();
+  });
+
+  it("adjusts contributing sources only, and ignores invalid values", () => {
+    const state: EnergyShieldsSource = { primarySourceId: "p", sources: { p: { integrity: 10, remainingDelay: 0 }, o: { integrity: 5, remainingDelay: 1 } } };
+    expect(adjustShields(state, { p: { integrity: 4 }, o: { integrity: -3 }, ghost: { integrity: 9 } })).toEqual({
+      primarySourceId: "p",
+      sources: { p: { integrity: 4, remainingDelay: 0 }, o: { integrity: 5, remainingDelay: 1 } },
+    });
   });
 
   it("accepts whole, nonnegative state only", () => {

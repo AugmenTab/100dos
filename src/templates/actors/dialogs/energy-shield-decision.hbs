@@ -1,0 +1,60 @@
+{{!-- One row per shield, the current primary first: each figure as the
+     primary, after the Actor's shield Changes. Several candidates are
+     picked with a radio button; one needs no choice. --}}
+<form class="dos100-foundation-form" data-energy-shield-decision="{{kind}}">
+  <p class="dos100-hint">
+    {{#if (eq kind "replace")}}
+      {{localize "DOS100.energyShield.decision.replaceQuestion" name=actorName}}
+    {{else}}
+      {{localize "DOS100.energyShield.decision.chooseQuestion" name=actorName}}
+    {{/if}}
+  </p>
+  <div class="dense-table-wrap">
+    <table class="dense-table">
+      <thead>
+        <tr>
+          {{#if choosing}}<th scope="col"></th>{{/if}}
+          <th scope="col" class="dense-table-flexible">{{localize "DOS100.energyShield.source"}}</th>
+          <th scope="col">{{localize "DOS100.energyShield.integrity"}}</th>
+          <th scope="col">{{localize "DOS100.energyShield.rechargeDelay"}}</th>
+          <th scope="col">{{localize "DOS100.energyShield.rechargeRate"}}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{#each rows}}
+          <tr data-shield-source="{{this.itemId}}"{{#if this.current}} data-current{{/if}}>
+            {{#if ../choosing}}
+              <td>
+                {{#unless this.current}}
+                  <input
+                    type="radio"
+                    name="primary"
+                    value="{{this.itemId}}"
+                    aria-label="{{localize "DOS100.energyShield.decision.useAsPrimary" name=this.name}}"
+                    {{#if (eq this.itemId ../initial)}}checked{{/if}}
+                  />
+                {{/unless}}
+              </td>
+            {{/if}}
+            <td class="dense-table-flexible">
+              <span class="dense-table-name-inner">
+                <img class="dense-table-item-img" src="{{this.img}}" alt="" />
+                {{this.name}}
+                {{#if this.current}}<span class="eyebrow-label">{{localize "DOS100.energyShield.decision.current"}}</span>{{/if}}
+              </span>
+            </td>
+            <td data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.energyShield.maximum") (localizeNumber this.maximum.value) this.maximum.contributions}}">{{localizeNumber this.integrity}} / {{localizeNumber this.maximum.value}}</td>
+            <td data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.energyShield.rechargeDelay") (localizeNumber this.rechargeDelay.value) this.rechargeDelay.contributions}}">{{localizeNumber this.rechargeDelay.value}}</td>
+            <td data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.energyShield.rechargeRate") (numberFormat this.rechargeRate.value sign=true) this.rechargeRate.contributions}}">{{numberFormat this.rechargeRate.value sign=true}}</td>
+          </tr>
+        {{/each}}
+      </tbody>
+    </table>
+  </div>
+  <footer>
+    <button type="button" data-action="confirm">
+      {{#if (eq kind "replace")}}{{localize "DOS100.energyShield.decision.switch"}}{{else}}{{localize "DOS100.energyShield.decision.select"}}{{/if}}
+    </button>
+    <button type="button" data-action="cancelDialog">{{localize "DOS100.energyShield.decision.cancel"}}</button>
+  </footer>
+</form>
