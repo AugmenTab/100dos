@@ -76,6 +76,8 @@ test("the replacement dialog compares the current primary with the candidate; a 
   await expect(page.locator("tr[data-current]")).toContainText("45 / 100");
   await expect(page.locator("tr[data-shield-source='spare']")).toContainText("80 / 80");
   await expect(page.locator("input[type='radio']")).toHaveCount(0);
+  // The shared dense-table image size applies outside the sheets too.
+  expect((await page.locator(".dense-table-item-img").first().boundingBox())!.height).toBeLessThanOrEqual(24);
   await expect(page.locator('button[data-action="confirm"]')).toHaveText("Switch");
   await expect(page.locator('button[data-action="cancelDialog"]')).toHaveText("Cancel");
   const tooltip = await page.locator("tr[data-current] td[data-tooltip-html]").first().getAttribute("data-tooltip-html");
