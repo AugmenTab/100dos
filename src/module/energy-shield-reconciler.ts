@@ -110,6 +110,19 @@ function enqueue(actor: ShieldActor, task: () => Promise<void>): Promise<void> {
   return next;
 }
 
+// A newly created Actor, on its creating client. Created without shield
+// state, every eligible source is new, as if acquired in one operation
+// (one exclusive is selected, several candidates ask). Created with state
+// (a duplicate, an exported Actor), it keeps it: nothing is introduced,
+// and only sources without state start at their baselines.
+export function reconcileCreatedActor(created: Actor): void {
+  const actor = shieldActor(created);
+  if (!actor) return;
+  const state = storedState(actor);
+  const fresh = state.primarySourceId === null && Object.keys(state.sources).length === 0;
+  void enqueue(actor, () => reconcileActor(actor, fresh ? new Set() : eligibleIds(actor)));
+}
+
 // Resolves once every queued reconciliation of the Actor has finished.
 export function shieldReconciliationSettled(actor: Actor): Promise<void> {
   return queues.get(actor) ?? Promise.resolve();
@@ -134,8 +147,14 @@ export function shieldPlanningInput(actor: Actor, introduced: ReadonlySet<string
   };
 }
 
+// Whether this is the Actor as stored: a world Actor, or a token's own.
+// During creation, embedded Items can see a not-yet-stored copy.
+function isStoredActor(actor: Actor): boolean {
+  return (actor as Actor & { isToken?: boolean }).isToken === true || game.actors.get(actor.id) === actor;
+}
+
 async function reconcileActor(actor: ShieldActor, baseline: ReadonlySet<string>): Promise<void> {
-  if (!actor.isOwner) return;
+  if (!actor.isOwner || !isStoredActor(actor)) return;
   const introduced = new Set([...eligibleIds(actor)].filter((id) => !baseline.has(id)));
   const first = shieldPlanningInput(actor, introduced);
   if (!first) return;

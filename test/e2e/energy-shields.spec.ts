@@ -17,13 +17,46 @@ const shield = (stacking: string, integrity: number, rechargeDelay: number, rech
 
 const state = (integrity: number, remainingDelay = 0) => ({ integrity, remainingDelay });
 
+test("an Actor created holding its shields starts them at baseline, and a duplicate keeps the original's state", async ({ foundryPage: page, fixtureLane }) => {
+  await resetFixtures(page, fixtureLane);
+  const result = await page.evaluate(async ({ shields, lane }) => {
+    const flags = { "100dos": { e2eFixture: "pc", e2eLane: lane } };
+    const read = (actor: Actor) => {
+      const s = (actor.toObject().system as { energyShields: Shields }).energyShields;
+      const name = (id: string | null) => (id ? actor.items.get(id)?.name ?? `?${id}` : null);
+      return { primary: name(s.primarySourceId), sources: Object.fromEntries(Object.entries(s.sources).map(([id, v]) => [name(id), v.integrity])) };
+    };
+    const settle = async (actor: Actor) => {
+      for (let i = 0; i < 40 && Object.keys((actor.toObject().system as { energyShields: Shields }).energyShields.sources).length < 2; i++) await new Promise((r) => setTimeout(r, 50));
+    };
+    const original = (await Actor.create({
+      name: "[E2E] Created PC", type: "pc", flags,
+      items: [
+        { name: "Harness", type: "gear", system: { equipped: true, energyShield: shields.harness } },
+        { name: "Ring", type: "trait", system: { active: true, energyShield: shields.ring } },
+      ],
+    } as unknown as Record<string, unknown>))!;
+    await settle(original);
+    const created = read(original);
+    const harness = original.items.getName("Harness")!.id;
+    await original.update({ [`system.energyShields.sources.${harness}.integrity`]: 12 });
+    const copy = (await Actor.create({ ...original.toObject(), name: "[E2E] Copied PC" } as unknown as Record<string, unknown>))!;
+    await new Promise((r) => setTimeout(r, 400));
+    return { created, copied: read(copy) };
+  }, { shields: { harness: shield("exclusive", 50, 2, 5), ring: shield("overshieldOnly", 8, 0, 0) }, lane: fixtureLane });
+  expect(result).toEqual({
+    created: { primary: "Harness", sources: { Harness: 50, Ring: 8 } },
+    copied: { primary: "Harness", sources: { Harness: 12, Ring: 8 } },
+  });
+});
+
 test("shield state follows acquisition, replacement declined and accepted, Overshields, promotion, refresh and reactivation, stored on the Actor alone", async ({ foundryPage: page, fixtureLane }) => {
   const { actorId } = await resetFixtures(page, fixtureLane);
   const create = (data: object) =>
     page.evaluate(async ({ actorId, data }) => (await game.actors.get(actorId)!.createEmbeddedDocuments("Item", [data]))[0]!.id, { actorId, data });
-  const updateItem = (id: string, data: object) =>
+  const updateItem = (id: string, data: Record<string, unknown>) =>
     page.evaluate(async ({ actorId, id, data }) => { await game.actors.get(actorId)!.items.get(id)!.update(data); }, { actorId, id, data });
-  const adjust = (data: object) =>
+  const adjust = (data: Record<string, unknown>) =>
     page.evaluate(async ({ actorId, data }) => { await game.actors.get(actorId)!.update(data); }, { actorId, data });
   const dialog = page.locator(".energy-shield-decision-dialog");
 
@@ -77,10 +110,11 @@ test("shield state follows acquisition, replacement declined and accepted, Overs
   // Overshield left depleted.
   const updates = await page.evaluate(async (actorId) => {
     const actor = game.actors.get(actorId)!;
+    const hooks = (globalThis as unknown as { Hooks: { on(name: string, fn: (document: { id: string }) => void): number; off(name: string, id: number): void } }).Hooks;
     let count = 0;
-    const hook = Hooks.on("updateActor", (document: unknown) => { if ((document as Actor).id === actorId) count += 1; });
+    const hook = hooks.on("updateActor", (document) => { if (document.id === actorId) count += 1; });
     await (actor as unknown as { refreshEnergyShields(): Promise<boolean> }).refreshEnergyShields();
-    Hooks.off("updateActor", hook);
+    hooks.off("updateActor", hook);
     return count;
   }, actorId);
   expect(updates).toBe(1);

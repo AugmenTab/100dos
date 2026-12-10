@@ -2,7 +2,7 @@ import type { PcSource, PcSystem } from "../actors/pc.js";
 import { movementModeCorrection } from "../movement.js";
 import { collectableItems, gameText } from "../derivation/foundry-adapter.js";
 import { type PcDerivation, preparePc, publishPc } from "../derivation/prepare-pc.js";
-import { refreshEnergyShields, selectPrimaryEnergyShield } from "../energy-shield-reconciler.js";
+import { reconcileCreatedActor, refreshEnergyShields, selectPrimaryEnergyShield } from "../energy-shield-reconciler.js";
 
 export class Dos100Actor extends Actor {
   // The latest preparation's full result: indexes, resolved physical
@@ -35,6 +35,13 @@ export class Dos100Actor extends Actor {
     const stored = (this.toObject().system as PcSource).movement;
     const mode = movementModeCorrection(stored, { mode: stored.mode });
     if (mode) this.updateSource({ "system.movement.mode": mode });
+  }
+
+  // An Actor created already holding Items (from its creation data, a
+  // compendium, a duplicate) had no Item write to start its shield state.
+  protected override _onCreate(data: object, options: object, userId: string): void {
+    super._onCreate(data, options, userId);
+    if (game.user?.id === userId) reconcileCreatedActor(this);
   }
 
   override prepareDerivedData(): void {
