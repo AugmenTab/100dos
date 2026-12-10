@@ -5,7 +5,8 @@ import { type Page } from "@playwright/test";
 // The Energy Shield lifecycle in live Foundry, through the documents: Item
 // writes reconcile the Actor's stored state once their cascade settles,
 // and a competing exclusive source asks before replacing the primary.
-// Only the decision dialog is UI; the markup is browser-tier.
+// Only the decision dialog is UI; the markup is browser-tier. No sheet is
+// opened, so the prepared figures here never depend on rendering.
 
 type Shields = { primarySourceId: string | null; sources: Record<string, { integrity: number; remainingDelay: number }> };
 
@@ -14,67 +15,106 @@ const stored = (page: Page, actorId: string) =>
 
 const shield = (stacking: string, integrity: number, rechargeDelay: number, rechargeRate: number) => ({ stacking, integrity, rechargeDelay, rechargeRate });
 
-test("shield state follows acquisition, a declined replacement, explicit selection, refresh, unequipping and deletion", async ({ foundryPage: page, fixtureLane }) => {
+const state = (integrity: number, remainingDelay = 0) => ({ integrity, remainingDelay });
+
+test("shield state follows acquisition, replacement declined and accepted, Overshields, promotion, refresh and reactivation, stored on the Actor alone", async ({ foundryPage: page, fixtureLane }) => {
   const { actorId } = await resetFixtures(page, fixtureLane);
   const create = (data: object) =>
     page.evaluate(async ({ actorId, data }) => (await game.actors.get(actorId)!.createEmbeddedDocuments("Item", [data]))[0]!.id, { actorId, data });
+  const updateItem = (id: string, data: object) =>
+    page.evaluate(async ({ actorId, id, data }) => { await game.actors.get(actorId)!.items.get(id)!.update(data); }, { actorId, id, data });
+  const adjust = (data: object) =>
+    page.evaluate(async ({ actorId, data }) => { await game.actors.get(actorId)!.update(data); }, { actorId, data });
+  const dialog = page.locator(".energy-shield-decision-dialog");
 
-  // An equipped exclusive shield becomes the primary at its baseline.
+  // 1–2. An equipped exclusive shield becomes the primary at its baseline;
+  // then it's partly depleted by hand.
   const armor = await create({ name: "Shield Harness", type: "gear", system: { equipped: true, energyShield: shield("exclusive", 80, 2, 10) } });
-  await expect.poll(() => stored(page, actorId)).toEqual({ primarySourceId: armor, sources: { [armor]: { integrity: 80, remainingDelay: 0 } } });
+  await expect.poll(() => stored(page, actorId)).toEqual({ primarySourceId: armor, sources: { [armor]: state(80) } });
+  await adjust({ [`system.energyShields.sources.${armor}`]: state(50, 1) });
 
-  // A stackable source joins as an Overshield at its own Integrity. Its
-  // Change raises the primary's maximum, never its current Integrity.
+  // 3–4. A competing exclusive shield asks first, comparing both as
+  // primaries; Cancel keeps the primary and its state, and the newcomer
+  // stays unselected with no state.
+  const spare = await create({ name: "Spare Shield", type: "gear", system: { equipped: true, energyShield: shield("exclusive", 60, 3, 10) } });
+  await expect(dialog.locator("tr[data-current]")).toContainText("Shield Harness");
+  await expect(dialog.locator("tr[data-current]")).toContainText("50 / 80");
+  await expect(dialog.locator(`tr[data-shield-source="${spare}"]`)).toContainText("60 / 60");
+  await dialog.locator('button[data-action="cancelDialog"]').click();
+  await expect(dialog).toHaveCount(0);
+  await page.waitForTimeout(250);
+  expect(await stored(page, actorId)).toEqual({ primarySourceId: armor, sources: { [armor]: state(50, 1) } });
+
+  // 5. Introducing it again (re-equipped) and switching: it starts at its
+  // baseline, and the old exclusive primary keeps no state.
+  await updateItem(spare, { "system.equipped": false });
+  await page.waitForTimeout(250);
+  await updateItem(spare, { "system.equipped": true });
+  await dialog.locator('button[data-action="confirm"]').click();
+  await expect.poll(() => stored(page, actorId)).toEqual({ primarySourceId: spare, sources: { [spare]: state(60) } });
+
+  // 6. A stackable and an Overshield-only source join as Overshields at
+  // their own Integrity. The stackable one's Change raises the primary's
+  // maximum, never its current Integrity.
   const halo = await create({
     name: "Halo", type: "trait",
     system: { active: true, energyShield: shield("stackable", 25, 1, 5), changes: { computed: [{ id: "c1", enabled: true, target: "energyShieldIntegrity", mode: "add", formula: "20", source: { id: "", name: "" } }], conditional: [] } },
   });
-  await expect.poll(async () => (await stored(page, actorId)).sources[halo]).toEqual({ integrity: 25, remainingDelay: 0 });
-  expect(await page.evaluate((actorId) => {
-    const stage = (game.actors.get(actorId) as unknown as { derivation: { energyShields: { primary: { maximum: { value: number }; integrity: number }; overshield: { value: number; max: number } } } }).derivation.energyShields;
-    return { max: stage.primary.maximum.value, integrity: stage.primary.integrity, overshield: stage.overshield };
-  }, actorId)).toEqual({ max: 100, integrity: 80, overshield: { value: 25, max: 25 } });
+  const ring = await create({ name: "Overcharge Ring", type: "trait", system: { active: true, energyShield: shield("overshieldOnly", 10, 0, 0) } });
+  await expect.poll(() => stored(page, actorId)).toEqual({ primarySourceId: spare, sources: { [spare]: state(60), [halo]: state(25), [ring]: state(10) } });
 
-  // A second exclusive shield asks first; Cancel keeps the primary and its
-  // state, and the newcomer stays unselected with no state.
-  const spare = await create({ name: "Spare Shield", type: "gear", system: { equipped: true, energyShield: shield("exclusive", 60, 3, 10) } });
-  const dialog = page.locator(".energy-shield-decision-dialog");
-  await expect(dialog.locator("tr[data-current]")).toContainText("Shield Harness");
-  await expect(dialog.locator(`tr[data-shield-source="${spare}"]`)).toContainText("80 / 80");
-  await dialog.locator('button[data-action="cancelDialog"]').click();
-  await expect(dialog).toHaveCount(0);
-  await page.waitForTimeout(200);
-  expect(await stored(page, actorId)).toEqual({ primarySourceId: armor, sources: { [armor]: { integrity: 80, remainingDelay: 0 }, [halo]: { integrity: 25, remainingDelay: 0 } } });
+  // 7. Each Overshield pool is adjusted on its own.
+  await adjust({ [`system.energyShields.sources.${halo}.integrity`]: 7, [`system.energyShields.sources.${ring}.integrity`]: 3 });
 
-  // Choosing it later: it starts at its baseline as the primary; the old
-  // exclusive primary keeps no state.
-  await page.evaluate(({ actorId, spare }) => (game.actors.get(actorId) as unknown as { selectPrimaryEnergyShield(id: string): Promise<boolean> }).selectPrimaryEnergyShield(spare), { actorId, spare });
-  expect(await stored(page, actorId)).toEqual({ primarySourceId: spare, sources: { [spare]: { integrity: 80, remainingDelay: 0 }, [halo]: { integrity: 25, remainingDelay: 0 } } });
+  // 8–9. Removing the primary promotes the stackable Overshield, which
+  // keeps its state; the remaining exclusive source isn't chosen for the
+  // user, and the Overshield-only source can't be primary.
+  await page.evaluate(async ({ actorId, spare }) => { await game.actors.get(actorId)!.items.get(spare)!.delete(); }, { actorId, spare });
+  await expect.poll(() => stored(page, actorId)).toEqual({ primarySourceId: halo, sources: { [halo]: state(7), [ring]: state(3) } });
 
-  // A manual adjustment, then the refresh: one Actor update, back to each
-  // resolved maximum with no delay.
-  const updates = await page.evaluate(async ({ actorId, spare, halo }) => {
+  // 10–11. The refresh, as one Actor update: the recharging primary to its
+  // resolved maximum (25 + its own Change's 20), the non-recharging
+  // Overshield left depleted.
+  const updates = await page.evaluate(async (actorId) => {
     const actor = game.actors.get(actorId)!;
-    await actor.update({ [`system.energyShields.sources.${spare}`]: { integrity: 10, remainingDelay: 3 }, [`system.energyShields.sources.${halo}.integrity`]: 4 });
     let count = 0;
     const hook = Hooks.on("updateActor", (document: unknown) => { if ((document as Actor).id === actorId) count += 1; });
     await (actor as unknown as { refreshEnergyShields(): Promise<boolean> }).refreshEnergyShields();
     Hooks.off("updateActor", hook);
     return count;
-  }, { actorId, spare, halo });
+  }, actorId);
   expect(updates).toBe(1);
-  expect(await stored(page, actorId)).toEqual({ primarySourceId: spare, sources: { [spare]: { integrity: 80, remainingDelay: 0 }, [halo]: { integrity: 25, remainingDelay: 0 } } });
+  expect(await stored(page, actorId)).toEqual({ primarySourceId: halo, sources: { [halo]: state(45), [ring]: state(3) } });
 
-  // Unequipping the primary: the stackable Overshield is promoted, keeping
-  // its state; the remaining exclusive source isn't chosen for the user.
-  await page.evaluate(async ({ actorId, spare, halo }) => {
+  // 12. A source that stops contributing loses its state, and returns at
+  // its baseline.
+  await updateItem(ring, { "system.active": false });
+  await expect.poll(async () => (await stored(page, actorId)).sources[ring]).toBeUndefined();
+  await updateItem(ring, { "system.active": true });
+  await expect.poll(async () => (await stored(page, actorId)).sources[ring]).toEqual(state(10));
+
+  // 13. Prepared without a sheet; the Item keeps the grant, the Actor the
+  // state, and nothing derived is stored.
+  const persisted = await page.evaluate(({ actorId, ring }) => {
     const actor = game.actors.get(actorId)!;
-    await actor.update({ [`system.energyShields.sources.${halo}.integrity`]: 7 });
-    await actor.items.get(spare)!.update({ "system.equipped": false });
-  }, { actorId, spare, halo });
-  await expect.poll(() => stored(page, actorId)).toEqual({ primarySourceId: halo, sources: { [halo]: { integrity: 7, remainingDelay: 0 } } });
-
-  // Deleting the last contributing source discards its state.
-  await page.evaluate(async ({ actorId, halo }) => { await game.actors.get(actorId)!.items.get(halo)!.delete(); }, { actorId, halo });
-  await expect.poll(() => stored(page, actorId)).toEqual({ primarySourceId: null, sources: {} });
+    const stage = (actor as unknown as { derivation: { energyShields: { primary: { itemId: string; maximum: { value: number } }; overshield: object; available: number; unselected: { itemId: string }[] } } }).derivation.energyShields;
+    return {
+      sheetOpen: Boolean((actor.sheet as unknown as { rendered?: boolean } | null)?.rendered),
+      primary: [stage.primary.itemId, stage.primary.maximum.value],
+      overshield: stage.overshield,
+      available: stage.available,
+      unselected: stage.unselected.map((source) => source.itemId),
+      storedKeys: Object.keys((actor.toObject().system as { energyShields: object }).energyShields).sort(),
+      ringGrant: (actor.items.get(ring)!.toObject().system as { energyShield: object }).energyShield,
+    };
+  }, { actorId, ring });
+  expect(persisted).toEqual({
+    sheetOpen: false,
+    primary: [halo, 45],
+    overshield: { value: 10, max: 10 },
+    available: 55,
+    unselected: [armor],
+    storedKeys: ["primarySourceId", "sources"],
+    ringGrant: shield("overshieldOnly", 10, 0, 0),
+  });
 });

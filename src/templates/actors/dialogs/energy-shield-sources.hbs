@@ -37,40 +37,44 @@
             </td>
             <td>{{localize this.roleLabelKey}}</td>
             <td data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.energyShield.maximum") (localizeNumber this.maximum.value) this.maximum.contributions}}">
-              {{#if (eq this.integrity null)}}
-                —
-              {{else}}
-                <input
-                  type="number"
-                  class="dos100-uses-value"
-                  value="{{this.integrity}}"
-                  min="0"
-                  step="1"
-                  required
-                  data-shield-source="{{this.itemId}}"
-                  data-shield-state="integrity"
-                  aria-label="{{localize "DOS100.energyShield.sources.integrityFor" name=this.name}}"
-                />
-              {{/if}}
-              / {{localizeNumber this.maximum.value}}
+              <span class="dos100-inline">
+                {{#if (eq this.integrity null)}}
+                  <span>—</span>
+                {{else}}
+                  <input
+                    type="number"
+                    class="dos100-uses-value"
+                    value="{{this.integrity}}"
+                    min="0"
+                    step="1"
+                    required
+                    data-shield-source="{{this.itemId}}"
+                    data-shield-state="integrity"
+                    aria-label="{{localize "DOS100.energyShield.sources.integrityFor" name=this.name}}"
+                  />
+                {{/if}}
+                <span>/ {{localizeNumber this.maximum.value}}</span>
+              </span>
             </td>
             <td data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.energyShield.rechargeDelay") (localizeNumber this.rechargeDelay.value) this.rechargeDelay.contributions}}">
-              {{#if (eq this.remainingDelay null)}}
-                —
-              {{else}}
-                <input
-                  type="number"
-                  class="dos100-uses-value"
-                  value="{{this.remainingDelay}}"
-                  min="0"
-                  step="1"
-                  required
-                  data-shield-source="{{this.itemId}}"
-                  data-shield-state="remainingDelay"
-                  aria-label="{{localize "DOS100.energyShield.sources.remainingDelayFor" name=this.name}}"
-                />
-              {{/if}}
-              / {{localizeNumber this.rechargeDelay.value}}
+              <span class="dos100-inline">
+                {{#if (eq this.remainingDelay null)}}
+                  <span>—</span>
+                {{else}}
+                  <input
+                    type="number"
+                    class="dos100-uses-value"
+                    value="{{this.remainingDelay}}"
+                    min="0"
+                    step="1"
+                    required
+                    data-shield-source="{{this.itemId}}"
+                    data-shield-state="remainingDelay"
+                    aria-label="{{localize "DOS100.energyShield.sources.remainingDelayFor" name=this.name}}"
+                  />
+                {{/if}}
+                <span>/ {{localizeNumber this.rechargeDelay.value}}</span>
+              </span>
             </td>
             <td data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.energyShield.rechargeRate") (numberFormat this.rechargeRate.value sign=true) this.rechargeRate.contributions}}">{{numberFormat this.rechargeRate.value sign=true}}</td>
           </tr>

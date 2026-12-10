@@ -27,7 +27,7 @@ export class EnergyShieldSourcesDialog extends PromptDialog<ShieldSourcesResult 
 
   static override DEFAULT_OPTIONS = {
     classes: ["dos100", "foundation-dialog", "energy-shield-sources-dialog"],
-    position: { width: 600 },
+    position: { width: 640 },
     window: { title: "DOS100.energyShield.sources.title" },
     actions: {
       saveAndClose: EnergyShieldSourcesDialog.prototype._onSaveAndClose,

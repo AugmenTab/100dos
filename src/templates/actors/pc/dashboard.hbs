@@ -253,7 +253,7 @@
       {{!-- Only while a shield source protects the Actor. Integrity is the
            primary's, with the Overshield beside it, never folded into its
            maximum; Delay and Recharge are the primary's alone. The header
-           tooltip lists every source's own pool. --}}
+           tooltip lists every source's own pool, delay and Rate. --}}
       {{#if energyShields}}
         <div class="simple-stat-table" role="group" aria-label="{{localize "DOS100.energyShield.label"}}" data-energy-shields>
           <h3 class="stat-table-header-control">
@@ -299,22 +299,27 @@
                 {{/if}}
               </span>
             </div>
-            <div>
-              <span class="eyebrow-label">{{localize "DOS100.energyShield.delay"}}</span>
-              {{#if energyShields.primary}}
-                <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.energyShield.rechargeDelay") (localizeNumber energyShields.primary.rechargeDelay.value) energyShields.primary.rechargeDelay.contributions}}">{{localizeNumber energyShields.primary.remainingDelay}} / {{localizeNumber energyShields.primary.rechargeDelay.value}}</span>
-              {{else}}
-                <span>—</span>
-              {{/if}}
-            </div>
-            <div>
-              <span class="eyebrow-label">{{localize "DOS100.energyShield.recharge"}}</span>
-              {{#if energyShields.primary}}
-                <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.energyShield.rechargeRate") (numberFormat energyShields.primary.rechargeRate.value sign=true) energyShields.primary.rechargeRate.contributions}}">{{numberFormat energyShields.primary.rechargeRate.value sign=true}}</span>
-              {{else}}
-                <span>—</span>
-              {{/if}}
-            </div>
+            {{!-- With Mythic in the row, Delay and Recharge don't fit one
+                 line at the default width (measured): the header tooltip
+                 carries them, and the Combat tab will show them in full. --}}
+            {{#unless hasMythicCharacteristics}}
+              <div>
+                <span class="eyebrow-label">{{localize "DOS100.energyShield.delay"}}</span>
+                {{#if energyShields.primary}}
+                  <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.energyShield.rechargeDelay") (localizeNumber energyShields.primary.rechargeDelay.value) energyShields.primary.rechargeDelay.contributions}}">{{localizeNumber energyShields.primary.remainingDelay}} / {{localizeNumber energyShields.primary.rechargeDelay.value}}</span>
+                {{else}}
+                  <span>—</span>
+                {{/if}}
+              </div>
+              <div>
+                <span class="eyebrow-label">{{localize "DOS100.energyShield.recharge"}}</span>
+                {{#if energyShields.primary}}
+                  <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.energyShield.rechargeRate") (numberFormat energyShields.primary.rechargeRate.value sign=true) energyShields.primary.rechargeRate.contributions}}">{{numberFormat energyShields.primary.rechargeRate.value sign=true}}</span>
+                {{else}}
+                  <span>—</span>
+                {{/if}}
+              </div>
+            {{/unless}}
           </div>
         </div>
       {{/if}}

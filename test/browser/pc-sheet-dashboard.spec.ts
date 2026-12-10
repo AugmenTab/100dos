@@ -199,9 +199,25 @@ test("Energy Shields join the resource row only while a source protects: the pri
   await expect(shields.getByRole("button", { name: "Refresh Energy Shields" })).toHaveAttribute("data-action", "refreshEnergyShields");
   await expect(shields.getByRole("button", { name: "Manage Energy Shields" })).toHaveAttribute("data-action", "manageEnergyShields");
   const header = await shields.locator("h3 [data-tooltip-html]").getAttribute("data-tooltip-html");
-  for (const text of ["Mjolnir Shield (Primary)", "45 / 100", "Halo (Overshield)", "20 / 25"]) expect(header).toContain(text);
+  for (const text of ["Mjolnir Shield (Primary)", "45 / 100", "1 / 2", "-5", "Halo (Overshield)", "20 / 25", "0 / 0", "+5"]) expect(header).toContain(text);
   const maxTooltip = await shields.locator("span[data-tooltip-html]", { hasText: "100" }).first().getAttribute("data-tooltip-html");
   expect(maxTooltip).toContain("Mjolnir Shield (Base)");
+  await expect(shields.locator(".eyebrow-label")).toHaveText(["Integrity", "Delay", "Recharge"]);
+
+  // Beside Mythic there's room for Integrity only; the header tooltip
+  // still carries each source's delay and Rate.
+  await page.setContent(render(buildDashboardContext({
+    actor: { system: { mythicCharacteristics: { str: { value: 2, contributions: [] } } } },
+    energyShields: {
+      primary: { itemId: "armor", name: primary.name, integrity: 45, maximum: primary.maximum, rechargeDelay: primary.rechargeDelay, remainingDelay: 1, rechargeRate: primary.rechargeRate },
+      overshield: null,
+      sources: [primary],
+    },
+  } as Parameters<typeof buildDashboardContext>[0])));
+  await expect(resources.locator("> .simple-stat-table")).toHaveCount(5);
+  await expect(shields.locator(".eyebrow-label")).toHaveText(["Integrity"]);
+  await expect(shields.locator("[data-overshield]")).toHaveCount(0);
+  expect(await shields.locator("h3 [data-tooltip-html]").getAttribute("data-tooltip-html")).toContain("1 / 2");
 
   await page.setContent(render(buildDashboardContext({ energyShields: { primary: null, overshield: { value: 20, max: 25 }, sources: [halo] } })));
   await expect(shields.locator("[data-no-primary-shield]")).toHaveText("No primary");

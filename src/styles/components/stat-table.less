@@ -37,6 +37,17 @@
         height: auto;
         padding-block: 0;
       }
+
+      /* Icon controls (Energy Shields' manage and refresh) likewise keep
+         to the text's line height, side by side. */
+      > span:has(> .icon-button) {
+        display: flex;
+        gap: 0.25rem;
+      }
+
+      .icon-button {
+        height: auto;
+      }
     }
 
     &[role="button"] {

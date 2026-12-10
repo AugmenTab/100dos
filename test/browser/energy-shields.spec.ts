@@ -87,6 +87,9 @@ test("the replacement dialog compares the current primary with the candidate; a 
     kind: "choose", choosing: true, initial: "armor", actorName: "Ada",
     rows: [row("armor", "Mjolnir Shield", false, 100, 100), row("spare", "Spare Shield", false, 80, 80)],
   }));
+  // Fits the dialog's 520px without scrolling sideways (plus the page's padding).
+  await page.setViewportSize({ width: 520 + 32, height: 400 });
+  expect(await page.locator(".dense-table-wrap").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   const radios = page.locator("input[type='radio'][name='primary']");
   await expect(radios).toHaveCount(2);
   await expect(page.getByRole("radio", { name: "Use Mjolnir Shield as the primary shield" })).toBeChecked();
@@ -112,6 +115,13 @@ test("the source-management dialog edits each contributing source's state and pi
   await expect(page.locator("tr[data-shield-source='spare'] input[type='number']")).toHaveCount(0);
   await expect(page.locator("tr[data-shield-source='spare']")).toContainText("Unselected");
   expect(await page.locator("form").evaluate((form) => (form as HTMLFormElement).checkValidity())).toBe(true);
+  // Each field sits beside its maximum, never over it, within the
+  // dialog's 640px.
+  await page.setViewportSize({ width: 640 + 32, height: 400 });
+  expect(await page.locator(".dense-table-wrap").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  const field = (await page.getByRole("spinbutton", { name: "armor Integrity" }).boundingBox())!;
+  const max = (await page.locator("tr[data-shield-source='armor'] td").nth(3).getByText("/ 50").boundingBox())!;
+  expect(field.x + field.width).toBeLessThanOrEqual(max.x);
   await page.getByRole("spinbutton", { name: "armor Integrity" }).fill("-1");
   expect(await page.locator("form").evaluate((form) => (form as HTMLFormElement).checkValidity())).toBe(false);
 });
