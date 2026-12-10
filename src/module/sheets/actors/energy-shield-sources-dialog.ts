@@ -3,8 +3,10 @@ import type { EnergyShieldStage } from "../../derivation/energy-shields.js";
 import { shieldStateError } from "../../energy-shield-lifecycle.js";
 import { PromptDialog } from "../prompt-dialog.js";
 import { shieldSourceRows } from "../energy-shield-context.js";
+import type { ShieldFieldEdit } from "../../energy-shield-plan.js";
+import type { ShieldManagementRequest } from "../../energy-shield-reconciler.js";
 
-export type ShieldSourcesResult = { primary: string | null; edits: Record<string, Partial<EnergyShieldState>> };
+export type ShieldSourcesResult = ShieldManagementRequest;
 
 // Every shield source available to the Actor: which is primary (any that
 // can be, including an exclusive one declined earlier), and each
@@ -42,21 +44,27 @@ export class EnergyShieldSourcesDialog extends PromptDialog<ShieldSourcesResult 
     return { rows: shieldSourceRows(this.#stage), primarySourceId: this.#stage.primary?.itemId ?? null };
   }
 
+  // Only what the user changed: each edited field with the value it showed
+  // (the input's default value), and the primary only if the selection
+  // moved. Untouched values are not sent, so a value changed meanwhile by
+  // a refresh or another user is kept, not overwritten.
   protected async _onSaveAndClose(_event: PointerEvent, _target: HTMLElement): Promise<void> {
     const form = this.element.querySelector<HTMLFormElement>("form");
     if (form === null) return;
-    const edits: Record<string, Partial<EnergyShieldState>> = {};
+    const edits: ShieldFieldEdit[] = [];
     for (const input of Array.from(form.querySelectorAll<HTMLInputElement>("input[data-shield-state]"))) {
-      const id = input.dataset.shieldSource;
-      const key = input.dataset.shieldState as keyof EnergyShieldState | undefined;
-      if (!id || (key !== "integrity" && key !== "remainingDelay")) continue;
-      const value = input.value.trim() === "" ? Number.NaN : Number(input.value);
-      const invalid = shieldStateError({ [key]: value }) !== null;
+      const itemId = input.dataset.shieldSource;
+      const field = input.dataset.shieldState as keyof EnergyShieldState | undefined;
+      if (!itemId || (field !== "integrity" && field !== "remainingDelay")) continue;
+      const to = input.value.trim() === "" ? Number.NaN : Number(input.value);
+      const invalid = shieldStateError({ [field]: to }) !== null;
       input.setCustomValidity(invalid ? game.i18n.localize("DOS100.energyShield.sources.invalid") : "");
-      if (!invalid) edits[id] = { ...edits[id], [key]: value };
+      const from = Number(input.defaultValue);
+      if (!invalid && to !== from) edits.push({ itemId, field, from, to });
     }
     if (!form.reportValidity()) return;
-    const primary = form.querySelector<HTMLInputElement>("input[name='primary']:checked")?.value ?? null;
-    await this.settle({ primary, edits });
+    const shownPrimary = this.#stage.primary?.itemId ?? null;
+    const chosen = form.querySelector<HTMLInputElement>("input[name='primary']:checked")?.value ?? null;
+    await this.settle({ shownPrimary, primary: chosen !== shownPrimary ? chosen : null, edits });
   }
 }

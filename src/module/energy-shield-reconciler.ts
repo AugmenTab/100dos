@@ -2,52 +2,54 @@ import type { PcDerivation } from "./derivation/prepare-pc.js";
 import { type EligibleShieldSource, prospectivePrimaryStatistics } from "./derivation/energy-shields.js";
 import { derivationLabels } from "./derivation/labels.js";
 import { gameText } from "./derivation/foundry-adapter.js";
-import type { EnergyShieldState, EnergyShieldsSource } from "./energy-shield.js";
+import type { EnergyShieldsSource } from "./energy-shield.js";
 import {
   type ShieldDecision,
   type ShieldPlanningInput,
   type ShieldResolution,
-  adjustShields,
-  reconcileShields,
   refreshShields,
   selectPrimaryShield,
-  shieldDecision,
-  shieldStateDiff,
 } from "./energy-shield-lifecycle.js";
+import { type ShieldFieldEdit, type ShieldPlan, shieldEditPlan, shieldTransitionPlan } from "./energy-shield-plan.js";
+import { reconcileWithDecisions } from "./energy-shield-reconciliation.js";
+import { SHIELD_COMMIT_QUERY, commitShieldPlan } from "./energy-shield-commit.js";
+import { requestExecution } from "./inventory/executor.js";
+import type { PlanResult } from "./inventory/plan.js";
+import {
+  type ShieldMarks,
+  consumeShieldMarks,
+  eligibleShieldIds,
+  inShieldLane,
+  markShieldsIntroduced,
+  registerShieldOperationEnd,
+  shieldActor,
+  shieldMarks,
+  shieldOperationsClosed,
+  shieldOperationsSettled,
+} from "./energy-shield-operations.js";
 
 // ── Energy Shield lifecycle: the Foundry side ───────────────────────────
 //
-// Shield state follows Item operations (acquisition, activation, equip,
-// containment, grant links, Race and Soldier Type selection, grant edits,
-// deletion, Gear exhaustion), however they arrive. One operation often
-// cascades (a parent's activation updates its children; a Race selection
-// deactivates the old one), so the Item lifecycle marks each write's start
-// and end on the initiating client, and the Actor is reconciled once the
-// cascade settles:
-//   - the first write of a burst records which sources were eligible
-//     before it (the baseline), from the prepared Actor;
-//   - when no write is pending, a short quiet period later, the prepared
-//     Actor's sources are compared with the baseline: what's new was
-//     introduced by this operation (the pure plan's `introduced`);
-//   - a needed decision is asked once for the whole burst, then the plan
-//     is written as one Actor update touching only what changed.
-// A write that never completes (refused) is given up on after a while, so
-// a burst can't stall forever. Reconciliations of one Actor run one at a
-// time. Preparation and rendering never prompt or write.
-
-const QUIET_MS = 60;
-const STALL_MS = 3000;
-
-type Burst = { baseline: ReadonlySet<string>; pending: number; last: number; timer: ReturnType<typeof setTimeout> | null };
-
-const bursts = new WeakMap<Actor, Burst>();
-const queues = new WeakMap<Actor, Promise<void>>();
-
-type ShieldActor = Actor & { derivation?: PcDerivation };
+// After every Item operation (see energy-shield-operations.ts for its
+// boundaries), the initiating client reconciles the Actor in its lane:
+// plans from the prepared Actor, the stored state and the operation's
+// recorded transitions, asks a needed decision, and submits the plan to
+// the Actor transaction executor (energy-shield-commit.ts), which refuses
+// it if the state changed meanwhile; then it plans again. Manual
+// operations (refresh, choosing the primary, adjusting a pool) go through
+// the same lane, after any reconciliation already due, and the same
+// executor. No executor queue ever waits on a dialog: decisions are asked
+// on the requesting client, before its plan is submitted.
 
 // The answer to a decision, from whoever asks the user (the sheet layer
-// registers the dialog; see registerShieldDecisionPrompt).
-export type ShieldDecisionPrompt = (actor: Actor, decision: ShieldDecision, input: ShieldPlanningInput) => Promise<ShieldResolution | null>;
+// registers the dialog; see registerShieldDecisionPrompt). `changed`: the
+// situation changed since an earlier dialog for the same operation.
+export type ShieldDecisionPrompt = (
+  actor: Actor,
+  decision: ShieldDecision,
+  input: ShieldPlanningInput,
+  options: { changed: boolean },
+) => Promise<ShieldResolution | null>;
 
 let prompt: ShieldDecisionPrompt = async () => null;
 
@@ -55,59 +57,92 @@ export function registerShieldDecisionPrompt(handler: ShieldDecisionPrompt): voi
   prompt = handler;
 }
 
-function shieldActor(actor: Actor | null | undefined): ShieldActor | null {
-  return actor && actor.type === "pc" ? (actor as ShieldActor) : null;
+// How a manual shield operation ended, for the UI to report.
+//   - applied: written;
+//   - unchanged: nothing to change;
+//   - conflict: what the user acted on changed meanwhile; nothing written;
+//   - invalid: a value isn't whole and nonnegative; nothing written;
+//   - failed: refused, or the executor didn't confirm (see the console).
+export type ShieldOperationResult = "applied" | "unchanged" | "conflict" | "invalid" | "failed";
+
+function storedState(actor: Actor): EnergyShieldsSource {
+  return (actor.toObject().system as { energyShields: EnergyShieldsSource }).energyShields;
 }
 
-function eligibleIds(actor: ShieldActor): Set<string> {
-  return new Set((actor.derivation?.collection.energyShields ?? []).map((source) => source.itemId));
+function derivationContext(derivation: PcDerivation) {
+  return { changes: derivation.collection.changes, scope: derivation.characteristics.scope, labels: derivationLabels(gameText()) };
 }
 
-// Called by an Item write's pre-hook on the initiating client.
-export function beginShieldOperation(owner: Actor | null | undefined): void {
-  const actor = shieldActor(owner);
-  if (!actor) return;
-  let burst = bursts.get(actor);
-  if (!burst) {
-    burst = { baseline: eligibleIds(actor), pending: 0, last: Date.now(), timer: null };
-    bursts.set(actor, burst);
+// The planning input for the Actor as prepared now: `introduced` and
+// `reset` as recorded by its operations (minus declined candidates).
+export function shieldPlanningInput(actor: Actor, marks: Partial<ShieldMarks> = {}, declined: ReadonlySet<string> = new Set()): ShieldPlanningInput | null {
+  const derivation = shieldActor(actor)?.derivation;
+  if (!derivation) return null;
+  const context = derivationContext(derivation);
+  const eligible = derivation.collection.energyShields;
+  const isEligible = (id: string) => eligible.some((source) => source.itemId === id);
+  return {
+    state: storedState(actor),
+    eligible,
+    introduced: new Set([...(marks.introduced ?? [])].filter((id) => isEligible(id) && !declined.has(id))),
+    reset: new Set(marks.reset ?? []),
+    primaryMaximum: (source: EligibleShieldSource) => prospectivePrimaryStatistics(source, context).integrity.value,
+  };
+}
+
+// Submits a plan to the executor.
+export function submitShieldPlan(actor: Actor, plan: ShieldPlan): Promise<PlanResult<true>> {
+  return requestExecution(SHIELD_COMMIT_QUERY, { actorUuid: actor.uuid, plan }, () => commitShieldPlan(actor, plan));
+}
+
+async function submitted(actor: Actor, plan: ShieldPlan): Promise<"applied" | "stale" | "failed"> {
+  const result = await submitShieldPlan(actor, plan);
+  if (result.ok) return "applied";
+  if (result.error.reason === "stale") return "stale";
+  console.warn(`100DOS | Energy Shield ${plan.kind} not written for ${actor.name}: ${result.error.reason}`, result.error.detail ?? "");
+  return "failed";
+}
+
+// Whether this is the Actor as stored: a world Actor, or a token's own.
+// During creation, embedded Items can see a not-yet-stored copy.
+function isStoredActor(actor: Actor): boolean {
+  return (actor as Actor & { isToken?: boolean }).isToken === true || game.actors.get(actor.id) === actor;
+}
+
+function scheduleReconciliation(actor: Actor): void {
+  if (!actor.isOwner || !isStoredActor(actor)) return;
+  void inShieldLane(actor, () => reconcileActor(actor));
+}
+
+registerShieldOperationEnd(scheduleReconciliation);
+
+async function reconcileActor(actor: Actor): Promise<void> {
+  if (!isStoredActor(actor)) return;
+  // The marks this reconciliation plans from: everything recorded until it
+  // is about to submit (a dialog may wait a while; operations completed
+  // meanwhile are included), consumed only when its plan was applied or
+  // nothing needed changing.
+  let marks = shieldMarks(actor);
+  const derivation = () => shieldActor(actor)?.derivation;
+  const outcome = await reconcileWithDecisions({
+    input: (declined) => {
+      marks = shieldMarks(actor);
+      return shieldPlanningInput(actor, marks, declined);
+    },
+    figures: (source) => {
+      const prepared = derivation();
+      if (!prepared) return null;
+      const statistics = prospectivePrimaryStatistics(source, derivationContext(prepared));
+      return [statistics.integrity.value, statistics.rechargeDelay.value, statistics.rechargeRate.value];
+    },
+    prompt: (decision, input, options) => prompt(actor, decision, input, options),
+    submit: (plan) => submitted(actor, plan),
+  });
+  if (outcome === "applied" || outcome === "unchanged") consumeShieldMarks(actor, marks);
+  else if (outcome === "failed") {
+    // Not retried: the next operation reconciles again from the marks.
+    console.warn(`100DOS | Energy Shield reconciliation for ${actor.name} did not complete`);
   }
-  burst.pending += 1;
-  burst.last = Date.now();
-  schedule(actor, burst);
-}
-
-// Called by an Item write's post-hook on the initiating client.
-export function endShieldOperation(owner: Actor | null | undefined): void {
-  const actor = shieldActor(owner);
-  const burst = actor ? bursts.get(actor) : undefined;
-  if (!actor || !burst) return;
-  burst.pending = Math.max(0, burst.pending - 1);
-  burst.last = Date.now();
-  schedule(actor, burst);
-}
-
-function schedule(actor: ShieldActor, burst: Burst): void {
-  if (burst.timer !== null) clearTimeout(burst.timer);
-  burst.timer = setTimeout(() => settle(actor), QUIET_MS);
-}
-
-function settle(actor: ShieldActor): void {
-  const burst = bursts.get(actor);
-  if (!burst) return;
-  burst.timer = null;
-  if (burst.pending > 0 && Date.now() - burst.last < STALL_MS) {
-    schedule(actor, burst);
-    return;
-  }
-  bursts.delete(actor);
-  enqueue(actor, () => reconcileActor(actor, burst.baseline));
-}
-
-function enqueue(actor: ShieldActor, task: () => Promise<void>): Promise<void> {
-  const next = (queues.get(actor) ?? Promise.resolve()).then(task).catch((error: unknown) => console.error("100DOS | Energy Shield reconciliation failed", error));
-  queues.set(actor, next);
-  return next;
 }
 
 // A newly created Actor, on its creating client. Created without shield
@@ -119,101 +154,107 @@ export function reconcileCreatedActor(created: Actor): void {
   const actor = shieldActor(created);
   if (!actor) return;
   const state = storedState(actor);
-  const fresh = state.primarySourceId === null && Object.keys(state.sources).length === 0;
-  void enqueue(actor, () => reconcileActor(actor, fresh ? new Set() : eligibleIds(actor)));
+  if (state.primarySourceId === null && Object.keys(state.sources).length === 0) markShieldsIntroduced(actor, eligibleShieldIds(actor));
+  scheduleReconciliation(actor);
 }
 
-// Resolves once every queued reconciliation of the Actor has finished.
+// Resolves once every operation this client started on the Actor has
+// been reconciled, and every manual shield operation it queued has run.
 export function shieldReconciliationSettled(actor: Actor): Promise<void> {
-  return queues.get(actor) ?? Promise.resolve();
+  return shieldOperationsSettled(actor);
 }
 
-function storedState(actor: ShieldActor): EnergyShieldsSource {
-  return (actor.toObject().system as { energyShields: EnergyShieldsSource }).energyShields;
+// A manual operation: after the operations already open on this client
+// and the reconciliations they queued, in the Actor's lane.
+async function manualOperation(actor: Actor, task: () => Promise<ShieldOperationResult>): Promise<ShieldOperationResult> {
+  if (!shieldActor(actor) || !actor.isOwner) return "failed";
+  await shieldOperationsClosed(actor);
+  return inShieldLane(actor, task);
 }
 
-// The planning input for the Actor as prepared now.
-export function shieldPlanningInput(actor: Actor, introduced: ReadonlySet<string> = new Set()): ShieldPlanningInput | null {
-  const shielded = shieldActor(actor);
-  const derivation = shielded?.derivation;
-  if (!shielded || !derivation) return null;
-  const context = { changes: derivation.collection.changes, scope: derivation.characteristics.scope, labels: derivationLabels(gameText()) };
-  const eligible = derivation.collection.energyShields;
-  return {
-    state: storedState(shielded),
-    eligible,
-    introduced: new Set([...introduced].filter((id) => eligible.some((source) => source.itemId === id))),
-    primaryMaximum: (source: EligibleShieldSource) => prospectivePrimaryStatistics(source, context).integrity.value,
-  };
-}
-
-// Whether this is the Actor as stored: a world Actor, or a token's own.
-// During creation, embedded Items can see a not-yet-stored copy.
-function isStoredActor(actor: Actor): boolean {
-  return (actor as Actor & { isToken?: boolean }).isToken === true || game.actors.get(actor.id) === actor;
-}
-
-async function reconcileActor(actor: ShieldActor, baseline: ReadonlySet<string>): Promise<void> {
-  if (!actor.isOwner || !isStoredActor(actor)) return;
-  const introduced = new Set([...eligibleIds(actor)].filter((id) => !baseline.has(id)));
-  const first = shieldPlanningInput(actor, introduced);
-  if (!first) return;
-  const decision = shieldDecision(first);
-  const resolution = decision ? await prompt(actor, decision, first) : null;
-  // Plan from the Actor as it is now: the prompt may have waited a while.
-  const input = shieldPlanningInput(actor, introduced);
-  if (input) await writeShieldState(actor, input.state, reconcileShields(input, resolution));
-}
-
-// Writes the difference between two states as one Actor update. Sources
-// the plan keeps unchanged are not written, so nothing overwrites a
-// concurrent manual adjustment with a stale copy.
-export async function writeShieldState(actor: Actor, before: EnergyShieldsSource, after: EnergyShieldsSource): Promise<boolean> {
-  const diff = shieldStateDiff(before, after);
-  if (!diff) return false;
-  const sources: Record<string, EnergyShieldState | foundry.data.operators.ForcedDeletion> = { ...diff.set };
-  for (const id of diff.remove) sources[id] = new foundry.data.operators.ForcedDeletion();
-  const update: Record<string, unknown> = { "system.energyShields.sources": sources };
-  if (diff.primarySourceId !== undefined) update["system.energyShields.primarySourceId"] = diff.primarySourceId;
-  await actor.update(update);
-  return true;
+// Plans from fresh state and submits, planning again if the state changed
+// before the executor's turn.
+async function planAndSubmit(actor: Actor, plan: () => ShieldPlan | null | "conflict"): Promise<ShieldOperationResult> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const next = plan();
+    if (next === null) return "unchanged";
+    if (next === "conflict") return "conflict";
+    const result = await submitted(actor, next);
+    if (result !== "stale") return result;
+  }
+  return "failed";
 }
 
 // The manual refresh (the Dashboard's control, and later the Combat
 // tab's): every participating source, or only those named, whose Rate
-// isn't zero returns to its resolved maximum with no remaining delay. One
-// Actor update; nothing is selected, activated or authored.
-export async function refreshEnergyShields(actor: Actor, itemIds?: readonly string[]): Promise<boolean> {
-  const shielded = shieldActor(actor);
-  const stage = shielded?.derivation?.energyShields;
-  if (!shielded || !stage) return false;
-  await shieldReconciliationSettled(shielded);
-  const participants = [...(stage.primary ? [stage.primary] : []), ...stage.overshields]
-    .filter((source) => !itemIds || itemIds.includes(source.itemId))
-    .map((source) => ({ itemId: source.itemId, maximum: source.maximum.value, rechargeRate: source.rechargeRate.value }));
-  const before = storedState(shielded);
-  return writeShieldState(shielded, before, refreshShields(before, participants));
+// isn't zero returns to its resolved maximum with no remaining delay.
+// Participants and their figures are read when its turn comes, after
+// every pending reconciliation (a promotion or replacement included), so
+// a source is refilled to its final role's maximum. Nothing is selected,
+// activated or authored.
+export function refreshEnergyShields(actor: Actor, itemIds?: readonly string[]): Promise<ShieldOperationResult> {
+  return manualOperation(actor, () =>
+    planAndSubmit(actor, () => {
+      const stage = shieldActor(actor)?.derivation?.energyShields;
+      if (!stage) return null;
+      const participants = [...(stage.primary ? [stage.primary] : []), ...stage.overshields]
+        .filter((source) => !itemIds || itemIds.includes(source.itemId))
+        .map((source) => ({ itemId: source.itemId, maximum: source.maximum.value, rechargeRate: source.rechargeRate.value }));
+      const before = storedState(actor);
+      return shieldTransitionPlan("refresh", before, refreshShields(before, participants));
+    }),
+  );
 }
 
-// The source-management dialog's answer, as one Actor update: the primary
-// chosen (a declined exclusive source starts at its baseline; a promoted
-// Overshield keeps its state), then each contributing source's manual
-// Integrity and remaining delay.
-export async function manageEnergyShields(actor: Actor, primary: string | null, edits: Readonly<Record<string, Partial<EnergyShieldState>>>): Promise<boolean> {
-  await shieldReconciliationSettled(actor);
-  const input = shieldPlanningInput(actor);
-  if (!input) return false;
-  const selected = primary !== null && primary !== input.state.primarySourceId ? (selectPrimaryShield(input, primary) ?? input.state) : input.state;
-  return writeShieldState(actor, input.state, adjustShields(selected, edits));
+// An explicit choice of primary (an owned Item's sheet): a declined
+// exclusive source, or an Overshield promoted without replenishing it.
+export function selectPrimaryEnergyShield(actor: Actor, itemId: string): Promise<ShieldOperationResult> {
+  return manualOperation(actor, () =>
+    planAndSubmit(actor, () => {
+      const input = shieldPlanningInput(actor);
+      if (!input) return null;
+      if (input.state.primarySourceId === itemId) return null;
+      const next = selectPrimaryShield(input, itemId);
+      return next ? shieldTransitionPlan("select", input.state, next) : "conflict";
+    }),
+  );
 }
 
-// An explicit choice of primary (the source-management dialog, an owned
-// Item's sheet): a declined exclusive source, or an Overshield promoted
-// without replenishing it.
-export async function selectPrimaryEnergyShield(actor: Actor, itemId: string): Promise<boolean> {
-  await shieldReconciliationSettled(actor);
-  const input = shieldPlanningInput(actor);
-  const next = input ? selectPrimaryShield(input, itemId) : null;
-  if (!input || !next) return false;
-  return writeShieldState(actor, input.state, next);
+// What the user changed, against what they were shown: the primary they
+// saw, the primary they chose (only if they changed the selection), and
+// only the fields they edited, each with the value they saw.
+export type ShieldManagementRequest = { shownPrimary: string | null; primary: string | null; edits: ShieldFieldEdit[] };
+
+// The source-management dialog's answer, or the Dashboard's Integrity
+// (one edit), as one plan. It is checked against what the user was
+// shown, not merely re-applied: if the primary changed, an edited field
+// changed, or an edited source stopped participating, nothing is written
+// and the result is a conflict. A changed selection starts a declined
+// exclusive source at its baseline, or promotes an Overshield keeping its
+// state.
+export function manageEnergyShields(actor: Actor, request: ShieldManagementRequest): Promise<ShieldOperationResult> {
+  return manualOperation(actor, async () => {
+    const { shownPrimary } = request;
+    const input = shieldPlanningInput(actor);
+    if (!input) return "failed";
+    if (input.state.primarySourceId !== shownPrimary) return "conflict";
+    let transition: ShieldPlan | null = null;
+    if (request.primary !== null && request.primary !== shownPrimary) {
+      const selected = selectPrimaryShield(input, request.primary);
+      if (!selected) return "conflict";
+      transition = shieldTransitionPlan("select", input.state, selected);
+    }
+    const plan = shieldEditPlan(shownPrimary, request.edits, transition);
+    if (plan === "invalid") return "invalid";
+    if (plan === null) return "unchanged";
+    // One attempt: a stale plan means what the user acted on changed.
+    const outcome = await submitted(actor, plan);
+    return outcome === "stale" ? "conflict" : outcome;
+  });
+}
+
+// The Dashboard's primary Integrity: one field of the primary, expected
+// to still be the primary and to still hold the value shown.
+export function adjustPrimaryIntegrity(actor: Actor, itemId: string, from: number, to: number): Promise<ShieldOperationResult> {
+  return manageEnergyShields(actor, { shownPrimary: itemId, primary: null, edits: [{ itemId, field: "integrity", from, to }] });
 }

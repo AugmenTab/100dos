@@ -3,7 +3,6 @@ import type { EnergyShieldGrant, EnergyShieldsSource } from "./energy-shield.js"
 import type { EligibleShieldSource } from "./derivation/energy-shields.js";
 import {
   type ShieldPlanningInput,
-  adjustShields,
   promotionCandidate,
   reconcileShields,
   refreshShields,
@@ -101,6 +100,25 @@ describe("leaving and returning", () => {
     expect(back.sources["s"]).toEqual({ integrity: 25, remainingDelay: 0 });
   });
 
+  it("a source that left and returned before reconciling (reset) starts at its baseline, not its old state", () => {
+    // Depleted to 20/100, deactivated and reactivated by two awaited
+    // operations: eligible both before and after, but reset.
+    const state: EnergyShieldsSource = { primarySourceId: "p", sources: { p: { integrity: 20, remainingDelay: 2 } } };
+    const plan: ShieldPlanningInput = { ...input(state, [source("p", "exclusive", 80)], ["p"]), reset: new Set(["p"]) };
+    expect(shieldDecision(plan)).toBeNull();
+    expect(reconcileShields(plan)).toEqual({ primarySourceId: "p", sources: { p: { integrity: 100, remainingDelay: 0 } } });
+    // Without the record of the departure, the state would be kept.
+    expect(reconcileShields(input(state, [source("p", "exclusive", 80)], []))).toEqual(state);
+  });
+
+  it("a reset primary is no longer the primary: a stackable one returning competes with the other candidates", () => {
+    const state: EnergyShieldsSource = { primarySourceId: "s", sources: { s: { integrity: 3, remainingDelay: 0 }, o: { integrity: 1, remainingDelay: 0 } } };
+    const plan: ShieldPlanningInput = { ...input(state, [source("s", "stackable", 25), source("o", "overshieldOnly", 9), source("x", "exclusive", 60)], ["s", "x"]), reset: new Set(["s"]) };
+    expect(shieldDecision(plan)).toMatchObject({ kind: "choose", candidates: [{ itemId: "x" }, { itemId: "s" }] });
+    // An Overshield not reset keeps its state.
+    expect(reconcileShields(plan, { primary: "s" })).toEqual({ primarySourceId: "s", sources: { o: { integrity: 1, remainingDelay: 0 }, s: { integrity: 45, remainingDelay: 0 } } });
+  });
+
   it("drops a source whose stacking no longer lets it contribute in its role", () => {
     const state: EnergyShieldsSource = { primarySourceId: "p", sources: { p: { integrity: 10, remainingDelay: 0 }, s: { integrity: 3, remainingDelay: 1 } } };
     // `s` was edited to exclusive: an exclusive non-primary keeps no state.
@@ -175,14 +193,6 @@ describe("diffs and manual adjustments", () => {
     expect(shieldStateDiff(before, after)).toEqual({ set: { s: { integrity: 25, remainingDelay: 0 } }, remove: ["gone"] });
     expect(shieldStateDiff(after, { ...after, primarySourceId: "s" })).toEqual({ primarySourceId: "s", set: {}, remove: [] });
     expect(shieldStateDiff(after, structuredClone(after))).toBeNull();
-  });
-
-  it("adjusts contributing sources only, and ignores invalid values", () => {
-    const state: EnergyShieldsSource = { primarySourceId: "p", sources: { p: { integrity: 10, remainingDelay: 0 }, o: { integrity: 5, remainingDelay: 1 } } };
-    expect(adjustShields(state, { p: { integrity: 4 }, o: { integrity: -3 }, ghost: { integrity: 9 } })).toEqual({
-      primarySourceId: "p",
-      sources: { p: { integrity: 4, remainingDelay: 0 }, o: { integrity: 5, remainingDelay: 1 } },
-    });
   });
 
   it("accepts whole, nonnegative state only", () => {

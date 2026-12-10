@@ -36,6 +36,12 @@ export type ShieldPlanningInput = {
   eligible: readonly EligibleShieldSource[];
   // Eligible sources the operation made eligible (they weren't before).
   introduced: ReadonlySet<string>;
+  // Sources that stopped contributing at some point since the state was
+  // last reconciled, even if they are eligible again now: their stored
+  // state belongs to the earlier incarnation and is discarded (a returning
+  // source starts at its baseline; a returning primary is no longer the
+  // primary). Absent: none.
+  reset?: ReadonlySet<string>;
   // A source's prospective resolved maximum Integrity as the primary,
   // after the Actor's shield Changes (prospectivePrimaryStatistics).
   primaryMaximum: (source: EligibleShieldSource) => number;
@@ -70,8 +76,16 @@ export function promotionCandidate(eligible: readonly EligibleShieldSource[], pr
 
 const byId = (a: EligibleShieldSource, b: EligibleShieldSource) => a.itemId.localeCompare(b.itemId);
 
+// The stored state with every reset source's state discarded.
+export function effectiveState(state: EnergyShieldsSource, reset: ReadonlySet<string> | undefined): EnergyShieldsSource {
+  if (!reset || reset.size === 0) return state;
+  const sources = Object.fromEntries(Object.entries(state.sources).filter(([id]) => !reset.has(id)));
+  const primarySourceId = state.primarySourceId !== null && reset.has(state.primarySourceId) ? null : state.primarySourceId;
+  return { primarySourceId, sources };
+}
+
 function currentPrimary(input: ShieldPlanningInput): EligibleShieldSource | null {
-  const id = input.state.primarySourceId;
+  const id = effectiveState(input.state, input.reset).primarySourceId;
   const source = id === null ? undefined : input.eligible.find((candidate) => candidate.itemId === id);
   return source && canBePrimary(source.grant.stacking) ? source : null;
 }
@@ -110,11 +124,12 @@ function plannedPrimary(input: ShieldPlanningInput, resolution: ShieldResolution
 // that can be an Overshield contribute; each keeps its state or starts at
 // its baseline; everything else is discarded.
 export function shieldStateFor(input: Omit<ShieldPlanningInput, "introduced">, primary: string | null): EnergyShieldsSource {
+  const state = effectiveState(input.state, input.reset);
   const sources: Record<string, EnergyShieldState> = {};
   for (const source of [...input.eligible].sort(byId)) {
     const role = source.itemId === primary ? "primary" : canBeOvershield(source.grant.stacking) ? "overshield" : null;
     if (role === null) continue;
-    sources[source.itemId] = input.state.sources[source.itemId] ?? {
+    sources[source.itemId] = state.sources[source.itemId] ?? {
       integrity: role === "primary" ? input.primaryMaximum(source) : source.grant.integrity,
       remainingDelay: 0,
     };
@@ -169,19 +184,6 @@ export function shieldStateDiff(before: EnergyShieldsSource, after: EnergyShield
   const primaryChanged = before.primarySourceId !== after.primarySourceId;
   if (!primaryChanged && remove.length === 0 && Object.keys(set).length === 0) return null;
   return { ...(primaryChanged ? { primarySourceId: after.primarySourceId } : {}), set, remove };
-}
-
-// Manual adjustments to contributing sources' state (until Combat
-// automates it). Only sources that have state are touched: an edit for a
-// source that doesn't contribute is ignored, never a way to create one.
-export function adjustShields(state: EnergyShieldsSource, edits: Readonly<Record<string, Partial<EnergyShieldState>>>): EnergyShieldsSource {
-  const sources = { ...state.sources };
-  for (const [id, edit] of Object.entries(edits)) {
-    const current = sources[id];
-    if (!current || shieldStateError(edit) !== null) continue;
-    sources[id] = { ...current, ...edit };
-  }
-  return { primarySourceId: state.primarySourceId, sources };
 }
 
 // A manual adjustment to one source's state: whole, nonnegative values.

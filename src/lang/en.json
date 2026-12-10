@@ -956,6 +956,7 @@
         "chooseTitle": "Choose Primary Energy Shield",
         "replaceQuestion": "{name} gained an exclusive Energy Shield. Switch the primary shield to it? Cancel keeps the current shield as it is.",
         "chooseQuestion": "{name} gained several Energy Shields that could be primary. Which one?",
+        "changed": "The shields changed while you were deciding. These are the current figures.",
         "current": "Current",
         "useAsPrimary": "Use {name} as the primary shield",
         "switch": "Switch",
@@ -968,6 +969,10 @@
         "integrityFor": "{name} Integrity",
         "remainingDelayFor": "{name} remaining delay",
         "invalid": "Enter a whole number, 0 or more."
+      },
+      "errors": {
+        "conflict": "The Energy Shields changed since they were shown, so nothing was saved. Check the current values and try again.",
+        "failed": "The Energy Shields could not be saved. See the console for details."
       }
     },
     "resource": {

@@ -1,6 +1,7 @@
 import { CONTENTS_DELETED, DELETE_INTERNAL_MAGAZINE, TREE_COPY } from "../items/operation-options.js";
 import { type ItemCollectionRef, canModifyCollection, collectionDocument, operationTarget } from "../items/item-collection.js";
 import { executePlan } from "./execute.js";
+import { withShieldOperation } from "../energy-shield-operations.js";
 import { type InventoryPlan, type OperationRecord, type PlanResult, planErr } from "./plan.js";
 
 // Paths holding a discriminated union or a keyed table, which must be
@@ -57,12 +58,13 @@ function batchOperations(target: { parent?: Actor; pack?: string }, plan: Invent
 }
 
 // Operations on one Actor run one at a time, in arrival order. On the
-// executing client (see executor.ts) every inventory operation for the
-// Actor passes through here, so the validation and write of one can't
-// interleave with another's.
+// executing client (see executor.ts) every inventory operation and every
+// Energy Shield write (energy-shield-commit.ts) for the Actor passes
+// through here, so the validation and write of one can't interleave with
+// another's.
 const queues = new Map<string, Promise<unknown>>();
 
-function serialized<T>(actorId: string, task: () => Promise<T>): Promise<T> {
+export function serialized<T>(actorId: string, task: () => Promise<T>): Promise<T> {
   const previous = queues.get(actorId) ?? Promise.resolve();
   const next = previous.then(task, task);
   const settled = next.then(
@@ -89,10 +91,13 @@ export function commitPlan(actor: Actor, plan: InventoryPlan, label: string): Pr
   return serialized(actor.id, () =>
     executePlan(plan, { actorId: actor.id, label }, {
       lookup: (id) => actor.items.get(id)?.toObject(),
-      apply: async (next) => {
-        const operations = batchOperations({ parent: actor }, next);
-        if (operations.length > 0) await foundry.documents.modifyBatch(operations);
-      },
+      // One logical operation for Energy Shields: modifyBatch bypasses the
+      // Item writers that mark operation boundaries.
+      apply: (next) =>
+        withShieldOperation(actor, async () => {
+          const operations = batchOperations({ parent: actor }, next);
+          if (operations.length > 0) await foundry.documents.modifyBatch(operations);
+        }),
       newId: () => foundry.utils.randomID(),
       now: () => Date.now(),
       ...(barrier ? { beforeApply: barrier } : {}),

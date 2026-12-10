@@ -82,9 +82,12 @@ test("the replacement dialog compares the current primary with the candidate; a 
   await expect(page.locator('button[data-action="cancelDialog"]')).toHaveText("Cancel");
   const tooltip = await page.locator("tr[data-current] td[data-tooltip-html]").first().getAttribute("data-tooltip-html");
   expect(tooltip).toContain("Grant (Base)");
+  await expect(page.locator("[data-decision-changed]")).toHaveCount(0);
 
+  // Asked again because the situation changed before an earlier answer
+  // could apply: it says so.
   await page.setContent(renderPage("actors/dialogs/energy-shield-decision.hbs", {
-    kind: "choose", choosing: true, initial: "armor", actorName: "Ada",
+    kind: "choose", choosing: true, initial: "armor", actorName: "Ada", changed: true,
     rows: [row("armor", "Mjolnir Shield", false, 100, 100), row("spare", "Spare Shield", false, 80, 80)],
   }));
   // Fits the dialog's 520px without scrolling sideways (plus the page's padding).
@@ -94,6 +97,7 @@ test("the replacement dialog compares the current primary with the candidate; a 
   await expect(radios).toHaveCount(2);
   await expect(page.getByRole("radio", { name: "Use Mjolnir Shield as the primary shield" })).toBeChecked();
   await expect(page.locator('button[data-action="confirm"]')).toHaveText("Select");
+  await expect(page.locator("[data-decision-changed]")).toHaveText("The shields changed while you were deciding. These are the current figures.");
 });
 
 test("the source-management dialog edits each contributing source's state and picks among the sources that can be primary", async ({ page }) => {

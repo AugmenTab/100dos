@@ -2,7 +2,7 @@ import type { PcSource, PcSystem } from "../actors/pc.js";
 import { movementModeCorrection } from "../movement.js";
 import { collectableItems, gameText } from "../derivation/foundry-adapter.js";
 import { type PcDerivation, preparePc, publishPc } from "../derivation/prepare-pc.js";
-import { reconcileCreatedActor, refreshEnergyShields, selectPrimaryEnergyShield } from "../energy-shield-reconciler.js";
+import { type ShieldOperationResult, reconcileCreatedActor, refreshEnergyShields, selectPrimaryEnergyShield } from "../energy-shield-reconciler.js";
 
 export class Dos100Actor extends Actor {
   // The latest preparation's full result: indexes, resolved physical
@@ -70,13 +70,13 @@ export class Dos100Actor extends Actor {
 
   // The manual Energy Shield refresh, for the sheet's control and macros
   // (see refreshEnergyShields); itemIds limits it to those sources.
-  refreshEnergyShields(itemIds?: readonly string[]): Promise<boolean> {
+  refreshEnergyShields(itemIds?: readonly string[]): Promise<ShieldOperationResult> {
     return refreshEnergyShields(this, itemIds);
   }
 
   // Makes an eligible source the primary Energy Shield (see
   // selectPrimaryEnergyShield).
-  selectPrimaryEnergyShield(itemId: string): Promise<boolean> {
+  selectPrimaryEnergyShield(itemId: string): Promise<ShieldOperationResult> {
     return selectPrimaryEnergyShield(this, itemId);
   }
 

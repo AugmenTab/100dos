@@ -127,6 +127,12 @@ export function planTreeCopy(items: readonly TreeSourceItem[], rootId: string, o
 // exists, in the Container (and with the Magazine) planned for it. Lists
 // what doesn't, so a copy that landed incoherently is reported, never
 // taken for success.
+//
+// An internal Weapon copied without a Magazine (from a definition, which
+// has none) instantiates its own on creation (reconcileWeaponLink): its
+// link to that one is the Weapon's lifecycle, not a mismatch. Writes to an
+// Actor's Items are awaited with their cascades (see
+// energy-shield-operations.ts), so this check sees that link.
 export function treeCopyMismatches(plan: InventoryPlan, lookup: (id: string) => Record<string, unknown> | undefined): string[] {
   const failures: string[] = [];
   for (const { _id, data } of plan.creates) {
@@ -138,7 +144,8 @@ export function treeCopyMismatches(plan: InventoryPlan, lookup: (id: string) => 
     const planned = data["system"] as { containerId?: unknown; ammunition?: WeaponAmmunition };
     const actual = landed["system"] as { containerId?: unknown; ammunition?: WeaponAmmunition } | undefined;
     if ((actual?.containerId ?? null) !== (planned.containerId ?? null)) failures.push(`${_id} isn't in its planned Container`);
-    if (planned.ammunition && planned.ammunition.type !== "none" && actual?.ammunition && installedMagazineId(actual.ammunition) !== installedMagazineId(planned.ammunition)) {
+    const instantiated = planned.ammunition?.type === "internal" && installedMagazineId(planned.ammunition) === null;
+    if (planned.ammunition && planned.ammunition.type !== "none" && !instantiated && actual?.ammunition && installedMagazineId(actual.ammunition) !== installedMagazineId(planned.ammunition)) {
       failures.push(`${_id} isn't linked to its copied Magazine`);
     }
   }

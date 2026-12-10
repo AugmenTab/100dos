@@ -21,6 +21,7 @@ import { collectionItems, collectionRef } from "../../items/item-collection.js";
 import type { EnergyShieldGrant } from "../../energy-shield.js";
 import type { PcDerivation } from "../../derivation/prepare-pc.js";
 import { selectPrimaryEnergyShield } from "../../energy-shield-reconciler.js";
+import { reportShieldOperation } from "../energy-shield-notifications.js";
 import { type ShieldGrantRow, type ShieldItemStatus, shieldGrantRow, shieldItemStatus } from "../energy-shield-context.js";
 import { EnergyShieldGrantDialog } from "./energy-shield-grant-dialog.js";
 
@@ -416,7 +417,7 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
 
   // Makes this owned Item's shield the Actor's primary.
   protected async _onSelectPrimaryEnergyShield(_event: PointerEvent, _target: HTMLElement): Promise<void> {
-    if (this.item.actor) await selectPrimaryEnergyShield(this.item.actor, this.item.id);
+    if (this.item.actor) reportShieldOperation(await selectPrimaryEnergyShield(this.item.actor, this.item.id));
   }
 
   protected async _onEditTags(_event: PointerEvent, _target: HTMLElement): Promise<void> {

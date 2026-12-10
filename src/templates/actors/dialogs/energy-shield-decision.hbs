@@ -2,6 +2,9 @@
      primary, after the Actor's shield Changes. Several candidates are
      picked with a radio button; one needs no choice. --}}
 <form class="dos100-foundation-form" data-energy-shield-decision="{{kind}}">
+  {{#if changed}}
+    <p class="dos100-hint" data-decision-changed>{{localize "DOS100.energyShield.decision.changed"}}</p>
+  {{/if}}
   <p class="dos100-hint">
     {{#if (eq kind "replace")}}
       {{localize "DOS100.energyShield.decision.replaceQuestion" name=actorName}}

@@ -190,7 +190,13 @@ test("Energy Shields join the resource row only while a source protects: the pri
     },
   })));
   await expect(resources.locator("> .simple-stat-table")).toHaveCount(4);
-  await expect(shields.locator('input[name="system.energyShields.sources.armor.integrity"]')).toHaveValue("45");
+  // Not a named form field (the sheet's form would resubmit a stale
+  // value); it carries the source and the value shown for its handler.
+  const integrity = shields.locator("input[data-shield-integrity]");
+  await expect(integrity).toHaveValue("45");
+  await expect(integrity).toHaveAttribute("data-shield-integrity", "armor");
+  await expect(integrity).toHaveAttribute("data-shown", "45");
+  await expect(integrity).not.toHaveAttribute("name", /./);
   await expect(shields.getByRole("spinbutton", { name: "Mjolnir Shield Integrity" })).toBeVisible();
   await expect(shields.locator("[data-overshield]")).toHaveText("(+20)");
   await expect(shields.locator("[data-overshield]")).toHaveAttribute("data-tooltip", /20 \/ 25/);

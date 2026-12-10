@@ -280,10 +280,15 @@
               <span class="eyebrow-label">{{localize "DOS100.energyShield.integrity"}}</span>
               <span>
                 {{#if energyShields.primary}}
+                  {{!-- Not a named form field: the sheet's submit-on-change
+                       form would resubmit a stale value with any other
+                       edit. Its own handler writes this one field,
+                       expecting the primary and the value shown. --}}
                   <input
                     type="number"
                     class="dos100-uses-value"
-                    name="system.energyShields.sources.{{energyShields.primary.itemId}}.integrity"
+                    data-shield-integrity="{{energyShields.primary.itemId}}"
+                    data-shown="{{energyShields.primary.integrity}}"
                     value="{{energyShields.primary.integrity}}"
                     min="0"
                     step="1"

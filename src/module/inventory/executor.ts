@@ -1,4 +1,5 @@
 import { commitPlan } from "./commit.js";
+import { SHIELD_COMMIT_QUERY, handleShieldCommitQuery } from "../energy-shield-commit.js";
 import {
   type InventoryPlan,
   type OperationRecord,
@@ -82,6 +83,20 @@ export async function handleCommitQuery(data: unknown, context: { user: User }):
 
 export function registerInventoryExecutor(): void {
   CONFIG.queries[COMMIT_QUERY] = handleCommitQuery;
+  CONFIG.queries[SHIELD_COMMIT_QUERY] = handleShieldCommitQuery;
+}
+
+// Runs a request on the executor: locally when this client is the
+// executor or none is connected, otherwise through a User query. An
+// executor that doesn't answer is reported as unconfirmed, not retried.
+export async function requestExecution<T>(query: string, payload: object, local: () => Promise<PlanResult<T>>): Promise<PlanResult<T>> {
+  const executor = inventoryExecutor();
+  if (!executor || executor.id === game.user?.id) return local();
+  try {
+    return (await executor.query(query, payload, { timeout: QUERY_TIMEOUT_MS })) as PlanResult<T>;
+  } catch (error) {
+    return planErr("unconfirmed", error instanceof Error ? error.message : String(error));
+  }
 }
 
 // ── Requesting ───────────────────────────────────────────────────────────
@@ -117,17 +132,7 @@ export async function submitPlan(
   if (busy.has(actor.id)) return planErr("busy");
   busy.add(actor.id);
   try {
-    const executor = inventoryExecutor();
-    let result: PlanResult<OperationRecord>;
-    if (!executor || executor.id === game.user?.id) {
-      result = await commitPlan(actor, plan, label);
-    } else {
-      try {
-        result = (await executor.query(COMMIT_QUERY, { actorId: actor.id, plan, label }, { timeout: QUERY_TIMEOUT_MS })) as PlanResult<OperationRecord>;
-      } catch (error) {
-        result = planErr("unconfirmed", error instanceof Error ? error.message : String(error));
-      }
-    }
+    const result = await requestExecution(COMMIT_QUERY, { actorId: actor.id, plan, label }, () => commitPlan(actor, plan, label));
     if (result.ok && options.record !== false) {
       history.set(actor.id, [...(history.get(actor.id) ?? []), result.value].slice(-HISTORY_LIMIT));
     }

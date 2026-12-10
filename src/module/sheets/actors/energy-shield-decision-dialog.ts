@@ -17,18 +17,23 @@ export class EnergyShieldDecisionDialog extends PromptDialog<ShieldResolution | 
   readonly #context: ShieldDecisionContext;
   readonly #actorName: string;
 
-  static async prompt(actor: Actor, decision: ShieldDecision, input: ShieldPlanningInput): Promise<ShieldResolution | null> {
+  // `changed`: an earlier dialog for the same operation was answered, but
+  // the situation changed before its answer could apply.
+  static async prompt(actor: Actor, decision: ShieldDecision, input: ShieldPlanningInput, options: { changed: boolean } = { changed: false }): Promise<ShieldResolution | null> {
     const derivation = (actor as Actor & { derivation?: PcDerivation }).derivation;
     if (!derivation) return null;
     const context = { changes: derivation.collection.changes, scope: derivation.characteristics.scope, labels: derivationLabels(gameText()) };
     const rows = shieldDecisionContext(decision, input.state.sources, (source) => prospectivePrimaryStatistics(source, context));
-    return new EnergyShieldDecisionDialog(rows, actor.name).wait();
+    return new EnergyShieldDecisionDialog(rows, actor.name, options.changed).wait();
   }
 
-  constructor(context: ShieldDecisionContext, actorName: string, options?: Partial<Record<string, unknown>>) {
+  readonly #changed: boolean;
+
+  constructor(context: ShieldDecisionContext, actorName: string, changed = false, options?: Partial<Record<string, unknown>>) {
     super(options);
     this.#context = context;
     this.#actorName = actorName;
+    this.#changed = changed;
   }
 
   static override DEFAULT_OPTIONS = {
@@ -49,7 +54,7 @@ export class EnergyShieldDecisionDialog extends PromptDialog<ShieldResolution | 
   }
 
   override async _prepareContext(_options: Record<string, unknown>): Promise<Record<string, unknown>> {
-    return { ...this.#context, actorName: this.#actorName };
+    return { ...this.#context, actorName: this.#actorName, changed: this.#changed };
   }
 
   protected async _onConfirm(_event: PointerEvent, _target: HTMLElement): Promise<void> {
