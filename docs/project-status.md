@@ -169,6 +169,23 @@ with a refresh and a source-management dialog; owned Item sheets offer
 Combat tab's full shield table wait for Combat. See docs/architecture.md,
 "Energy Shields".
 
+**Update (2026-12-10, `phase-14` review): shield state integrity.** Shield
+operations are now bounded by the Item writers themselves (a write and its
+cascades, awaited), not a quiet-period timer, and every departure is
+recorded, so a shield unequipped and re-equipped by two quick awaited
+writes returns at its baseline. Shield writes are plans with expectations,
+run by the inventory executor (the active GM) through its per-Actor queue;
+a stale plan is refused and planned again, so two clients switching the
+primary at once leave one coherent state. A decision answer applies only
+to the decision shown; if things changed while the dialog was open it is
+asked again, and a Cancel never turns into selecting the newcomer.
+Refresh runs after pending reconciliations, with final roles and maxima.
+The Dashboard's Integrity is no longer a field of the sheet's form, and
+the management dialog sends only edited fields, each checked against the
+value shown; a changed value is reported as a conflict and nothing is
+written. The executor's accepted alpha limits apply; the remaining ones
+are listed in docs/architecture.md, "Energy Shields".
+
 The short version: the **PC sheet and the Item editors are far along as
 authoring and record-keeping tools**, but **the system computes almost
 nothing**. `Dos100Actor.prepareDerivedData()` still dispatches to three empty

@@ -386,6 +386,8 @@ So the read-back classifies every outcome: applied; rejected (nothing
 landed); or partial, which is compensated by reversing what landed, and
 reported as rolled back, or as irreversible if that fails. Routing to one
 executor is what makes the expectation check meaningful across clients.
+Energy Shield writes use the same executor, query routing and per-Actor
+queue with plans of their own (see "Energy Shields").
 Its limits, accepted by the owner for the alpha (Phase 02-R): with no GM connected, plans run on the
 requesting client unserialized; writes that don't go through the executor
 (hand edits, other modules) can still interleave; and if the executor
@@ -1305,14 +1307,33 @@ contribute are diagnosed and left out. A raised maximum never
 replenishes current Integrity. `overshield` sums the Overshields' pools
 (informational, not a pool); `available` adds the primary's Integrity.
 
-**Lifecycle** (`energy-shield-lifecycle.ts`, pure; `energy-shield-reconciler.ts`,
-the Foundry side). Shield state follows Item operations however they
-arrive. The Item lifecycle marks each owned write's start and end on the
-initiating client; the first write of a burst records which sources were
-eligible, and once no write is pending (a short quiet period, so
-cascades such as a parent's activation join in) the Actor is reconciled
-once against that baseline. What's newly eligible was introduced by the
-operation:
+**Operations are bounded explicitly** (`energy-shield-operations.ts`).
+Shield state follows Item operations however they arrive. Every write to
+an Actor's Items goes through `Dos100Item`'s static `createDocuments`,
+`updateDocuments` and `deleteDocuments` (Foundry routes `update`,
+`delete`, `create` and the embedded-document helpers there), and
+inventory batches through `commitPlan`; each runs as an operation on the
+initiating client. An operation opens with the first such write when none
+is open for the Actor (its eligible sources then are its "before"); writes
+issued while it is open join it, and the Item hooks hand their async
+cascades to it (children following a parent, exclusive Race and Soldier
+Type selection, grants created, an internal Magazine instantiated). It
+closes when its own write and everything that joined have settled,
+succeeded or refused; awaiting an Item write therefore awaits its
+cascades. No timer is involved. Each operation's transitions are recorded
+until a reconciliation consumes them: a source that left is marked reset
+(its stored state belongs to that incarnation and is discarded even if it
+is eligible again, so it returns at its baseline, and a returning primary
+is no longer the primary), one that arrived is marked introduced. So two
+awaited writes, however quick, are two transitions; writes that overlap
+in time on one client are one operation.
+
+**Lifecycle** (`energy-shield-lifecycle.ts`, pure planning;
+`energy-shield-reconciliation.ts`, the pure decision loop;
+`energy-shield-reconciler.ts`, the Foundry side). After each operation
+the initiating client reconciles the Actor in its per-Actor lane, planning
+from the prepared Actor, the stored state and the recorded marks. What
+the marks introduced was introduced by the operation:
 - a single introduced exclusive source with no primary becomes primary;
 - one introduced while a primary exists asks Switch or Cancel, comparing
   both as primaries after the Actor's shield Changes; Cancel keeps the
@@ -1326,25 +1347,89 @@ The plan keeps existing state through role changes (a promoted Overshield
 keeps its pool), starts new participants at their baselines (the primary
 at its resolved maximum, an Overshield at its grant's Integrity, no
 delay), and discards state of sources that stop contributing, so a
-returning source starts again at its baseline. It's written as one Actor
-update of only what changed (removed keys by `ForcedDeletion`), so a
-concurrent manual adjustment isn't overwritten. Reconciliations of one
-Actor run one at a time; a write that never completes is given up on.
-An Actor created already holding Items (creation data, compendium,
-duplicate) is reconciled once on creation: without state every eligible
-source is introduced; with state (a duplicate) it's kept. Preparation and
-rendering never prompt or write.
+returning source starts again at its baseline. An Actor created already
+holding Items (creation data, compendium, duplicate) is reconciled once on
+creation: without state every eligible source is introduced; with state
+(a duplicate) it's kept. Preparation and rendering never prompt or write.
 
-**Operations** (`Dos100Actor`): `refreshEnergyShields(itemIds?)`, the
-manual refresh, returns every participating source (or those named) whose
-resolved Rate isn't zero to its resolved maximum with no delay, as one
-update, selecting and authoring nothing. `selectPrimaryEnergyShield(id)`
-makes any eligible source that can be primary the primary (a declined
-exclusive source at its baseline; a promoted Overshield keeps its state).
+**Decisions are bound to what was shown.** A decision is identified by its
+signature: kind, current primary, candidates, and the figures the dialog
+compared. After an answer everything is read again; the answer applies
+only if the same decision still arises. Otherwise the new decision is
+presented, marked as changed, or, if none is needed any more, the rules
+decide. Either way a candidate the user turned down (Cancel, or another
+chosen) stays declined, so a Cancel is never turned into selecting the
+newcomer because the old primary disappeared meanwhile. Pools changed
+while a dialog is open are kept. Marks are consumed only once a plan from
+them is applied or nothing needed changing.
+
+**Writes go through the inventory executor's authority**
+(`energy-shield-plan.ts`, pure; `energy-shield-commit.ts`). Every shield
+write is a `ShieldPlan` made on the requesting client: per source, a whole
+state for a new participant or just the fields being changed, removals,
+the new primary if it changes, and the expectations it was planned from
+(the primary, the set of participating sources when roles or
+participation change, and each written source's prior value). It is
+submitted like an inventory plan (`requestExecution`): to the active GM by
+User query (by Actor UUID, so an unlinked token's Actor is found), with
+the requester's ownership checked, through the same per-Actor queue as
+inventory commits. The executor checks the expectations against the Actor
+as stored, writes one Actor update of exactly the planned fields (merging
+a partial edit into the source's current state), and reads it back; a
+stale plan is refused. Reconciliation and refresh plan again from fresh
+state when refused; a manual edit reports a conflict instead, since the
+user acted on what they saw. Decisions are asked on the requesting client
+before submitting, so no executor queue ever waits on a dialog. The
+client's own lane does wait on its dialogs: an operation's later
+transitions are reconciled after its decision.
+
+**Manual operations** run in the Actor's lane after every operation open
+on this client and the reconciliations they queued, and report `applied`,
+`unchanged`, `conflict`, `invalid` or `failed` (the sheets warn on the
+last three). `refreshEnergyShields(itemIds?)` (`Dos100Actor`) reads its
+participants and their resolved figures when its turn comes, so it
+refills a source promoted or selected by a pending reconciliation to its
+final role's maximum; it returns every participating source (or those
+named) whose resolved Rate isn't zero to that maximum with no delay,
+selecting and authoring nothing. `selectPrimaryEnergyShield(id)` makes
+any eligible source that can be primary the primary (a declined exclusive
+source at its baseline; a promoted Overshield keeps its state).
+`manageEnergyShields` (the management dialog, the Dashboard's Integrity,
+`game.dos100.energyShields.manage`) takes only what the user changed: the
+primary they saw, the primary they chose if they changed the selection,
+and each edited field with the value they saw. It is a conflict, writing
+nothing, if the primary changed, an edited field changed, or an edited
+source stopped participating. `game.dos100.energyShields.settled(actor)`
+resolves once this client's shield work on the Actor is done.
+
+**Limits**, those of the inventory executor accepted for the alpha (Phase
+02-R), and this design's own:
+- With no GM connected, plans run on the requesting client, unserialized
+  against other clients (their expectations still refuse what they can
+  see changed).
+- Writes that don't go through plans (a hand edit of
+  `system.energyShields`, a macro, another module) interleave freely.
+- An executor that disconnects mid-request leaves the outcome
+  unconfirmed; it isn't retried.
+- Operation boundaries and the lane are per client: another client's
+  operation is reconciled by that client, and the two are coordinated
+  only by the executor's expectations.
+- Writes overlapping in time on one client are one operation; an Item
+  write that never settles keeps its operation open.
+- An edited field is compared by value: a source that left and returned
+  with the same value for that field isn't told apart.
+- The decision goes to the client whose operation introduced the source,
+  which is the GM's for inventory plans it executes.
+- Other resources on the sheet (Wounds, for one) are still named fields
+  of the submit-on-change form, so a stale view can resubmit an old value
+  with an unrelated edit. Only shield state was taken out of it in this
+  phase; the others are out of its scope.
 
 **Presentation.** The Dashboard's resource row gains an Energy Shields
 table only while a source protects the Actor: the primary's Integrity
-(editable) over its maximum with the Overshield beside it, never folded
+(editable, but not a field of the sheet's form: its own handler writes
+that one field, expecting the primary and the value shown) over its
+maximum with the Overshield beside it, never folded
 into it, then the primary's Delay and Recharge. Only Overshields reads
 "No primary", distinct from a depleted 0. Beside Mythic Characteristics
 the full table doesn't fit one line at the default width (measured), so
