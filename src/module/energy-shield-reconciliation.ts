@@ -1,6 +1,6 @@
 import type { EligibleShieldSource } from "./derivation/energy-shields.js";
 import { type ShieldDecision, type ShieldPlanningInput, type ShieldResolution, reconcileShields, shieldDecision } from "./energy-shield-lifecycle.js";
-import { type ShieldPlan, shieldTransitionPlan } from "./energy-shield-plan.js";
+import { type ShieldInputs, type ShieldPlan, shieldTransitionPlan } from "./energy-shield-plan.js";
 
 // ── Reconciling one Actor, with its decisions (pure orchestration) ──────
 //
@@ -17,14 +17,21 @@ import { type ShieldPlan, shieldTransitionPlan } from "./energy-shield-plan.js";
 //     it is never selected silently because its alternative disappeared.
 //   - Pools changed while a dialog is open are kept: plans write only what
 //     they change and expect only what they read.
-//   - A stale plan (the state changed before the executor's turn) is
-//     planned again from fresh state; an answer still applies to its
-//     unchanged decision, so the user isn't asked twice.
+//   - Each plan carries the derived inputs it was calculated from
+//     (eligibility and resolved figures), read with its planning input, so
+//     a change between the answer and the executor's turn makes it stale
+//     even if no pool changed.
+//   - A stale plan (the state or its inputs changed before the executor's
+//     turn) is planned again from fresh state; an answer still applies to
+//     its unchanged decision, so the user isn't asked twice.
 
 export type ReconcileDeps = {
   // The planning input as of now, with declined candidates removed from
   // `introduced`. Null when the Actor can't be reconciled any more.
   input(declined: ReadonlySet<string>): ShieldPlanningInput | null;
+  // The derived inputs as of now (basis "baseline"), read together with
+  // the planning input a plan is made from.
+  inputs(): ShieldInputs | null;
   // The figures the decision dialog compares for a source.
   figures(source: EligibleShieldSource): unknown;
   prompt(decision: ShieldDecision, input: ShieldPlanningInput, options: { changed: boolean }): Promise<ShieldResolution | null>;
@@ -91,7 +98,11 @@ export async function reconcileWithDecisions(deps: ReconcileDeps): Promise<Recon
         if (remaining) answers.set(decisionSignature(remaining, deps.figures), known);
       }
     }
-    const plan = shieldTransitionPlan("reconcile", planInput.state, reconcileShields(planInput, resolution));
+    // Read in the same synchronous step as planInput: nothing can change
+    // between them.
+    const inputs = deps.inputs();
+    if (!inputs) return "gone";
+    const plan = shieldTransitionPlan("reconcile", planInput.state, reconcileShields(planInput, resolution), inputs);
     if (!plan) return "unchanged";
     const result = await deps.submit(plan);
     if (result !== "stale") return result;

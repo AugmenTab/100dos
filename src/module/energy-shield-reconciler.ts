@@ -1,8 +1,6 @@
-import type { PcDerivation } from "./derivation/prepare-pc.js";
 import { type EligibleShieldSource, prospectivePrimaryStatistics } from "./derivation/energy-shields.js";
-import { derivationLabels } from "./derivation/labels.js";
-import { gameText } from "./derivation/foundry-adapter.js";
 import type { EnergyShieldsSource } from "./energy-shield.js";
+import { currentShieldInputs, shieldDerivationContext } from "./energy-shield-inputs.js";
 import {
   type ShieldDecision,
   type ShieldPlanningInput,
@@ -69,23 +67,19 @@ function storedState(actor: Actor): EnergyShieldsSource {
   return (actor.toObject().system as { energyShields: EnergyShieldsSource }).energyShields;
 }
 
-function derivationContext(derivation: PcDerivation) {
-  return { changes: derivation.collection.changes, scope: derivation.characteristics.scope, labels: derivationLabels(gameText()) };
-}
-
 // The planning input for the Actor as prepared now: `introduced` and
 // `reset` as recorded by its operations (minus declined candidates).
 export function shieldPlanningInput(actor: Actor, marks: Partial<ShieldMarks> = {}, declined: ReadonlySet<string> = new Set()): ShieldPlanningInput | null {
   const derivation = shieldActor(actor)?.derivation;
   if (!derivation) return null;
-  const context = derivationContext(derivation);
+  const context = shieldDerivationContext(derivation);
   const eligible = derivation.collection.energyShields;
   const isEligible = (id: string) => eligible.some((source) => source.itemId === id);
   return {
     state: storedState(actor),
     eligible,
-    introduced: new Set([...(marks.introduced ?? [])].filter((id) => isEligible(id) && !declined.has(id))),
-    reset: new Set(marks.reset ?? []),
+    introduced: new Set([...(marks.introduced?.keys() ?? [])].filter((id) => isEligible(id) && !declined.has(id))),
+    reset: new Set(marks.reset?.keys() ?? []),
     primaryMaximum: (source: EligibleShieldSource) => prospectivePrimaryStatistics(source, context).integrity.value,
   };
 }
@@ -120,8 +114,8 @@ async function reconcileActor(actor: Actor): Promise<void> {
   if (!isStoredActor(actor)) return;
   // The marks this reconciliation plans from: everything recorded until it
   // is about to submit (a dialog may wait a while; operations completed
-  // meanwhile are included), consumed only when its plan was applied or
-  // nothing needed changing.
+  // meanwhile are included), acknowledged (exactly those events) only when
+  // its plan was applied or nothing needed changing.
   let marks = shieldMarks(actor);
   const derivation = () => shieldActor(actor)?.derivation;
   const outcome = await reconcileWithDecisions({
@@ -129,10 +123,11 @@ async function reconcileActor(actor: Actor): Promise<void> {
       marks = shieldMarks(actor);
       return shieldPlanningInput(actor, marks, declined);
     },
+    inputs: () => currentShieldInputs(actor, "baseline"),
     figures: (source) => {
       const prepared = derivation();
       if (!prepared) return null;
-      const statistics = prospectivePrimaryStatistics(source, derivationContext(prepared));
+      const statistics = prospectivePrimaryStatistics(source, shieldDerivationContext(prepared));
       return [statistics.integrity.value, statistics.rechargeDelay.value, statistics.rechargeRate.value];
     },
     prompt: (decision, input, options) => prompt(actor, decision, input, options),
@@ -190,32 +185,39 @@ async function planAndSubmit(actor: Actor, plan: () => ShieldPlan | null | "conf
 // isn't zero returns to its resolved maximum with no remaining delay.
 // Participants and their figures are read when its turn comes, after
 // every pending reconciliation (a promotion or replacement included), so
-// a source is refilled to its final role's maximum. Nothing is selected,
+// a source is refilled to its final role's maximum; the plan carries them,
+// so if they changed before the executor's turn (a booster unequipped or
+// moved into a Container) it is planned again. Nothing is selected,
 // activated or authored.
 export function refreshEnergyShields(actor: Actor, itemIds?: readonly string[]): Promise<ShieldOperationResult> {
   return manualOperation(actor, () =>
     planAndSubmit(actor, () => {
       const stage = shieldActor(actor)?.derivation?.energyShields;
-      if (!stage) return null;
+      const inputs = currentShieldInputs(actor, "stage");
+      if (!stage || !inputs) return null;
       const participants = [...(stage.primary ? [stage.primary] : []), ...stage.overshields]
         .filter((source) => !itemIds || itemIds.includes(source.itemId))
         .map((source) => ({ itemId: source.itemId, maximum: source.maximum.value, rechargeRate: source.rechargeRate.value }));
       const before = storedState(actor);
-      return shieldTransitionPlan("refresh", before, refreshShields(before, participants));
+      return shieldTransitionPlan("refresh", before, refreshShields(before, participants), inputs);
     }),
   );
 }
 
 // An explicit choice of primary (an owned Item's sheet): a declined
 // exclusive source, or an Overshield promoted without replenishing it.
+// Bound to the eligibility it was planned from: a source deleted or made
+// ineligible before the executor's turn is planned again, and then is a
+// conflict.
 export function selectPrimaryEnergyShield(actor: Actor, itemId: string): Promise<ShieldOperationResult> {
   return manualOperation(actor, () =>
     planAndSubmit(actor, () => {
       const input = shieldPlanningInput(actor);
-      if (!input) return null;
+      const inputs = currentShieldInputs(actor, "baseline");
+      if (!input || !inputs) return null;
       if (input.state.primarySourceId === itemId) return null;
       const next = selectPrimaryShield(input, itemId);
-      return next ? shieldTransitionPlan("select", input.state, next) : "conflict";
+      return next ? shieldTransitionPlan("select", input.state, next, inputs) : "conflict";
     }),
   );
 }
@@ -236,13 +238,14 @@ export function manageEnergyShields(actor: Actor, request: ShieldManagementReque
   return manualOperation(actor, async () => {
     const { shownPrimary } = request;
     const input = shieldPlanningInput(actor);
-    if (!input) return "failed";
+    const inputs = currentShieldInputs(actor, "baseline");
+    if (!input || !inputs) return "failed";
     if (input.state.primarySourceId !== shownPrimary) return "conflict";
     let transition: ShieldPlan | null = null;
     if (request.primary !== null && request.primary !== shownPrimary) {
       const selected = selectPrimaryShield(input, request.primary);
       if (!selected) return "conflict";
-      transition = shieldTransitionPlan("select", input.state, selected);
+      transition = shieldTransitionPlan("select", input.state, selected, inputs);
     }
     const plan = shieldEditPlan(shownPrimary, request.edits, transition);
     if (plan === "invalid") return "invalid";

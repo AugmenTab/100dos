@@ -1326,7 +1326,13 @@ until a reconciliation consumes them: a source that left is marked reset
 is eligible again, so it returns at its baseline, and a returning primary
 is no longer the primary), one that arrived is marked introduced. So two
 awaited writes, however quick, are two transitions; writes that overlap
-in time on one client are one operation.
+in time on one client are one operation. Each mark carries an event
+number, increasing per Actor on the client, and a reconciliation
+acknowledges exactly the events it planned from: if the same source
+leaves or arrives again while that reconciliation's plan is in flight,
+the newer mark stays pending for the next one (so a declined exclusive
+source re-equipped meanwhile still gets its decision). The numbers are
+transient bookkeeping, not stored.
 
 **Lifecycle** (`energy-shield-lifecycle.ts`, pure planning;
 `energy-shield-reconciliation.ts`, the pure decision loop;
@@ -1360,8 +1366,11 @@ presented, marked as changed, or, if none is needed any more, the rules
 decide. Either way a candidate the user turned down (Cancel, or another
 chosen) stays declined, so a Cancel is never turned into selecting the
 newcomer because the old primary disappeared meanwhile. Pools changed
-while a dialog is open are kept. Marks are consumed only once a plan from
-them is applied or nothing needed changing.
+while a dialog is open are kept. Marks are acknowledged only once a plan
+from them is applied or nothing needed changing. A plan is bound to the
+derived inputs it was calculated from (below), so a change between the
+answer and the executor's turn makes it stale, and it is planned (and if
+need be asked) again.
 
 **Writes go through the inventory executor's authority**
 (`energy-shield-plan.ts`, pure; `energy-shield-commit.ts`). Every shield
@@ -1369,14 +1378,30 @@ write is a `ShieldPlan` made on the requesting client: per source, a whole
 state for a new participant or just the fields being changed, removals,
 the new primary if it changes, and the expectations it was planned from
 (the primary, the set of participating sources when roles or
-participation change, and each written source's prior value). It is
-submitted like an inventory plan (`requestExecution`): to the active GM by
-User query (by Actor UUID, so an unlinked token's Actor is found), with
-the requester's ownership checked, through the same per-Actor queue as
-inventory commits. The executor checks the expectations against the Actor
-as stored, writes one Actor update of exactly the planned fields (merging
-a partial edit into the source's current state), and reads it back; a
-stale plan is refused. Reconciliation and refresh plan again from fresh
+participation change, and each written source's prior value). A plan
+calculated from eligibility or resolved figures (reconciliation,
+selection, refresh) also carries a minimal semantic snapshot of those
+inputs (`ShieldInputs`, built by `energy-shield-inputs.ts`): the eligible
+sources and their stacking policies, and the figures it used, by basis:
+for reconciliation and selection every eligible source's prospective
+maximum as the primary and its grant's Integrity; for refresh every
+participant's resolved maximum and Rate in its role. Ordinary pool edits
+carry none and stay narrowly scoped. It is submitted like an inventory
+plan (`requestExecution`): to the active GM by User query (by Actor UUID,
+so an unlinked token's Actor is found), with the requester's ownership
+checked, through the same per-Actor queue as inventory commits. The
+executor checks the expectations against the Actor as stored, computes
+the same snapshot from the Actor as it has it prepared and compares it,
+checks the roles the plan leaves against current eligibility (a primary
+it sets must be eligible and able to be primary, a source it starts must
+be eligible and able to be an Overshield unless primary; for a plan with
+a snapshot, every participant), writes one Actor update of exactly the
+planned fields (merging a partial edit into the source's current state),
+and reads it back; a stale plan is refused. So a refresh queued behind
+an Item change that lowers only a maximum (a booster moved into a
+Container) is planned again at the new maximum, and a selection queued
+behind its candidate's deletion becomes a conflict instead of a primary
+with no Item. There is no revision counter and no full Actor snapshot. Reconciliation and refresh plan again from fresh
 state when refused; a manual edit reports a conflict instead, since the
 user acted on what they saw. Decisions are asked on the requesting client
 before submitting, so no executor queue ever waits on a dialog. The
@@ -1418,6 +1443,13 @@ resolves once this client's shield work on the Actor is done.
   write that never settles keeps its operation open.
 - An edited field is compared by value: a source that left and returned
   with the same value for that field isn't told apart.
+- Derived inputs are compared as the executor prepares the Actor; that
+  relies on every client deriving the same figures from the same data,
+  which preparation is designed to do. An Item write the executor hasn't
+  received yet when a plan's turn comes is not seen by the check.
+- Event numbers belong to one client's session: marks recorded on one
+  client aren't seen by another, and a reload drops unacknowledged ones
+  (as before).
 - The decision goes to the client whose operation introduced the source,
   which is the GM's for inventory plans it executes.
 - Other resources on the sheet (Wounds, for one) are still named fields

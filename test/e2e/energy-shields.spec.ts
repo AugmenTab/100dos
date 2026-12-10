@@ -157,6 +157,44 @@ test("shield state follows acquisition, replacement declined and accepted, Overs
     storedKeys: ["primarySourceId", "sources"],
     ringGrant: shield("overshieldOnly", 10, 0, 0),
   });
+
+  // 14. A transition recorded while a reconciliation's plan is in flight
+  // isn't acknowledged by it, even for a source that plan already saw: an
+  // exclusive source declined in the same operation that adds a stackable
+  // one; while that plan is held at the executor, it is unequipped and
+  // re-equipped. Once the plan lands, the newer introduction still asks.
+  await page.evaluate(() => {
+    const gate = window as unknown as Gate;
+    gate.__arrived = false;
+    const held = new Promise<void>((resolve) => (gate.__release = resolve));
+    game.dos100.energyShields.testing.setCommitBarrier(async () => {
+      gate.__arrived = true;
+      await held;
+    });
+  });
+  try {
+    const [extra, emitter] = await page.evaluate(async ({ actorId, grants }) => {
+      const actor = game.actors.get(actorId)!;
+      await actor.createEmbeddedDocuments("Item", [
+        { name: "Extra Harness", type: "gear", system: { equipped: true, energyShield: grants.extra } },
+        { name: "Emitter", type: "trait", system: { active: true, energyShield: grants.emitter } },
+      ]);
+      return [actor.items.getName("Extra Harness")!.id, actor.items.getName("Emitter")!.id];
+    }, { actorId, grants: { extra: shield("exclusive", 70, 2, 10), emitter: shield("stackable", 15, 1, 5) } });
+    await expect(dialog.locator(`tr[data-shield-source="${extra}"]`)).toBeVisible();
+    await dialog.locator('button[data-action="cancelDialog"]').click();
+    await expect(dialog).toHaveCount(0);
+    await page.waitForFunction(() => (window as unknown as Gate).__arrived === true);
+    await updateItem(extra!, { "system.equipped": false });
+    await updateItem(extra!, { "system.equipped": true });
+    await page.evaluate(() => (window as unknown as Gate).__release!());
+    await expect(dialog.locator(`tr[data-shield-source="${extra}"]`)).toBeVisible();
+    await dialog.locator('button[data-action="cancelDialog"]').click();
+    await settled(page, actorId);
+    expect(await stored(page, actorId)).toEqual({ primarySourceId: halo, sources: { [halo]: state(45), [ring]: state(10), [emitter!]: state(15) } });
+  } finally {
+    await page.evaluate(() => game.dos100.energyShields.testing.setCommitBarrier(null));
+  }
 });
 
 const booster = {
@@ -345,7 +383,7 @@ test("stale views never write shield state: the Dashboard form, its Integrity fi
 
 type Gate = { __arrived?: boolean; __release?: () => void; __queried?: number };
 
-test("two clients: concurrent switches leave one coherent primary, and a reconciliation and a manual edit racing a refresh don't undo it", async ({ foundryPage: gm, fixtureLane, browser }) => {
+test("two clients: concurrent switches leave one coherent primary, a reconciliation and a manual edit racing a refresh don't undo it, and queued plans whose inputs changed are planned again", async ({ foundryPage: gm, fixtureLane, browser }) => {
   test.setTimeout(120_000);
   await resetFixtures(gm, fixtureLane);
   const player = await openPlayerClient(browser, fixtureLane);
@@ -426,6 +464,52 @@ test("two clients: concurrent switches leave one coherent primary, and a reconci
     expect(await playerWork).toBe("conflict");
     const halo = await player.page.evaluate((actorId) => game.actors.get(actorId)!.items.getName("Halo")!.id, actorId);
     for (const page of [gm, player.page]) await expect.poll(() => read(page)).toEqual({ primarySourceId: ids.y, sources: { [ids.y]: state(60), [halo]: state(25) } });
+
+    // Holds the executor on a GM edit to Halo's delay (a pool the queued
+    // plan doesn't touch), so the Player's next plan waits behind it.
+    const holdBehindEdit = async (from: number, to: number) => {
+      await hold();
+      void gm.evaluate(({ actorId, y, halo, from, to }) =>
+        game.dos100.energyShields.manage(game.actors.get(actorId)!, { shownPrimary: y, primary: null, edits: [{ itemId: halo, field: "remainingDelay", from, to }] }),
+        { actorId, y: ids.y, halo, from, to });
+      await gm.waitForFunction(() => (window as unknown as Gate).__arrived === true);
+    };
+
+    // 3. A refresh queued behind an Item change that alters only a derived
+    // maximum: planned at 80 (60 + a booster's +20), the booster is
+    // deactivated before its turn. No pool or participant changed, but its
+    // inputs did: it's planned again and refills to 60 (and Halo's delay).
+    const boosterId = await gm.evaluate(async ({ actorId, booster, y }) => {
+      const actor = game.actors.get(actorId)!;
+      const [item] = await actor.createEmbeddedDocuments("Item", [booster]);
+      await game.dos100.energyShields.settled(actor);
+      await actor.update({ [`system.energyShields.sources.${y}.integrity`]: 10 });
+      return item!.id;
+    }, { actorId, booster, y: ids.y });
+    await player.page.waitForFunction(({ actorId, y }) => {
+      const stage = (game.actors.get(actorId) as unknown as { derivation?: { energyShields: { primary: { itemId: string; integrity: number; maximum: { value: number } } | null } } }).derivation?.energyShields.primary;
+      return stage?.itemId === y && stage.integrity === 10 && stage.maximum.value === 80;
+    }, { actorId, y: ids.y });
+    await holdBehindEdit(0, 1);
+    const queuedRefresh = player.page.evaluate((actorId) => (game.actors.get(actorId)! as unknown as { refreshEnergyShields(): Promise<string> }).refreshEnergyShields(), actorId);
+    await gm.waitForFunction(() => ((window as unknown as Gate).__queried ?? 0) >= 1);
+    await gm.evaluate(async ({ actorId, boosterId }) => { await game.actors.get(actorId)!.items.get(boosterId)!.update({ "system.active": false }); }, { actorId, boosterId });
+    await release();
+    expect(await queuedRefresh).toBe("applied");
+    for (const page of [gm, player.page]) await expect.poll(() => read(page)).toEqual({ primarySourceId: ids.y, sources: { [ids.y]: state(60), [halo]: state(25) } });
+
+    // 4. A selection queued behind the deletion of its candidate: X, an
+    // unselected exclusive source, is deleted before the selection's turn
+    // (which needed no pool to change). It's planned again and is a
+    // conflict; no nonexistent Item becomes the primary.
+    await holdBehindEdit(0, 1);
+    const queuedSelection = player.page.evaluate((actorId) => (game.actors.get(actorId)! as unknown as { selectPrimaryEnergyShield(id: string): Promise<string> }).selectPrimaryEnergyShield("shieldX000000001"), actorId);
+    await gm.waitForFunction(() => ((window as unknown as Gate).__queried ?? 0) >= 1);
+    await gm.evaluate(async ({ actorId, x }) => { await game.actors.get(actorId)!.items.get(x)!.delete(); }, { actorId, x: ids.x });
+    await release();
+    expect(await queuedSelection).toBe("conflict");
+    await gm.evaluate(async (actorId) => { await game.dos100.energyShields.settled(game.actors.get(actorId)!); }, actorId);
+    for (const page of [gm, player.page]) await expect.poll(() => read(page)).toEqual({ primarySourceId: ids.y, sources: { [ids.y]: state(60), [halo]: state(25, 1) } });
   } finally {
     await gm.evaluate(() => {
       game.dos100.energyShields.testing.setCommitBarrier(null);

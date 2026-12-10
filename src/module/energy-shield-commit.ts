@@ -1,5 +1,6 @@
 import type { EnergyShieldState, EnergyShieldsSource } from "./energy-shield.js";
-import { type ShieldPlan, applyShieldPlan, isShieldPlan, shieldPlanFailures } from "./energy-shield-plan.js";
+import { type ShieldPlan, applyShieldPlan, isShieldPlan, shieldInputFailures, shieldPlanFailures, shieldRoleFailures } from "./energy-shield-plan.js";
+import { currentShieldInputs, eligibleShieldStackings } from "./energy-shield-inputs.js";
 import { serialized } from "./inventory/commit.js";
 import { type PlanResult, planErr, planOk } from "./inventory/plan.js";
 
@@ -10,9 +11,11 @@ import { type PlanResult, planErr, planOk } from "./inventory/plan.js";
 // requester's ownership is checked, and each Actor's writes (shield and
 // inventory alike) run one at a time through the same per-Actor queue.
 // The executor only checks and writes: the plan's expectations against
-// the Actor as stored now, one Actor update of exactly the planned fields,
-// then a read-back. A single Actor update is atomic, so the outcome is
-// either applied or rejected (nothing written).
+// the Actor as stored and prepared now (its pools, and for a plan
+// calculated from them the eligible sources and resolved figures), the
+// roles the plan leaves against current eligibility, one Actor update of
+// exactly the planned fields, then a read-back. A single Actor update is
+// atomic, so the outcome is either applied or rejected (nothing written).
 
 export const SHIELD_COMMIT_QUERY = "dos100.commitShieldPlan";
 
@@ -31,8 +34,12 @@ export function commitShieldPlan(actor: Actor, plan: ShieldPlan): Promise<PlanRe
   return serialized(actor.id, async () => {
     const before = storedShields(actor);
     const failures = shieldPlanFailures(plan, before);
+    const { inputs } = plan.expect;
+    if (inputs) failures.push(...shieldInputFailures(inputs, currentShieldInputs(actor, inputs.basis)));
     if (failures.length > 0) return planErr("stale", failures.join("; "));
     const after = applyShieldPlan(plan, before);
+    const roles = shieldRoleFailures(plan, before, after, eligibleShieldStackings(actor) ?? {});
+    if (roles.length > 0) return planErr("stale", roles.join("; "));
     await barrier?.();
     // Each written source is written whole, merged from its current
     // state: only the planned fields differ from what is stored.

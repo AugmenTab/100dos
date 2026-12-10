@@ -184,7 +184,13 @@ The Dashboard's Integrity is no longer a field of the sheet's form, and
 the management dialog sends only edited fields, each checked against the
 value shown; a changed value is reported as a conflict and nothing is
 written. The executor's accepted alpha limits apply; the remaining ones
-are listed in docs/architecture.md, "Energy Shields".
+are listed in docs/architecture.md, "Energy Shields". After re-review,
+transition marks carry per-Actor event numbers, so acknowledging one
+reconciliation never swallows a later transition of the same source, and
+plans calculated from eligibility or resolved figures carry a snapshot of
+them that the executor checks at the plan's turn: a refresh queued behind
+a booster's removal refills to the new maximum, and a selection queued
+behind its candidate's deletion is a conflict.
 
 The short version: the **PC sheet and the Item editors are far along as
 authoring and record-keeping tools**, but **the system computes almost

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { EnergyShieldGrant, EnergyShieldsSource } from "./energy-shield.js";
 import type { EligibleShieldSource } from "./derivation/energy-shields.js";
 import type { ShieldDecision, ShieldResolution } from "./energy-shield-lifecycle.js";
-import { applyShieldPlan, shieldPlanFailures } from "./energy-shield-plan.js";
+import { type ShieldInputs, applyShieldPlan, shieldInputFailures, shieldPlanFailures } from "./energy-shield-plan.js";
 import { reconcileWithDecisions } from "./energy-shield-reconciliation.js";
 
 // The decision loop against a simulated Actor: the "world" (stored state,
@@ -27,10 +27,18 @@ type World = {
 
 type Prompted = { decision: ShieldDecision; changed: boolean };
 
+// The world's derived inputs, as the executor would compute them.
+const worldInputs = (world: World): ShieldInputs => ({
+  basis: "baseline",
+  eligible: Object.fromEntries(world.eligible.map((s) => [s.itemId, s.grant.stacking])),
+  figures: Object.fromEntries(world.eligible.map((s) => [s.itemId, [world.maxima[s.itemId] ?? 0, s.grant.integrity]])),
+});
+
 function run(world: World, answer: (prompt: Prompted, index: number) => ShieldResolution | null, options: { onSubmit?: (attempt: number) => void } = {}) {
   const prompts: Prompted[] = [];
   let submits = 0;
   const outcome = reconcileWithDecisions({
+    inputs: () => worldInputs(world),
     input: (declined) => ({
       state: structuredClone(world.state),
       eligible: world.eligible,
@@ -45,6 +53,7 @@ function run(world: World, answer: (prompt: Prompted, index: number) => ShieldRe
     submit: async (plan) => {
       options.onSubmit?.(submits++);
       if (shieldPlanFailures(plan, world.state).length > 0) return "stale";
+      if (shieldInputFailures(plan.expect.inputs!, worldInputs(world)).length > 0) return "stale";
       world.state = applyShieldPlan(plan, world.state);
       return "applied";
     },
@@ -142,5 +151,31 @@ describe("an answer applies only to the decision it answered", () => {
     expect(prompts).toHaveLength(1);
     expect(submits()).toBe(2);
     expect(world.state).toEqual({ primarySourceId: "x", sources: { o: state(4), x: state(60) } });
+  });
+
+  it("figures changed after the answer but before the executor's turn, with no pool changed: the plan is stale and the changed decision is asked again", async () => {
+    const world: World = { state: { primarySourceId: "p", sources: { p: state(30) } }, eligible: [source("p", "exclusive"), source("x", "exclusive")], introduced: new Set(["x"]), maxima: { p: 80, x: 60 } };
+    const { outcome, prompts, submits } = run(world, () => ({ primary: "x" }), {
+      onSubmit: (attempt) => {
+        // A Change raising x's maximum lands while the plan is queued.
+        if (attempt === 0) world.maxima = { p: 80, x: 90 };
+      },
+    });
+    expect(await outcome).toBe("applied");
+    expect(prompts.map((p) => p.changed)).toEqual([false, true]);
+    expect(submits()).toBe(2);
+    expect(world.state).toEqual({ primarySourceId: "x", sources: { x: state(90) } });
+  });
+
+  it("a candidate deleted after the answer but before the executor's turn is never selected", async () => {
+    const world: World = { state: { primarySourceId: "p", sources: { p: state(30) } }, eligible: [source("p", "exclusive"), source("x", "exclusive")], introduced: new Set(["x"]), maxima: { p: 80, x: 60 } };
+    const { outcome, prompts } = run(world, () => ({ primary: "x" }), {
+      onSubmit: (attempt) => {
+        if (attempt === 0) world.eligible = [source("p", "exclusive")];
+      },
+    });
+    expect(await outcome).toBe("unchanged");
+    expect(prompts).toHaveLength(1);
+    expect(world.state).toEqual({ primarySourceId: "p", sources: { p: state(30) } });
   });
 });

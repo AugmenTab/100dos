@@ -21,7 +21,11 @@ import type { PcDerivation } from "./derivation/prepare-pc.js";
 // Each operation's transitions are recorded losslessly, in order, until a
 // reconciliation consumes them: a source that left is marked reset (its
 // state is discarded even if it is eligible again by then, so it returns
-// at baseline), and one that arrived is marked introduced. Writes that
+// at baseline), and one that arrived is marked introduced. Every mark
+// carries the event number it was recorded at (increasing per Actor), and
+// a reconciliation acknowledges exactly the events it planned from: a
+// later transition of the same source, recorded while that plan was in
+// flight, stays pending for the next one. Writes that
 // overlap in time on one client are one operation; awaited writes, however
 // quick, are separate. Preparation and rendering never prompt or write.
 
@@ -29,12 +33,15 @@ type ShieldActor = Actor & { derivation?: PcDerivation };
 
 type Operation = { before: ReadonlySet<string>; pending: Promise<unknown>[]; done: Promise<void>; finish: () => void };
 
-export type ShieldMarks = { introduced: ReadonlySet<string>; reset: ReadonlySet<string> };
+// Per source, the event number of its latest unacknowledged mark.
+export type ShieldMarks = { introduced: ReadonlyMap<string, number>; reset: ReadonlyMap<string, number> };
 
 type Tracker = {
   open: Operation | null;
-  introduced: Set<string>;
-  reset: Set<string>;
+  introduced: Map<string, number>;
+  reset: Map<string, number>;
+  // The last event number given out (transient: this client's session).
+  event: number;
   // This client's shield work for the Actor (reconciliations and manual
   // operations), one at a time, in order.
   lane: Promise<void>;
@@ -61,7 +68,7 @@ export function eligibleShieldIds(actor: Actor): Set<string> {
 function tracker(actor: Actor): Tracker {
   let found = trackers.get(actor);
   if (!found) {
-    found = { open: null, introduced: new Set(), reset: new Set(), lane: Promise.resolve() };
+    found = { open: null, introduced: new Map(), reset: new Map(), event: 0, lane: Promise.resolve() };
     trackers.set(actor, found);
   }
   return found;
@@ -112,8 +119,8 @@ export function trackShieldCascade(owner: Actor | null | undefined, work: Promis
 function close(actor: ShieldActor, tracked: Tracker, operation: Operation): void {
   if (tracked.open === operation) tracked.open = null;
   const after = eligibleShieldIds(actor);
-  for (const id of operation.before) if (!after.has(id)) tracked.reset.add(id);
-  for (const id of after) if (!operation.before.has(id)) tracked.introduced.add(id);
+  for (const id of operation.before) if (!after.has(id)) tracked.reset.set(id, ++tracked.event);
+  for (const id of after) if (!operation.before.has(id)) tracked.introduced.set(id, ++tracked.event);
   operation.finish();
   onOperationEnd(actor);
 }
@@ -121,22 +128,23 @@ function close(actor: ShieldActor, tracked: Tracker, operation: Operation): void
 // A newly created Actor's sources, as if introduced by one operation.
 export function markShieldsIntroduced(actor: Actor, ids: Iterable<string>): void {
   const tracked = tracker(actor);
-  for (const id of ids) tracked.introduced.add(id);
+  for (const id of ids) tracked.introduced.set(id, ++tracked.event);
 }
 
-// The transitions recorded so far, not yet consumed.
+// The transitions recorded so far, not yet acknowledged: a snapshot.
 export function shieldMarks(actor: Actor): ShieldMarks {
   const tracked = tracker(actor);
-  return { introduced: new Set(tracked.introduced), reset: new Set(tracked.reset) };
+  return { introduced: new Map(tracked.introduced), reset: new Map(tracked.reset) };
 }
 
 // Called once a reconciliation planned from these marks has been applied
-// (or found nothing to change): only what it saw is consumed, so marks
-// recorded meanwhile wait for the next one.
+// (or found nothing to change): a mark is consumed only if it is still the
+// event the snapshot saw, so one recorded meanwhile (even for the same
+// source) waits for the next reconciliation.
 export function consumeShieldMarks(actor: Actor, marks: ShieldMarks): void {
   const tracked = tracker(actor);
-  for (const id of marks.introduced) tracked.introduced.delete(id);
-  for (const id of marks.reset) tracked.reset.delete(id);
+  for (const [id, event] of marks.introduced) if (tracked.introduced.get(id) === event) tracked.introduced.delete(id);
+  for (const [id, event] of marks.reset) if (tracked.reset.get(id) === event) tracked.reset.delete(id);
 }
 
 // Runs shield work in the Actor's lane, after everything queued before it.
