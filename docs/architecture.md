@@ -821,6 +821,8 @@ prepared shape sheets read.
 9. *Test targets*: Characteristic, Skill and Education targets, Education
    count.
 10. *Attacks*: the static part of each Attack Test.
+11. *Energy Shields*: each eligible source's role and figures, and the
+    Overshield and available totals (see "Energy Shields").
 
 **Collection.** `collectActorItems` walks the Item collection once
 (an instrumentation test counts it), then resolves relationships from what
@@ -841,7 +843,9 @@ it recorded. Its result (`ActorCollection`):
   spending anything; pinned Items stay shown either way;
 - Changes indexed by target and Conditional Notes by target, each with
   its owning Item id and source label, ordered by Item id then Change id,
-  so iteration order never matters.
+  so iteration order never matters;
+- `energyShields`: the Energy Shield grants of contributing Items, by
+  Item id.
 
 Contribution rules:
 - An abstract Item contributes when its own `active` is true; a Race or
@@ -1252,11 +1256,111 @@ need their own movement, armor and crew rules.
 `collection`, `containment`, `physical`, `xp`, `finances`,
 `conditionalNotes`, `composition`, `characteristics` (with the formula
 `scope` later stages extend), `resources`, `load`, `movement`,
-`damageResistance`, `tests`, `attacks`, `pendingTargets` and
-`diagnostics`, and
+`damageResistance`, `tests`, `attacks`, `energyShields`, `pendingTargets`
+and `diagnostics`, and
 grows with each later stage.
 Sheets, macros and future Tests read it instead of re-deriving or
 re-scanning Items.
+
+---
+
+## Energy Shields
+
+Energy Shields protecting the Actor (Mythic 7.0 CU1, p. 109). Shields
+belonging to an object (bubble shields, shield gauntlets) are a later
+phase, with physical shields.
+
+**The grant is the Item's; the state is the Actor's.** Every Item type with
+`BaseItemData` has an optional `energyShield` grant (`energy-shield.ts`):
+a stacking policy and the foundational Integrity, Recharge Delay
+(nonnegative whole numbers) and Recharge Rate (a signed whole number:
+negative decays, zero never recharges). It's edited as a whole in a
+dialog from the Item's Details tab, and never holds current Integrity.
+The PC stores `system.energyShields`: the primary's owned Item id
+(`primarySourceId`, or null) and, keyed by owned Item id, each
+contributing source's remaining `integrity` and `remainingDelay`.
+Equivalent Items are separate sources. Maxima, roles and totals are
+derived and never stored.
+
+**Stacking policy.** `exclusive`: only ever the primary. `stackable`: the
+primary, or an Overshield beside another primary. `overshieldOnly`: never
+the primary. An Actor has at most one primary; every contributing
+Overshield-capable source that isn't primary is an Overshield with its own
+pool and countdown. An exclusive source that isn't primary is unselected
+and keeps no state.
+
+**Eligibility** is the collection's contribution rules: an active abstract
+Item, an equipped, carried, unstored, undepleted physical Item, a child
+whose granting chain contributes. Nothing new.
+
+**Derivation** (stage 11, `derivation/energy-shields.ts`). The primary's
+figures are its grant as a Contribution, then the Actor's
+`energyShieldIntegrity`, `energyShieldDelay` and `energyShieldRechargeRate`
+Changes, applied once, to the primary only (Integrity and Delay floored at
+0). Overshields use their grants as authored. An unselected exclusive
+source shows its prospective figures as the primary. The stage reads
+stored state and never corrects it: a stale primary, a primary that can't
+be, a participant missing state, or state for a source that doesn't
+contribute are diagnosed and left out. A raised maximum never
+replenishes current Integrity. `overshield` sums the Overshields' pools
+(informational, not a pool); `available` adds the primary's Integrity.
+
+**Lifecycle** (`energy-shield-lifecycle.ts`, pure; `energy-shield-reconciler.ts`,
+the Foundry side). Shield state follows Item operations however they
+arrive. The Item lifecycle marks each owned write's start and end on the
+initiating client; the first write of a burst records which sources were
+eligible, and once no write is pending (a short quiet period, so
+cascades such as a parent's activation join in) the Actor is reconciled
+once against that baseline. What's newly eligible was introduced by the
+operation:
+- a single introduced exclusive source with no primary becomes primary;
+- one introduced while a primary exists asks Switch or Cancel, comparing
+  both as primaries after the Actor's shield Changes; Cancel keeps the
+  current primary and its state;
+- several candidates at once with no primary (introduced exclusive
+  sources and the best stackable one) ask which;
+- with no primary and no question, the stackable source with the highest
+  prospective maximum is promoted (ties: lower Item id). An exclusive
+  source is never chosen for the user; Overshield-only never.
+The plan keeps existing state through role changes (a promoted Overshield
+keeps its pool), starts new participants at their baselines (the primary
+at its resolved maximum, an Overshield at its grant's Integrity, no
+delay), and discards state of sources that stop contributing, so a
+returning source starts again at its baseline. It's written as one Actor
+update of only what changed (removed keys by `ForcedDeletion`), so a
+concurrent manual adjustment isn't overwritten. Reconciliations of one
+Actor run one at a time; a write that never completes is given up on.
+An Actor created already holding Items (creation data, compendium,
+duplicate) is reconciled once on creation: without state every eligible
+source is introduced; with state (a duplicate) it's kept. Preparation and
+rendering never prompt or write.
+
+**Operations** (`Dos100Actor`): `refreshEnergyShields(itemIds?)`, the
+manual refresh, returns every participating source (or those named) whose
+resolved Rate isn't zero to its resolved maximum with no delay, as one
+update, selecting and authoring nothing. `selectPrimaryEnergyShield(id)`
+makes any eligible source that can be primary the primary (a declined
+exclusive source at its baseline; a promoted Overshield keeps its state).
+
+**Presentation.** The Dashboard's resource row gains an Energy Shields
+table only while a source protects the Actor: the primary's Integrity
+(editable) over its maximum with the Overshield beside it, never folded
+into it, then the primary's Delay and Recharge. Only Overshields reads
+"No primary", distinct from a depleted 0. Beside Mythic Characteristics
+the full table doesn't fit one line at the default width (measured), so
+there it keeps Integrity only. The header carries the refresh and a
+source-management dialog (the primary choice, and each contributing
+source's Integrity and remaining delay); its tooltip lists every source's
+pool, delay and Rate. An owned Item's sheet shows its role and a "Use as
+primary" control. These write the Actor's state, never the grant.
+
+**Contract for Combat** (not implemented). Recharge is per round, after
+the delay, never past the maximum; 10 or more damage in a round resets the
+delay; a signed Rate decays. Each participating source is processed
+independently. Damage consumes Overshield before primary Integrity; the
+order among Overshields, Pierce and special damage are for Combat's
+design. The future Combat tab shows every source in full and reuses the
+refresh. No time processing exists yet.
 
 ---
 
