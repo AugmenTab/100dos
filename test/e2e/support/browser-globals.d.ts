@@ -129,6 +129,17 @@ interface E2EInventoryApi {
   };
 }
 
+// The system's Energy Shield API (game.dos100.energyShields).
+interface E2EEnergyShieldsApi {
+  // Resolves when this client's shield work on the Actor is done.
+  settled(actor: E2EActorDocument): Promise<void>;
+  manage(
+    actor: E2EActorDocument,
+    request: { shownPrimary: string | null; primary: string | null; edits: { itemId: string; field: "integrity" | "remainingDelay"; from: number; to: number }[] },
+  ): Promise<string>;
+  testing: { setCommitBarrier(barrier: (() => Promise<void>) | null): void };
+}
+
 // A collection an Item can live in, as the system addresses it.
 type E2ECollectionRef = { kind: "actor"; actor: E2EActorDocument } | { kind: "world" } | { kind: "pack"; pack: string };
 
@@ -155,7 +166,7 @@ declare const CompendiumCollection: {
 declare const game: {
   ready: boolean;
   system: { id: string };
-  dos100: { inventory: E2EInventoryApi; containers: E2EContainersApi };
+  dos100: { inventory: E2EInventoryApi; containers: E2EContainersApi; energyShields: E2EEnergyShieldsApi };
   packs: { get(id: string): E2ECompendium | undefined };
   user?: { id: string; isGM: boolean; name: string };
   users: E2EUserDocument[];

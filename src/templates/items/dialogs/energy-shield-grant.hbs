@@ -1,0 +1,28 @@
+<form class="dos100-foundation-form">
+  <div class="dos100-form-group">
+    <label for="{{sheetId}}-stacking">{{localize "DOS100.energyShield.stacking.label"}}</label>
+    <select id="{{sheetId}}-stacking" name="stacking">
+      {{#each stackingOptions}}
+        <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{localize this.labelKey}}</option>
+      {{/each}}
+    </select>
+  </div>
+  <p class="dos100-hint">{{localize "DOS100.energyShield.stacking.hint"}}</p>
+  <div class="dos100-form-group">
+    <label for="{{sheetId}}-integrity">{{localize "DOS100.energyShield.integrity"}}</label>
+    <input type="number" id="{{sheetId}}-integrity" name="integrity" value="{{grant.integrity}}" min="0" step="1" required />
+  </div>
+  <div class="dos100-form-group">
+    <label for="{{sheetId}}-recharge-delay">{{localize "DOS100.energyShield.rechargeDelay"}}</label>
+    <input type="number" id="{{sheetId}}-recharge-delay" name="rechargeDelay" value="{{grant.rechargeDelay}}" min="0" step="1" required />
+  </div>
+  <div class="dos100-form-group">
+    <label for="{{sheetId}}-recharge-rate">{{localize "DOS100.energyShield.rechargeRate"}}</label>
+    <input type="number" id="{{sheetId}}-recharge-rate" name="rechargeRate" value="{{grant.rechargeRate}}" step="1" required />
+  </div>
+  <p class="dos100-hint">{{localize "DOS100.energyShield.rechargeRateHint"}}</p>
+  <footer>
+    <button type="button" data-action="saveAndClose">{{localize "DOS100.foundation.save"}}</button>
+    <button type="button" data-action="cancelDialog">{{localize "DOS100.foundation.cancel"}}</button>
+  </footer>
+</form>

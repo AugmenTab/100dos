@@ -18,6 +18,12 @@ import { PHYSICAL_ITEM_TYPES, activationState } from "../../items/physical-item.
 import { physicalSidebarContext } from "./physical-sidebar-context.js";
 import { containmentGraph, isStored } from "../../items/containment.js";
 import { collectionItems, collectionRef } from "../../items/item-collection.js";
+import type { EnergyShieldGrant } from "../../energy-shield.js";
+import type { PcDerivation } from "../../derivation/prepare-pc.js";
+import { selectPrimaryEnergyShield } from "../../energy-shield-reconciler.js";
+import { reportShieldOperation } from "../energy-shield-notifications.js";
+import { type ShieldGrantRow, type ShieldItemStatus, shieldGrantRow, shieldItemStatus } from "../energy-shield-context.js";
+import { EnergyShieldGrantDialog } from "./energy-shield-grant-dialog.js";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ItemSheetV2 } = foundry.applications.sheets;
@@ -52,6 +58,9 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
       openLinkedItem: AbstractItemSheet.prototype._onOpenLinkedItem,
       deleteLinkedItem: AbstractItemSheet.prototype._onDeleteLinkedItem,
       editTags: AbstractItemSheet.prototype._onEditTags,
+      editEnergyShield: AbstractItemSheet.prototype._onEditEnergyShield,
+      deleteEnergyShield: AbstractItemSheet.prototype._onDeleteEnergyShield,
+      selectPrimaryEnergyShield: AbstractItemSheet.prototype._onSelectPrimaryEnergyShield,
     },
   };
 
@@ -98,6 +107,16 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
   // Panels for any primary tabs a type adds to TABS beyond the shared four.
   protected get _typeTabsPartial(): string | null {
     return null;
+  }
+
+  // The Item's Energy Shield grant, for every type that carries one, and
+  // on a PC's own Item how it stands there (from the prepared Actor).
+  private _energyShieldContext(): { grant: ShieldGrantRow | null; status: ShieldItemStatus | null } | null {
+    const system = this.item.system as { energyShield?: EnergyShieldGrant | null };
+    if (!("energyShield" in system)) return null;
+    const grant = shieldGrantRow(system.energyShield ?? null);
+    const stage = (this.item.actor as (Actor & { derivation?: PcDerivation }) | null)?.derivation?.energyShields;
+    return { grant, status: grant && stage ? shieldItemStatus(this.item.id, stage) : null };
   }
 
   private get _grants(): GrantData[] {
@@ -183,6 +202,7 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
       supplementItems: grantRows("supplement") ?? supplementIds.flatMap(id => { const r = toRow(id); return r ? [r] : []; }),
       resolvedChanges,
       resolvedConditionals,
+      energyShield: this._energyShieldContext(),
     };
   }
 
@@ -381,6 +401,23 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
     if (!id || !item.actor) return;
     const linked = item.actor.items.get(id) as Dos100Item | undefined;
     linked?.sheet?.render(true);
+  }
+
+  // Adds or edits the Energy Shield grant as a whole; the Actor's shield
+  // state follows the write (see energy-shield-reconciler.ts).
+  protected async _onEditEnergyShield(_event: PointerEvent, _target: HTMLElement): Promise<void> {
+    const current = (this.item.system as { energyShield: EnergyShieldGrant | null }).energyShield;
+    const grant = await EnergyShieldGrantDialog.prompt(current);
+    if (grant) await this.item.update({ "system.energyShield": grant });
+  }
+
+  protected async _onDeleteEnergyShield(_event: PointerEvent, _target: HTMLElement): Promise<void> {
+    await this.item.update({ "system.energyShield": null });
+  }
+
+  // Makes this owned Item's shield the Actor's primary.
+  protected async _onSelectPrimaryEnergyShield(_event: PointerEvent, _target: HTMLElement): Promise<void> {
+    if (this.item.actor) reportShieldOperation(await selectPrimaryEnergyShield(this.item.actor, this.item.id));
   }
 
   protected async _onEditTags(_event: PointerEvent, _target: HTMLElement): Promise<void> {

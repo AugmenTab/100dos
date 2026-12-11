@@ -97,6 +97,28 @@ export function registerHandlebarsHelpers(): void {
     return `<div class="dos100-tooltip">${tooltipHeader(dr.label, dr.value)}${body}</div>`;
   });
 
+  // The Energy Shield sources protecting the Actor, primary first: each
+  // one's role and its own pool (remaining Integrity against its maximum),
+  // then its own recharge countdown and Rate. Each source is independent,
+  // so nothing here is summed.
+  Handlebars.registerHelper("energyShieldsTooltipHtml", (sources: unknown) => {
+    const list = sources as { name: string; role: string; integrity: number | null; remainingDelay: number | null; maximum: { value: number }; rechargeDelay: { value: number }; rechargeRate: { value: number } }[];
+    const format = localizedNumberFormat();
+    const number = (value: number | null) => (value === null ? "—" : format.format(value));
+    const signed = (value: number) => (value > 0 ? `+${format.format(value)}` : format.format(value));
+    const body = list
+      .map(
+        (source) =>
+          tooltipHeader(`${source.name} (${game.i18n.localize(`DOS100.energyShield.role.${source.role}`)})`, `${number(source.integrity)} / ${number(source.maximum.value)}`) +
+          tooltipRows([
+            { label: game.i18n.localize("DOS100.energyShield.delay"), value: `${number(source.remainingDelay)} / ${number(source.rechargeDelay.value)}` },
+            { label: game.i18n.localize("DOS100.energyShield.recharge"), value: signed(source.rechargeRate.value) },
+          ]),
+      )
+      .join("");
+    return `<div class="dos100-tooltip">${body}</div>`;
+  });
+
   // The preparation's notices (derivation-notices.ts) under the same
   // tooltip header, as a bulleted list: they're sentences, not values.
   Handlebars.registerHelper("noticesTooltipHtml", (notices: unknown) => {

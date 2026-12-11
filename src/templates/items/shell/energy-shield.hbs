@@ -1,0 +1,50 @@
+{{!-- The Item's Energy Shield grant: none until added, then one row of
+     its stacking policy and figures. On a PC's own Item, how the shield
+     stands there, and a way to make it the primary. --}}
+<div class="dense-table-wrap" data-energy-shield-grant>
+  <table class="dense-table">
+    <caption class="eyebrow-label">{{localize "DOS100.energyShield.label"}}</caption>
+    <thead>
+      <tr>
+        <th scope="col" class="dense-table-flexible">{{localize "DOS100.energyShield.stacking.label"}}</th>
+        <th scope="col">{{localize "DOS100.energyShield.integrity"}}</th>
+        <th scope="col">{{localize "DOS100.energyShield.delay"}}</th>
+        <th scope="col">{{localize "DOS100.energyShield.recharge"}}</th>
+        {{#if energyShield.status}}<th scope="col">{{localize "DOS100.energyShield.role.label"}}</th>{{/if}}
+        <th scope="col">
+          {{#unless energyShield.grant}}
+            <button type="button" class="icon-button" data-action="editEnergyShield" aria-label="{{localize "DOS100.energyShield.grant.addTitle"}}">
+              <i class="fa-solid fa-plus" inert></i>
+            </button>
+          {{/unless}}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      {{#with energyShield.grant}}
+        <tr>
+          <td class="dense-table-flexible">{{localize this.stackingLabelKey}}</td>
+          <td>{{localizeNumber this.integrity}}</td>
+          <td>{{localizeNumber this.rechargeDelay}}</td>
+          <td>{{numberFormat this.rechargeRate sign=true}}</td>
+          {{#with ../energyShield.status}}
+            <td data-shield-role="{{this.role}}">
+              {{localize this.roleLabelKey}}{{#if (ne this.integrity null)}} ({{localizeNumber this.integrity}} / {{localizeNumber this.maximum}}){{/if}}
+            </td>
+          {{/with}}
+          <td>
+            {{#if ../energyShield.status.canSelect}}
+              <button type="button" class="icon-button" data-action="selectPrimaryEnergyShield" aria-label="{{localize "DOS100.energyShield.useAsPrimary"}}" data-tooltip="{{localize "DOS100.energyShield.useAsPrimary"}}"><i class="fa-solid fa-shield-halved" inert></i></button>
+            {{/if}}
+            <button type="button" class="icon-button" data-action="editEnergyShield" aria-label="{{localize "DOS100.energyShield.grant.editTitle"}}"><i class="fa-solid fa-pen-to-square" inert></i></button>
+            <button type="button" class="icon-button" data-action="deleteEnergyShield" aria-label="{{localize "DOS100.energyShield.grant.delete"}}"><i class="fa-solid fa-trash" inert></i></button>
+          </td>
+        </tr>
+      {{else}}
+        <tr>
+          <td colspan="5" class="dense-table-empty-state">{{localize "DOS100.energyShield.grant.empty"}}</td>
+        </tr>
+      {{/with}}
+    </tbody>
+  </table>
+</div>

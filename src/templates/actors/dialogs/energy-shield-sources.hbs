@@ -1,0 +1,90 @@
+{{!-- Every shield source available to the Actor. Primary: any source
+     that can be, chosen with a radio button. Integrity and Remaining
+     Delay: each contributing source's own state; an unselected exclusive
+     source keeps none. --}}
+<form class="dos100-foundation-form">
+  <div class="dense-table-wrap">
+    <table class="dense-table">
+      <thead>
+        <tr>
+          <th scope="col">{{localize "DOS100.energyShield.role.primary"}}</th>
+          <th scope="col" class="dense-table-flexible">{{localize "DOS100.energyShield.source"}}</th>
+          <th scope="col">{{localize "DOS100.energyShield.role.label"}}</th>
+          <th scope="col">{{localize "DOS100.energyShield.integrity"}}</th>
+          <th scope="col">{{localize "DOS100.energyShield.delay"}}</th>
+          <th scope="col">{{localize "DOS100.energyShield.recharge"}}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{#each rows}}
+          <tr data-shield-source="{{this.itemId}}" data-role="{{this.role}}">
+            <td>
+              {{#if this.canBePrimary}}
+                <input
+                  type="radio"
+                  name="primary"
+                  value="{{this.itemId}}"
+                  aria-label="{{localize "DOS100.energyShield.decision.useAsPrimary" name=this.name}}"
+                  {{#if (eq this.itemId ../primarySourceId)}}checked{{/if}}
+                />
+              {{/if}}
+            </td>
+            <td class="dense-table-flexible">
+              <span class="dense-table-name-inner">
+                <img class="dense-table-item-img" src="{{this.img}}" alt="" />
+                {{this.name}}
+              </span>
+            </td>
+            <td>{{localize this.roleLabelKey}}</td>
+            <td data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.energyShield.maximum") (localizeNumber this.maximum.value) this.maximum.contributions}}">
+              <span class="dos100-inline">
+                {{#if (eq this.integrity null)}}
+                  <span>—</span>
+                {{else}}
+                  <input
+                    type="number"
+                    class="dos100-uses-value"
+                    value="{{this.integrity}}"
+                    min="0"
+                    step="1"
+                    required
+                    data-shield-source="{{this.itemId}}"
+                    data-shield-state="integrity"
+                    aria-label="{{localize "DOS100.energyShield.sources.integrityFor" name=this.name}}"
+                  />
+                {{/if}}
+                <span>/ {{localizeNumber this.maximum.value}}</span>
+              </span>
+            </td>
+            <td data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.energyShield.rechargeDelay") (localizeNumber this.rechargeDelay.value) this.rechargeDelay.contributions}}">
+              <span class="dos100-inline">
+                {{#if (eq this.remainingDelay null)}}
+                  <span>—</span>
+                {{else}}
+                  <input
+                    type="number"
+                    class="dos100-uses-value"
+                    value="{{this.remainingDelay}}"
+                    min="0"
+                    step="1"
+                    required
+                    data-shield-source="{{this.itemId}}"
+                    data-shield-state="remainingDelay"
+                    aria-label="{{localize "DOS100.energyShield.sources.remainingDelayFor" name=this.name}}"
+                  />
+                {{/if}}
+                <span>/ {{localizeNumber this.rechargeDelay.value}}</span>
+              </span>
+            </td>
+            <td data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.energyShield.rechargeRate") (numberFormat this.rechargeRate.value sign=true) this.rechargeRate.contributions}}">{{numberFormat this.rechargeRate.value sign=true}}</td>
+          </tr>
+        {{/each}}
+      </tbody>
+    </table>
+  </div>
+  <p class="dos100-hint">{{localize "DOS100.energyShield.sources.hint"}}</p>
+  <footer>
+    <button type="button" data-action="saveAndClose">{{localize "DOS100.foundation.save"}}</button>
+    <button type="button" data-action="cancelDialog">{{localize "DOS100.foundation.cancel"}}</button>
+  </footer>
+</form>

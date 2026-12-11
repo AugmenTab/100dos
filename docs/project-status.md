@@ -151,6 +151,47 @@ future Energy Shields table. Other changes:
 - Active Effects lists only effectively active Effects.
 - Unavailable pinned Items read depleted and say why.
 
+**Update (2026-12-09, `phase-14`): Actor Energy Shields.** Any Item type
+with `BaseItemData` can grant an Energy Shield: a stacking policy
+(Exclusive, Stackable, Overshield Only), Integrity, Recharge Delay and a
+signed Recharge Rate, edited as a whole from its Details tab. The PC stores
+only which source is primary and each contributing source's remaining
+Integrity and countdown; maxima, roles and the Overshield total are derived
+(stage 11). The three shield Change targets apply to the primary only.
+Shield state follows every Item operation (acquisition, activation, equip,
+containment, grant chains, Race and Soldier Type selection, grant edits,
+deletion, exhaustion) and Actor creation: a competing exclusive shield asks
+Switch or Cancel, several candidates ask which, and losing the primary
+promotes the strongest Stackable source. The Dashboard's resource row
+shows Energy Shields only while protected (Integrity only beside Mythic),
+with a refresh and a source-management dialog; owned Item sheets offer
+"Use as primary". Round-by-round recharge, damage absorption and the
+Combat tab's full shield table wait for Combat. See docs/architecture.md,
+"Energy Shields".
+
+**Update (2026-12-10, `phase-14` review): shield state integrity.** Shield
+operations are now bounded by the Item writers themselves (a write and its
+cascades, awaited), not a quiet-period timer, and every departure is
+recorded, so a shield unequipped and re-equipped by two quick awaited
+writes returns at its baseline. Shield writes are plans with expectations,
+run by the inventory executor (the active GM) through its per-Actor queue;
+a stale plan is refused and planned again, so two clients switching the
+primary at once leave one coherent state. A decision answer applies only
+to the decision shown; if things changed while the dialog was open it is
+asked again, and a Cancel never turns into selecting the newcomer.
+Refresh runs after pending reconciliations, with final roles and maxima.
+The Dashboard's Integrity is no longer a field of the sheet's form, and
+the management dialog sends only edited fields, each checked against the
+value shown; a changed value is reported as a conflict and nothing is
+written. The executor's accepted alpha limits apply; the remaining ones
+are listed in docs/architecture.md, "Energy Shields". After re-review,
+transition marks carry per-Actor event numbers, so acknowledging one
+reconciliation never swallows a later transition of the same source, and
+plans calculated from eligibility or resolved figures carry a snapshot of
+them that the executor checks at the plan's turn: a refresh queued behind
+a booster's removal refills to the new maximum, and a selection queued
+behind its candidate's deletion is a conflict.
+
 The short version: the **PC sheet and the Item editors are far along as
 authoring and record-keeping tools**, but **the system computes almost
 nothing**. `Dos100Actor.prepareDerivedData()` still dispatches to three empty
@@ -457,8 +498,8 @@ sheet's own placeholders:
   - Miscellaneous (it already has an empty Inventory table). Equipment
     and Consumables are covered by Gear; Containers exist (Phase 05).
 - **Actor fields from the rules reference.** Characteristic Active and
-  Advanceable flags, Natural Armor, Hardpoints, Energy Shields, Size,
-  Support Points, Blood Sugar/Strain.
+  Advanceable flags, Natural Armor, Hardpoints, Size, Support Points,
+  Blood Sugar/Strain. (Energy Shields exist since Phase 14.)
 - **Luck spend and burn flows**, and fatigue penalties applied to tests.
 - **Default Skill seeding on new PCs.** Intentionally empty for now
   (`skill.ts` TODO).

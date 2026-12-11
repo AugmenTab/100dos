@@ -165,6 +165,72 @@ test("unavailable values read as a dash that says why: a Characteristic, Initiat
   await expect(mythic.locator("> div > div > span:last-child")).toHaveText(["+0", "—", "+2"]);
 });
 
+test("Energy Shields join the resource row only while a source protects: the primary's figures, the Overshield beside it, and no primary when only Overshields protect", async ({ page }) => {
+  const stat = (value: number, label: string) => ({ value, contributions: [{ label, value }] });
+  const primary = {
+    itemId: "armor", name: "Mjolnir Shield", img: "", role: "primary" as const, stacking: "exclusive" as const, integrity: 45,
+    maximum: stat(100, "Mjolnir Shield (Base)"), rechargeDelay: stat(2, "Mjolnir Shield (Base)"), remainingDelay: 1, rechargeRate: stat(-5, "Mjolnir Shield (Base)"),
+  };
+  const halo = {
+    itemId: "halo", name: "Halo", img: "", role: "overshield" as const, stacking: "stackable" as const, integrity: 20,
+    maximum: stat(25, "Halo (Base)"), rechargeDelay: stat(0, "Halo (Base)"), remainingDelay: 0, rechargeRate: stat(5, "Halo (Base)"),
+  };
+  const resources = page.locator(".pc-dashboard-resources");
+  const shields = page.getByRole("group", { name: "Energy Shields" });
+
+  await page.setContent(render(buildDashboardContext()));
+  await expect(shields).toHaveCount(0);
+  await expect(resources.locator("> .simple-stat-table")).toHaveCount(3);
+
+  await page.setContent(render(buildDashboardContext({
+    energyShields: {
+      primary: { itemId: "armor", name: primary.name, integrity: 45, maximum: primary.maximum, rechargeDelay: primary.rechargeDelay, remainingDelay: 1, rechargeRate: primary.rechargeRate },
+      overshield: { value: 20, max: 25 },
+      sources: [primary, halo],
+    },
+  })));
+  await expect(resources.locator("> .simple-stat-table")).toHaveCount(4);
+  // Not a named form field (the sheet's form would resubmit a stale
+  // value); it carries the source and the value shown for its handler.
+  const integrity = shields.locator("input[data-shield-integrity]");
+  await expect(integrity).toHaveValue("45");
+  await expect(integrity).toHaveAttribute("data-shield-integrity", "armor");
+  await expect(integrity).toHaveAttribute("data-shown", "45");
+  await expect(integrity).not.toHaveAttribute("name", /./);
+  await expect(shields.getByRole("spinbutton", { name: "Mjolnir Shield Integrity" })).toBeVisible();
+  await expect(shields.locator("[data-overshield]")).toHaveText("(+20)");
+  await expect(shields.locator("[data-overshield]")).toHaveAttribute("data-tooltip", /20 \/ 25/);
+  await expect(shields).toContainText("1 / 2");
+  await expect(shields).toContainText("-5");
+  await expect(shields.getByRole("button", { name: "Refresh Energy Shields" })).toHaveAttribute("data-action", "refreshEnergyShields");
+  await expect(shields.getByRole("button", { name: "Manage Energy Shields" })).toHaveAttribute("data-action", "manageEnergyShields");
+  const header = await shields.locator("h3 [data-tooltip-html]").getAttribute("data-tooltip-html");
+  for (const text of ["Mjolnir Shield (Primary)", "45 / 100", "1 / 2", "-5", "Halo (Overshield)", "20 / 25", "0 / 0", "+5"]) expect(header).toContain(text);
+  const maxTooltip = await shields.locator("span[data-tooltip-html]", { hasText: "100" }).first().getAttribute("data-tooltip-html");
+  expect(maxTooltip).toContain("Mjolnir Shield (Base)");
+  await expect(shields.locator(".eyebrow-label")).toHaveText(["Integrity", "Delay", "Recharge"]);
+
+  // Beside Mythic there's room for Integrity only; the header tooltip
+  // still carries each source's delay and Rate.
+  await page.setContent(render(buildDashboardContext({
+    actor: { system: { mythicCharacteristics: { str: { value: 2, contributions: [] } } } },
+    energyShields: {
+      primary: { itemId: "armor", name: primary.name, integrity: 45, maximum: primary.maximum, rechargeDelay: primary.rechargeDelay, remainingDelay: 1, rechargeRate: primary.rechargeRate },
+      overshield: null,
+      sources: [primary],
+    },
+  } as Parameters<typeof buildDashboardContext>[0])));
+  await expect(resources.locator("> .simple-stat-table")).toHaveCount(5);
+  await expect(shields.locator(".eyebrow-label")).toHaveText(["Integrity"]);
+  await expect(shields.locator("[data-overshield]")).toHaveCount(0);
+  expect(await shields.locator("h3 [data-tooltip-html]").getAttribute("data-tooltip-html")).toContain("1 / 2");
+
+  await page.setContent(render(buildDashboardContext({ energyShields: { primary: null, overshield: { value: 20, max: 25 }, sources: [halo] } })));
+  await expect(shields.locator("[data-no-primary-shield]")).toHaveText("No primary");
+  await expect(shields.locator("input")).toHaveCount(0);
+  await expect(shields.locator("[data-overshield]")).toHaveText("(+20)");
+});
+
 test("land Movement shows decimal speeds, and ordinary swimming as prepared Half / Full with their own tooltips, unavailable as a dash", async ({ page }) => {
   const speed = (value: number | null, label = "") => ({ value, contributions: label ? [{ label, value: value ?? 0 }] : [] });
   const movement = (swimHalf: number | null, swimFull: number | null) => ({

@@ -151,8 +151,8 @@
     </section>
 
     {{!-- Each resource is one stat table and the row shares its width among
-         whichever are present, so a conditional one (Mythic now, Energy
-         Shields later) joins or leaves without leaving a gap. --}}
+         whichever are present, so a conditional one (Mythic, Energy
+         Shields) joins or leaves without leaving a gap. --}}
     <section class="pc-dashboard-resources" aria-label="{{localize "DOS100.resource.label"}}">
       {{#if hasMythicCharacteristics}}
         <div class="simple-stat-table" role="group" aria-label="{{localize "DOS100.mythicCharacteristic.label"}}">
@@ -249,6 +249,85 @@
           </div>
         </div>
       </div>
+
+      {{!-- Only while a shield source protects the Actor. Integrity is the
+           primary's, with the Overshield beside it, never folded into its
+           maximum; Delay and Recharge are the primary's alone. The header
+           tooltip lists every source's own pool, delay and Rate. --}}
+      {{#if energyShields}}
+        <div class="simple-stat-table" role="group" aria-label="{{localize "DOS100.energyShield.label"}}" data-energy-shields>
+          <h3 class="stat-table-header-control">
+            <span aria-hidden="true" data-tooltip-html="{{energyShieldsTooltipHtml energyShields.sources}}">{{localize "DOS100.energyShield.label"}}</span>
+            <span>
+              <button
+                type="button"
+                class="icon-button"
+                data-action="manageEnergyShields"
+                aria-label="{{localize "DOS100.energyShield.sources.title"}}"
+                data-tooltip="{{localize "DOS100.energyShield.sources.title"}}"
+              ><i class="fa-solid fa-sliders" inert></i></button>
+              <button
+                type="button"
+                class="icon-button"
+                data-action="refreshEnergyShields"
+                aria-label="{{localize "DOS100.energyShield.refresh"}}"
+                data-tooltip="{{localize "DOS100.energyShield.refreshHint"}}"
+              ><i class="fa-solid fa-rotate-right" inert></i></button>
+            </span>
+          </h3>
+          <div>
+            <div>
+              <span class="eyebrow-label">{{localize "DOS100.energyShield.integrity"}}</span>
+              <span>
+                {{#if energyShields.primary}}
+                  {{!-- Not a named form field: the sheet's submit-on-change
+                       form would resubmit a stale value with any other
+                       edit. Its own handler writes this one field,
+                       expecting the primary and the value shown. --}}
+                  <input
+                    type="number"
+                    class="dos100-uses-value"
+                    data-shield-integrity="{{energyShields.primary.itemId}}"
+                    data-shown="{{energyShields.primary.integrity}}"
+                    value="{{energyShields.primary.integrity}}"
+                    min="0"
+                    step="1"
+                    aria-label="{{localize "DOS100.energyShield.primaryIntegrityFor" name=energyShields.primary.name}}"
+                  />
+                  <span>/</span>
+                  <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.energyShield.maximum") (localizeNumber energyShields.primary.maximum.value) energyShields.primary.maximum.contributions}}">{{localizeNumber energyShields.primary.maximum.value}}</span>
+                {{else}}
+                  <span data-no-primary-shield data-tooltip="{{localize "DOS100.energyShield.noPrimaryHint"}}">{{localize "DOS100.energyShield.noPrimary"}}</span>
+                {{/if}}
+                {{#if energyShields.overshield}}
+                  <span data-overshield data-tooltip="{{localize "DOS100.energyShield.overshieldHint" value=(localizeNumber energyShields.overshield.value) max=(localizeNumber energyShields.overshield.max)}}">({{numberFormat energyShields.overshield.value sign=true}})</span>
+                {{/if}}
+              </span>
+            </div>
+            {{!-- With Mythic in the row, Delay and Recharge don't fit one
+                 line at the default width (measured): the header tooltip
+                 carries them, and the Combat tab will show them in full. --}}
+            {{#unless hasMythicCharacteristics}}
+              <div>
+                <span class="eyebrow-label">{{localize "DOS100.energyShield.delay"}}</span>
+                {{#if energyShields.primary}}
+                  <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.energyShield.rechargeDelay") (localizeNumber energyShields.primary.rechargeDelay.value) energyShields.primary.rechargeDelay.contributions}}">{{localizeNumber energyShields.primary.remainingDelay}} / {{localizeNumber energyShields.primary.rechargeDelay.value}}</span>
+                {{else}}
+                  <span>—</span>
+                {{/if}}
+              </div>
+              <div>
+                <span class="eyebrow-label">{{localize "DOS100.energyShield.recharge"}}</span>
+                {{#if energyShields.primary}}
+                  <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.energyShield.rechargeRate") (numberFormat energyShields.primary.rechargeRate.value sign=true) energyShields.primary.rechargeRate.contributions}}">{{numberFormat energyShields.primary.rechargeRate.value sign=true}}</span>
+                {{else}}
+                  <span>—</span>
+                {{/if}}
+              </div>
+            {{/unless}}
+          </div>
+        </div>
+      {{/if}}
     </section>
 
     {{!-- Damage Resistance isn't on the Dashboard: three damage types for

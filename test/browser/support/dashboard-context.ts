@@ -11,6 +11,7 @@ import { type CharacteristicId, type Characteristic } from "../../../src/module/
 import { type Contribution } from "../../../src/module/contribution.js";
 import { type QuickUseRow } from "../../../src/module/sheets/actors/quick-use-context.js";
 import { type DeepPartial } from "./deep-partial.js";
+import { type ShieldDashboard } from "../../../src/module/sheets/energy-shield-context.js";
 
 type ValueWithContributions = { value: number; contributions?: Contribution[] };
 
@@ -79,6 +80,8 @@ export type DashboardContextOverrides = {
   activeEffects?: unknown[];
   derivationNotices?: string[];
   movementModeOptions?: { value: string; label: string }[];
+  // As shieldDashboard shapes it; absent while nothing protects the Actor.
+  energyShields?: ShieldDashboard | null;
 };
 
 export function buildDashboardContext(overrides: DashboardContextOverrides = {}) {
@@ -127,5 +130,6 @@ export function buildDashboardContext(overrides: DashboardContextOverrides = {})
     activeStatuses,
     activeEffects,
     derivationNotices: overrides.derivationNotices ?? [],
+    energyShields: overrides.energyShields ?? null,
   };
 }

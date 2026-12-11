@@ -18,6 +18,7 @@ import { magazineJointErrors, type MagazineData } from "../items/magazine.js";
 import { reloadTimeErrors } from "../items/reload-time.js";
 import { hasGrantRelationships, independentItemCopy, isReciprocalGrant, ownedGrantIds } from "../items/grant-relationships.js";
 import { storageTypeChangeError, type AmmunitionStorage } from "../items/storage.js";
+import { trackShieldCascade, withShieldOperation } from "../energy-shield-operations.js";
 import {
   type WeaponAmmunition,
   installedMagazineId,
@@ -66,6 +67,22 @@ function isFreshDuplicate(document: Item, identifier: string): boolean {
 }
 
 export class Dos100Item extends Item {
+  // Every write to an Actor's Items (Document#update, #delete, the
+  // embedded-document helpers, Item.create) goes through these, so each is
+  // (part of) one bounded Energy Shield operation on this client; see
+  // energy-shield-operations.ts. The cascades its hooks start join it.
+  static override createDocuments(data: object[] = [], operation: Parameters<typeof Item.createDocuments>[1] = {}): Promise<Item[]> {
+    return withShieldOperation(operation?.parent, () => super.createDocuments(data, operation));
+  }
+
+  static override updateDocuments(updates: object[] = [], operation: Parameters<typeof Item.updateDocuments>[1] = {}): Promise<Item[]> {
+    return withShieldOperation(operation?.parent, () => super.updateDocuments(updates, operation));
+  }
+
+  static override deleteDocuments(ids: string[] = [], operation: Parameters<typeof Item.deleteDocuments>[1] = {}): Promise<Item[]> {
+    return withShieldOperation(operation?.parent, () => super.deleteDocuments(ids, operation));
+  }
+
   // Joint validation that needs more than one field. Foundry runs this on
   // creation and, through the client's dry-run update, on every update —
   // unlike a TypeDataModel's own validateJoint, which updates skip.
@@ -234,11 +251,11 @@ export class Dos100Item extends Item {
   protected override _onCreate(data: object, options: object, userId: string): void {
     super._onCreate(data, options, userId);
     if (game.user?.id !== userId || !this.actor) return;
+    // The cascades belong to this creation's Energy Shield operation.
     this._enforceExclusiveActivation();
-    if (this.type === "weapon") void this._reconcileMagazineLink();
+    if (this.type === "weapon") trackShieldCascade(this.actor, this._reconcileMagazineLink());
     const grants = (this.system as { grants?: GrantData[] }).grants;
-    if (!grants?.length) return;
-    void this._createGrants(grants);
+    if (grants?.length) trackShieldCascade(this.actor, this._createGrants(grants));
   }
 
   // A Weapon arriving on an Actor (acquired, duplicated, transferred) gets
@@ -390,10 +407,14 @@ export class Dos100Item extends Item {
   protected override _onUpdate(data: object, options: object, userId: string): void {
     super._onUpdate(data, options, userId);
     if (game.user?.id !== userId || !this.actor) return;
-    // Children follow their parent's activation: `active` for an abstract
-    // Item, `equipped` for a physical one.
+    this._propagateActivation(data);
+  }
+
+  // Children follow their parent's activation: `active` for an abstract
+  // Item, `equipped` for a physical one.
+  private _propagateActivation(data: object): void {
     const path = activationPath(this.type);
-    if (!foundry.utils.hasProperty(data, path)) return;
+    if (!this.actor || !foundry.utils.hasProperty(data, path)) return;
     this._enforceExclusiveActivation();
     // Only children that name this Item as their parent follow it.
     const childIds = this.ownedGrantIds("childItemIds");
@@ -404,7 +425,7 @@ export class Dos100Item extends Item {
       const item = this.actor!.items.get(id);
       return item && ABSTRACT_ITEM_TYPES.has(item.type) ? [{ _id: item.id, "system.active": active }] : [];
     });
-    if (targets.length) void this.actor.updateEmbeddedDocuments("Item", targets);
+    if (targets.length) trackShieldCascade(this.actor, this.actor.updateEmbeddedDocuments("Item", targets));
   }
 
   protected override _onDelete(options: object, userId: string): void {
@@ -420,11 +441,12 @@ export class Dos100Item extends Item {
         if (ammunition.type === "internal" && magazineId && actor.items.get(magazineId)) deletions.push(magazineId);
       }
       const existing = deletions.filter((id) => actor.items.get(id));
-      if (existing.length) void actor.deleteEmbeddedDocuments("Item", existing, { [DELETE_INTERNAL_MAGAZINE]: true });
+      if (existing.length) trackShieldCascade(actor, actor.deleteEmbeddedDocuments("Item", existing, { [DELETE_INTERNAL_MAGAZINE]: true }));
       // A deleted detachable Magazine leaves no dangling installation link.
       if (this.type === "magazine") {
         const holder = weaponHolding(this._siblingWeapons(), this.id);
-        if (holder) void (actor.items.get(holder.id) as Item | undefined)?.update({ "system.ammunition.magazineId": null });
+        const unlink = holder ? (actor.items.get(holder.id) as Item | undefined)?.update({ "system.ammunition.magazineId": null }) : undefined;
+        if (unlink) trackShieldCascade(actor, unlink);
       }
     }
     super._onDelete(options, userId);
@@ -460,7 +482,7 @@ export class Dos100Item extends Item {
       active: (item.system as { active?: boolean }).active === true,
     }));
     const updates = exclusiveActivationUpdates(candidates, this.type, this.id);
-    if (updates.length) void this.actor.updateEmbeddedDocuments("Item", updates);
+    if (updates.length) trackShieldCascade(this.actor, this.actor.updateEmbeddedDocuments("Item", updates));
   }
 
   private async _createGrants(grants: GrantData[]): Promise<void> {

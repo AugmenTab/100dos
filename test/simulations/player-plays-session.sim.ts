@@ -10,10 +10,11 @@ test("a player plays through a combat encounter", async ({ table }) => {
   const hero = table.name("Kara Voss");
   const strike = table.name("Power Strike");
 
-  await table.givenCharacter("a built character with a pinned once-per-encounter attack", {
+  await table.givenCharacter("a built character with a pinned once-per-encounter attack and an Energy Shield", {
     name: hero,
     system: { wounds: { value: 20, max: 20 } },
     items: [
+      { name: table.name("Shield Harness"), type: "gear", system: { equipped: true, energyShield: { stacking: "exclusive", integrity: 60, rechargeDelay: 2, rechargeRate: 10 } } },
       {
         name: strike,
         type: "ability",
@@ -61,6 +62,21 @@ test("a player plays through a combat encounter", async ({ table }) => {
     expect(await strikeUses()).toBe(0);
   });
 
+  const shieldIntegrity = async (): Promise<number | undefined> => {
+    const shields = (await table.actor(hero)).system.energyShields as { primarySourceId: string | null; sources: Record<string, { integrity: number }> };
+    return shields.primarySourceId ? shields.sources[shields.primarySourceId]?.integrity : undefined;
+  };
+
+  await table.beat("the Energy Shield takes the first hits: lower its Integrity on the Dashboard", async () => {
+    const shields = pc.root.getByRole("group", { name: "Energy Shields" });
+    await expect(shields).toContainText("/ 60");
+    const integrity = shields.getByRole("spinbutton", { name: `${table.name("Shield Harness")} Integrity` });
+    await expect(integrity).toHaveValue("60");
+    await integrity.fill("0");
+    await integrity.press("Tab");
+    await expect.poll(shieldIntegrity).toBe(0);
+  });
+
   await table.beat("take 8 damage by lowering Wounds", async () => {
     await pc.enter("system.wounds.value", "12");
     await expect.poll(async () => (await table.actor(hero)).system.wounds).toMatchObject({ value: 12 });
@@ -98,6 +114,15 @@ test("a player plays through a combat encounter", async ({ table }) => {
       { hero, systemId: SYSTEM_ID, lane: table.lane },
     );
     await expect.poll(strikeUses).toBe(1);
+  });
+
+  await table.pending("let the shield recharge round by round", "no combat-round processing exists");
+
+  await table.beat("refresh the Energy Shield from the Dashboard after the fight", async () => {
+    await pc.tab("dashboard");
+    await pc.root.getByRole("button", { name: "Refresh Energy Shields" }).click();
+    await expect.poll(shieldIntegrity).toBe(60);
+    await expect(pc.root.getByRole("group", { name: "Energy Shields" }).getByRole("spinbutton")).toHaveValue("60");
   });
 
   await table.pending("make a Skill test", "Skill roll buttons are inert");

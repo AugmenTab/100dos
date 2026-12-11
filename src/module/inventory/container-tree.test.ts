@@ -138,6 +138,14 @@ describe("treeCopyMismatches", () => {
     landed.delete(idOf("mag"));
     expect(treeCopyMismatches(plan, (id) => landed.get(id))).toHaveLength(3);
   });
+
+  it("accepts the Magazine an internal Weapon copied without one instantiates for itself", () => {
+    const plan = ok(planTreeCopy([weaponHolding("shotgun", null, "internal")], "shotgun", options()));
+    const landed = new Map(plan.creates.map((c) => [c._id, JSON.parse(JSON.stringify(c.data)) as Record<string, unknown>]));
+    const id = plan.creates[0]!._id;
+    (landed.get(id)!["system"] as Record<string, unknown>)["ammunition"] = { type: "internal", magazineId: "instantiated" };
+    expect(treeCopyMismatches(plan, (key) => landed.get(key))).toEqual([]);
+  });
 });
 
 describe("planDeleteContents", () => {

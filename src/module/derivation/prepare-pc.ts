@@ -17,6 +17,7 @@ import { MOVEMENT_STAGE_TARGETS, type PreparedMovement, type Speed, prepareMovem
 import { DR_STAGE_TARGETS, type DrStage, prepareDamageResistance } from "./damage-resistance.js";
 import { SKILL_STAGE_TARGETS, type SkillStage, prepareSkills } from "./skills.js";
 import { ATTACK_STAGE_TARGETS, type PreparedAttack, prepareAttacks } from "./attacks.js";
+import { ENERGY_SHIELD_STAGE_TARGETS, type EnergyShieldStage, prepareEnergyShields } from "./energy-shields.js";
 
 // ── PC preparation ──────────────────────────────────────────────────────
 //
@@ -40,6 +41,8 @@ import { ATTACK_STAGE_TARGETS, type PreparedAttack, prepareAttacks } from "./att
 //   9. tests        — Characteristic, Skill and Education Test targets,
 //                     and the Education count (skills.ts)
 //  10. attacks      — the static part of each Attack Test (attacks.ts)
+//  11. energy shields — each eligible source's role, figures and state,
+//                     and the totals (energy-shields.ts)
 //
 // Change targets no stage consumes yet are listed in `pendingTargets`:
 // collected and kept, never silently dropped, until their stage exists.
@@ -70,6 +73,7 @@ export type PcDerivation = {
   damageResistance: DrStage;
   tests: SkillStage;
   attacks: PreparedAttack[];
+  energyShields: EnergyShieldStage;
   pendingTargets: string[];
   diagnostics: Diagnostics;
 };
@@ -103,6 +107,7 @@ export function publishPc(system: PcSystem, derivation: PcDerivation): void {
   };
   publishMovement(system.movement, derivation.movement);
   system.dr = derivation.damageResistance.locations;
+  Object.assign(system.energyShields, derivation.energyShields);
   system.conditionalNotes = derivation.conditionalNotes;
   for (const id of CHARACTERISTIC_IDS) Object.assign(system.characteristics[id], derivation.characteristics.characteristics[id]);
   system.mythicCharacteristics = derivation.characteristics.mythic;
@@ -151,6 +156,7 @@ const CONSUMED_TARGETS: ReadonlySet<string> = new Set([
   ...DR_STAGE_TARGETS,
   ...SKILL_STAGE_TARGETS,
   ...ATTACK_STAGE_TARGETS,
+  ...ENERGY_SHIELD_STAGE_TARGETS,
 ]);
 
 // Dynamic targets a stage consumes whole: a location or Skill that exists
@@ -211,12 +217,16 @@ export function preparePc(input: PcDerivationInput): PcDerivation {
 
   // 10. Attacks.
   const attacks = prepareAttacks(collection, characteristics, tests, labels, diagnostics);
+
+  // 11. Energy Shields.
+  const energyShields = prepareEnergyShields(collection.energyShields, input.source.energyShields, { changes: collection.changes, scope: characteristics.scope, labels, diagnostics });
   const pendingTargets = [...collection.changes.keys()].filter((target) => !consumed(target)).sort();
 
   return {
     damageResistance,
     tests,
     attacks,
+    energyShields,
     composition,
     characteristics,
     resources,

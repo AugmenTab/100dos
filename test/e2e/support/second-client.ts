@@ -8,7 +8,7 @@ const BASE_URL = process.env.PLAYWRIGHT_BASE_URL ?? "http://foundry-test:30000";
 /**
  * A second Foundry client in the same test, joined as the lane's Player
  * User — for behavior that only exists between two clients (concurrent
- * inventory operations). It costs a full client boot, so use it only
+ * inventory or Energy Shield operations). It costs a full client boot, so use it only
  * where a second client is the point of the test, and close it after.
  */
 export async function openPlayerClient(browser: Browser, lane: number): Promise<{ page: Page; userId: string; close(): Promise<void> }> {

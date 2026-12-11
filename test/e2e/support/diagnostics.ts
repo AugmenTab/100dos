@@ -72,9 +72,17 @@ export const test = base.extend<{ diagnostics: void }>({
         });
       }
 
-      const systemConsoleErrors = consoleErrors.filter((e) =>
-        /100DOS/i.test(e.text),
-      );
+      // 100DOS-originated: its message names 100DOS (the system's own
+      // "100DOS | …" logs), or the frame that threw it is the system's.
+      // Not merely any frame: every write to an Actor's Items passes
+      // through the system's Item writers, so a Foundry error a test
+      // provokes on purpose (a refused update it catches) has a system
+      // frame further down its stack.
+      const systemConsoleErrors = consoleErrors.filter((e) => {
+        const lines = e.text.split("\n");
+        const thrower = lines.find((line) => line.trim().startsWith("at ")) ?? "";
+        return /100DOS/i.test(lines[0] ?? "") || /\/systems\/100dos\//.test(thrower);
+      });
 
       expect(
         pageErrors,

@@ -150,6 +150,7 @@ declare class Actor {
   toObject(): Record<string, unknown>;
   updateSource(changes: Record<string, unknown>, options?: { recursive?: boolean }): object;
   protected _preCreate(data: Record<string, unknown>, options: object, user: unknown): Promise<boolean | void>;
+  protected _onCreate(data: object, options: object, userId: string): void;
   protected _preUpdate(changes: Record<string, unknown>, options: object, user: unknown): Promise<boolean | void>;
 }
 

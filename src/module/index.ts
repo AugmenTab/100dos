@@ -1,5 +1,8 @@
 import { debug } from "./logger.js";
 import { registerHandlebarsHelpers } from "./handlebars-helpers.js";
+import { manageEnergyShields, registerShieldDecisionPrompt, shieldReconciliationSettled } from "./energy-shield-reconciler.js";
+import { setShieldCommitBarrier } from "./energy-shield-commit.js";
+import { EnergyShieldDecisionDialog } from "./sheets/actors/energy-shield-decision-dialog.js";
 import { PcDataModel } from "./actors/pc.js";
 import { Dos100Actor } from "./documents/actor.js";
 import { Dos100Item } from "./documents/item.js";
@@ -70,6 +73,14 @@ interface Dos100System {
   };
   // Container operations, as the sheets run them (see container-operations.ts).
   containers: typeof containerOperations;
+  energyShields: {
+    // Resolves when this client's shield work on the Actor is done.
+    settled: typeof shieldReconciliationSettled;
+    // A manual adjustment, checked against what the user was shown.
+    manage: typeof manageEnergyShields;
+    // Seams for reproducing concurrency under test; not for play.
+    testing: { setCommitBarrier: typeof setShieldCommitBarrier };
+  };
 }
 
 declare global {
@@ -119,6 +130,10 @@ Hooks.once("init", (): void => {
     "systems/100dos/templates/items/dialogs/body-location.hbs",
     "systems/100dos/templates/items/dialogs/body-location-fields.hbs",
     "systems/100dos/templates/items/dialogs/armor-protection.hbs",
+    "systems/100dos/templates/items/dialogs/energy-shield-grant.hbs",
+    "systems/100dos/templates/items/shell/energy-shield.hbs",
+    "systems/100dos/templates/actors/dialogs/energy-shield-decision.hbs",
+    "systems/100dos/templates/actors/dialogs/energy-shield-sources.hbs",
     "systems/100dos/templates/actors/dialogs/ability-acquisition.hbs",
     "systems/100dos/templates/actors/dialogs/actor-skill.hbs",
     "systems/100dos/templates/actors/dialogs/actor-education.hbs",
@@ -266,6 +281,7 @@ Hooks.once("init", (): void => {
   });
 
   registerInventoryExecutor();
+  registerShieldDecisionPrompt((actor, decision, input, options) => EnergyShieldDecisionDialog.prompt(actor, decision, input, options));
 
   debug("Initializing");
   game.dos100 = {
@@ -279,6 +295,11 @@ Hooks.once("init", (): void => {
       testing: { setExecutorMode, setExecutorUser, setCommitBarrier },
     },
     containers: containerOperations,
+    energyShields: {
+      settled: shieldReconciliationSettled,
+      manage: manageEnergyShields,
+      testing: { setCommitBarrier: setShieldCommitBarrier },
+    },
   };
 });
 

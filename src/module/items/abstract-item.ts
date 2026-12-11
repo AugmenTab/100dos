@@ -2,21 +2,25 @@ import { type Changes, changesField } from "../change.js";
 import { type Actions, type OrdinaryActionsPoolUses, type QuantityActionsPoolUses, actionsField, migrateActionsSource } from "./action.js";
 import { type GrantData, grantsField } from "./grants.js";
 import { type Identifier } from "../identifier.js";
+import { type EnergyShieldGrant, energyShieldGrantField } from "../energy-shield.js";
 
 export type { Identifier };
 export type Tag = string;
 
 // The data every non-Stamp Item type shares: description, tags, its stable
-// identifier, its Changes, and the child/supplement Items it grants. It
-// carries no activation state of its own — abstract Items add `active`
-// (activeField), physical Items add `carried`/`equipped` (see
-// physical-item.ts), and nothing carries both.
+// identifier, its Changes, the child/supplement Items it grants, and the
+// Energy Shield it supplies (null for none). It carries no activation
+// state of its own — abstract Items add `active` (activeField), physical
+// Items add `carried`/`equipped` (see physical-item.ts), and nothing
+// carries both. A grant contributes through the Item's own activation and
+// grant relationships, like its Changes.
 export type BaseItemData = {
   description: string;
   tags: Tag[];
   identifier: Identifier;
   changes: Changes;
   grants: GrantData[];
+  energyShield: EnergyShieldGrant | null;
 };
 
 // BaseItemData plus Actions. Not exclusive to abstract Items: Weapons carry
@@ -34,6 +38,7 @@ export function baseItemFields() {
     identifier: new StringField({ required: true, initial: "" }),
     changes: changesField(),
     grants: grantsField(),
+    energyShield: energyShieldGrantField(),
   };
 }
 

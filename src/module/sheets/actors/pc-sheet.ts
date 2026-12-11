@@ -45,6 +45,10 @@ import { derivationNotices } from "./derivation-notices.js";
 import { quickUseRows } from "./quick-use-context.js";
 import { duplicateTree, hasTreeToCopy, moveToContainer, placeDroppedItem } from "../../items/container-operations.js";
 import { deleteItem } from "../delete-item.js";
+import { shieldDashboard } from "../energy-shield-context.js";
+import { adjustPrimaryIntegrity, manageEnergyShields, refreshEnergyShields } from "../../energy-shield-reconciler.js";
+import { reportShieldOperation } from "../energy-shield-notifications.js";
+import { EnergyShieldSourcesDialog } from "./energy-shield-sources-dialog.js";
 import { ammunitionRows, armorRows, duplicateData, gearRows, magazineRows, weaponRows } from "./weapon-inventory-context.js";
 import { type GearStacking, adjustedQuantity } from "../../items/gear-stacking.js";
 
@@ -183,8 +187,36 @@ export class PcActorSheet extends Dos100ActorSheet {
       createEffect: PcActorSheet.prototype.onCreateEffect,
       adjustQuantity: PcActorSheet.prototype.onAdjustQuantity,
       addLedgerTransaction: PcActorSheet.prototype.onAddLedgerTransaction,
+      refreshEnergyShields: PcActorSheet.prototype.onRefreshEnergyShields,
+      manageEnergyShields: PcActorSheet.prototype.onManageEnergyShields,
     },
   };
+
+  // The manual Energy Shield refresh: one Actor update; nothing else.
+  private async onRefreshEnergyShields(_event: PointerEvent, _target: HTMLElement): Promise<void> {
+    reportShieldOperation(await refreshEnergyShields(this.actor));
+  }
+
+  // Adjusts the sources the user edited and the primary, if they changed
+  // it, in one update checked against what the dialog showed.
+  private async onManageEnergyShields(_event: PointerEvent, _target: HTMLElement): Promise<void> {
+    const request = await EnergyShieldSourcesDialog.prompt(this.derivation.energyShields);
+    if (request) reportShieldOperation(await manageEnergyShields(this.actor, request));
+  }
+
+  // The primary's Integrity on the Dashboard: this field alone, expecting
+  // the source to still be the primary and to hold the value shown.
+  private async _onShieldIntegrityChange(input: HTMLInputElement): Promise<void> {
+    const itemId = input.dataset.shieldIntegrity;
+    const from = Number(input.dataset.shown);
+    const to = input.value.trim() === "" ? Number.NaN : Number(input.value);
+    if (!itemId) return;
+    const result = await adjustPrimaryIntegrity(this.actor, itemId, from, to);
+    reportShieldOperation(result);
+    // Show the stored value again after anything but a write (which
+    // re-renders the sheet anyway).
+    if (result !== "applied") void this.render();
+  }
 
   // TODO: `spellSources` has no tabs yet. It is an extension point for a
   // future dynamic secondary group (one tab per spell grant source),
@@ -280,6 +312,8 @@ export class PcActorSheet extends Dos100ActorSheet {
       movementModeOptions,
       hasAlternateMovementModes: movementModeOptions.length > 1,
       hasMythicCharacteristics: this.hasMythicCharacteristics(),
+      // Null while nothing protects the Actor (the table isn't shown).
+      energyShields: shieldDashboard(derivation.energyShields),
       xpLedger: this.xpLedger(),
       financesLedger: this.financesLedger(),
       skillRows: this.skillRows(),
@@ -678,6 +712,12 @@ export class PcActorSheet extends Dos100ActorSheet {
 
   override _onRender(context: Record<string, unknown>, options: Record<string, unknown>): void {
     super._onRender(context, options);
+    for (const input of Array.from(this.element.querySelectorAll<HTMLInputElement>("input[data-shield-integrity]"))) {
+      input.addEventListener("change", (event) => {
+        event.stopImmediatePropagation();
+        void this._onShieldIntegrityChange(input);
+      });
+    }
     for (const select of Array.from(this.element.querySelectorAll<HTMLSelectElement>("select[data-composition-select]"))) {
       select.addEventListener("change", (event) => {
         event.stopImmediatePropagation();
