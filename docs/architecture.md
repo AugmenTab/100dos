@@ -1384,7 +1384,8 @@ selection, refresh) also carries a minimal semantic snapshot of those
 inputs (`ShieldInputs`, built by `energy-shield-inputs.ts`): the eligible
 sources and their stacking policies, and the figures it used, by basis:
 for reconciliation and selection every eligible source's prospective
-maximum as the primary and its grant's Integrity; for refresh every
+maximum, Recharge Delay and Rate as the primary (everything the decision
+dialog compares) and its grant's Integrity; for refresh every
 participant's resolved maximum and Rate in its role. Ordinary pool edits
 carry none and stay narrowly scoped. It is submitted like an inventory
 plan (`requestExecution`): to the active GM by User query (by Actor UUID,

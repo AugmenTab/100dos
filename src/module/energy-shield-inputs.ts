@@ -31,7 +31,10 @@ export function currentShieldInputs(actor: Actor, basis: ShieldInputBasis): Shie
   const figures: Record<string, number[]> = {};
   if (basis === "baseline") {
     const context = shieldDerivationContext(derivation);
-    for (const source of eligible) figures[source.itemId] = [prospectivePrimaryStatistics(source, context).integrity.value, source.grant.integrity];
+    for (const source of eligible) {
+      const statistics = prospectivePrimaryStatistics(source, context);
+      figures[source.itemId] = [statistics.integrity.value, statistics.rechargeDelay.value, statistics.rechargeRate.value, source.grant.integrity];
+    }
   } else {
     const stage = derivation.energyShields;
     for (const source of [...(stage.primary ? [stage.primary] : []), ...stage.overshields]) figures[source.itemId] = [source.maximum.value, source.rechargeRate.value];

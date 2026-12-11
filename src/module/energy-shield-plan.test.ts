@@ -17,7 +17,7 @@ const state = (integrity: number, remainingDelay = 0) => ({ integrity, remaining
 const inputs: ShieldInputs = {
   basis: "baseline",
   eligible: { p: "exclusive", s: "stackable", x: "exclusive", y: "exclusive", o: "overshieldOnly" },
-  figures: { p: [80, 80], s: [25, 25], x: [80, 80], y: [70, 70], o: [9, 9] },
+  figures: { p: [80, 2, 10, 80], s: [25, 2, 10, 25], x: [80, 2, 10, 80], y: [70, 2, 10, 70], o: [9, 0, 0, 9] },
 };
 
 describe("transition plans", () => {

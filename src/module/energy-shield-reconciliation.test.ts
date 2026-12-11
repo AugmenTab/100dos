@@ -23,7 +23,11 @@ type World = {
   eligible: EligibleShieldSource[];
   introduced: Set<string>;
   maxima: Record<string, number>;
+  // Prospective [Delay, Rate] as the primary; the grant's when absent.
+  recharge?: Record<string, [number, number]>;
 };
+
+const recharge = (world: World, s: EligibleShieldSource) => world.recharge?.[s.itemId] ?? [s.grant.rechargeDelay, s.grant.rechargeRate];
 
 type Prompted = { decision: ShieldDecision; changed: boolean };
 
@@ -31,7 +35,7 @@ type Prompted = { decision: ShieldDecision; changed: boolean };
 const worldInputs = (world: World): ShieldInputs => ({
   basis: "baseline",
   eligible: Object.fromEntries(world.eligible.map((s) => [s.itemId, s.grant.stacking])),
-  figures: Object.fromEntries(world.eligible.map((s) => [s.itemId, [world.maxima[s.itemId] ?? 0, s.grant.integrity]])),
+  figures: Object.fromEntries(world.eligible.map((s) => [s.itemId, [world.maxima[s.itemId] ?? 0, ...recharge(world, s), s.grant.integrity]])),
 });
 
 function run(world: World, answer: (prompt: Prompted, index: number) => ShieldResolution | null, options: { onSubmit?: (attempt: number) => void } = {}) {
@@ -45,7 +49,7 @@ function run(world: World, answer: (prompt: Prompted, index: number) => ShieldRe
       introduced: new Set([...world.introduced].filter((id) => !declined.has(id) && world.eligible.some((s) => s.itemId === id))),
       primaryMaximum: (s) => world.maxima[s.itemId] ?? 0,
     }),
-    figures: (s) => world.maxima[s.itemId],
+    figures: (s) => [world.maxima[s.itemId], ...recharge(world, s)],
     prompt: async (decision, _input, { changed }) => {
       prompts.push({ decision, changed });
       return answer({ decision, changed }, prompts.length - 1);
@@ -165,6 +169,24 @@ describe("an answer applies only to the decision it answered", () => {
     expect(prompts.map((p) => p.changed)).toEqual([false, true]);
     expect(submits()).toBe(2);
     expect(world.state).toEqual({ primarySourceId: "x", sources: { x: state(90) } });
+  });
+
+  it.each([
+    ["Delay", [4, 5] as [number, number]],
+    ["Rate", [1, 12] as [number, number]],
+  ])("only x's %s changed after the answer but before the executor's turn: the plan is stale and the changed decision is asked again", async (_figure, changed) => {
+    const world: World = { state: { primarySourceId: "p", sources: { p: state(30) } }, eligible: [source("p", "exclusive"), source("x", "exclusive")], introduced: new Set(["x"]), maxima: { p: 80, x: 60 } };
+    const { outcome, prompts, submits } = run(world, () => ({ primary: "x" }), {
+      onSubmit: (attempt) => {
+        // A recharge-only Change lands while the plan is queued; no
+        // maximum, Integrity or pool changes.
+        if (attempt === 0) world.recharge = { x: changed };
+      },
+    });
+    expect(await outcome).toBe("applied");
+    expect(prompts.map((p) => p.changed)).toEqual([false, true]);
+    expect(submits()).toBe(2);
+    expect(world.state).toEqual({ primarySourceId: "x", sources: { x: state(60) } });
   });
 
   it("a candidate deleted after the answer but before the executor's turn is never selected", async () => {

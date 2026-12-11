@@ -24,7 +24,8 @@ export type ShieldExpectation = Partial<EnergyShieldState> | null;
 // a minimal semantic snapshot, not the Actor. Which figures depend on what
 // the plan used them for (its basis):
 //   - baseline (reconciliation, selection): every eligible source's
-//     prospective maximum as the primary and its grant's Integrity, the
+//     prospective maximum, Recharge Delay and Rate as the primary (all
+//     the decision dialog compares) and its grant's Integrity, the
 //     figures that pick a promotion and start a pool;
 //   - stage (refresh): every participant's resolved maximum and Recharge
 //     Rate in its current role.
