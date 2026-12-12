@@ -23,7 +23,11 @@ import {
 } from "../../skill.js";
 import { type SkillData } from "../../items/skill.js";
 import { type EducationData } from "../../items/education.js";
-import { type CharacteristicId } from "../../characteristic.js";
+import { CHARACTERISTIC_IDS, type CharacteristicId } from "../../characteristic.js";
+import { MYTHIC_CHARACTERISTIC_IDS, type MythicCharacteristicId } from "../../base-mythic-characteristics.js";
+import { STANDARD_LANGUAGE_COST } from "../../languages.js";
+import { runXpOperation } from "./xp-operation-flow.js";
+import { basicsContext } from "./basics-context.js";
 import { identifierProblemMessage } from "../../identifier.js";
 import {
   type ActorEducation,
@@ -189,8 +193,36 @@ export class PcActorSheet extends Dos100ActorSheet {
       addLedgerTransaction: PcActorSheet.prototype.onAddLedgerTransaction,
       refreshEnergyShields: PcActorSheet.prototype.onRefreshEnergyShields,
       manageEnergyShields: PcActorSheet.prototype.onManageEnergyShields,
+      xpOperation: PcActorSheet.prototype.onXpOperation,
+      acquireLanguage: PcActorSheet.prototype.onAcquireLanguage,
+      removeLanguage: PcActorSheet.prototype.onRemoveLanguage,
     },
   };
+
+  // An advancement or upgrade purchase or refund from Basics (see
+  // xp-operation-flow.ts): the count and its ledger entry in one update.
+  private async onXpOperation(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const { xpKind: kind, xpId: id, xpDirection: direction } = target.dataset;
+    if (direction !== "purchase" && direction !== "refund") return;
+    if (kind === "characteristic" && CHARACTERISTIC_IDS.includes(id as CharacteristicId)) {
+      await runXpOperation(this.actor, { kind, id: id as CharacteristicId, direction });
+    } else if (kind === "mythic" && MYTHIC_CHARACTERISTIC_IDS.includes(id as MythicCharacteristicId)) {
+      await runXpOperation(this.actor, { kind, id: id as MythicCharacteristicId, direction });
+    } else if (kind === "wounds" || kind === "luck") {
+      await runXpOperation(this.actor, { kind, direction });
+    }
+  }
+
+  // A new Language under a fresh stable key; its name and the amount paid
+  // are asked in the dialog.
+  private async onAcquireLanguage(_event: PointerEvent, _target: HTMLElement): Promise<void> {
+    await runXpOperation(this.actor, { kind: "language", direction: "purchase", key: foundry.utils.randomID(), language: { name: "", xpCost: STANDARD_LANGUAGE_COST } });
+  }
+
+  private async onRemoveLanguage(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const key = target.dataset.languageKey;
+    if (key) await runXpOperation(this.actor, { kind: "language", direction: "refund", key });
+  }
 
   // The manual Energy Shield refresh: one Actor update; nothing else.
   private async onRefreshEnergyShields(_event: PointerEvent, _target: HTMLElement): Promise<void> {
@@ -314,6 +346,10 @@ export class PcActorSheet extends Dos100ActorSheet {
       hasMythicCharacteristics: this.hasMythicCharacteristics(),
       // Null while nothing protects the Actor (the table isn't shown).
       energyShields: shieldDashboard(derivation.energyShields),
+      basics: basicsContext(this.system, {
+        races: this.ownedComposition(items, "race"),
+        soldierTypes: this.ownedComposition(items, "soldierType"),
+      }),
       xpLedger: this.xpLedger(),
       financesLedger: this.financesLedger(),
       skillRows: this.skillRows(),
@@ -569,6 +605,16 @@ export class PcActorSheet extends Dos100ActorSheet {
     };
   }
 
+  // The owned Items of a composition type, alphabetized, for Basics.
+  private ownedComposition(items: Map<string, Dos100Item[]>, type: CompositionSelectorType) {
+    return (items.get(type) ?? []).map((item) => ({
+      id: item.id,
+      name: item.name,
+      img: item.img,
+      active: (item.system as { active?: boolean }).active === true,
+    }));
+  }
+
   // Alphabetized rows for an Actions-bearing Item type — the Features
   // page's Template/Ability/Trait tables. Miscellaneous (Features) has no implemented Item type/source
   // yet, so its section stays wireframe-empty until one does.
@@ -718,10 +764,12 @@ export class PcActorSheet extends Dos100ActorSheet {
         void this._onShieldIntegrityChange(input);
       });
     }
-    for (const select of Array.from(this.element.querySelectorAll<HTMLSelectElement>("select[data-composition-select]"))) {
-      select.addEventListener("change", (event) => {
+    // The Dashboard's selectors and Basics' radios set the same selection.
+    for (const control of Array.from(this.element.querySelectorAll<HTMLSelectElement | HTMLInputElement>("[data-composition-select]"))) {
+      control.addEventListener("change", (event) => {
         event.stopImmediatePropagation();
-        void this._onCompositionSelect(select);
+        if (control instanceof HTMLInputElement && !control.checked) return;
+        void this._onCompositionSelect(control);
       });
     }
     for (const select of Array.from(
@@ -977,11 +1025,11 @@ export class PcActorSheet extends Dos100ActorSheet {
     created?.sheet?.render(true);
   }
 
-  // A Dashboard selector change: one batched update that leaves the chosen
-  // Item as the only active one of its type ("" = None deactivates all).
-  // Nothing is created, deleted, or charged — switching between owned
-  // Items is never a new acquisition.
-  private async _onCompositionSelect(select: HTMLSelectElement): Promise<void> {
+  // A Dashboard selector or Basics radio change: one batched update that
+  // leaves the chosen Item as the only active one of its type ("" = None
+  // deactivates all). Nothing is created, deleted, or charged — switching
+  // between owned Items is never a new acquisition.
+  private async _onCompositionSelect(select: HTMLSelectElement | HTMLInputElement): Promise<void> {
     const type = select.dataset.compositionSelect;
     if (!type || !EXCLUSIVE_ITEM_TYPES.has(type)) return;
     const candidates = Array.from(this.actor.items).map((item) => ({

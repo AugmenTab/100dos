@@ -159,12 +159,12 @@
             {{!-- The applied count from every source, not only purchases;
                  the tooltip says where each Advancement comes from. --}}
             <div
-              class="pc-dashboard-characteristic-pips"
+              class="pc-dashboard-characteristic-pips dos100-pips"
               aria-label="{{localize "DOS100.characteristic.advancement"}} {{this.advancement}}/5"
               data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.characteristic.advancementFor" name=(localize (concat "DOS100.characteristic." @key ".full"))) (concat this.advancement "/5") this.advancementContributions}}"
             >
               {{#each (filledPips this.advancement 5)}}
-                <span class="pc-dashboard-pip{{#if this}} filled{{/if}}"></span>
+                <span class="dos100-pip{{#if this}} filled{{/if}}"></span>
               {{/each}}
             </div>
           </div>

@@ -1,0 +1,29 @@
+/* Advancement pips: a presentational count out of a maximum (the
+   `filledPips` helper gives one entry per pip). Shared by the Dashboard's
+   Characteristic cards and Basics' advancement and upgrade controls. */
+
+.dos100-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.dos100-pip {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+
+  &.filled {
+    background: currentColor;
+  }
+}
+
+/* Minus, the pips, plus: a count changed one step at a time through the
+   coordinated XP operations. */
+.dos100-advance-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  white-space: nowrap;
+}

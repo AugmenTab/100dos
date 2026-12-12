@@ -1906,6 +1906,106 @@
       "vast": "Vast",
       "unscalable": "Unscalable"
     },
+    "basics": {
+      "characteristics": {
+        "label": "Characteristics",
+        "characteristic": "Characteristic",
+        "base": "Base",
+        "creation": "Creation",
+        "advancements": "Advancements",
+        "total": "Total",
+        "modifier": "Mod",
+        "creationFor": "{name} Creation Points",
+        "creationTotal": "Allocated Creation Points",
+        "creationTotalHint": "The stored allocation across all ten Characteristics, including any kept for an absent one. No allowance is enforced.",
+        "grantedBase": "No foundational value: granted by Changes",
+        "notApplicable": "Not applicable"
+      },
+      "advance": {
+        "purchase": "Purchase a {name} advancement",
+        "refund": "Refund a {name} advancement",
+        "pips": "{name}: {count} of {max}"
+      },
+      "races": {
+        "label": "Races",
+        "add": "Add Race",
+        "empty": "No Races owned.",
+        "select": "Select {name} as the Race",
+        "none": "No Race"
+      },
+      "soldierTypes": {
+        "label": "Soldier Types",
+        "add": "Add Soldier Type",
+        "empty": "No Soldier Types owned.",
+        "select": "Select {name} as the Soldier Type",
+        "none": "No Soldier Type"
+      },
+      "secondary": {
+        "label": "Secondary Attributes",
+        "sizeUnavailable": "No Race or Soldier Type supplies a Base Size."
+      },
+      "upgrades": {
+        "label": "Permanent Upgrades",
+        "wounds": "Wound Upgrades",
+        "luck": "Luck Upgrades",
+        "burntLuck": "Burnt Luck",
+        "burntLuckHint": "Luck permanently burnt. Correct it here; it is independent of purchased Luck."
+      }
+    },
+    "woundUpgrade": {
+      "iron": "Iron",
+      "copper": "Copper",
+      "bronze": "Bronze",
+      "steel": "Steel",
+      "titanium": "Titanium"
+    },
+    "languages": {
+      "label": "Languages",
+      "add": "Acquire a Language",
+      "remove": "Remove {name}",
+      "empty": "No Languages acquired.",
+      "name": "Name",
+      "count": "Languages known",
+      "limit": "Language limit",
+      "overLimit": "More Languages than the limit: the GM decides what follows.",
+      "errors": {
+        "blankName": "Enter the Language's name.",
+        "duplicate": "This character already knows {name}."
+      }
+    },
+    "xpOperation": {
+      "title": {
+        "purchase": "Purchase with XP",
+        "refund": "Refund XP"
+      },
+      "characteristic": "{name}: advancement {tier} ({tierName})",
+      "mythic": "Mythic {name}: advancement {tier}",
+      "wounds": "Wound Upgrade: {tierName}",
+      "luck": "Luck Upgrade {tier}",
+      "language": "Language: {name}",
+      "acquireLanguage": "Acquire a Language",
+      "default": {
+        "purchase": "Standard cost: {cost} XP",
+        "refund": "Standard refund: {cost} XP"
+      },
+      "amount": {
+        "purchase": "XP spent",
+        "refund": "XP refunded"
+      },
+      "confirm": {
+        "purchase": "Purchase",
+        "refund": "Refund"
+      },
+      "cancel": "Cancel",
+      "errors": {
+        "invalidAmount": "Enter a whole number of XP, zero or more.",
+        "full": "No further advancement is available.",
+        "empty": "There is no purchased advancement to refund.",
+        "duplicate": "That Language is already known.",
+        "stale": "The character changed while you decided; nothing was written. Look again and retry.",
+        "failed": "The change could not be saved: {detail}"
+      }
+    },
     "foundation": {
       "notSupplied": "Not supplied",
       "required": "Required, not yet set",

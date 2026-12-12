@@ -1,0 +1,233 @@
+// Record → Basics in a live world: purchases and refunds through the
+// actual sheet and its dialog (one Actor update for the record and its
+// ledger entry; cancel writes nothing; a decision made against state that
+// changed meanwhile is refused), selection shared with the Dashboard, and
+// two clients racing coordinated XP writes. Rendering is browser-tier
+// (pc-sheet-basics.spec.ts); everything here needs Foundry to run.
+import { expect, type Page } from "@playwright/test";
+import { test } from "./support/diagnostics.js";
+import { SYSTEM_ID } from "./support/constants.js";
+import { openPcSheet } from "./support/pc-sheet.js";
+import { openTab } from "./support/item-sheet.js";
+import { openPlayerClient } from "./support/second-client.js";
+
+type Gate = { __arrived?: boolean; __release?: () => void; __plan?: unknown };
+
+const LINEUP = { str: 30, tou: 30, agi: 30, wfr: 30, wfm: 30, int: 40, per: 30, crg: 30, cha: 30, ldr: null };
+
+// A PC with two Races (the first selected, granting two STR advancements;
+// Leadership intentionally absent), and one reward on its ledger.
+async function basicsActor(page: Page, lane: number, owner: string | null = null): Promise<{ actorId: string; races: string[] }> {
+  return page.evaluate(
+    async ({ systemId, lane, owner, lineup }) => {
+      for (const actor of game.actors.filter((a) => a.getFlag(systemId, "e2eLane") === lane && Boolean(a.getFlag(systemId, "e2eFixture")))) await actor.delete();
+      const actor = await Actor.create({
+        name: "[E2E] PC",
+        type: "pc",
+        ...(owner ? { ownership: { [owner]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER } } : {}),
+        flags: { [systemId]: { e2eFixture: "pc", e2eLane: lane } },
+        system: { xp: { ledger: [{ id: "reward0000000000", type: "reward", description: "Session 1", value: 5000, recordedBy: null, worldTime: null, realTime: 0 }] } },
+      });
+      const body = { bodyLocations: { torso: { type: "torso", label: "Torso", placement: "none", order: 0 } }, baseSize: "normal" };
+      const [spartan, human] = await actor!.createEmbeddedDocuments("Item", [
+        { name: "[E2E] Spartan", type: "race", system: { active: true, baseCharacteristics: lineup, advances: { str: 2 }, ...body } },
+        { name: "[E2E] Human", type: "race", system: { active: false, baseCharacteristics: { ...lineup, ldr: 30 }, ...body } },
+      ]);
+      return { actorId: actor!.id, races: [spartan!.id, human!.id] };
+    },
+    { systemId: SYSTEM_ID, lane, owner, lineup: LINEUP },
+  );
+}
+
+async function system(page: Page, actorId: string) {
+  return page.evaluate((actorId) => {
+    const actor = game.actors.get(actorId)!;
+    const source = actor.toObject().system as {
+      characteristics: Record<string, { advances: number }>;
+      wounds: { value: number; upgrades: number };
+      luck: { value: number; purchased: number };
+      languages: Record<string, { name: string; xpCost: number }>;
+      xp: { ledger: { type: string; description: string; value: number; recordedBy: string | null }[] };
+    };
+    return {
+      strAdvances: source.characteristics.str!.advances,
+      wounds: source.wounds,
+      luck: source.luck,
+      languages: Object.values(source.languages),
+      ledger: source.xp.ledger.map(({ type, description, value }) => ({ type, description, value })),
+      recordedBy: source.xp.ledger.at(-1)?.recordedBy ?? null,
+    };
+  }, actorId);
+}
+
+test("Basics purchases and refunds through the sheet: one write each with its ledger entry, cancel writes nothing, a stale decision is refused", async ({ foundryPage: page, fixtureLane }) => {
+  const { actorId, races } = await basicsActor(page, fixtureLane);
+  const sheetId = await openPcSheet(page, actorId);
+  const sheet = page.locator(`#${sheetId}`);
+  await openTab(sheet, "record");
+  const basics = sheet.locator('[data-tab="basics"]');
+  const dialog = page.locator(".ability-acquisition-dialog");
+  const strPlus = basics.locator('[data-advance-control="characteristic-str"] [data-xp-direction="purchase"]');
+  const strMinus = basics.locator('[data-advance-control="characteristic-str"] [data-xp-direction="refund"]');
+  // A closing dialog lingers through its transition: wait it out of the
+  // DOM so the next one's locator matches only itself.
+  const confirm = async () => {
+    await dialog.locator('button[data-action="confirm"]').click();
+    await expect(dialog).toHaveCount(0);
+  };
+
+  // Leadership is absent: no row. Two STR advancements are granted.
+  await expect(basics.locator('[data-basics-row="ordinary-ldr"]')).toHaveCount(0);
+  await expect(basics.locator('[data-advance-control="characteristic-str"] .dos100-pip.filled')).toHaveCount(2);
+  await expect(strMinus).toBeDisabled();
+
+  // Cancel writes nothing.
+  await strPlus.click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("Standard cost: 800 XP");
+  await dialog.locator('button[data-action="cancelDialog"]').click();
+  await expect(dialog).toHaveCount(0);
+  expect((await system(page, actorId)).ledger).toHaveLength(1);
+
+  // The third tier (two granted), at an edited amount: count and entry together.
+  await strPlus.click();
+  await dialog.locator('input[name="amount"]').fill("750");
+  await confirm();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(async () => (await system(page, actorId)).strAdvances).toBe(1);
+  let state = await system(page, actorId);
+  expect(state.ledger).toEqual([
+    { type: "reward", description: "Session 1", value: 5000 },
+    { type: "purchase", description: "Strength: advancement 3 (Intermediate)", value: 750 },
+  ]);
+  expect(state.recordedBy).toBe(await page.evaluate(() => game.user!.id));
+  await expect(basics.locator('[data-basics-row="ordinary-str"] td').nth(3)).toHaveText("45");
+
+  // A refund defaults to the removed tier's cost.
+  await strMinus.click();
+  await expect(dialog).toContainText("Standard refund: 800 XP");
+  await confirm();
+  await expect.poll(async () => (await system(page, actorId)).strAdvances).toBe(0);
+  expect((await system(page, actorId)).ledger.at(-1)).toEqual({ type: "refund", description: "Strength: advancement 3 (Intermediate)", value: 800 });
+
+  // A decision made while the Actor changed underneath it is refused.
+  await strPlus.click();
+  await expect(dialog).toBeVisible();
+  await page.evaluate((actorId) => game.actors.get(actorId)!.update({ "system.characteristics.str.advances": 2 }), actorId);
+  await confirm();
+  await expect(page.locator("#notifications")).toContainText("changed while you decided");
+  state = await system(page, actorId);
+  expect(state.strAdvances).toBe(2);
+  expect(state.ledger).toHaveLength(3);
+  await page.evaluate((actorId) => game.actors.get(actorId)!.update({ "system.characteristics.str.advances": 0 }), actorId);
+
+  // Upgrades raise maxima only: current Wounds and Luck are untouched.
+  const before = await system(page, actorId);
+  await basics.locator('[data-advance-control="wounds"] [data-xp-direction="purchase"]').click();
+  await expect(dialog).toContainText("Standard cost: 500 XP");
+  await confirm();
+  await basics.locator('[data-advance-control="luck"] [data-xp-direction="purchase"]').click();
+  await expect(dialog).toContainText("Standard cost: 1,500 XP");
+  await confirm();
+  await expect.poll(async () => (await system(page, actorId)).luck.purchased).toBe(1);
+  state = await system(page, actorId);
+  expect(state.wounds).toEqual({ ...before.wounds, upgrades: 1 });
+  expect(state.luck.value).toBe(before.luck.value);
+  expect(state.ledger.slice(-2).map((e) => e.description)).toEqual(["Wound Upgrade: Iron", "Luck Upgrade 1"]);
+
+  // Languages: a zero-cost starting Language, a duplicate refused in the
+  // dialog, and a removal refunding what was paid.
+  await basics.locator('[data-action="acquireLanguage"]').click();
+  await dialog.locator('input[name="name"]').fill("Sangheili");
+  await dialog.locator('input[name="amount"]').fill("0");
+  await confirm();
+  await expect(basics.locator("[data-basics-languages] li")).toHaveText(["Sangheili"]);
+  await basics.locator('[data-action="acquireLanguage"]').click();
+  await dialog.locator('input[name="name"]').fill("  sangheili ");
+  await dialog.locator('button[data-action="confirm"]').click({ noWaitAfter: true });
+  await expect(page.locator("#notifications")).toContainText("already knows");
+  await expect(dialog).toBeVisible();
+  await dialog.locator('button[data-action="cancelDialog"]').click();
+  await expect(dialog).toHaveCount(0);
+  // The limit is 1 + INT modifier (4).
+  await expect(basics.getByLabel("Language limit")).toHaveText("5");
+  await basics.getByRole("button", { name: "Remove Sangheili" }).click();
+  await expect(dialog).toContainText("Standard refund: 0 XP");
+  await confirm();
+  await expect(basics.locator("[data-basics-languages] li")).toHaveCount(0);
+  state = await system(page, actorId);
+  expect(state.languages).toEqual([]);
+  expect(state.ledger.slice(-2)).toEqual([
+    { type: "purchase", description: "Language: Sangheili", value: 0 },
+    { type: "refund", description: "Language: Sangheili", value: 0 },
+  ]);
+
+  // Selecting from Basics is the Dashboard's selection: Human has Leadership.
+  await basics.getByRole("radio", { name: "Select [E2E] Human as the Race" }).check();
+  await expect(basics.locator('[data-basics-row="ordinary-ldr"]')).toHaveCount(1);
+  await openTab(sheet, "dashboard");
+  await expect(sheet.locator('select[data-composition-select="race"]')).toHaveValue(races[1]!);
+  await sheet.locator('select[data-composition-select="race"]').selectOption("");
+  await openTab(sheet, "record");
+  await expect(basics.locator('[data-basics-composition="race"] input[value=""]')).toBeChecked();
+  // No selection is not an acquisition: the ledger didn't move.
+  expect((await system(page, actorId)).ledger).toHaveLength(state.ledger.length);
+  await page.evaluate((sheetId) => foundry.applications.instances.get(sheetId)?.close(), sheetId);
+});
+
+test("two clients' XP writes: the executor serializes them, a stale purchase is refused, and concurrent entries are both kept", async ({ foundryPage: gm, fixtureLane, browser }) => {
+  test.setTimeout(120_000);
+  const player = await openPlayerClient(browser, fixtureLane);
+  try {
+    const { actorId } = await basicsActor(gm, fixtureLane, player.userId);
+    await player.page.waitForFunction((actorId) => Boolean(game.actors.get(actorId)?.items.getName("[E2E] Spartan")), actorId);
+    const plan = (page: Page, op: object, description: string) =>
+      page.evaluate(
+        ({ actorId, op, description }) => {
+          const result = game.dos100.xp.plan(game.actors.get(actorId)!, op, 800, description);
+          if (!result.ok) throw new Error(result.error?.reason);
+          (window as unknown as Gate).__plan = result.value;
+        },
+        { actorId, op, description },
+      );
+    const submit = (page: Page) => page.evaluate((actorId) => game.dos100.xp.submit(game.actors.get(actorId)!, (window as unknown as Gate).__plan), actorId);
+
+    // Both decide to buy STR's third tier from the same state: one lands,
+    // the other is stale, and the count rises once.
+    const str = { kind: "characteristic", id: "str", direction: "purchase" };
+    await plan(gm, str, "GM's purchase");
+    await plan(player.page, str, "Player's purchase");
+    const results = await Promise.all([submit(gm), submit(player.page)]);
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect(results.find((r) => !r.ok)?.error?.reason).toBe("stale");
+    await expect.poll(async () => (await system(player.page, actorId)).strAdvances).toBe(1);
+    expect((await system(gm, actorId)).ledger).toHaveLength(2);
+
+    // Different records at once, with the GM's write held at the executor
+    // until the player's has queued behind it: both land, and the ledger
+    // keeps both entries (each is appended to the ledger as it then is).
+    await gm.evaluate(() => {
+      const gate = window as unknown as Gate;
+      gate.__arrived = false;
+      const held = new Promise<void>((resolve) => (gate.__release = resolve));
+      game.dos100.xp.testing.setCommitBarrier(async () => {
+        if (gate.__arrived) return;
+        gate.__arrived = true;
+        await held;
+      });
+    });
+    await plan(gm, { kind: "wounds", direction: "purchase" }, "Wounds");
+    await plan(player.page, { kind: "luck", direction: "purchase" }, "Luck");
+    const gmWrite = submit(gm);
+    await gm.waitForFunction(() => (window as unknown as Gate).__arrived === true);
+    const playerWrite = submit(player.page);
+    await gm.evaluate(() => (window as unknown as Gate).__release!());
+    expect((await Promise.all([gmWrite, playerWrite])).map((r) => r.ok)).toEqual([true, true]);
+    await expect.poll(async () => (await system(gm, actorId)).ledger.map((e) => e.description).slice(-2)).toEqual(["Wounds", "Luck"]);
+    const final = await system(gm, actorId);
+    expect([final.wounds.upgrades, final.luck.purchased]).toEqual([1, 1]);
+  } finally {
+    await gm.evaluate(() => game.dos100.xp.testing.setCommitBarrier(null)).catch(() => {});
+    await player.close();
+  }
+});

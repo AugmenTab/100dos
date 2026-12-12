@@ -140,6 +140,13 @@ interface E2EEnergyShieldsApi {
   testing: { setCommitBarrier(barrier: (() => Promise<void>) | null): void };
 }
 
+// The system's XP operation API (game.dos100.xp).
+interface E2EXpApi {
+  plan(actor: E2EActorDocument, op: object, amount: number, description: string): E2EPlanResult;
+  submit(actor: E2EActorDocument, plan: unknown): Promise<E2EPlanResult>;
+  testing: { setCommitBarrier(barrier: (() => Promise<void>) | null): void };
+}
+
 // A collection an Item can live in, as the system addresses it.
 type E2ECollectionRef = { kind: "actor"; actor: E2EActorDocument } | { kind: "world" } | { kind: "pack"; pack: string };
 
@@ -166,7 +173,7 @@ declare const CompendiumCollection: {
 declare const game: {
   ready: boolean;
   system: { id: string };
-  dos100: { inventory: E2EInventoryApi; containers: E2EContainersApi; energyShields: E2EEnergyShieldsApi };
+  dos100: { inventory: E2EInventoryApi; containers: E2EContainersApi; energyShields: E2EEnergyShieldsApi; xp: E2EXpApi };
   packs: { get(id: string): E2ECompendium | undefined };
   user?: { id: string; isGM: boolean; name: string };
   users: E2EUserDocument[];

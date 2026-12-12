@@ -119,6 +119,14 @@
     min-width: 3rem;
   }
 
+  /* A small whole number (Basics' Creation allocation) needs only a few
+     digits: a fixed narrow field, for the same reason as the floor above. */
+  input[type="number"]:not(:disabled) {
+    width: 3.5rem;
+    min-width: 3.5rem;
+    text-align: center;
+  }
+
   /* A name cell's image and text. The flex layout lives on an inner
      wrapper, not the <td> itself: an explicit display on a table cell
      stops it generating a table-cell box, so its vertical-align would no

@@ -62,6 +62,6 @@ describe("sortedLanguages", () => {
 
 describe("languagesField", () => {
   it("is a keyed record that defaults empty", () => {
-    expect(fake<{ options: unknown }>(languagesField()).options).toEqual({ required: true, initial: {} });
+    expect(fake(languagesField()).options).toEqual({ required: true, initial: {} });
   });
 });

@@ -1,0 +1,94 @@
+{{!-- One owned composition type (Race or Soldier Type) on Basics: create,
+     open, select, duplicate and delete. Selection is the Items' own
+     system.active, exactly as the Dashboard's selector sets it (one
+     handler serves both), and switching between owned Items is never an
+     acquisition. The radios name a form that doesn't exist, so they form
+     their own group outside the sheet's form and are never submitted
+     with it. Parameters: rows, noneSelected, type, labelKey (the
+     localization block). --}}
+<section aria-label="{{localize (concat labelKey ".label")}}" data-basics-composition="{{type}}">
+  <div class="dense-table-wrap">
+    <table class="dense-table">
+      <thead>
+        <tr>
+          <th scope="col" class="dense-table-flexible">{{localize (concat labelKey ".label")}}</th>
+          <th scope="col">
+            <button
+              type="button"
+              class="icon-button"
+              data-action="createOwnedItem"
+              data-type="{{type}}"
+              aria-label="{{localize (concat labelKey ".add")}}"
+            ><i class="fa-solid fa-plus" inert></i></button>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {{#if rows.length}}
+          <tr>
+            <td class="dense-table-flexible">
+              <label class="dense-table-name-inner">
+                <input
+                  type="radio"
+                  name="{{sheetId}}-{{type}}-selection"
+                  form="{{sheetId}}-{{type}}-selection"
+                  value=""
+                  data-composition-select="{{type}}"
+                  {{#if noneSelected}}checked{{/if}}
+                />
+                <span>{{localize (concat labelKey ".none")}}</span>
+              </label>
+            </td>
+            <td></td>
+          </tr>
+          {{#each rows}}
+            <tr data-item-id="{{this.id}}">
+              <td class="dense-table-flexible">
+                <div class="dense-table-name-inner">
+                  <input
+                    type="radio"
+                    name="{{../sheetId}}-{{../type}}-selection"
+                    form="{{../sheetId}}-{{../type}}-selection"
+                    value="{{this.id}}"
+                    data-composition-select="{{../type}}"
+                    {{#if this.selected}}checked{{/if}}
+                    aria-label="{{localize (concat ../labelKey ".select") name=this.name}}"
+                  />
+                  <img class="dense-table-item-img" src="{{this.img}}" alt="" />
+                  <span>{{this.name}}</span>
+                </div>
+              </td>
+              <td>
+                <button
+                  type="button"
+                  class="icon-button"
+                  data-action="editItem"
+                  data-item-id="{{this.id}}"
+                  aria-label="{{localize "DOS100.item.table.edit" name=this.name}}"
+                ><i class="fa-solid fa-pen-to-square" inert></i></button>
+                <button
+                  type="button"
+                  class="icon-button"
+                  data-action="duplicateItem"
+                  data-item-id="{{this.id}}"
+                  aria-label="{{localize "DOS100.item.table.duplicate" name=this.name}}"
+                ><i class="fa-solid fa-copy" inert></i></button>
+                <button
+                  type="button"
+                  class="icon-button"
+                  data-action="deleteItem"
+                  data-item-id="{{this.id}}"
+                  aria-label="{{localize "DOS100.item.table.delete" name=this.name}}"
+                ><i class="fa-solid fa-trash" inert></i></button>
+              </td>
+            </tr>
+          {{/each}}
+        {{else}}
+          <tr>
+            <td colspan="2" class="dense-table-empty-state">{{localize (concat labelKey ".empty")}}</td>
+          </tr>
+        {{/if}}
+      </tbody>
+    </table>
+  </div>
+</section>
