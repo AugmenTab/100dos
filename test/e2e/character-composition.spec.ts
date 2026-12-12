@@ -175,6 +175,17 @@ test("Race and Soldier Type foundational editors persist through their modals, a
     .toEqual(Object.fromEntries(CHARACTERISTIC_IDS.map((id, i) => [id, Number(LINEUP[i])])));
   await expect(details(sheet).locator('button[data-action="deleteBaseCharacteristics"]')).toHaveCount(0);
 
+  // Unchecking one Characteristic's Present makes it intentionally absent
+  // (null), distinct from zero; the table reads "Absent".
+  await details(sheet).locator('button[data-action="editBaseCharacteristics"]').click();
+  await expect(charDialog).toBeVisible();
+  await charDialog.locator('input[data-present-for="ldr"]').uncheck();
+  await expect(charDialog.locator('input[name="ldr"]')).toBeDisabled();
+  await charDialog.locator('button[data-action="saveAndClose"]').click();
+  await expect(charDialog).toHaveCount(0);
+  await expect.poll(async () => ((await itemSystem(page, actorId, ids.race!)).baseCharacteristics as Record<string, unknown>).ldr).toBeNull();
+  await expect(details(sheet).locator('[data-base-characteristic="ldr"]')).toHaveText("Absent");
+
   const mythicDialog = page.locator(".base-mythic-characteristics-dialog");
   await details(sheet).locator('button[data-action="editBaseMythicCharacteristics"]').click();
   await expect(mythicDialog).toBeVisible();

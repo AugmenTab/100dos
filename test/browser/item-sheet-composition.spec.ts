@@ -111,6 +111,12 @@ test("a Race's required Base Characteristics read as required until set, and can
   await expect(details.locator('[data-base-characteristic="crg"]')).toHaveText("45");
   await expect(details.locator('button[data-action="editBaseCharacteristics"]')).toHaveAttribute("aria-label", "Edit Base Characteristics");
   await expect(details.locator('button[data-action="deleteBaseCharacteristics"]')).toHaveCount(0);
+
+  // An intentionally absent Characteristic reads "Absent", distinct from 0.
+  details = await renderSheet(page, "race", { system: { baseCharacteristics: { ...LINEUP, ldr: null } } });
+  await expect(details.locator('[data-base-characteristic="ldr"]')).toHaveText("Absent");
+  await expect(details.locator('[data-base-characteristic="ldr"]')).toHaveClass(/dos100-absent/);
+  await expect(details.locator('[data-base-characteristic="agi"]')).toHaveText("0");
 });
 
 test("a Soldier Type's Base Characteristics offer Add when absent, and Edit and Delete when set", async ({ page }) => {

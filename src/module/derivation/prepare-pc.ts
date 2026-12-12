@@ -8,7 +8,7 @@ import { type ConditionalNotes, conditionalNotesRecord } from "./conditional-not
 import { type Diagnostics, withoutRepeatedCauses } from "./diagnostics.js";
 import { type PhysicalTotals, physicalTotals } from "./physical.js";
 import { type Composition, resolveComposition } from "./composition.js";
-import { CHARACTERISTIC_STAGE_TARGETS, type CharacteristicStage, prepareCharacteristics } from "./characteristics.js";
+import { CHARACTERISTIC_STAGE_TARGETS, type CharacteristicStage, absentCharacteristics, prepareCharacteristics } from "./characteristics.js";
 import { type DerivationText, PLAIN_TEXT, derivationLabels } from "./labels.js";
 import { CHARACTERISTIC_IDS } from "../characteristic.js";
 import { RESOURCE_STAGE_TARGETS, type ResourceStage, prepareResources } from "./resources.js";
@@ -125,6 +125,7 @@ export function publishPc(system: PcSystem, derivation: PcDerivation): void {
   system.initiative = { value: resources.initiative.value, contributions: resources.initiative.contributions };
   system.perceptiveRange = { value: resources.perceptiveRange.value, contributions: resources.perceptiveRange.contributions };
   system.education = { value: derivation.tests.educationCount, max: resources.educationLimit.value, contributions: resources.educationLimit.contributions };
+  system.language = { value: Object.keys(system.languages ?? {}).length, max: resources.languageLimit.value, contributions: resources.languageLimit.contributions };
   for (const [id, test] of Object.entries(derivation.tests.skills)) Object.assign(system.skills[id]!, { value: test.value, contributions: test.contributions });
   for (const [id, test] of Object.entries(derivation.tests.educations)) Object.assign(system.educations[id]!, { value: test.value, contributions: test.contributions });
 }
@@ -184,7 +185,7 @@ export function preparePc(input: PcDerivationInput): PcDerivation {
   // 3–4. Composition, then Characteristics.
   const labels = derivationLabels(text);
   const composition = resolveComposition(collection, diagnostics);
-  const characteristics = prepareCharacteristics(composition, input.source.characteristics, collection.changes, labels, diagnostics);
+  const characteristics = prepareCharacteristics(composition, input.source.characteristics, collection.changes, labels, diagnostics, input.source.mythicAdvances);
 
   // 5. Resources and secondary statistics.
   const resources = prepareResources(
@@ -239,6 +240,6 @@ export function preparePc(input: PcDerivationInput): PcDerivation {
     xp,
     finances: { ...finance, carried: physical.carriedPrice },
     conditionalNotes: conditionalNotesRecord(collection.conditionalNotes),
-    diagnostics: withoutRepeatedCauses(diagnostics),
+    diagnostics: withoutRepeatedCauses(diagnostics, absentCharacteristics(composition)),
   };
 }

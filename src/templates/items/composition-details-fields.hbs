@@ -68,8 +68,9 @@
 {{#with composition.foundation as |foundation|}}
 
   {{!-- Base Characteristics: the full ten-Characteristic lineup, edited as
-       a whole in a modal. A Race's lineup is required — it can be set and
-       edited, never deleted. --}}
+       a whole in a modal. Each Characteristic may be intentionally absent,
+       which reads "Absent", distinct from a present zero. A Race's lineup
+       is required — it can be set and edited, never deleted. --}}
   <div class="dense-table-wrap dos100-base-characteristics">
     <table class="dense-table">
       <caption class="eyebrow-label">{{localize "DOS100.foundation.baseCharacteristics.label"}}</caption>
@@ -85,7 +86,11 @@
         <tbody>
           <tr>
             {{#each foundation.baseCharacteristics}}
-              <td data-base-characteristic="{{this.id}}">{{this.value}}</td>
+              {{#if (eq this.value null)}}
+                <td data-base-characteristic="{{this.id}}" class="dos100-absent">{{localize "DOS100.foundation.absent"}}</td>
+              {{else}}
+                <td data-base-characteristic="{{this.id}}">{{this.value}}</td>
+              {{/if}}
             {{/each}}
             <td>
               <button type="button" class="icon-button" data-action="editBaseCharacteristics" aria-label="{{localize "DOS100.foundation.baseCharacteristics.edit"}}"><i class="fa-solid fa-pen-to-square" inert></i></button>
