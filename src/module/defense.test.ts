@@ -1,0 +1,112 @@
+import { describe, expect, it } from "vitest";
+import { type Defense, type DefenseMatch, blankDefense, defenseApplies, defenseErrors, defenseMatches, removeDefense, upsertDefense } from "./defense.js";
+
+const match = (overrides: Partial<DefenseMatch> = {}): DefenseMatch => ({ all: [], any: [], exclude: [], ...overrides });
+const silver = { type: "material", value: "Silver" } as const;
+
+function defense(overrides: Partial<Defense> = {}): Defense {
+  return { ...blankDefense("d", "Defense"), ...overrides };
+}
+
+// Monster Catalog p. 27: halves non-silver damage; +1D10 from silver.
+const werebeastResistance = defense({ name: "Non-Silver", match: match({ exclude: [silver] }), operation: { kind: "numeric", type: "scale", value: "0.5", stage: "beforeDr" } });
+const werebeastVulnerability = defense({ classification: "vulnerability", name: "Silver", match: match({ all: [silver] }), operation: { kind: "numeric", type: "add", value: "1D10", stage: "afterDr" } });
+
+describe("defenseMatches", () => {
+  it("applies an empty match unconditionally within its domain", () => {
+    expect(defenseMatches(match(), { domain: "attack", materials: [] })).toBe("match");
+  });
+
+  it("requires every all, at least one any, and no exclude, applying once however many hold", () => {
+    const m = match({
+      all: [{ type: "damageType", value: "piercing" }],
+      any: [silver, { type: "property", value: "Blessed" }],
+      exclude: [{ type: "specialRule", value: "kill" }],
+    });
+    const attack = { domain: "attack" as const, damageTypes: ["piercing" as const], specialRules: [], materials: ["silver"], properties: ["blessed"] };
+    expect(defenseMatches(m, attack)).toBe("match");
+    expect(defenseMatches(m, { ...attack, damageTypes: ["slashing"] })).toBe("noMatch");
+    expect(defenseMatches(m, { ...attack, materials: [], properties: [] })).toBe("noMatch");
+    expect(defenseMatches(m, { ...attack, specialRules: ["kill"] })).toBe("noMatch");
+  });
+
+  it("never treats a dimension the event doesn't describe as a match", () => {
+    expect(defenseMatches(match({ all: [silver] }), { domain: "attack" })).toBe("undetermined");
+    expect(defenseMatches(match({ exclude: [silver] }), { domain: "attack" })).toBe("undetermined");
+    expect(defenseMatches(match({ any: [silver] }), { domain: "attack" })).toBe("undetermined");
+    // …unless criteria it can judge already fail it.
+    expect(defenseMatches(match({ all: [{ type: "actionType", value: "meleeAttack" }, silver] }), { domain: "attack", actionType: "rangedAttack" })).toBe("noMatch");
+  });
+
+  it("matches a werebeast's resistance and vulnerability on disjoint attacks", () => {
+    const silverAttack = { domain: "attack" as const, materials: ["Silver"] };
+    const steelAttack = { domain: "attack" as const, materials: ["Steel"] };
+    expect([defenseApplies(werebeastResistance, silverAttack), defenseApplies(werebeastVulnerability, silverAttack)]).toEqual(["noMatch", "match"]);
+    expect([defenseApplies(werebeastResistance, steelAttack), defenseApplies(werebeastVulnerability, steelAttack)]).toEqual(["match", "noMatch"]);
+  });
+
+  it("answers only its own domain, and a descriptive Defense answers nothing", () => {
+    const poison = defense({ classification: "immunity", target: "conditionApplication", operation: { kind: "prevent" }, match: match({ any: [{ type: "condition", value: "Poison" }] }) });
+    expect(defenseApplies(poison, { domain: "condition", conditions: ["poison"] })).toBe("match");
+    expect(defenseApplies(poison, { domain: "condition", conditions: ["disease"] })).toBe("noMatch");
+    expect(defenseApplies(poison, { domain: "attack", materials: [] })).toBe("noMatch");
+    expect(defenseApplies(defense({ target: "descriptive", operation: null }), { domain: "attack" })).toBe("noMatch");
+  });
+});
+
+describe("defenseErrors", () => {
+  it("accepts the reference examples", () => {
+    const examples: Defense[] = [
+      werebeastResistance,
+      werebeastVulnerability,
+      // Gestalt Anatomy: Headshot doesn't apply; Special Damage is prevented.
+      defense({ classification: "immunity", target: "specialRule", rule: "headshot", operation: { kind: "suppress" } }),
+      defense({ classification: "immunity", target: "specialDamage", operation: { kind: "prevent" } }),
+      // Boss Resistance: Special Damage Effects, not Special Damage.
+      defense({ classification: "immunity", target: "specialDamageEffects", operation: { kind: "prevent" } }),
+      // Anti-Magic: spell damage after DR.
+      defense({ target: "damage", operation: { kind: "numeric", type: "scale", value: "0.5", stage: "afterDr" }, match: match({ all: [{ type: "property", value: "Spell" }] }) }),
+      // Hyper Hearing: deafening lasts three times as long.
+      defense({ classification: "vulnerability", target: "conditionDuration", operation: { kind: "numeric", type: "scale", value: "3" }, match: match({ all: [{ type: "condition", value: "deafened" }] }) }),
+      // Radiation Resistance.
+      defense({ target: "environmentalExposure", exposure: "Radiation", operation: { kind: "numeric", type: "add", value: "-3" } }),
+      // Silver as a Relic: adjudicated by hand.
+      defense({ classification: "vulnerability", target: "descriptive", operation: null, stacking: "werebeast-silver" }),
+    ];
+    for (const example of examples) expect(defenseErrors(example)).toEqual([]);
+  });
+
+  it("refuses combinations a target can't execute", () => {
+    // Pierce can't be prevented; Special Damage Effects can't be scaled.
+    expect(defenseErrors(defense({ target: "pierce", operation: { kind: "prevent" } }))).toContain("operation");
+    expect(defenseErrors(defense({ target: "specialDamageEffects", operation: { kind: "numeric", type: "scale", value: "0" } }))).toContain("operation");
+    // A damage modifier needs its stage; a non-damage one has none.
+    expect(defenseErrors(defense({ operation: { kind: "numeric", type: "scale", value: "0.5" } }))).toContain("stage");
+    expect(defenseErrors(defense({ target: "pierce", operation: { kind: "numeric", type: "add", value: "-2", stage: "beforeDr" } }))).toContain("stage");
+    expect(defenseErrors(defense({ operation: { kind: "numeric", type: "scale", value: " ", stage: "beforeDr" } }))).toContain("operand");
+    // A Special Rule target names its rule; nothing else does.
+    expect(defenseErrors(defense({ target: "specialRule", operation: { kind: "suppress" } }))).toContain("rule");
+    expect(defenseErrors(defense({ rule: "headshot" }))).toContain("rule");
+    expect(defenseErrors(defense({ target: "environmentalExposure", operation: { kind: "numeric", type: "add", value: "-3" } }))).toContain("exposure");
+    // A descriptive Defense has no operation.
+    expect(defenseErrors(defense({ target: "descriptive" }))).toContain("operation");
+  });
+
+  it("refuses criteria outside the target's domain, unknown vocabulary, a blank name or stacking identity", () => {
+    expect(defenseErrors(defense({ match: match({ all: [{ type: "condition", value: "Poison" }] }) }))).toContain("criterionDomain");
+    expect(defenseErrors(defense({ match: match({ all: [{ type: "damageType", value: "fire" as never }] }) }))).toContain("criterion");
+    expect(defenseErrors(defense({ match: match({ any: [{ type: "material", value: "  " }] }) }))).toContain("criterion");
+    expect(defenseErrors(defense({ name: " " }))).toContain("blankName");
+    expect(defenseErrors(defense({ stacking: " " }))).toContain("stacking");
+  });
+});
+
+describe("Defense lists", () => {
+  it("adds, replaces by id and removes", () => {
+    const a = defense({ id: "a" });
+    const b = defense({ id: "b" });
+    expect(upsertDefense([a], b).map((d) => d.id)).toEqual(["a", "b"]);
+    expect(upsertDefense([a, b], { ...a, name: "Edited" })[0]!.name).toBe("Edited");
+    expect(removeDefense([a, b], "a")).toEqual([b]);
+  });
+});

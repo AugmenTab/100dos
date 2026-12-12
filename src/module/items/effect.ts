@@ -1,4 +1,5 @@
 import { type ActionItemData, actionItemFields, activeField, migrateActionItemSource } from "./abstract-item.js";
+import { identitiesField } from "../identity.js";
 
 const { BooleanField, NumberField, SchemaField, StringField } = foundry.data.fields;
 
@@ -28,6 +29,11 @@ export type EffectData = ActionItemData & {
   // not an EffectPersistence enum. TODO: automatic deletion-on-expiration
   // is not implemented here.
   deleteOnExpire: boolean;
+  // The mechanical conditions this Effect is (identity.ts): "Viper Venom"
+  // and "Toxic Dart" can both be Poison. Separate from its name, Status
+  // presentation, provenance and duration; a Status id ("bleedingOut") is
+  // a valid identity. Read by Defenses that answer conditions.
+  conditions: string[];
 };
 
 export const DURATION_UNITS: Record<DurationUnit, string> = {
@@ -65,6 +71,7 @@ export class EffectDataModel extends foundry.abstract.TypeDataModel {
       }),
       stackingRule: new StringField({ required: true, initial: "replace" }),
       deleteOnExpire: new BooleanField({ required: true, initial: false }),
+      conditions: identitiesField(),
     };
   }
 

@@ -8,6 +8,7 @@ import { PHYSICAL_ITEM_TYPES } from "../items/physical-item.js";
 import type { ActionData, Actions } from "../items/action.js";
 import { energyShieldGrantOf } from "../energy-shield.js";
 import { type Sense, type SenseRef, sensesOf } from "../sense.js";
+import { type Defense, defensesOf } from "../defense.js";
 import type { Diagnostics } from "./diagnostics.js";
 import type { EligibleShieldSource } from "./energy-shields.js";
 
@@ -102,9 +103,14 @@ export type ActorCollection = {
   // (left for the lifecycle to clear; preparation never writes).
   selectedSense: SenseRef | null;
   staleSense: boolean;
+  // Every Defense of a contributing Item (an active Effect included), by
+  // Item then Defense order.
+  defenses: readonly CollectedDefense[];
 };
 
 export type CollectedSense = { itemId: string; sourceLabel: string; sense: Sense; effective: boolean };
+
+export type CollectedDefense = { itemId: string; sourceLabel: string; defense: Defense };
 
 const byNameThenId = (a: CollectableItem, b: CollectableItem) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
 
@@ -225,6 +231,7 @@ export function collectActorItems(source: Iterable<CollectableItem>, diagnostics
   const templates: CollectableItem[] = [];
   const energyShields: EligibleShieldSource[] = [];
   const senses: CollectedSense[] = [];
+  const defenses: CollectedDefense[] = [];
 
   // A computed Change or Conditional Note into its index. A Sense's carry
   // the Sense id in theirs, so they never collide with the Item's own (or
@@ -272,6 +279,7 @@ export function collectActorItems(source: Iterable<CollectableItem>, diagnostics
     for (const change of system.changes?.computed ?? []) indexChange(change, item.id, item.name, "");
     for (const note of system.changes?.conditional ?? []) indexNote(note, item.id, item.name, "");
     for (const sense of sensesOf(item.system)) senses.push({ itemId: item.id, sourceLabel: item.name, sense, effective: sense.activation === "passive" });
+    for (const defense of defensesOf(item.system)) defenses.push({ itemId: item.id, sourceLabel: item.name, defense });
   }
 
   // The selection, if it still names an available selectable Sense. A
@@ -312,5 +320,6 @@ export function collectActorItems(source: Iterable<CollectableItem>, diagnostics
     senses,
     selectedSense: chosen ? { itemId: chosen.itemId, senseId: chosen.sense.id } : null,
     staleSense: selectedSense !== null && !chosen,
+    defenses,
   };
 }

@@ -332,7 +332,9 @@ declare namespace foundry {
         constructor(options?: { required?: boolean; initial?: boolean });
       }
       class ArrayField extends DataField {
-        constructor(element: DataField, options?: { required?: boolean; initial?: unknown[] });
+        // `validate` receives the whole array, after its elements
+        // (common/data/fields.mjs, DataField#_getValidators).
+        constructor(element: DataField, options?: { required?: boolean; initial?: unknown[]; validate?: (value: unknown) => void });
       }
       class SchemaField extends DataField {
         constructor(

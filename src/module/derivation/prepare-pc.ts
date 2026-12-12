@@ -19,6 +19,7 @@ import { SKILL_STAGE_TARGETS, type SkillStage, prepareSkills } from "./skills.js
 import { ATTACK_STAGE_TARGETS, type PreparedAttack, prepareAttacks } from "./attacks.js";
 import { ENERGY_SHIELD_STAGE_TARGETS, type EnergyShieldStage, prepareEnergyShields } from "./energy-shields.js";
 import { type SenseStage, prepareSenses } from "./senses.js";
+import { type DefenseStage, prepareDefenses } from "./defenses.js";
 
 // ── PC preparation ──────────────────────────────────────────────────────
 //
@@ -48,6 +49,9 @@ import { type SenseStage, prepareSenses } from "./senses.js";
 //                     state and resolved ranges (senses.ts); activation
 //                     is decided in collection, so their Changes reach
 //                     every earlier stage
+//  13. defenses     — contributing Items' Defenses with provenance,
+//                     grouped by stacking identity (defenses.ts); never
+//                     applied to anything
 
 //
 // Change targets no stage consumes yet are listed in `pendingTargets`:
@@ -81,6 +85,7 @@ export type PcDerivation = {
   attacks: PreparedAttack[];
   energyShields: EnergyShieldStage;
   senses: SenseStage;
+  defenses: DefenseStage;
   pendingTargets: string[];
   diagnostics: Diagnostics;
 };
@@ -231,10 +236,13 @@ export function preparePc(input: PcDerivationInput): PcDerivation {
   // 12. Senses: ranges over the finished Characteristics, which already
   // include every effective Sense's Changes.
   const senses = prepareSenses(collection.senses, characteristics.scope, diagnostics);
+  // 13. Defenses: gathered and grouped, never applied.
+  const defenses = prepareDefenses(collection.defenses);
   const pendingTargets = [...collection.changes.keys()].filter((target) => !consumed(target)).sort();
 
   return {
     senses,
+    defenses,
     damageResistance,
     tests,
     attacks,
