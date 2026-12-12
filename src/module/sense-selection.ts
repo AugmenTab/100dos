@@ -108,7 +108,16 @@ export async function handleSenseSelectionQuery(data: unknown, context: { user: 
   return commitSenseSelection(actor, plan);
 }
 
+// A seam for reproducing concurrency under test (game.dos100.senses.testing),
+// not for play: told of each plan this client submits, as it submits it.
+let submitObserver: ((plan: SenseSelectionPlan) => void) | null = null;
+
+export function setSubmitObserver(next: ((plan: SenseSelectionPlan) => void) | null): void {
+  submitObserver = next;
+}
+
 function submitSenseSelection(actor: Actor, plan: SenseSelectionPlan): Promise<PlanResult<true>> {
+  submitObserver?.(structuredClone(plan));
   return requestExecution(SENSE_SELECTION_QUERY, { actorUuid: actor.uuid, plan }, () => commitSenseSelection(actor, plan));
 }
 

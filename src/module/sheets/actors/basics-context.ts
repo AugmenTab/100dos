@@ -134,34 +134,44 @@ function ruleLines(defense: Defense, localize: (key: string) => string): string[
   return lines;
 }
 
-// A stacking group's members by what they do: members authored alike are
-// one version, listed once with all their sources.
-function defenseVersions(prepared: PreparedDefense, localize: (key: string) => string): { sources: string[]; lines: string[] }[] {
+type DefenseVersion = { name: string; description: string; sources: string[]; lines: string[] };
+
+// A stacking group's members by what Basics shows of them: its name,
+// description (for a descriptive rule, the rule itself) and mechanics.
+// Only members identical in all three are one version, listed once with
+// all their sources.
+function defenseVersions(prepared: PreparedDefense, localize: (key: string) => string): DefenseVersion[] {
   const members = prepared.stacking?.members ?? [{ sourceLabel: prepared.sourceLabel, defense: prepared.defense }];
-  const versions = new Map<string, { sources: string[]; lines: string[] }>();
+  const versions = new Map<string, DefenseVersion>();
   for (const { sourceLabel, defense } of members) {
+    const name = defense.name.trim();
+    const description = defense.description.trim();
     const lines = ruleLines(defense, localize);
-    const key = lines.join("\n");
+    const key = JSON.stringify([name, description, lines]);
     const version = versions.get(key);
     if (version) {
       if (!version.sources.includes(sourceLabel)) version.sources.push(sourceLabel);
-    } else versions.set(key, { sources: [sourceLabel], lines });
+    } else versions.set(key, { name, description, sources: [sourceLabel], lines });
   }
   return [...versions.values()];
 }
 
-function defenseTooltip(prepared: PreparedDefense, versions: { sources: string[]; lines: string[] }[], format: Format): string {
+function defenseTooltip(prepared: PreparedDefense, versions: DefenseVersion[], format: Format): string {
   const { defense } = prepared;
   const lines: string[] = [];
-  if (defense.description.trim() !== "") lines.push(defense.description);
   if (versions.length === 1) {
-    const sources = versions[0]!.sources;
-    lines.push(sources.length > 1 ? format("DOS100.defense.basics.sources", { sources: sources.join(", ") }) : format("DOS100.defense.basics.source", { source: sources[0]! }));
-    lines.push(...versions[0]!.lines);
+    const version = versions[0]!;
+    if (version.description !== "") lines.push(version.description);
+    lines.push(version.sources.length > 1 ? format("DOS100.defense.basics.sources", { sources: version.sources.join(", ") }) : format("DOS100.defense.basics.source", { source: version.sources[0]! }));
+    lines.push(...version.lines);
   } else {
-    // Differing versions of one rule: each shown, never as cumulative.
+    // Differing versions of one rule: each shown whole (its own name and
+    // text, with its sources), never as cumulative.
     lines.push(format("DOS100.defense.basics.variants"));
-    for (const version of versions) lines.push(format("DOS100.defense.basics.variant", { sources: version.sources.join(", "), rule: version.lines.join("; ") }));
+    for (const version of versions) {
+      const rule = [version.name, version.description, ...version.lines].filter((part) => part !== "").join("; ");
+      lines.push(format("DOS100.defense.basics.variant", { sources: version.sources.join(", "), rule }));
+    }
   }
   if (defense.stacking) lines.push(format("DOS100.defense.basics.stacking", { identity: defense.stacking }));
   return `<strong>${escape(defense.name)}</strong><ul>${lines.map((line) => `<li>${escape(line)}</li>`).join("")}</ul>`;

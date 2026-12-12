@@ -6,7 +6,7 @@ import { setXpOperationBarrier, submitXpOperation } from "./xp-operation-commit.
 import { planXpOperation } from "./sheets/actors/xp-operation-flow.js";
 import { Dos100TokenDocument, registerSenseTokenRefresh } from "./documents/token.js";
 // Registers the stale Sense selection's cleanup at operation end.
-import "./sense-selection.js";
+import { setSubmitObserver as setSenseSubmitObserver } from "./sense-selection.js";
 import { EnergyShieldDecisionDialog } from "./sheets/actors/energy-shield-decision-dialog.js";
 import { PcDataModel } from "./actors/pc.js";
 import { Dos100Actor } from "./documents/actor.js";
@@ -92,6 +92,11 @@ interface Dos100System {
     submit: typeof submitXpOperation;
     // Seams for reproducing concurrency under test; not for play.
     testing: { setCommitBarrier: typeof setXpOperationBarrier };
+  };
+  // The sensory mode (see sense-selection.ts).
+  senses: {
+    // Seams for reproducing concurrency under test; not for play.
+    testing: { setSubmitObserver: typeof setSenseSubmitObserver };
   };
 }
 
@@ -329,6 +334,9 @@ Hooks.once("init", (): void => {
       plan: planXpOperation,
       submit: submitXpOperation,
       testing: { setCommitBarrier: setXpOperationBarrier },
+    },
+    senses: {
+      testing: { setSubmitObserver: setSenseSubmitObserver },
     },
   };
 });

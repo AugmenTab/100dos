@@ -1637,9 +1637,11 @@ disabled: the GM's choice on the token wins. Placed tokens in every Scene
 its Items change. Ordinary vision is never capped: Perceptive Range is a
 Test threshold, not a visibility limit.
 
-**Resolution.** A Foundry detection mode shows the whole token, so only
-behaviours that reveal Full detail or Position are applied; Presence and
-Silhouette would reveal more than the Sense grants, and stay descriptive.
+**Resolution.** A Foundry detection mode shows the whole token,
+appearance included, so only behaviours that reveal Full detail are
+applied; Presence, Position (a motion tracker's blip shows where, not
+who) and Silhouette would reveal more than the Sense grants, and stay
+descriptive.
 The Builder says so, and Basics marks such a behaviour "Not automated on
 the canvas". A new behaviour defaults to Full detail.
 
@@ -1724,9 +1726,11 @@ member kept whole (each member's own definition, for Combat to choose
 from), so a Defense withdraws when its Item stops contributing and
 nothing is written. Basics shows them in sections (Damage, Special Rule
 and Condition Resistances, Immunities, Vulnerabilities, then Other), each
-pill explained. A group whose members are authored alike reads as one
-rule with every source; one whose members differ shows each version with
-its sources, says they don't add up, and drops the strength from its pill.
+pill explained. A group whose members show identically (name,
+description and mechanics) reads as one rule with every source; one whose
+members differ in any of them shows each version whole (its own name and
+text, for a descriptive rule the rule itself) with its sources, says they
+don't add up, and drops the strength from its pill.
 Applying them is Combat's: nothing executes yet.
 
 ---

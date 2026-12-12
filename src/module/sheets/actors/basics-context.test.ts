@@ -130,6 +130,8 @@ describe("basicsSenses", () => {
     // A supported mode at a resolution a token can't show is descriptive too.
     const vague = prepared("vague", { detection: [{ id: "d", mode: "general", obstruction: "ignoreWalls", resolution: "presence", range: { formula: "10", value: 10 } }] });
     expect(basicsSenses({ senses: [vague], selectable: [] }, null, format).pills[0]!.tooltipHtml).toContain("DOS100.sense.basics.unautomated");
+    const blip = prepared("blip", { detection: [{ id: "d", mode: "general", obstruction: "ignoreWalls", resolution: "position", range: { formula: "25", value: 25 } }] });
+    expect(basicsSenses({ senses: [blip], selectable: [] }, null, format).pills[0]!.tooltipHtml).toContain("DOS100.sense.basics.unautomated");
     const full = prepared("full", { detection: [{ id: "d", mode: "general", obstruction: "ignoreWalls", resolution: "full", range: { formula: "10", value: 10 } }] });
     expect(basicsSenses({ senses: [full], selectable: [] }, null, format).pills[0]!.tooltipHtml).not.toContain("DOS100.sense.basics.unautomated");
   });
@@ -160,9 +162,9 @@ describe("basicsDefenses", () => {
     expect(tooltip).toContain("×0.5 (DOS100.defense.stage.beforeDr)");
     expect(tooltip).toContain("DOS100.defense.match.exclude: Silver");
     const hide = { ...nonSilver, stacking: "Hide" };
-    const grouped = prepared(hide, { stacking: { key: "hide", members: [{ itemId: "a", defenseId: "ward", sourceLabel: "A", defense: hide }, { itemId: "b", defenseId: "ward", sourceLabel: "B <2>", defense: { ...hide, name: "Renamed" } }] } });
+    const grouped = prepared(hide, { stacking: { key: "hide", members: [{ itemId: "a", defenseId: "ward", sourceLabel: "A", defense: hide }, { itemId: "b", defenseId: "ward2", sourceLabel: "B <2>", defense: { ...hide, id: "ward2" } }] } });
     const [groupPill] = basicsDefenses({ defenses: [grouped] }, format)[0]!.pills;
-    // Authored alike (the name is not the rule): one version, every source.
+    // Authored identically (only their ids differ): one version, every source.
     expect(groupPill!.label).toBe("Non-Silver ×0.5");
     expect(groupPill!.tooltipHtml).toContain("DOS100.defense.basics.sources(A, B &lt;2&gt;)");
     expect(groupPill!.tooltipHtml).not.toContain("DOS100.defense.basics.variants");
@@ -184,6 +186,19 @@ describe("basicsDefenses", () => {
     expect(pill!.tooltipHtml).toMatch(/DOS100\.defense\.basics\.variant\(A, C\|[^)]*×0\.5 \(DOS100\.defense\.stage\.beforeDr/);
     expect(pill!.tooltipHtml).toMatch(/DOS100\.defense\.basics\.variant\(B\|[^)]*×0\.25 \(DOS100\.defense\.stage\.afterDr/);
     expect(pill!.tooltipHtml).not.toContain("DOS100.defense.basics.sources(");
+  });
+
+  it("keeps each descriptive member's own text: the text is the rule", () => {
+    const relic = { ...blankDefense("r1", "Relic"), classification: "vulnerability" as const, target: "descriptive" as const, operation: null, stacking: "Relic", description: "Silver burns: +1D10 damage." };
+    const other = { ...relic, id: "r2", description: "Cold iron wards: the creature can't cross it." };
+    const members = [
+      { itemId: "a", defenseId: "r1", sourceLabel: "Curse", defense: relic },
+      { itemId: "b", defenseId: "r2", sourceLabel: "Bloodline", defense: other },
+    ];
+    const tooltip = basicsDefenses({ defenses: [prepared(relic, { stacking: { key: "relic", members } })] }, format)[0]!.pills[0]!.tooltipHtml;
+    expect(tooltip).toContain("DOS100.defense.basics.variants");
+    expect(tooltip).toContain("DOS100.defense.basics.variant(Curse|Relic; Silver burns: +1D10 damage.;");
+    expect(tooltip).toContain("DOS100.defense.basics.variant(Bloodline|Relic; Cold iron wards: the creature can't cross it.;");
   });
 });
 

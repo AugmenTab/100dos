@@ -56,7 +56,7 @@ test("the Sense Builder has vision, detection rows and the Sense's own Changes",
   await expect(detection.locator('input[name="detection.d1.range"]')).toHaveAttribute("placeholder", "No limit");
   await expect(page.locator('[data-sense-detection] thead [data-action="addDetection"]')).toHaveCount(1);
   // Which behaviours reach the canvas is stated, not implied.
-  await expect(page.locator("[data-detection-automation]")).toContainText("only behaviours that reveal Full detail or Position are applied");
+  await expect(page.locator("[data-detection-automation]")).toContainText("only behaviours that reveal Full detail are applied");
   const changes = page.locator("[data-sense-changes] tbody tr");
   await expect(changes).toHaveCount(1);
   await expect(changes.locator("td").nth(0)).toHaveText("Perception");

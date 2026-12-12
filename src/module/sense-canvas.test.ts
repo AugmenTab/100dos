@@ -45,12 +45,12 @@ describe("canvasSenses", () => {
     expect(result).toEqual({ vision: { mode: "lightAmplification", range: null }, detection: { seeAll: 12 } });
   });
 
-  it("applies only resolutions a token can show (full detail, position); presence and silhouette stay descriptive", () => {
+  it("applies only full detail, which is what a token shows; presence, position and silhouette stay descriptive", () => {
     const result = canvasSenses([
       sense("a", { detection: [detect("general", "respectWalls", metres(10), "position"), detect("general", "ignoreWalls", metres(10), "presence")] }),
       sense("b", { detection: [detect("invisibility", "respectWalls", metres(10), "silhouette"), detect("tremor", "ignoreWalls", metres(8), "full")] }),
     ]);
-    expect(result.detection).toEqual({ seeAll: 10, feelTremor: 8 });
+    expect(result.detection).toEqual({ feelTremor: 8 });
   });
 });
 

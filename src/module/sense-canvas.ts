@@ -27,10 +27,10 @@ import type { DetectionObstruction, DetectionResolution, SenseDetectionMode, Sen
 // 100DOS scenes measure in metres.
 //
 // Resolution: a Foundry detection mode reveals the whole token, its
-// position and its appearance. So only behaviours that reveal at least
-// that much (full detail, position) are applied; presence and silhouette
-// would reveal more than the Sense grants, and stay descriptive (Basics
-// says so). A detection mode the token's own configuration disables stays
+// position and its appearance alike. So only behaviours that reveal full
+// detail are applied; presence, position and silhouette would reveal more
+// than the Sense grants (a motion tracker's blip shows where, not who),
+// and stay descriptive (the Builder and Basics say so). A detection mode the token's own configuration disables stays
 // disabled: the GM's choice on the token wins over a Sense.
 //
 // Nothing here caps ordinary vision: Perceptive Range is a Test threshold,
@@ -53,7 +53,7 @@ export function foundryDetectionMode(mode: SenseDetectionMode, obstruction: Dete
   return DETECTION_MODES[mode]?.[obstruction] ?? null;
 }
 
-const CANVAS_RESOLUTIONS: ReadonlySet<DetectionResolution> = new Set(["full", "position"]);
+const CANVAS_RESOLUTIONS: ReadonlySet<DetectionResolution> = new Set(["full"]);
 
 // The Foundry detection mode a behaviour is applied as, or null when it
 // stays descriptive (no matching mode, or a resolution a token can't show).

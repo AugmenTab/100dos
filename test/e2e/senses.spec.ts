@@ -76,26 +76,55 @@ test("a Sense authored in the Builder is selected on Basics, drives the token, a
   const placed = await page.evaluate(async ({ actorId, systemId, lane }) => {
     for (const scene of game.scenes.filter((s) => s.getFlag(systemId, "e2eLane") === lane)) await scene.delete();
     const scene = await Scene.create({ name: "[E2E] Senses", flags: { [systemId]: { e2eLane: lane } } });
-    const [token] = await scene!.createEmbeddedDocuments("Token", [{ name: "PC", actorId, actorLink: true, x: 100, y: 100, detectionModes: { senseAll: { enabled: false, range: 5 } } }]);
+    const [token] = await scene!.createEmbeddedDocuments("Token", [{ name: "PC", actorId, actorLink: true, x: 100, y: 100, sight: { range: 7 }, detectionModes: { senseAll: { enabled: false, range: 5 } } }]);
     return { sceneId: scene!.id, tokenId: token!.id };
   }, { actorId, systemId: SYSTEM_ID, lane: fixtureLane });
+  // The placed token as prepared, and as stored.
   const placedState = () =>
     page.evaluate(({ sceneId, tokenId }) => {
       const token = game.scenes.get(sceneId)!.tokens.get(tokenId)!;
-      return { visionMode: token.sight.visionMode, senseAll: { ...token.detectionModes["senseAll"] } };
+      const stored = token.toObject() as { sight: { visionMode: string; range: number }; detectionModes: Record<string, unknown> };
+      return {
+        prepared: { visionMode: token.sight.visionMode, visionRange: token.sight.range, detectionModes: JSON.parse(JSON.stringify(token.detectionModes)) as Record<string, unknown> },
+        stored: { visionMode: stored.sight.visionMode, visionRange: stored.sight.range, detectionModes: stored.detectionModes },
+      };
     }, placed);
-  expect(await placedState()).toEqual({ visionMode: "basic", senseAll: { enabled: false, range: 5 } });
+  const original = await placedState();
+  expect(original.prepared).toMatchObject({ visionMode: "basic", visionRange: 7, detectionModes: { senseAll: { enabled: false, range: 5 } } });
 
   // Select it on Basics: the token's prepared vision and detection follow.
   const sheet = page.locator(`#${await openPcSheet(page, actorId)}`);
   await openTab(sheet, "record");
   const senses = sheet.locator('[data-tab="basics"] [data-basics-senses]');
-  await senses.getByRole("combobox", { name: "Sensory mode" }).selectOption({ label: "VISR ([E2E] Spartan)" });
+  const mode = senses.getByRole("combobox", { name: "Sensory mode" });
+  await mode.selectOption({ label: "VISR ([E2E] Spartan)" });
   await expect.poll(async () => (await state(page, actorId)).selected?.itemId).toBe(raceId);
   // PER 40 → mod 4 → 20 m.
   expect(await state(page, actorId)).toMatchObject({ visionMode: "lightAmplification", visionRange: 20, senseAll: 12 });
   await expect(senses.locator("li")).not.toHaveClass(/depleted/);
-  await expect.poll(placedState).toEqual({ visionMode: "lightAmplification", senseAll: { enabled: false, range: 12 } });
+  await expect.poll(async () => (await placedState()).prepared).toMatchObject({ visionMode: "lightAmplification", visionRange: 20, detectionModes: { senseAll: { enabled: false, range: 12 } } });
+
+  // The Sense's range changes: the placed token follows.
+  const setDetectionRange = (range: string) =>
+    page.evaluate(async ({ actorId, raceId, range }) => {
+      const item = game.actors.get(actorId)!.items.get(raceId)!;
+      const senses = (item.toObject().system as { senses: { detection: Record<string, unknown>[] }[] }).senses;
+      await item.update({ "system.senses": senses.map((sense) => ({ ...sense, detection: sense.detection.map((d) => ({ ...d, range })) })) });
+    }, { actorId, raceId, range });
+  await setDetectionRange("8");
+  await expect.poll(async () => (await placedState()).prepared.detectionModes).toMatchObject({ senseAll: { enabled: false, range: 8 } });
+
+  // Withdrawn (ordinary vision again): the token's own configuration is
+  // back, prepared exactly as before, and its stored data never changed.
+  await mode.selectOption({ label: "Ordinary vision" });
+  await expect.poll(async () => (await state(page, actorId)).selected).toBeNull();
+  await expect.poll(placedState).toEqual(original);
+
+  // Chosen again, at its original range, for what follows.
+  await setDetectionRange("12");
+  await mode.selectOption({ label: "VISR ([E2E] Spartan)" });
+  await expect.poll(async () => (await placedState()).prepared.detectionModes).toMatchObject({ senseAll: { enabled: false, range: 12 } });
+  expect((await placedState()).stored).toEqual(original.stored);
   await page.evaluate((sceneId) => game.scenes.get(sceneId)!.delete(), placed.sceneId);
 
   // Made passive by an Item operation: the selection is stale and cleared; the Sense now works passively.
@@ -109,10 +138,19 @@ test("a Sense authored in the Builder is selected on Basics, drives the token, a
   await expect(senses.locator("select")).toHaveCount(0);
 });
 
-type Gate = { __arrived?: boolean; __release?: () => void; __queued?: number; __restore?: () => void; __deactivated?: boolean; __cycle?: Promise<void> };
+type Gate = {
+  __arrived?: boolean;
+  __release?: () => void;
+  __queued?: number;
+  __restore?: () => void;
+  __deactivated?: boolean;
+  __cycle?: Promise<void>;
+  __submitted?: { expected: E2ESenseSelection; next: E2ESenseSelection }[];
+};
 
 // Holds the executor's queue for the Actor: an XP purchase stopped at the
-// commit barrier, and counts Sense selection requests from other clients.
+// commit barrier. Counts Sense selection requests reaching the GM from
+// other clients, and records the plans the GM's client submits itself.
 // The held write is returned wrapped: an async function would adopt a
 // bare promise and wait for the write it holds.
 async function holdQueue(gm: Page, actorId: string): Promise<{ blocker: Promise<unknown> }> {
@@ -120,6 +158,8 @@ async function holdQueue(gm: Page, actorId: string): Promise<{ blocker: Promise<
     const gate = window as unknown as Gate;
     gate.__arrived = false;
     gate.__queued = 0;
+    gate.__submitted = [];
+    game.dos100.senses.testing.setSubmitObserver((plan) => gate.__submitted!.push(plan));
     const held = new Promise<void>((resolve) => (gate.__release = resolve));
     game.dos100.xp.testing.setCommitBarrier(async () => {
       if (gate.__arrived) return;
@@ -150,8 +190,12 @@ async function releaseQueue(gm: Page): Promise<void> {
     gate.__release!();
     gate.__restore?.();
     game.dos100.xp.testing.setCommitBarrier(null);
+    game.dos100.senses.testing.setSubmitObserver(null);
   });
 }
+
+// The plans the GM's client has submitted since the queue was held.
+const submitted = (gm: Page) => gm.evaluate(() => (window as unknown as Gate).__submitted ?? []);
 
 test("a lost selection stays lost through an immediate return, and the cleanup never clears a newer choice from another client", async ({ foundryPage: gm, fixtureLane, browser }) => {
   test.setTimeout(120_000);
@@ -176,6 +220,8 @@ test("a lost selection stays lost through an immediate return, and the cleanup n
     );
     const selected = (page: Page) => page.evaluate((actorId) => (game.actors.get(actorId)!.toObject().system as { senses: { selected: { itemId: string; senseId: string; choice: string } | null } }).senses.selected, actorId);
 
+    const helmetActive = () => gm.evaluate(({ actorId, helmet }) => (game.actors.get(actorId)!.items.get(helmet)!.toObject().system as { active: boolean }).active, { actorId, helmet });
+
     // Deactivated and at once reactivated by awaited writes, while the
     // cleanup has to queue behind another write: the deactivation doesn't
     // return until its cleanup has landed, so the returning Sense comes
@@ -191,7 +237,12 @@ test("a lost selection stays lost through an immediate return, and the cleanup n
         await item.update({ "system.active": true });
       })();
     }, { actorId, helmet });
-    await gm.waitForTimeout(500);
+    // Observed, not timed: the deactivation is stored and its cleanup, the
+    // clear of exactly the lost choice, has been submitted to the held
+    // queue, while the awaited write still hasn't returned.
+    await gm.waitForFunction(() => ((window as unknown as Gate).__submitted ?? []).length === 1);
+    expect(await submitted(gm)).toEqual([{ expected: { itemId: helmet, senseId: "visr", choice: "first" }, next: null }]);
+    expect(await helmetActive()).toBe(false);
     expect(await gm.evaluate(() => (window as unknown as Gate).__deactivated)).toBe(false);
     expect((await selected(gm))?.choice).toBe("first");
     await releaseQueue(gm);
@@ -213,8 +264,19 @@ test("a lost selection stays lost through an immediate return, and the cleanup n
     await playerSheet.locator('[data-tab="basics"] [data-basics-senses]').getByRole("combobox", { name: "Sensory mode" }).selectOption({ label: "Motion Tracker ([E2E] Tracker)" });
     await gm.waitForFunction(() => (window as unknown as Gate).__queued === 1);
     await gm.evaluate(({ actorId, helmet }) => {
-      (window as unknown as Gate).__cycle = game.actors.get(actorId)!.items.get(helmet)!.update({ "system.active": false }).then(() => undefined);
+      const gate = window as unknown as Gate;
+      gate.__deactivated = false;
+      gate.__cycle = game.actors.get(actorId)!.items.get(helmet)!.update({ "system.active": false }).then(() => {
+        gate.__deactivated = true;
+      });
     }, { actorId, helmet });
+    // The stale clear, decided against the Helmet selection the GM still
+    // holds, is submitted behind the player's choice before anything is
+    // released.
+    await gm.waitForFunction(() => ((window as unknown as Gate).__submitted ?? []).length === 1);
+    expect(await submitted(gm)).toEqual([{ expected: { itemId: helmet, senseId: "visr", choice: "second" }, next: null }]);
+    expect(await helmetActive()).toBe(false);
+    expect(await gm.evaluate(() => (window as unknown as Gate).__deactivated)).toBe(false);
     await releaseQueue(gm);
     await held;
     await gm.evaluate(() => (window as unknown as Gate).__cycle);
@@ -225,6 +287,7 @@ test("a lost selection stays lost through an immediate return, and the cleanup n
     await gm.evaluate(() => {
       (window as unknown as Gate).__restore?.();
       game.dos100.xp.testing.setCommitBarrier(null);
+      game.dos100.senses.testing.setSubmitObserver(null);
     }).catch(() => {});
     await player.close();
   }

@@ -147,6 +147,12 @@ interface E2EXpApi {
   testing: { setCommitBarrier(barrier: (() => Promise<void>) | null): void };
 }
 
+// The system's sensory-mode API (game.dos100.senses).
+type E2ESenseSelection = { itemId: string; senseId: string; choice: string } | null;
+interface E2ESensesApi {
+  testing: { setSubmitObserver(observer: ((plan: { expected: E2ESenseSelection; next: E2ESenseSelection }) => void) | null): void };
+}
+
 // A collection an Item can live in, as the system addresses it.
 type E2ECollectionRef = { kind: "actor"; actor: E2EActorDocument } | { kind: "world" } | { kind: "pack"; pack: string };
 
@@ -173,7 +179,7 @@ declare const CompendiumCollection: {
 declare const game: {
   ready: boolean;
   system: { id: string };
-  dos100: { inventory: E2EInventoryApi; containers: E2EContainersApi; energyShields: E2EEnergyShieldsApi; xp: E2EXpApi };
+  dos100: { inventory: E2EInventoryApi; containers: E2EContainersApi; energyShields: E2EEnergyShieldsApi; xp: E2EXpApi; senses: E2ESensesApi };
   packs: { get(id: string): E2ECompendium | undefined };
   user?: { id: string; isGM: boolean; name: string };
   users: E2EUserDocument[];
@@ -213,6 +219,7 @@ interface E2ETokenDocument {
   readonly id: string;
   readonly sight: { visionMode: string; range: number };
   readonly detectionModes: Record<string, { enabled: boolean; range: number }>;
+  toObject(): unknown;
 }
 
 interface E2ESceneDocument {

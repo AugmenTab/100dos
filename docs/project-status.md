@@ -216,7 +216,7 @@ Languages", "Senses", "Open identities and Defenses"):
 - **Senses** are authored on any Item in the Sense Builder (passive or
   selectable; vision, detection, their own Changes), chosen on Basics as
   the sensory mode, and applied to tokens' vision and Foundry 14
-  detection modes (Full detail and Position resolutions only; ranges may
+  detection modes (the Full detail resolution only; ranges may
   read `@perceptiveRange`). Selection and the clearing of a lost one are
   compare-and-set plans on the executor.
 - **Materials and Attack Properties** on Weapons, Ammunition and attacks
