@@ -29,11 +29,12 @@ async function basicsActor(page: Page, lane: number, owner: string | null = null
         system: { xp: { ledger: [{ id: "reward0000000000", type: "reward", description: "Session 1", value: 5000, recordedBy: null, worldTime: null, realTime: 0 }] } },
       });
       const body = { bodyLocations: { torso: { type: "torso", label: "Torso", placement: "none", order: 0 } }, baseSize: "normal" };
-      const [spartan, human] = await actor!.createEmbeddedDocuments("Item", [
+      await actor!.createEmbeddedDocuments("Item", [
         { name: "[E2E] Spartan", type: "race", system: { active: true, baseCharacteristics: lineup, advances: { str: 2 }, ...body } },
         { name: "[E2E] Human", type: "race", system: { active: false, baseCharacteristics: { ...lineup, ldr: 30 }, ...body } },
       ]);
-      return { actorId: actor!.id, races: [spartan!.id, human!.id] };
+      // By name: the created Documents aren't returned in a guaranteed order.
+      return { actorId: actor!.id, races: [actor!.items.getName("[E2E] Spartan")!.id, actor!.items.getName("[E2E] Human")!.id] };
     },
     { systemId: SYSTEM_ID, lane, owner, lineup: LINEUP },
   );

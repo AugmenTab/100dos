@@ -18,6 +18,7 @@ import { DR_STAGE_TARGETS, type DrStage, prepareDamageResistance } from "./damag
 import { SKILL_STAGE_TARGETS, type SkillStage, prepareSkills } from "./skills.js";
 import { ATTACK_STAGE_TARGETS, type PreparedAttack, prepareAttacks } from "./attacks.js";
 import { ENERGY_SHIELD_STAGE_TARGETS, type EnergyShieldStage, prepareEnergyShields } from "./energy-shields.js";
+import { type SenseStage, prepareSenses } from "./senses.js";
 
 // ── PC preparation ──────────────────────────────────────────────────────
 //
@@ -43,6 +44,11 @@ import { ENERGY_SHIELD_STAGE_TARGETS, type EnergyShieldStage, prepareEnergyShiel
 //  10. attacks      — the static part of each Attack Test (attacks.ts)
 //  11. energy shields — each eligible source's role, figures and state,
 //                     and the totals (energy-shields.ts)
+//  12. senses       — each contributing Item's Senses, their effective
+//                     state and resolved ranges (senses.ts); activation
+//                     is decided in collection, so their Changes reach
+//                     every earlier stage
+
 //
 // Change targets no stage consumes yet are listed in `pendingTargets`:
 // collected and kept, never silently dropped, until their stage exists.
@@ -74,6 +80,7 @@ export type PcDerivation = {
   tests: SkillStage;
   attacks: PreparedAttack[];
   energyShields: EnergyShieldStage;
+  senses: SenseStage;
   pendingTargets: string[];
   diagnostics: Diagnostics;
 };
@@ -171,7 +178,7 @@ export function preparePc(input: PcDerivationInput): PcDerivation {
   const diagnostics: Diagnostics = [];
 
   // 1. Collection.
-  const collection = collectActorItems(input.items, diagnostics);
+  const collection = collectActorItems(input.items, diagnostics, input.source.senses?.selected ?? null);
 
   // 2. Independent of every statistic.
   const { problems: xpProblems, ...xp } = xpSummary(input.source.xp.ledger);
@@ -221,9 +228,13 @@ export function preparePc(input: PcDerivationInput): PcDerivation {
 
   // 11. Energy Shields.
   const energyShields = prepareEnergyShields(collection.energyShields, input.source.energyShields, { changes: collection.changes, scope: characteristics.scope, labels, diagnostics });
+  // 12. Senses: ranges over the finished Characteristics, which already
+  // include every effective Sense's Changes.
+  const senses = prepareSenses(collection.senses, characteristics.scope, diagnostics);
   const pendingTargets = [...collection.changes.keys()].filter((target) => !consumed(target)).sort();
 
   return {
+    senses,
     damageResistance,
     tests,
     attacks,

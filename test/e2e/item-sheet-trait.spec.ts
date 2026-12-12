@@ -78,8 +78,8 @@ test("Description reuses the shared rich-text template bound to system.descripti
 
   await openTab(sheet, "details");
   const detailsPanel = sheet.locator('.tab[data-tab="details"].active');
-  // Actions, Effect Notes, Footnotes, Energy Shield.
-  await expect(detailsPanel.locator("table.dense-table")).toHaveCount(4);
+  // Actions, Effect Notes, Footnotes, Energy Shield, Senses.
+  await expect(detailsPanel.locator("table.dense-table")).toHaveCount(5);
   await expect(detailsPanel.locator('select[data-shared-uses-per]')).toBeVisible();
   await expect(detailsPanel.locator(".dos100-item-advanced")).toBeVisible();
 });

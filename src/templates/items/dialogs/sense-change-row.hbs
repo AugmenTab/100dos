@@ -1,0 +1,10 @@
+{{!-- One of a Sense's Computed Changes or Conditional Notes in the Sense
+     Builder; edited through the shared Change editor. --}}
+<tr data-sense-change="{{this.id}}">
+  <td>{{this.targetLabel}}{{#if (eq this.kind "conditional")}} <i class="fa-solid fa-note-sticky" data-tooltip="{{localize "DOS100.item.changeEditor.title.editConditional"}}"></i>{{/if}}</td>
+  <td class="dense-table-flexible">{{this.detail}}</td>
+  <td>
+    <button type="button" class="icon-button" data-action="editSenseChange" data-kind="{{this.kind}}" data-change-id="{{this.id}}" aria-label="{{localize "DOS100.sense.editChange"}}"><i class="fa-solid fa-pen-to-square" inert></i></button>
+    <button type="button" class="icon-button" data-action="removeSenseChange" data-kind="{{this.kind}}" data-change-id="{{this.id}}" aria-label="{{localize "DOS100.sense.removeChange"}}"><i class="fa-solid fa-trash" inert></i></button>
+  </td>
+</tr>

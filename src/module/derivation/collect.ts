@@ -7,6 +7,7 @@ import { ACTIONS_ITEM_TYPES, ACTIVE_ITEM_TYPES } from "../items/item-types.js";
 import { PHYSICAL_ITEM_TYPES } from "../items/physical-item.js";
 import type { ActionData, Actions } from "../items/action.js";
 import { energyShieldGrantOf } from "../energy-shield.js";
+import { type Sense, type SenseRef, sensesOf } from "../sense.js";
 import type { Diagnostics } from "./diagnostics.js";
 import type { EligibleShieldSource } from "./energy-shields.js";
 
@@ -92,7 +93,18 @@ export type ActorCollection = {
   energyShields: readonly EligibleShieldSource[];
   changes: ChangeIndex;
   conditionalNotes: ConditionalNoteIndex;
+  // Every Sense of a contributing Item, by Item then Sense order, and
+  // whether it is in effect: a passive one always, a selectable one only
+  // while it is the Actor's selection.
+  senses: readonly CollectedSense[];
+  // The stored selection, if it names an available selectable Sense;
+  // otherwise null, and `staleSense` says it named something unavailable
+  // (left for the lifecycle to clear; preparation never writes).
+  selectedSense: SenseRef | null;
+  staleSense: boolean;
 };
+
+export type CollectedSense = { itemId: string; sourceLabel: string; sense: Sense; effective: boolean };
 
 const byNameThenId = (a: CollectableItem, b: CollectableItem) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
 
@@ -147,7 +159,7 @@ function selection(candidates: readonly CollectableItem[], type: string, diagnos
   return { status: "conflict", items: active };
 }
 
-export function collectActorItems(source: Iterable<CollectableItem>, diagnostics: Diagnostics): ActorCollection {
+export function collectActorItems(source: Iterable<CollectableItem>, diagnostics: Diagnostics, selectedSense: SenseRef | null = null): ActorCollection {
   const itemsById = new Map<string, CollectableItem>();
   const buckets = new Map<string, CollectableItem[]>();
   const physical: CollectableItem[] = [];
@@ -212,6 +224,35 @@ export function collectActorItems(source: Iterable<CollectableItem>, diagnostics
   const equippedArmor: CollectableItem[] = [];
   const templates: CollectableItem[] = [];
   const energyShields: EligibleShieldSource[] = [];
+  const senses: CollectedSense[] = [];
+
+  // A computed Change or Conditional Note into its index. A Sense's carry
+  // the Sense id in theirs, so they never collide with the Item's own (or
+  // another Sense's) and stay traceable to the Sense.
+  const indexChange = (change: ChangeData, itemId: string, sourceLabel: string, idPrefix: string) => {
+    if (!change.enabled) return;
+    if (!isChangeTarget(change.target)) {
+      diagnostics.push({ code: "invalidChangeTarget", itemId, changeId: change.id, target: change.target });
+      return;
+    }
+    if (change.mode !== "add" && change.mode !== "set") {
+      diagnostics.push({ code: "invalidChangeMode", itemId, changeId: change.id, target: change.target, detail: String(change.mode) });
+      return;
+    }
+    const list = changes.get(change.target) ?? [];
+    list.push({ ...change, id: idPrefix + change.id, itemId, sourceLabel });
+    changes.set(change.target, list);
+  };
+  const indexNote = (note: ConditionalChangeData, itemId: string, sourceLabel: string, idPrefix: string) => {
+    if (!note.enabled) return;
+    if (!isConditionalNoteTarget(note.target)) {
+      diagnostics.push({ code: "invalidNoteTarget", itemId, changeId: note.id, target: note.target });
+      return;
+    }
+    const list = conditionalNotes.get(note.target) ?? [];
+    list.push({ ...note, id: idPrefix + note.id, itemId, sourceLabel });
+    conditionalNotes.set(note.target, list);
+  };
 
   for (const item of itemsById.values()) {
     const status = resolve(item);
@@ -228,30 +269,21 @@ export function collectActorItems(source: Iterable<CollectableItem>, diagnostics
     if (item.type === "armor") equippedArmor.push(item);
     const shield = energyShieldGrantOf(item.system);
     if (shield) energyShields.push({ itemId: item.id, name: item.name, img: item.img, grant: shield });
-    for (const change of system.changes?.computed ?? []) {
-      if (!change.enabled) continue;
-      if (!isChangeTarget(change.target)) {
-        diagnostics.push({ code: "invalidChangeTarget", itemId: item.id, changeId: change.id, target: change.target });
-        continue;
-      }
-      if (change.mode !== "add" && change.mode !== "set") {
-        diagnostics.push({ code: "invalidChangeMode", itemId: item.id, changeId: change.id, target: change.target, detail: String(change.mode) });
-        continue;
-      }
-      const list = changes.get(change.target) ?? [];
-      list.push({ ...change, itemId: item.id, sourceLabel: item.name });
-      changes.set(change.target, list);
-    }
-    for (const note of system.changes?.conditional ?? []) {
-      if (!note.enabled) continue;
-      if (!isConditionalNoteTarget(note.target)) {
-        diagnostics.push({ code: "invalidNoteTarget", itemId: item.id, changeId: note.id, target: note.target });
-        continue;
-      }
-      const list = conditionalNotes.get(note.target) ?? [];
-      list.push({ ...note, itemId: item.id, sourceLabel: item.name });
-      conditionalNotes.set(note.target, list);
-    }
+    for (const change of system.changes?.computed ?? []) indexChange(change, item.id, item.name, "");
+    for (const note of system.changes?.conditional ?? []) indexNote(note, item.id, item.name, "");
+    for (const sense of sensesOf(item.system)) senses.push({ itemId: item.id, sourceLabel: item.name, sense, effective: sense.activation === "passive" });
+  }
+
+  // The selection, if it still names an available selectable Sense. A
+  // stale one is none: ordinary vision, never a guess at a replacement.
+  const chosen = selectedSense ? senses.find((s) => s.itemId === selectedSense.itemId && s.sense.id === selectedSense.senseId && s.sense.activation === "selectable") : undefined;
+  if (chosen) chosen.effective = true;
+  for (const { itemId, sourceLabel, sense, effective } of senses) {
+    if (!effective) continue;
+    const prefix = `sense.${sense.id}.`;
+    const label = `${sourceLabel}: ${sense.name}`;
+    for (const change of sense.changes?.computed ?? []) indexChange(change, itemId, label, prefix);
+    for (const note of sense.changes?.conditional ?? []) indexNote(note, itemId, label, prefix);
   }
   for (const list of changes.values()) list.sort(byOwnerThenChange);
   for (const list of conditionalNotes.values()) list.sort(byOwnerThenChange);
@@ -277,5 +309,8 @@ export function collectActorItems(source: Iterable<CollectableItem>, diagnostics
     energyShields,
     changes,
     conditionalNotes,
+    senses,
+    selectedSense: chosen ? { itemId: chosen.itemId, senseId: chosen.sense.id } : null,
+    staleSense: selectedSense !== null && !chosen,
   };
 }

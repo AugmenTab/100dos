@@ -24,6 +24,9 @@ import { selectPrimaryEnergyShield } from "../../energy-shield-reconciler.js";
 import { reportShieldOperation } from "../energy-shield-notifications.js";
 import { type ShieldGrantRow, type ShieldItemStatus, shieldGrantRow, shieldItemStatus } from "../energy-shield-context.js";
 import { EnergyShieldGrantDialog } from "./energy-shield-grant-dialog.js";
+import { removeSense, sensesOf, upsertSense } from "../../sense.js";
+import { SenseBuilderDialog } from "./sense-builder-dialog.js";
+import { senseRows } from "./sense-context.js";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ItemSheetV2 } = foundry.applications.sheets;
@@ -61,6 +64,9 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
       editEnergyShield: AbstractItemSheet.prototype._onEditEnergyShield,
       deleteEnergyShield: AbstractItemSheet.prototype._onDeleteEnergyShield,
       selectPrimaryEnergyShield: AbstractItemSheet.prototype._onSelectPrimaryEnergyShield,
+      addSense: AbstractItemSheet.prototype._onAddSense,
+      editSense: AbstractItemSheet.prototype._onEditSense,
+      deleteSense: AbstractItemSheet.prototype._onDeleteSense,
     },
   };
 
@@ -203,6 +209,8 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
       resolvedChanges,
       resolvedConditionals,
       energyShield: this._energyShieldContext(),
+      carriesSenses: "senses" in (item.system as object),
+      senses: senseRows(sensesOf(item.system), localize),
     };
   }
 
@@ -401,6 +409,26 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
     if (!id || !item.actor) return;
     const linked = item.actor.items.get(id) as Dos100Item | undefined;
     linked?.sheet?.render(true);
+  }
+
+  // Adds or edits one Sense as a whole through the Sense Builder.
+  protected async _onAddSense(): Promise<void> {
+    const sense = await SenseBuilderDialog.prompt(null, { id: this.item.id, name: this.item.name }, this.item.actor as ActorContext);
+    if (sense) await this.item.update({ "system.senses": upsertSense(sensesOf(this.item.system), sense) });
+  }
+
+  protected async _onEditSense(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const existing = sensesOf(this.item.system).find((sense) => sense.id === target.dataset.senseId);
+    if (!existing) return;
+    const sense = await SenseBuilderDialog.prompt(existing, { id: this.item.id, name: this.item.name }, this.item.actor as ActorContext);
+    // Merged with the Senses as they are now, not as they were when the
+    // Builder opened.
+    if (sense) await this.item.update({ "system.senses": upsertSense(sensesOf(this.item.system), sense) });
+  }
+
+  protected async _onDeleteSense(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const id = target.dataset.senseId;
+    if (id) await this.item.update({ "system.senses": removeSense(sensesOf(this.item.system), id) });
   }
 
   // Adds or edits the Energy Shield grant as a whole; the Actor's shield

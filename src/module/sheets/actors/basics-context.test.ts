@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { type PcSystem } from "../../actors/pc.js";
 import { CHARACTERISTIC_IDS } from "../../characteristic.js";
-import { basicsContext } from "./basics-context.js";
+import { basicsContext, basicsSenses } from "./basics-context.js";
+import type { PreparedSense, SenseStage } from "../../derivation/senses.js";
+import { blankSense } from "../../sense.js";
+import { senseRows } from "../items/sense-context.js";
 
 function system(overrides: Partial<Record<string, unknown>> = {}): PcSystem {
   const characteristics = Object.fromEntries(
@@ -88,5 +91,47 @@ describe("basicsContext: composition, upgrades and Languages", () => {
     expect(context.languages.map((l) => l.name)).toEqual(["English", "Sangheili"]);
     expect(context.language).toMatchObject({ value: 2, max: 1, overLimit: true });
     expect(basicsContext(system({ languages, language: { value: 2, max: null, contributions: [] } }), none).language.overLimit).toBe(false);
+  });
+});
+
+describe("basicsSenses", () => {
+  const format = (key: string, data?: Record<string, unknown>) => (data ? `${key}${JSON.stringify(data)}` : key);
+  const prepared = (id: string, overrides: Partial<PreparedSense> = {}): PreparedSense => ({
+    itemId: "item1", sourceLabel: "Helmet <VISR>", id, name: id, description: "", activation: "passive", effective: true, vision: null, detection: [], computedChanges: 0, conditionalNotes: 0, ...overrides,
+  });
+
+  it("offers no sensory mode control without selectable Senses", () => {
+    const stage: SenseStage = { senses: [prepared("smell")], selectable: [] };
+    const result = basicsSenses(stage, null, format);
+    expect(result.modes).toBeNull();
+    expect(result.pills).toMatchObject([{ key: "item1.smell", activation: "passive", effective: true, rangeLabel: "" }]);
+  });
+
+  it("marks the selection, falls back to ordinary vision for a stale one, and escapes tooltip text", () => {
+    const vision = prepared("visr", { activation: "selectable", effective: false, vision: { mode: "lightAmplification", range: { formula: "30", value: 30 } } });
+    const stage: SenseStage = { senses: [vision], selectable: [vision] };
+    const selected = basicsSenses(stage, { itemId: "item1", senseId: "visr" }, format);
+    expect(selected.modes?.map((m) => [m.value, m.selected])).toEqual([["", false], ["item1.visr", true]]);
+    expect(selected.pills[0]).toMatchObject({ effective: false, rangeLabel: 'DOS100.sense.basics.range{"metres":30}' });
+    expect(selected.pills[0]!.tooltipHtml).toContain("Helmet &lt;VISR&gt;");
+    expect(selected.pills[0]!.tooltipHtml).toContain("DOS100.sense.basics.notInEffect");
+    const stale = basicsSenses(stage, { itemId: "gone", senseId: "visr" }, format);
+    expect(stale.modes?.[0]).toMatchObject({ value: "", selected: true });
+  });
+
+  it("says when a range can't be calculated and when a behaviour isn't automated", () => {
+    const tremor = prepared("tremor", { detection: [{ id: "d", mode: "tremor", obstruction: "respectWalls", resolution: "presence", range: { formula: "@x", value: null, unavailable: true } }] });
+    const pill = basicsSenses({ senses: [tremor], selectable: [] }, null, format).pills[0]!;
+    expect(pill.rangeLabel).toBe("");
+    expect(pill.tooltipHtml).toContain("DOS100.sense.basics.rangeUnavailable");
+    expect(pill.tooltipHtml).toContain("DOS100.sense.basics.unautomated");
+  });
+});
+
+describe("senseRows", () => {
+  it("summarises capabilities, or calls a Sense with none descriptive", () => {
+    const localize = (key: string) => key;
+    const sense = { ...blankSense("s", "Nose"), vision: { mode: "darkvision" as const, range: null } };
+    expect(senseRows([sense, blankSense("t", "Plain")], localize).map((r) => r.summary)).toEqual(["DOS100.sense.visionMode.darkvision", "DOS100.sense.descriptive"]);
   });
 });

@@ -6,6 +6,9 @@ import { MAX_MYTHIC_ADVANCE, MYTHIC_CHARACTERISTIC_IDS, type MythicCharacteristi
 import { sortedLanguages } from "../../languages.js";
 import { MAX_LUCK_UPGRADES, MAX_WOUND_UPGRADES } from "../../xp-operations.js";
 import { selectedItemId } from "../../exclusive-activation.js";
+import type { PreparedSense, SenseRange, SenseStage } from "../../derivation/senses.js";
+import { type SenseRef, senseKey } from "../../sense.js";
+import { foundryDetectionMode } from "../../sense-canvas.js";
 
 // Render context for Record → Basics, from the prepared Actor alone: the
 // unified Characteristics table, the owned Race and Soldier Type tables,
@@ -37,6 +40,80 @@ export type BasicsCharacteristicRow = {
   // Ordinary rows only.
   mod: { value: number; contributions: Contributions } | null;
 };
+
+// ── Senses ──────────────────────────────────────────────────────────────
+
+export type BasicsSensePill = {
+  key: string;
+  name: string;
+  activation: "passive" | "selectable";
+  effective: boolean;
+  // The shortest useful range note, e.g. "12 m", or "" when none applies.
+  rangeLabel: string;
+  tooltipHtml: string;
+};
+
+export type BasicsSenses = {
+  pills: BasicsSensePill[];
+  // The sensory mode control: present only with selectable Senses.
+  modes: { value: string; label: string; selected: boolean }[] | null;
+};
+
+type Format = (key: string, data?: Record<string, unknown>) => string;
+
+const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+function rangeText(range: SenseRange, format: Format): string {
+  if (range.formula === null) return format("DOS100.sense.basics.noLimit");
+  if (range.value === null) return format("DOS100.sense.basics.rangeUnavailable");
+  return format("DOS100.sense.basics.range", { metres: range.value });
+}
+
+function senseTooltip(sense: PreparedSense, format: Format): string {
+  const lines: string[] = [];
+  if (sense.description.trim() !== "") lines.push(escape(sense.description));
+  lines.push(escape(format("DOS100.sense.basics.source", { source: sense.sourceLabel })));
+  lines.push(escape(`${format(`DOS100.sense.basics.${sense.activation}`)}: ${format(sense.effective ? "DOS100.sense.basics.inEffect" : "DOS100.sense.basics.notInEffect")}`));
+  if (sense.vision) lines.push(escape(`${format(`DOS100.sense.visionMode.${sense.vision.mode}`)} (${rangeText(sense.vision.range, format)})`));
+  for (const detection of sense.detection) {
+    const automated = foundryDetectionMode(detection.mode, detection.obstruction) !== null;
+    const parts = [format(`DOS100.sense.obstruction.${detection.obstruction}`), format(`DOS100.sense.resolution.${detection.resolution}`), rangeText(detection.range, format)];
+    if (!automated) parts.push(format("DOS100.sense.basics.unautomated"));
+    lines.push(escape(`${format(`DOS100.sense.detectionMode.${detection.mode}`)}: ${parts.join(", ")}`));
+  }
+  if (sense.computedChanges > 0) lines.push(escape(format("DOS100.sense.basics.changes", { count: sense.computedChanges })));
+  if (sense.conditionalNotes > 0) lines.push(escape(format("DOS100.sense.basics.notes", { count: sense.conditionalNotes })));
+  return `<strong>${escape(sense.name)}</strong><ul>${lines.map((line) => `<li>${line}</li>`).join("")}</ul>`;
+}
+
+// The pill's range: the vision's, else the first detection's, when it
+// has a numeric one.
+function pillRange(sense: PreparedSense, format: Format): string {
+  const ranges = [sense.vision?.range, ...sense.detection.map((d) => d.range)].filter((r): r is SenseRange => r !== undefined);
+  const first = ranges.find((range) => range.value !== null);
+  return first && first.value !== null ? format("DOS100.sense.basics.range", { metres: first.value }) : "";
+}
+
+export function basicsSenses(stage: SenseStage, selected: SenseRef | null, format: Format): BasicsSenses {
+  const key = (sense: PreparedSense) => senseKey({ itemId: sense.itemId, senseId: sense.id });
+  const selectedKey = selected ? senseKey(selected) : "";
+  const pills = stage.senses.map((sense) => ({
+    key: key(sense),
+    name: sense.name,
+    activation: sense.activation,
+    effective: sense.effective,
+    rangeLabel: pillRange(sense, format),
+    tooltipHtml: senseTooltip(sense, format),
+  }));
+  const modes =
+    stage.selectable.length === 0
+      ? null
+      : [
+          { value: "", label: format("DOS100.sense.basics.ordinary"), selected: !stage.selectable.some((s) => key(s) === selectedKey) },
+          ...stage.selectable.map((sense) => ({ value: key(sense), label: `${sense.name} (${sense.sourceLabel})`, selected: key(sense) === selectedKey })),
+        ];
+  return { pills, modes };
+}
 
 export type CompositionRow = { id: string; name: string; img: string; selected: boolean };
 export type CompositionTable = { rows: CompositionRow[]; noneSelected: boolean };

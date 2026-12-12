@@ -5,7 +5,9 @@ import { expect, test } from "@playwright/test";
 import { renderPage } from "./support/render.js";
 import { type PcSystem } from "../../src/module/actors/pc.js";
 import { CHARACTERISTIC_IDS } from "../../src/module/characteristic.js";
-import { basicsContext } from "../../src/module/sheets/actors/basics-context.js";
+import { formatLang } from "./support/render.js";
+import { basicsContext, basicsSenses } from "../../src/module/sheets/actors/basics-context.js";
+import type { PreparedSense, SenseStage } from "../../src/module/derivation/senses.js";
 
 const PARTIALS = ["actors/pc/record/advance-control.hbs", "actors/pc/record/composition-table.hbs"];
 
@@ -47,10 +49,17 @@ function system(): PcSystem {
   } as unknown as PcSystem;
 }
 
-function render(s: PcSystem = system(), owned: Parameters<typeof basicsContext>[1] = { races: [], soldierTypes: [] }): string {
+const prepared = (id: string, overrides: Partial<PreparedSense> = {}): PreparedSense => ({
+  itemId: "helmet", sourceLabel: "VISR Helmet", id, name: id, description: "", activation: "passive", effective: true, vision: null, detection: [], computedChanges: 0, conditionalNotes: 0, ...overrides,
+});
+const visr = prepared("VISR", { activation: "selectable", effective: false, vision: { mode: "lightAmplification", range: { formula: "30", value: 30 } }, computedChanges: 1 });
+const motion = prepared("Motion Tracker", { detection: [{ id: "d", mode: "general", obstruction: "ignoreWalls", resolution: "position", range: { formula: "25", value: 25 } }] });
+const SENSES: SenseStage = { senses: [motion, visr], selectable: [visr] };
+
+function render(s: PcSystem = system(), owned: Parameters<typeof basicsContext>[1] = { races: [], soldierTypes: [] }, senses: SenseStage = SENSES): string {
   return renderPage(
     "actors/pc/record/basics.hbs",
-    { sheetId: "basics-sheet", tabs: { record: { basics: { active: true } } }, basics: basicsContext(s, owned) },
+    { sheetId: "basics-sheet", tabs: { record: { basics: { active: true } } }, basics: basicsContext(s, owned), basicsSenses: basicsSenses(senses, null, formatLang) },
     { partials: PARTIALS, wrapperClass: "pc-sheet-body" },
   );
 }
@@ -150,6 +159,27 @@ test("Size is read-only and Languages are pills under a count / limit header wit
   over.language = { value: 2, max: 1, contributions: [] };
   await page.setContent(render(over));
   await expect(page.locator("[data-basics-languages] .fa-triangle-exclamation")).toHaveCount(1);
+});
+
+test("Senses are pills, selectable ones marked and dimmed until chosen as the sensory mode", async ({ page }) => {
+  await page.setContent(render());
+  const senses = page.locator("[data-basics-senses]");
+  const pills = senses.locator("li");
+  await expect(pills).toHaveText(["Motion Tracker · 25 m", "VISR · 30 m"]);
+  await expect(pills.nth(0)).toHaveAttribute("data-activation", "passive");
+  await expect(pills.nth(0)).not.toHaveClass(/depleted/);
+  await expect(pills.nth(1)).toHaveClass(/depleted/);
+  await expect(pills.nth(1).locator(".fa-eye")).toHaveAttribute("aria-label", "Selectable");
+  await expect(pills.nth(1)).toHaveAttribute("data-tooltip-html", /From VISR Helmet.*Light Amplification \(30 m\).*1 Changes/);
+  const mode = senses.getByRole("combobox", { name: "Sensory mode" });
+  await expect(mode.locator("option")).toHaveText(["Ordinary vision", "VISR (VISR Helmet)"]);
+  await expect(mode).toHaveValue("");
+
+  // Passive Senses alone: no sensory mode to choose. None at all: a hint.
+  await page.setContent(render(system(), undefined, { senses: [motion], selectable: [] }));
+  await expect(page.locator("[data-basics-senses] select")).toHaveCount(0);
+  await page.setContent(render(system(), undefined, { senses: [], selectable: [] }));
+  await expect(page.locator("[data-basics-senses] .dos100-hint")).toHaveText("No Senses.");
 });
 
 test("Basics fits without page overflow at representative widths", async ({ page }) => {

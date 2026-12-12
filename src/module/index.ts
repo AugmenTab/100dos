@@ -4,6 +4,9 @@ import { manageEnergyShields, registerShieldDecisionPrompt, shieldReconciliation
 import { setShieldCommitBarrier } from "./energy-shield-commit.js";
 import { setXpOperationBarrier, submitXpOperation } from "./xp-operation-commit.js";
 import { planXpOperation } from "./sheets/actors/xp-operation-flow.js";
+import { Dos100TokenDocument, registerSenseTokenRefresh } from "./documents/token.js";
+// Registers the stale Sense selection's cleanup at operation end.
+import "./sense-selection.js";
 import { EnergyShieldDecisionDialog } from "./sheets/actors/energy-shield-decision-dialog.js";
 import { PcDataModel } from "./actors/pc.js";
 import { Dos100Actor } from "./documents/actor.js";
@@ -143,6 +146,9 @@ Hooks.once("init", (): void => {
     "systems/100dos/templates/items/dialogs/armor-protection.hbs",
     "systems/100dos/templates/items/dialogs/energy-shield-grant.hbs",
     "systems/100dos/templates/items/shell/energy-shield.hbs",
+    "systems/100dos/templates/items/shell/senses.hbs",
+    "systems/100dos/templates/items/dialogs/sense-builder.hbs",
+    "systems/100dos/templates/items/dialogs/sense-change-row.hbs",
     "systems/100dos/templates/actors/dialogs/energy-shield-decision.hbs",
     "systems/100dos/templates/actors/dialogs/energy-shield-sources.hbs",
     "systems/100dos/templates/actors/dialogs/ability-acquisition.hbs",
@@ -216,6 +222,10 @@ Hooks.once("init", (): void => {
     types: ["vehicle"],
     makeDefault: true,
   });
+
+  // Tokens follow their Actor's effective Senses (sense-canvas.ts).
+  CONFIG.Token.documentClass = Dos100TokenDocument;
+  registerSenseTokenRefresh();
 
   CONFIG.Item.documentClass = Dos100Item;
   CONFIG.Item.dataModels["ability"] = AbilityDataModel;

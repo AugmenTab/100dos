@@ -199,4 +199,38 @@
       <p class="dos100-hint">{{localize "DOS100.languages.empty"}}</p>
     {{/if}}
   </section>
+
+  {{!-- Derived from the granting Items: authored and removed there. A
+       selectable Sense shows an eye, and reads as not in effect unless it
+       is the sensory mode; the mode never changes its Item. --}}
+  <section aria-label="{{localize "DOS100.sense.label"}}" data-basics-senses>
+    <h3 class="pc-section-heading pc-section-heading-value">
+      <span aria-hidden="true">{{localize "DOS100.sense.label"}}</span>
+      {{#if basicsSenses.modes}}
+        <select data-sense-select aria-label="{{localize "DOS100.sense.basics.mode"}}">
+          {{#each basicsSenses.modes}}
+            <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>
+          {{/each}}
+        </select>
+      {{/if}}
+    </h3>
+    {{#if basicsSenses.pills.length}}
+      <ul class="dos100-sequence">
+        {{#each basicsSenses.pills}}
+          <li
+            data-sense="{{this.key}}"
+            data-activation="{{this.activation}}"
+            data-effective="{{this.effective}}"
+            {{#unless this.effective}}class="depleted"{{/unless}}
+            data-tooltip-html="{{this.tooltipHtml}}"
+          >
+            {{#if (eq this.activation "selectable")}}<i class="fa-solid fa-eye" aria-label="{{localize "DOS100.sense.basics.selectable"}}"></i>{{/if}}
+            {{this.name}}{{#if this.rangeLabel}} · {{this.rangeLabel}}{{/if}}
+          </li>
+        {{/each}}
+      </ul>
+    {{else}}
+      <p class="dos100-hint">{{localize "DOS100.sense.basics.empty"}}</p>
+    {{/if}}
+  </section>
 </section>

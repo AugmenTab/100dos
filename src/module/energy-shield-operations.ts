@@ -49,12 +49,18 @@ type Tracker = {
 
 const trackers = new WeakMap<Actor, Tracker>();
 
-let onOperationEnd: (actor: Actor) => void = () => {};
+const operationEndHandlers: ((actor: Actor) => void)[] = [];
 
-// The reconciler's entry point, called after every operation (and Actor
-// creation). Registered to keep this module free of planning.
+// The reconcilers' entry point, called after every operation (and, for
+// the shield reconciler, Actor creation): the Energy Shield reconciler,
+// and the Sense selection's (sense-selection.ts). Registered to keep this
+// module free of planning.
 export function registerShieldOperationEnd(handler: (actor: Actor) => void): void {
-  onOperationEnd = handler;
+  operationEndHandlers.push(handler);
+}
+
+function onOperationEnd(actor: Actor): void {
+  for (const handler of operationEndHandlers) handler(actor);
 }
 
 export function shieldActor(actor: Actor | null | undefined): ShieldActor | null {

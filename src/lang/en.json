@@ -1952,6 +1952,89 @@
         "burntLuckHint": "Luck permanently burnt. Correct it here; it is independent of purchased Luck."
       }
     },
+    "sense": {
+      "label": "Senses",
+      "new": "New Sense",
+      "addTitle": "Add Sense",
+      "editTitle": "Edit Sense",
+      "editNamed": "Edit {name}",
+      "deleteNamed": "Delete {name}",
+      "empty": "No Senses granted.",
+      "name": "Name",
+      "description": "Description",
+      "capabilities": "Capabilities",
+      "descriptive": "Descriptive",
+      "activation": {
+        "label": "Activation",
+        "hint": "A passive Sense works whenever its Item does. A selectable one works only while chosen as the character's sensory mode; at most one is chosen at a time.",
+        "passive": "Passive",
+        "selectable": "Selectable"
+      },
+      "vision": "Environmental vision",
+      "visionMode": {
+        "label": "Vision mode",
+        "darkvision": "Darkvision",
+        "lightAmplification": "Light Amplification"
+      },
+      "detection": "Detection",
+      "addDetection": "Add a detection behaviour",
+      "removeDetection": "Remove this detection behaviour",
+      "noDetection": "No detection behaviours.",
+      "detectionMode": {
+        "label": "Detects",
+        "general": "Creatures",
+        "tremor": "Tremor",
+        "invisibility": "Invisible creatures"
+      },
+      "obstruction": {
+        "label": "Walls",
+        "respectWalls": "Blocked by walls",
+        "ignoreWalls": "Through walls"
+      },
+      "resolution": {
+        "label": "Reveals",
+        "presence": "Presence",
+        "position": "Position",
+        "silhouette": "Silhouette",
+        "full": "Full detail"
+      },
+      "range": "Range (m)",
+      "unlimited": "No limit",
+      "rangeHint": "A number or a formula over the character's statistics, such as @per.mod * 10. Blank means no additional distance limit; walls and other visibility rules still apply. A formula that can't be calculated disables that behaviour rather than making it unlimited.",
+      "changes": "Changes",
+      "changeTarget": "Target",
+      "changeValue": "Value",
+      "noChanges": "No Changes or Conditional Notes.",
+      "editChange": "Edit",
+      "removeChange": "Remove",
+      "errors": {
+        "blankName": "Enter the Sense's name.",
+        "activation": "Choose an activation.",
+        "visionMode": "Choose a supported vision mode.",
+        "visionRange": "Enter a vision range, or leave it blank for none.",
+        "detectionMode": "Choose a supported detection behaviour.",
+        "obstruction": "Choose how walls affect detection.",
+        "resolution": "Choose what detection reveals.",
+        "detectionRange": "Enter a detection range, or leave it blank for none."
+      },
+      "basics": {
+        "mode": "Sensory mode",
+        "ordinary": "Ordinary vision",
+        "empty": "No Senses.",
+        "passive": "Passive",
+        "selectable": "Selectable",
+        "inEffect": "In effect",
+        "notInEffect": "Not in effect: select it as the sensory mode",
+        "source": "From {source}",
+        "range": "{metres} m",
+        "noLimit": "no distance limit",
+        "rangeUnavailable": "range can't be calculated: not applied",
+        "changes": "{count} Changes",
+        "notes": "{count} Conditional Notes",
+        "unautomated": "Not automated on the canvas",
+        "selectionStale": "That Sense is no longer available. The sheet has been refreshed."
+      }
+    },
     "woundUpgrade": {
       "iron": "Iron",
       "copper": "Copper",

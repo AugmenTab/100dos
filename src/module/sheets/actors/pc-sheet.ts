@@ -27,7 +27,8 @@ import { CHARACTERISTIC_IDS, type CharacteristicId } from "../../characteristic.
 import { MYTHIC_CHARACTERISTIC_IDS, type MythicCharacteristicId } from "../../base-mythic-characteristics.js";
 import { STANDARD_LANGUAGE_COST } from "../../languages.js";
 import { runXpOperation } from "./xp-operation-flow.js";
-import { basicsContext } from "./basics-context.js";
+import { basicsContext, basicsSenses } from "./basics-context.js";
+import { selectSense } from "../../sense-selection.js";
 import { identifierProblemMessage } from "../../identifier.js";
 import {
   type ActorEducation,
@@ -350,6 +351,7 @@ export class PcActorSheet extends Dos100ActorSheet {
         races: this.ownedComposition(items, "race"),
         soldierTypes: this.ownedComposition(items, "soldierType"),
       }),
+      basicsSenses: basicsSenses(derivation.senses, derivation.collection.selectedSense, (key, data) => (data ? game.i18n.format(key, data as Record<string, string>) : game.i18n.localize(key))),
       xpLedger: this.xpLedger(),
       financesLedger: this.financesLedger(),
       skillRows: this.skillRows(),
@@ -762,6 +764,19 @@ export class PcActorSheet extends Dos100ActorSheet {
       input.addEventListener("change", (event) => {
         event.stopImmediatePropagation();
         void this._onShieldIntegrityChange(input);
+      });
+    }
+    // The sensory mode: one selectable Sense, or ordinary vision.
+    for (const select of Array.from(this.element.querySelectorAll<HTMLSelectElement>("select[data-sense-select]"))) {
+      select.addEventListener("change", (event) => {
+        event.stopImmediatePropagation();
+        const [itemId, senseId] = select.value.split(".");
+        void selectSense(this.actor, itemId && senseId ? { itemId, senseId } : null).then((applied) => {
+          if (!applied) {
+            ui.notifications?.warn(game.i18n.localize("DOS100.sense.basics.selectionStale"));
+            void this.render();
+          }
+        });
       });
     }
     // The Dashboard's selectors and Basics' radios set the same selection.
