@@ -196,7 +196,7 @@ test("Senses are pills, selectable ones marked and dimmed until chosen as the se
 test("Defenses are labeled sections of pills, each explained, with a hint when there are none", async ({ page }) => {
   await page.setContent(render());
   const defenses = page.locator("[data-basics-defenses]");
-  await expect(defenses.locator("h4")).toHaveText(["Damage Resistances", "Damage Vulnerabilities", "Condition Immunities"]);
+  await expect(defenses.locator("p.eyebrow-label")).toHaveText(["Damage Resistances", "Damage Vulnerabilities", "Condition Immunities"]);
   await expect(defenses.getByRole("list", { name: "Damage Resistances" }).locator("li")).toHaveText("Non-Silver ×0.5");
   await expect(defenses.getByRole("list", { name: "Damage Vulnerabilities" }).locator("li")).toHaveText("Silver +1D10");
   const poison = defenses.getByRole("list", { name: "Condition Immunities" }).locator("li");

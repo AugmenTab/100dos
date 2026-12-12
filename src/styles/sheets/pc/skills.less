@@ -6,10 +6,12 @@
    selects) — not a second table shape. */
 
 .pc-sheet-body {
-  /* Educations needs separation from the Skills table above it — the
-     tab-shell gap between every section was removed sheet-wide, so this
-     one pairing needs its own explicit spacing back. */
-  .dense-table-wrap + section {
+  /* A section needs separation from the table above it (Educations under
+     Skills) and, on Basics, from the section above it (Senses under
+     Languages, Defenses under Senses) — the tab-shell gap between every
+     section was removed sheet-wide, so these pairings get theirs back. */
+  .dense-table-wrap + section,
+  [data-tab="basics"] > section + section {
     margin-top: var(--spacer-8, 0.5rem);
   }
 
@@ -35,12 +37,5 @@
     .dense-table-value {
       text-align: right;
     }
-  }
-
-  /* The table's width: 1% shrink-to-content trick squeezes a <select>
-     below the width its own selected-option text needs (e.g. "Trained"),
-     truncating it — reserve enough room regardless of that trick. */
-  .dense-table select {
-    min-width: 5.5rem;
   }
 }

@@ -44,7 +44,9 @@ export class SenseBuilderDialog extends PromptDialog<Sense | null> {
 
   static override DEFAULT_OPTIONS = {
     classes: ["dos100", "foundation-dialog", "sense-builder-dialog"],
-    position: { width: 560 },
+    // Wide enough for the detection table's four fields with the range
+    // still readable, as the Energy Shield sources dialog's table.
+    position: { width: 640 },
     actions: {
       addDetection: SenseBuilderDialog.prototype._onAddDetection,
       removeDetection: SenseBuilderDialog.prototype._onRemoveDetection,

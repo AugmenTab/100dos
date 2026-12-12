@@ -239,7 +239,7 @@
   <section aria-label="{{localize "DOS100.defense.label"}}" data-basics-defenses>
     <h3 class="pc-section-heading">{{localize "DOS100.defense.label"}}</h3>
     {{#each basicsDefenses}}
-      <h4 class="eyebrow-label" id="{{../sheetId}}-defenses-{{this.key}}">{{this.label}}</h4>
+      <p class="eyebrow-label" id="{{../sheetId}}-defenses-{{this.key}}">{{this.label}}</p>
       <ul class="dos100-sequence" data-defense-section="{{this.key}}" aria-labelledby="{{../sheetId}}-defenses-{{this.key}}">
         {{#each this.pills}}
           <li data-defense="{{this.key}}" data-tooltip-html="{{this.tooltipHtml}}">{{this.label}}</li>
