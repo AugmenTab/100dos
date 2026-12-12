@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { consumeShieldMarks, shieldMarks, withShieldOperation } from "./energy-shield-operations.js";
+import { consumeShieldMarks, registerShieldOperationEnd, shieldMarks, withShieldOperation } from "./energy-shield-operations.js";
 
 // Transition bookkeeping against a minimal Actor whose eligible sources an
 // operation's write changes.
@@ -13,6 +13,34 @@ function fakeActor(eligible: string[]) {
 }
 
 const ids = (marks: ReturnType<typeof shieldMarks>) => ({ introduced: [...marks.introduced.keys()].sort(), reset: [...marks.reset.keys()].sort() });
+
+describe("work an operation ends with", () => {
+  it("is awaited by the operation's writer once the operation has closed, and knows whether it ran in the executor's queue", async () => {
+    const { actor } = fakeActor([]);
+    const seen: { inQueue: boolean; closed: boolean }[] = [];
+    let finishWork!: () => void;
+    registerShieldOperationEnd((ended, context) => {
+      if (ended !== actor) return;
+      // Closed: a write now starts a new operation rather than joining.
+      seen.push({ inQueue: context.inQueue, closed: true });
+      return new Promise<void>((resolve) => (finishWork = resolve));
+    });
+    let settled = false;
+    const write = withShieldOperation(actor, async () => undefined).then(() => (settled = true));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(seen).toEqual([{ inQueue: false, closed: true }]);
+    expect(settled).toBe(false);
+    finishWork();
+    await write;
+    expect(settled).toBe(true);
+
+    const queued = withShieldOperation(actor, async () => undefined, { inQueue: true });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    finishWork();
+    await queued;
+    expect(seen.at(-1)).toEqual({ inQueue: true, closed: true });
+  });
+});
 
 describe("acknowledging a reconciliation's marks", () => {
   it("consumes the events it planned from", async () => {

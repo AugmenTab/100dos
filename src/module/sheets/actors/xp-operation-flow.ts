@@ -8,9 +8,12 @@ import {
   XP_OPERATION_ERROR,
   type XpOperation,
   type XpOperationState,
+  type XpRecordChange,
+  xpLedgerPlan,
   xpOffer,
   xpOperationPlan,
 } from "../../xp-operations.js";
+import { type ExperienceTransactionType } from "../../xp.js";
 import { XpOperationDialog } from "./xp-operation-dialog.js";
 
 // The sheet's side of a coordinated XP operation: offer, confirm, plan,
@@ -78,6 +81,24 @@ function reportError(error: InventoryError): void {
 // for macros and tests (game.dos100.xp.plan).
 export function planXpOperation(actor: Actor, op: XpOperation, amount: number, description: string) {
   return xpOperationPlan(operationState(actor), op, amount, { description, recordedBy: game.user?.id ?? null, id: foundry.utils.randomID(), now: Date.now() });
+}
+
+// Records one ledger entry, with the record it pays for if any, through
+// the executor (see xpLedgerPlan). The caller has already asked the user;
+// a refusal is reported here. Resolves true when it landed.
+export async function recordXp(
+  actor: Actor,
+  entry: { type: ExperienceTransactionType; description: string; value: number },
+  change: XpRecordChange = {},
+): Promise<boolean> {
+  const plan = xpLedgerPlan(entry, { recordedBy: game.user?.id ?? null, id: foundry.utils.randomID(), now: Date.now() }, change);
+  if (!plan.ok) {
+    reportError(plan.error);
+    return false;
+  }
+  const outcome = await submitXpOperation(actor, plan.value);
+  if (!outcome.ok) reportError(outcome.error);
+  return outcome.ok;
 }
 
 // Runs one operation end to end. A Language acquisition asks its name in

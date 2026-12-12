@@ -10,7 +10,8 @@ function sense(id: string, overrides: Partial<PreparedSense> = {}): PreparedSens
   return { itemId: "i", sourceLabel: "Item", id, name: id, description: "", activation: "passive", effective: true, vision: null, detection: [], computedChanges: 0, conditionalNotes: 0, ...overrides };
 }
 
-const detect = (mode: "general" | "tremor" | "invisibility", obstruction: "respectWalls" | "ignoreWalls", range: PreparedSense["detection"][number]["range"]) => ({ id: `${mode}-${obstruction}`, mode, obstruction, resolution: "presence" as const, range });
+type Resolution = PreparedSense["detection"][number]["resolution"];
+const detect = (mode: "general" | "tremor" | "invisibility", obstruction: "respectWalls" | "ignoreWalls", range: PreparedSense["detection"][number]["range"], resolution: Resolution = "full") => ({ id: `${mode}-${obstruction}`, mode, obstruction, resolution, range });
 
 describe("foundryDetectionMode", () => {
   it("maps each supported behaviour to Foundry 14's detection mode, and the unsupported one to none", () => {
@@ -43,9 +44,18 @@ describe("canvasSenses", () => {
     ]);
     expect(result).toEqual({ vision: { mode: "lightAmplification", range: null }, detection: { seeAll: 12 } });
   });
+
+  it("applies only resolutions a token can show (full detail, position); presence and silhouette stay descriptive", () => {
+    const result = canvasSenses([
+      sense("a", { detection: [detect("general", "respectWalls", metres(10), "position"), detect("general", "ignoreWalls", metres(10), "presence")] }),
+      sense("b", { detection: [detect("invisibility", "respectWalls", metres(10), "silhouette"), detect("tremor", "ignoreWalls", metres(8), "full")] }),
+    ]);
+    expect(result.detection).toEqual({ seeAll: 10, feelTremor: 8 });
+  });
 });
 
 describe("applyCanvasSenses", () => {
+  // A mode the token disables by hand stays disabled (only widened).
   it("sets the prepared vision mode and radius, adds detection modes, and widens ones the token has", () => {
     const token = { sight: { range: Infinity, visionMode: "basic" }, detectionModes: { seeAll: { enabled: false, range: 3 } } as Record<string, { enabled?: boolean; range?: number | null }> };
     applyCanvasSenses(token, { vision: { mode: "darkvision", range: 18 }, detection: { seeAll: 10, feelTremor: Infinity } });

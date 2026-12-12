@@ -77,7 +77,8 @@ export function blankSense(id: string, name: string): Sense {
 }
 
 export function blankDetection(id: string): SenseDetection {
-  return { id, mode: "general", range: null, obstruction: "respectWalls", resolution: "presence" };
+  // Full detail: what a token on the canvas shows (sense-canvas.ts).
+  return { id, mode: "general", range: null, obstruction: "respectWalls", resolution: "full" };
 }
 
 const isOneOf = <T extends string>(values: readonly T[], value: unknown): value is T => typeof value === "string" && (values as readonly string[]).includes(value);
@@ -153,7 +154,7 @@ export function sensesField(): foundry.data.fields.ArrayField {
           mode: new StringField({ required: true, initial: "general", choices: [...SENSE_DETECTION_MODES] }),
           range: range(),
           obstruction: new StringField({ required: true, initial: "respectWalls", choices: [...DETECTION_OBSTRUCTIONS] }),
-          resolution: new StringField({ required: true, initial: "presence", choices: [...DETECTION_RESOLUTIONS] }),
+          resolution: new StringField({ required: true, initial: "full", choices: [...DETECTION_RESOLUTIONS] }),
         }),
         { required: true, initial: [] },
       ),
@@ -170,7 +171,13 @@ export function sensesField(): foundry.data.fields.ArrayField {
 // Selecting a Sense never equips or activates its Item.
 export type SenseRef = { itemId: string; senseId: string };
 
-export type ActorSensesSource = { selected: SenseRef | null };
+// As stored: `choice` identifies this act of selecting (a fresh id each
+// time), so the lifecycle can clear exactly the selection it found lost
+// and never a newer choice, even of the same Sense. Empty on data stored
+// before it existed.
+export type StoredSenseSelection = SenseRef & { choice: string };
+
+export type ActorSensesSource = { selected: StoredSenseSelection | null };
 
 export function senseKey(ref: SenseRef): string {
   return `${ref.itemId}.${ref.senseId}`;
@@ -187,6 +194,7 @@ export function actorSensesField(): foundry.data.fields.SchemaField {
       {
         itemId: new StringField({ required: true, blank: false }),
         senseId: new StringField({ required: true, blank: false }),
+        choice: new StringField({ required: true, blank: true, initial: "" }),
       },
       { required: true, nullable: true, initial: null },
     ),

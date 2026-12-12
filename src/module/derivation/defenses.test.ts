@@ -32,12 +32,20 @@ describe("prepareDefenses", () => {
 
   it("represents one stacking identity once, keeping every source; distinct or absent identities stand alone", () => {
     const shared = (id: string) => defense(id, { stacking: "Thick Hide" });
+    // The second member is authored differently: it keeps its own definition.
+    const stronger = { ...shared("b1"), stacking: "thick-hide", operation: { kind: "numeric" as const, type: "scale" as const, value: "0.25", stage: "afterDr" as const } };
     const result = stage([
       active("a", "trait", { system: { defenses: [shared("a1"), defense("solo")] } }),
-      active("b", "trait", { system: { defenses: [{ ...shared("b1"), stacking: "thick-hide" }, defense("solo")] } }),
+      active("b", "trait", { system: { defenses: [stronger, defense("solo")] } }),
     ]);
     expect(result.defenses.map((d) => d.defense.id)).toEqual(["a1", "solo", "solo"]);
-    expect(result.defenses[0]!.stacking).toEqual({ key: "thick hide", members: [{ itemId: "a", defenseId: "a1", sourceLabel: "a" }, { itemId: "b", defenseId: "b1", sourceLabel: "b" }] });
+    expect(result.defenses[0]!.stacking).toEqual({
+      key: "thick hide",
+      members: [
+        { itemId: "a", defenseId: "a1", sourceLabel: "a", defense: shared("a1") },
+        { itemId: "b", defenseId: "b1", sourceLabel: "b", defense: stronger },
+      ],
+    });
     // The same name is not the same identity.
     expect(result.defenses[1]!.stacking).toBeNull();
   });

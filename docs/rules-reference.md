@@ -222,7 +222,7 @@ Senses are open-ended capabilities granted by Items (Keen Smell, Motion Tracker,
 
 ## Materials, Attack Properties and Defenses
 
-**Materials and Attack Properties** are open identities (Silver, Cold Iron, Blessed) authored on Weapons and Ammunition, or on an attack itself. A melee or thrown attack uses its Weapon's; a ranged attack uses the fired round's when the Weapon takes ammunition; an attack's own replaces either. Ammunition that differs only in Material is different ammunition.
+**Materials and Attack Properties** are open identities (Silver, Cold Iron, Blessed) authored on Weapons and Ammunition, or on an attack itself. A melee or thrown attack uses its Weapon's; a ranged attack uses the fired round's when the Weapon takes ammunition, and otherwise has no Materials but keeps its Weapon's Attack Properties; an attack's own replaces either. Ammunition that differs only in Material is different ammunition.
 
 **Defenses** are Item-granted Resistances, Immunities and Vulnerabilities. Each acts on one kind of event (damage, special damage, Pierce, a Special Rule, special damage effects, a condition's application, Test, duration, severity, penalties or resources, an environmental exposure, or descriptively), modifies it (multiply, add or set an amount, before or after Damage Resistance for damage), prevents it, or suppresses a Special Rule, and may apply only to events with or without given Materials, Attack Properties, damage types, Special Rules, Action types or conditions. The classification is how it reads, not what it computes. Defenses sharing a stacking identity are one rule however many sources grant them.
 

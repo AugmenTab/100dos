@@ -82,6 +82,20 @@ test("identities and Defenses are authored on Items, shown on Basics, and withdr
   await traitSheet.locator('[data-item-defenses] [data-action="addDefense"]').click();
   const builder = page.locator(".defense-builder-dialog");
   await builder.getByLabel("Name").fill("Non-Silver");
+  // A Special Rule with a value can be modified numerically; switching to
+  // one without a value (Headshot) reshapes it to suppression.
+  const operation = builder.getByLabel("Operation", { exact: true });
+  await builder.getByLabel("Acts on").selectOption("specialRule");
+  await builder.getByLabel("Special Rule").selectOption("flame");
+  await operation.selectOption("numeric");
+  await expect(builder.locator('[name="operand"]')).toHaveCount(1);
+  await builder.getByLabel("Special Rule").selectOption("headshot");
+  await expect(operation).toHaveValue("suppress");
+  await expect(operation.locator('option[value="numeric"]')).toHaveCount(0);
+  await expect(builder.locator('[name="operand"]')).toHaveCount(0);
+  await builder.getByLabel("Acts on").selectOption("damage");
+  await builder.locator('[name="operationType"]').selectOption("scale");
+  await builder.locator('[name="operand"]').fill("0.5");
   // Pierce has no stage; Damage does again.
   await builder.getByLabel("Acts on").selectOption("pierce");
   await expect(builder.locator('[name="stage"]')).toHaveCount(0);
@@ -89,13 +103,27 @@ test("identities and Defenses are authored on Items, shown on Basics, and withdr
   await builder.getByLabel("Acts on").selectOption("damage");
   await expect(builder.getByLabel("Applies", { exact: true })).toHaveValue("beforeDr");
   await builder.locator('[data-action="addCriterion"]').click();
-  const criterion = builder.locator("[data-criterion-index]");
-  await criterion.locator('select[name$=".list"]').selectOption("exclude");
-  await criterion.locator('input[name$=".value"]').fill("Silver");
+  const criteria = builder.locator("tr[data-criterion-key]");
+  await criteria.nth(0).locator('select[name$=".list"]').selectOption("exclude");
+  await criteria.nth(0).locator('input[name$=".value"]').fill("Silver");
+  // Two more rows; then, with no render between, the first moves to
+  // another list and the third is removed: the third is the one that goes.
+  await builder.locator('[data-action="addCriterion"]').click();
+  await criteria.nth(1).locator('input[name$=".value"]').fill("Bone");
+  await builder.locator('[data-action="addCriterion"]').click();
+  await criteria.nth(2).locator('input[name$=".value"]').fill("Steel");
+  await criteria.nth(1).locator('select[name$=".list"]').selectOption("any");
+  await criteria.nth(0).locator('select[name$=".list"]').selectOption("all");
+  await criteria.nth(2).locator('[data-action="removeCriterion"]').click();
+  await expect(criteria).toHaveCount(2);
+  await expect(criteria.nth(0).locator('input[name$=".value"]')).toHaveValue("Silver");
+  await expect(criteria.nth(1).locator('input[name$=".value"]')).toHaveValue("Bone");
+  await expect(criteria.nth(1).locator('select[name$=".list"]')).toHaveValue("any");
+  await criteria.nth(0).locator('select[name$=".list"]').selectOption("exclude");
   await builder.locator('[data-action="saveAndClose"]').click();
   await expect(builder).toHaveCount(0);
   await expect.poll(async () => (await systemOf(page, actorId, ids.trait))["defenses"]).toMatchObject([
-    { name: "Non-Silver", classification: "resistance", target: "damage", rule: null, operation: { kind: "numeric", type: "scale", value: "0.5", stage: "beforeDr" }, match: { all: [], any: [], exclude: [{ type: "material", value: "Silver" }] }, stacking: null },
+    { name: "Non-Silver", classification: "resistance", target: "damage", rule: null, operation: { kind: "numeric", type: "scale", value: "0.5", stage: "beforeDr" }, match: { all: [], any: [{ type: "material", value: "Bone" }], exclude: [{ type: "material", value: "Silver" }] }, stacking: null },
   ]);
 
   // Basics shows it; deactivating the Trait withdraws it and nothing else.

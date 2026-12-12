@@ -3,6 +3,9 @@ import { MAX_ADVANCE } from "./advances.js";
 import { MAX_MYTHIC_ADVANCE, MYTHIC_CHARACTERISTIC_IDS, type MythicCharacteristicId } from "./base-mythic-characteristics.js";
 import { type Language, type Languages, duplicateLanguage, languageAcquisitionProblems } from "./languages.js";
 import { type InventoryErrorReason, type PlanResult, getPath, planErr, planOk, sameValue } from "./inventory/plan.js";
+import { EDUCATION_TRAININGS } from "./education.js";
+import { SKILL_TRAININGS } from "./skill.js";
+import { EXPERIENCE_TRANSACTION_TYPES, type ExperienceTransactionType } from "./xp.js";
 
 // ── Coordinated XP operations ───────────────────────────────────────────
 //
@@ -68,7 +71,7 @@ export type XpExpectation = { on: "source" | "prepared"; path: string; value: un
 
 export type XpLedgerEntry = {
   id: string;
-  type: XpDirection;
+  type: ExperienceTransactionType;
   description: string;
   value: number;
   recordedBy: string | null;
@@ -76,9 +79,13 @@ export type XpLedgerEntry = {
   realTime: number;
 };
 
+// A record an XP plan may write beside its entry: a count, a Language,
+// a Skill or Education training, or an acquired Education.
+export type XpRecordValue = number | string | Language | Record<string, unknown>;
+
 export type XpOperationPlan = {
   // `system`-relative paths to set; each value replaces what's there.
-  set: Record<string, number | Language>;
+  set: Record<string, XpRecordValue>;
   // `system`-relative paths of keyed records to delete.
   remove: string[];
   expect: XpExpectation[];
@@ -189,6 +196,30 @@ export function xpOperationPlan(
   return planOk({ set: { [path]: next }, remove: [], expect: [{ on: "source", path, value: stored }, ...expect], entry });
 }
 
+// Every other first-party Experience Ledger append (a manual entry, an
+// XP-costed Item's acquisition, a Skill's or Education's training change,
+// an Education's acquisition or refunded removal) goes through the same
+// executor and per-Actor queue as the operations above, so it is
+// serialized with them and the entry is appended to the ledger as it is
+// at the executor's turn. A coupled record is written in the same update
+// as its entry, with the expectations the user's decision rests on (the
+// training they saw, the Education being absent or present).
+export type XpRecordChange = { set?: Record<string, XpRecordValue>; remove?: string[]; expect?: XpExpectation[] };
+
+export function xpLedgerPlan(
+  entry: { type: ExperienceTransactionType; description: string; value: number },
+  meta: { recordedBy: string | null; id: string; now: number },
+  change: XpRecordChange = {},
+): PlanResult<XpOperationPlan> {
+  if (!isWholeNonnegative(entry.value)) return planErr("invalidAmount");
+  return planOk({
+    set: { ...(change.set ?? {}) },
+    remove: [...(change.remove ?? [])],
+    expect: [...(change.expect ?? [])],
+    entry: { id: meta.id, type: entry.type, description: entry.description, value: entry.value, recordedBy: meta.recordedBy, worldTime: null, realTime: meta.now },
+  });
+}
+
 // ── Checking and applying (used by the executor) ─────────────────────────
 
 const PATH = /^[A-Za-z0-9_]+(\.[A-Za-z0-9_-]+)*$/;
@@ -199,29 +230,42 @@ const WRITABLE = [
   "wounds.upgrades",
   "luck.purchased",
 ];
-const isLanguagePath = (path: string) => /^languages\.[A-Za-z0-9_-]+$/.test(path);
+const KEY = "[A-Za-z0-9_-]+";
 const isLanguage = (value: unknown): value is Language =>
   value !== null && typeof value === "object" && typeof (value as Language).name === "string" && (value as Language).name.trim() !== "" && isWholeNonnegative((value as Language).xpCost);
+const isRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
+
+// The records a plan may write, each with what a valid value is. Anything
+// else (another field, another document) is refused.
+const RECORD_RULES: { path: RegExp; valid: (value: unknown) => boolean }[] = [
+  { path: new RegExp(`^(${WRITABLE.map((p) => p.replaceAll(".", "\\.")).join("|")})$`), valid: isWholeNonnegative },
+  { path: new RegExp(`^languages\\.${KEY}$`), valid: isLanguage },
+  { path: new RegExp(`^skills\\.${KEY}\\.training$`), valid: (v) => (SKILL_TRAININGS as unknown[]).includes(v) },
+  { path: new RegExp(`^educations\\.${KEY}\\.training$`), valid: (v) => (EDUCATION_TRAININGS as unknown[]).includes(v) },
+  { path: new RegExp(`^educations\\.${KEY}$`), valid: (v) => isRecord(v) && typeof v["name"] === "string" && (EDUCATION_TRAININGS as unknown[]).includes(v["training"]) },
+];
+const REMOVABLE = new RegExp(`^(languages|educations)\\.${KEY}$`);
 
 // A plan received over a User query is untrusted data: well formed,
-// writing only XP-operation records, with a valid ledger entry.
+// writing at most one XP record beside its entry, with a valid entry.
 export function isXpOperationPlan(value: unknown): value is XpOperationPlan {
   if (value === null || typeof value !== "object") return false;
   const plan = value as Partial<XpOperationPlan>;
-  if (!plan.set || typeof plan.set !== "object" || !Array.isArray(plan.remove) || !Array.isArray(plan.expect)) return false;
+  if (!isRecord(plan.set) || !Array.isArray(plan.remove) || !Array.isArray(plan.expect)) return false;
   const sets = Object.entries(plan.set);
-  if (sets.length + plan.remove.length !== 1) return false;
+  if (sets.length + plan.remove.length > 1) return false;
   for (const [path, set] of sets) {
-    if (isLanguagePath(path) ? !isLanguage(set) : !WRITABLE.includes(path) || !isWholeNonnegative(set)) return false;
+    const rule = RECORD_RULES.find((r) => r.path.test(path));
+    if (!rule || !rule.valid(set)) return false;
   }
-  if (!plan.remove.every((path) => typeof path === "string" && isLanguagePath(path))) return false;
+  if (!plan.remove.every((path) => typeof path === "string" && REMOVABLE.test(path))) return false;
   if (!plan.expect.every((e) => e && (e.on === "source" || e.on === "prepared") && typeof e.path === "string" && PATH.test(e.path))) return false;
   if (plan.uniqueLanguage !== undefined && typeof plan.uniqueLanguage !== "string") return false;
   const entry = plan.entry;
   return (
     !!entry &&
     typeof entry.id === "string" &&
-    (entry.type === "purchase" || entry.type === "refund") &&
+    EXPERIENCE_TRANSACTION_TYPES.includes(entry.type) &&
     typeof entry.description === "string" &&
     isWholeNonnegative(entry.value) &&
     (entry.recordedBy === null || typeof entry.recordedBy === "string") &&
@@ -250,7 +294,12 @@ export function xpPlanLanded(plan: XpOperationPlan, source: unknown): boolean {
   const ledger = (getPath(source, "xp.ledger") ?? []) as { id: string }[];
   if (!ledger.some((entry) => entry.id === plan.entry.id)) return false;
   if (plan.remove.some((path) => getPath(source, path) !== undefined)) return false;
-  return Object.entries(plan.set).every(([path, value]) => sameValue(getPath(source, path), value));
+  // A whole record (an acquired Education) is cleaned by its data model
+  // on the way in, so it's checked for presence; scalars and Languages
+  // for their value.
+  return Object.entries(plan.set).every(([path, value]) =>
+    isRecord(value) && !isLanguage(value) ? getPath(source, path) !== undefined : sameValue(getPath(source, path), value),
+  );
 }
 
 export const XP_OPERATION_ERROR: Partial<Record<InventoryErrorReason, string>> = {

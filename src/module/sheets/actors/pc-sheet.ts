@@ -26,7 +26,7 @@ import { type EducationData } from "../../items/education.js";
 import { CHARACTERISTIC_IDS, type CharacteristicId } from "../../characteristic.js";
 import { MYTHIC_CHARACTERISTIC_IDS, type MythicCharacteristicId } from "../../base-mythic-characteristics.js";
 import { STANDARD_LANGUAGE_COST } from "../../languages.js";
-import { runXpOperation } from "./xp-operation-flow.js";
+import { recordXp, runXpOperation } from "./xp-operation-flow.js";
 import { basicsContext, basicsDefenses, basicsSenses } from "./basics-context.js";
 
 // game.i18n.format, or localize when there's nothing to fill in.
@@ -832,17 +832,22 @@ export class PcActorSheet extends Dos100ActorSheet {
       return;
     }
 
-    const update: Record<string, unknown> = { [`system.skills.${identifier}.training`]: next };
     if (result.action === "record") {
       const prevLabel = game.i18n.localize(`DOS100.skills.training.${previous}`);
       const nextLabel = game.i18n.localize(`DOS100.skills.training.${next}`);
       const isRefund = SKILL_TRAININGS.indexOf(next) < SKILL_TRAININGS.indexOf(previous);
-      Object.assign(
-        update,
-        this.xpLedgerUpdate(isRefund ? "refund" : "purchase", `${skill.name}: ${prevLabel} → ${nextLabel}`, result.xpAmount),
+      // The training and its entry in one write, on the executor, if the
+      // training is still the one the user changed from.
+      const path = `skills.${identifier}.training`;
+      const landed = await recordXp(
+        this.actor,
+        { type: isRefund ? "refund" : "purchase", description: `${skill.name}: ${prevLabel} → ${nextLabel}`, value: result.xpAmount },
+        { set: { [path]: next }, expect: [{ on: "source", path, value: previous }] },
       );
+      if (!landed) await this.render();
+      return;
     }
-    await this.actor.update(update);
+    await this.actor.update({ [`system.skills.${identifier}.training`]: next });
   }
 
   private async _onEducationTrainingChange(select: HTMLSelectElement): Promise<void> {
@@ -868,39 +873,20 @@ export class PcActorSheet extends Dos100ActorSheet {
       return;
     }
 
-    const update: Record<string, unknown> = { [`system.educations.${identifier}.training`]: next };
     if (result.action === "record") {
       const isRefund = previous === "plus10" && next === "plus5";
       const prevLabel = game.i18n.localize(`DOS100.educations.training.${previous}`);
       const nextLabel = game.i18n.localize(`DOS100.educations.training.${next}`);
-      Object.assign(
-        update,
-        this.xpLedgerUpdate(isRefund ? "refund" : "purchase", `${education.name}: ${prevLabel} → ${nextLabel}`, result.xpAmount),
+      const path = `educations.${identifier}.training`;
+      const landed = await recordXp(
+        this.actor,
+        { type: isRefund ? "refund" : "purchase", description: `${education.name}: ${prevLabel} → ${nextLabel}`, value: result.xpAmount },
+        { set: { [path]: next }, expect: [{ on: "source", path, value: previous }] },
       );
+      if (!landed) await this.render();
+      return;
     }
-    await this.actor.update(update);
-  }
-
-  // The `system.xp.ledger` update that appends one entry — returned rather
-  // than applied, so callers merge it into the same actor.update() as the
-  // change it records: one write, one re-render, and no half-applied state
-  // if either part fails.
-  private xpLedgerUpdate(
-    type: ExperienceTransactionType,
-    description: string,
-    value: number,
-  ): { "system.xp.ledger": ExperienceLedgerItem[] } {
-    const ledger = this.system.xp.ledger;
-    const entry: ExperienceLedgerItem = {
-      id: foundry.utils.randomID(),
-      type,
-      description,
-      value,
-      recordedBy: game.user?.id ?? null,
-      worldTime: null,
-      realTime: Date.now(),
-    };
-    return { "system.xp.ledger": [...ledger, entry] };
+    await this.actor.update({ [`system.educations.${identifier}.training`]: next });
   }
 
   // A manual ledger entry (an XP reward, a purchase made outside the
@@ -914,7 +900,8 @@ export class PcActorSheet extends Dos100ActorSheet {
     if (result.action === "cancel") return;
     const { type, description, value } = result.transaction;
     if (kind === "xp") {
-      await this.actor.update(this.xpLedgerUpdate(type as ExperienceTransactionType, description, value));
+      // Through the executor, so it never races a purchase's append.
+      await recordXp(this.actor, { type: type as ExperienceTransactionType, description, value });
       return;
     }
     const entry: FinanceLedgerItem = {
@@ -1199,13 +1186,12 @@ export class PcActorSheet extends Dos100ActorSheet {
     if (EXCLUSIVE_ITEM_TYPES.has(source.type)) foundry.utils.setProperty(data, "system.active", true);
     const [created] = await this.actor.createEmbeddedDocuments("Item", [data]);
     if (!created || result.action === "skip") return;
-    await this.actor.update(
-      this.xpLedgerUpdate(
-        "purchase",
-        `${source.name} (${game.i18n.localize(`TYPES.Item.${source.type}`)})`,
-        result.xpCost,
-      ),
-    );
+    // The Item is its own document; its entry is appended on the executor.
+    await recordXp(this.actor, {
+      type: "purchase",
+      description: `${source.name} (${game.i18n.localize(`TYPES.Item.${source.type}`)})`,
+      value: result.xpCost,
+    });
   }
 
   private async _onDropSkill(source: Item): Promise<void> {
@@ -1271,14 +1257,18 @@ export class PcActorSheet extends Dos100ActorSheet {
       description: sys.description,
       cost: { plus5: sys.cost.plus5, plus10: sys.cost.plus10 },
     };
-    const update: Record<string, unknown> = {
-      [`system.educations.${identifier}`]: createActorEducationFromDefinition(definition),
-    };
+    const record = createActorEducationFromDefinition(definition);
     if (xpResult.action === "record") {
       const plus5Label = game.i18n.localize("DOS100.educations.training.plus5");
-      Object.assign(update, this.xpLedgerUpdate("purchase", `${source.name ?? ""}: ${plus5Label}`, xpResult.xpAmount));
+      const path = `educations.${identifier}`;
+      await recordXp(
+        this.actor,
+        { type: "purchase", description: `${source.name ?? ""}: ${plus5Label}`, value: xpResult.xpAmount },
+        { set: { [path]: record as unknown as Record<string, unknown> }, expect: [{ on: "source", path, value: undefined }] },
+      );
+      return;
     }
-    await this.actor.update(update);
+    await this.actor.update({ [`system.educations.${identifier}`]: record });
   }
 
   private async onTogglePinnedEducation(_event: PointerEvent, target: HTMLElement): Promise<void> {
@@ -1367,21 +1357,22 @@ export class PcActorSheet extends Dos100ActorSheet {
     });
     if (result.action === "cancel") return;
 
-    const update: Record<string, unknown> = {
-      [`system.educations.${identifier}`]: new foundry.data.operators.ForcedDeletion(),
-    };
     if (result.action === "refundAndDelete") {
       const trainingLabel = game.i18n.localize(`DOS100.educations.training.${education.training}`);
-      Object.assign(
-        update,
-        this.xpLedgerUpdate(
-          "refund",
-          game.i18n.format("DOS100.educations.ledger.removed", { name: education.name, training: trainingLabel }),
-          result.xpAmount,
-        ),
+      // Refunded only if it's still there at the training the refund was
+      // decided on.
+      await recordXp(
+        this.actor,
+        {
+          type: "refund",
+          description: game.i18n.format("DOS100.educations.ledger.removed", { name: education.name, training: trainingLabel }),
+          value: result.xpAmount,
+        },
+        { remove: [`educations.${identifier}`], expect: [{ on: "source", path: `educations.${identifier}.training`, value: education.training }] },
       );
+      return;
     }
-    await this.actor.update(update);
+    await this.actor.update({ [`system.educations.${identifier}`]: new foundry.data.operators.ForcedDeletion() });
   }
 
   // Permanent/Temporary Effects each get their own manual Add control —

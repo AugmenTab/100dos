@@ -234,8 +234,12 @@ export function preparePc(input: PcDerivationInput): PcDerivation {
   // 11. Energy Shields.
   const energyShields = prepareEnergyShields(collection.energyShields, input.source.energyShields, { changes: collection.changes, scope: characteristics.scope, labels, diagnostics });
   // 12. Senses: ranges over the finished Characteristics, which already
-  // include every effective Sense's Changes.
-  const senses = prepareSenses(collection.senses, characteristics.scope, diagnostics);
+  // include every effective Sense's Changes, and the resolved Perceptive
+  // Range (@perceptiveRange; unavailable when its inputs are). Resources
+  // never read a Sense range, so there is no cycle; Perceptive Range is
+  // only a value here, not a cap on sight.
+  const senseScope = new Map([...characteristics.scope, ["perceptiveRange", resources.perceptiveRange.value]]);
+  const senses = prepareSenses(collection.senses, senseScope, diagnostics);
   // 13. Defenses: gathered and grouped, never applied.
   const defenses = prepareDefenses(collection.defenses);
   const pendingTargets = [...collection.changes.keys()].filter((target) => !consumed(target)).sort();

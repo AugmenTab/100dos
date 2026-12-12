@@ -190,6 +190,10 @@ declare const game: {
   combats: {
     filter(fn: (combat: E2ECombatDocument) => boolean): E2ECombatDocument[];
   };
+  scenes: {
+    filter(fn: (scene: E2ESceneDocument) => boolean): E2ESceneDocument[];
+    get(id: string): E2ESceneDocument | undefined;
+  };
 };
 
 interface E2ECombatDocument {
@@ -202,6 +206,25 @@ interface E2ECombatDocument {
 
 declare const Combat: {
   create(data: object): Promise<E2ECombatDocument | undefined>;
+};
+
+// A placed token, read as prepared data.
+interface E2ETokenDocument {
+  readonly id: string;
+  readonly sight: { visionMode: string; range: number };
+  readonly detectionModes: Record<string, { enabled: boolean; range: number }>;
+}
+
+interface E2ESceneDocument {
+  readonly id: string;
+  readonly tokens: { get(id: string): E2ETokenDocument | undefined };
+  getFlag(scope: string, key: string): unknown;
+  createEmbeddedDocuments(type: "Token", data: object[]): Promise<E2ETokenDocument[]>;
+  delete(): Promise<unknown>;
+}
+
+declare const Scene: {
+  create(data: object): Promise<E2ESceneDocument | undefined>;
 };
 
 declare const ui: {

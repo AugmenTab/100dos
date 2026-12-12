@@ -25,7 +25,8 @@
   {{#if rules}}
     <div class="dos100-form-group">
       <label for="{{sheetId}}-rule">{{localize "DOS100.defense.rule"}}</label>
-      <select id="{{sheetId}}-rule" name="rule">
+      {{!-- Reshapes: a rule without a numerical parameter can only be suppressed. --}}
+      <select id="{{sheetId}}-rule" name="rule" data-reshape>
         {{#each rules}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}
       </select>
     </div>
@@ -83,28 +84,28 @@
         </thead>
         <tbody>
           {{#each criteria}}
-            <tr data-criterion-index="{{this.index}}">
+            <tr data-criterion-key="{{this.key}}">
               <td>
-                <select name="criteria.{{this.index}}.list" aria-label="{{localize "DOS100.defense.match.list"}}">
+                <select name="criteria.{{this.key}}.list" aria-label="{{localize "DOS100.defense.match.list"}}">
                   {{#each this.lists}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}
                 </select>
               </td>
               <td>
-                <select name="criteria.{{this.index}}.type" data-reshape aria-label="{{localize "DOS100.defense.criterion.label"}}">
+                <select name="criteria.{{this.key}}.type" data-reshape aria-label="{{localize "DOS100.defense.criterion.label"}}">
                   {{#each this.types}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}
                 </select>
               </td>
               <td class="dense-table-flexible">
                 {{#if this.choices}}
-                  <select name="criteria.{{this.index}}.value" aria-label="{{localize "DOS100.defense.criterion.value"}}">
+                  <select name="criteria.{{this.key}}.value" aria-label="{{localize "DOS100.defense.criterion.value"}}">
                     {{#each this.choices}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}
                   </select>
                 {{else}}
-                  <input type="text" name="criteria.{{this.index}}.value" value="{{this.value}}" required aria-label="{{localize "DOS100.defense.criterion.value"}}" />
+                  <input type="text" name="criteria.{{this.key}}.value" value="{{this.value}}" required aria-label="{{localize "DOS100.defense.criterion.value"}}" />
                 {{/if}}
               </td>
               <td>
-                <button type="button" class="icon-button" data-action="removeCriterion" data-index="{{this.index}}" aria-label="{{localize "DOS100.defense.criterion.remove"}}"><i class="fa-solid fa-trash" inert></i></button>
+                <button type="button" class="icon-button" data-action="removeCriterion" data-criterion-key="{{this.key}}" aria-label="{{localize "DOS100.defense.criterion.remove"}}"><i class="fa-solid fa-trash" inert></i></button>
               </td>
             </tr>
           {{else}}

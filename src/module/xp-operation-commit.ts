@@ -34,7 +34,10 @@ export function commitXpOperation(actor: Actor, plan: XpOperationPlan): Promise<
     const failures = xpPlanFailures(plan, source, actor.system);
     if (failures.length > 0) return planErr("stale", failures.join("; "));
     await barrier?.();
-    const ledger = ((source.xp as { ledger?: unknown[] } | undefined)?.ledger ?? []) as unknown[];
+    // The ledger as it is now, at the write: never the copy read for the
+    // checks, so nothing recorded meanwhile is replaced.
+    const current = storedSystem(actor);
+    const ledger = ((current.xp as { ledger?: unknown[] } | undefined)?.ledger ?? []) as unknown[];
     const update: Record<string, unknown> = { "system.xp.ledger": [...ledger, plan.entry] };
     for (const [path, value] of Object.entries(plan.set)) update[`system.${path}`] = value;
     for (const path of plan.remove) update[`system.${path}`] = new foundry.data.operators.ForcedDeletion();

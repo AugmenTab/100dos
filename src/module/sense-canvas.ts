@@ -1,5 +1,5 @@
 import type { PreparedSense, SenseRange } from "./derivation/senses.js";
-import type { DetectionObstruction, SenseDetectionMode, SenseVisionMode } from "./sense.js";
+import type { DetectionObstruction, DetectionResolution, SenseDetectionMode, SenseVisionMode } from "./sense.js";
 
 // ── Senses on the canvas ────────────────────────────────────────────────
 //
@@ -23,9 +23,15 @@ import type { DetectionObstruction, SenseDetectionMode, SenseVisionMode } from "
 //
 // A null range is no restriction (Infinity, Foundry's unlimited). An
 // unavailable range (a failing formula) is never unlimited: that behaviour
-// isn't applied at all. Resolution (presence…full) has no Foundry
-// equivalent and is kept for execution. Ranges are in the scene's
-// distance units, which 100DOS scenes measure in metres.
+// isn't applied at all. Ranges are in the scene's distance units, which
+// 100DOS scenes measure in metres.
+//
+// Resolution: a Foundry detection mode reveals the whole token, its
+// position and its appearance. So only behaviours that reveal at least
+// that much (full detail, position) are applied; presence and silhouette
+// would reveal more than the Sense grants, and stay descriptive (Basics
+// says so). A detection mode the token's own configuration disables stays
+// disabled: the GM's choice on the token wins over a Sense.
 //
 // Nothing here caps ordinary vision: Perceptive Range is a Test threshold,
 // not a visibility limit, and a token without Senses is left as it is.
@@ -45,6 +51,14 @@ const DETECTION_MODES: Record<SenseDetectionMode, Partial<Record<DetectionObstru
 // The Foundry detection mode for a behaviour, or null when none matches.
 export function foundryDetectionMode(mode: SenseDetectionMode, obstruction: DetectionObstruction): string | null {
   return DETECTION_MODES[mode]?.[obstruction] ?? null;
+}
+
+const CANVAS_RESOLUTIONS: ReadonlySet<DetectionResolution> = new Set(["full", "position"]);
+
+// The Foundry detection mode a behaviour is applied as, or null when it
+// stays descriptive (no matching mode, or a resolution a token can't show).
+export function canvasDetectionMode(behaviour: { mode: SenseDetectionMode; obstruction: DetectionObstruction; resolution: DetectionResolution }): string | null {
+  return CANVAS_RESOLUTIONS.has(behaviour.resolution) ? foundryDetectionMode(behaviour.mode, behaviour.obstruction) : null;
 }
 
 // The distance a range allows, or undefined when it can't be applied.
@@ -70,7 +84,7 @@ export function canvasSenses(senses: readonly PreparedSense[]): CanvasSenses {
   const detection: Record<string, number> = {};
   for (const sense of effective) {
     for (const behaviour of sense.detection) {
-      const id = foundryDetectionMode(behaviour.mode, behaviour.obstruction);
+      const id = canvasDetectionMode(behaviour);
       const range = applicableRange(behaviour.range);
       if (id === null || range === undefined) continue;
       detection[id] = Math.max(detection[id] ?? 0, range);
@@ -80,8 +94,8 @@ export function canvasSenses(senses: readonly PreparedSense[]): CanvasSenses {
 }
 
 // Applies them to a token's prepared (not stored) sight and detection
-// modes. A mode the token already configures keeps its settings and takes
-// the longer range.
+// modes. A mode the token already configures keeps its settings (a
+// disabled one stays disabled) and takes the longer range.
 export function applyCanvasSenses(
   token: { sight: { range: number; visionMode: string }; detectionModes: Record<string, { enabled?: boolean; range?: number | null }> },
   senses: CanvasSenses,

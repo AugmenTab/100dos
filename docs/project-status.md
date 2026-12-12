@@ -208,19 +208,25 @@ Languages", "Senses", "Open identities and Defenses"):
 - **XP operations.** Purchases and refunds of advancements, upgrades and
   Languages each write their record and ledger entry in one Actor update
   on the executor's authority, refusing a stale decision. Two clients'
-  writes are serialized and both entries kept.
+  writes are serialized and both entries kept. Every other XP ledger
+  append (manual entries, paid training, Ability and Education
+  acquisition, Education refunds) goes through the same queue.
 - **Languages** are Actor records with a 1 + INT mod + `languageLimit`
   limit.
 - **Senses** are authored on any Item in the Sense Builder (passive or
   selectable; vision, detection, their own Changes), chosen on Basics as
   the sensory mode, and applied to tokens' vision and Foundry 14
-  detection modes.
+  detection modes (Full detail and Position resolutions only; ranges may
+  read `@perceptiveRange`). Selection and the clearing of a lost one are
+  compare-and-set plans on the executor.
 - **Materials and Attack Properties** on Weapons, Ammunition and attacks
   (an attack's own overriding what it inherits); condition identities on
   Effects; ammunition equivalence respects all of them.
 - **Defenses** are authored on any Item in the Defense Builder and shown
   on Basics, withdrawn with their Item. Like attack identities, they are
-  prepared contracts: nothing applies them until Combat.
+  prepared contracts: nothing applies them until Combat. Matching includes
+  a target's named Special Rule or exposure; a stacking group keeps each
+  member's own definition.
 
 The short version: the **PC sheet and the Item editors are far along as
 authoring and record-keeping tools**, but **the system computes almost

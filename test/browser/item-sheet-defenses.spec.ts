@@ -39,8 +39,8 @@ test("the Defense Builder shows the target's own fields: operation, operand and 
       numeric: { types: options(["add", "scale", "set"], "add"), value: "1D10", stages: options(["beforeDr", "afterDr"], "afterDr") },
       canMatch: true,
       criteria: [
-        { index: 0, lists: options(["all", "any", "exclude"], "all"), types: options(["material", "damageType"], "material"), value: "Silver", choices: null },
-        { index: 1, lists: options(["all", "any", "exclude"], "exclude"), types: options(["material", "damageType"], "damageType"), value: "piercing", choices: options(["universal", "piercing"], "piercing") },
+        { key: "c0", lists: options(["all", "any", "exclude"], "all"), types: options(["material", "damageType"], "material"), value: "Silver", choices: null },
+        { key: "c3", lists: options(["all", "any", "exclude"], "exclude"), types: options(["material", "damageType"], "damageType"), value: "piercing", choices: options(["universal", "piercing"], "piercing") },
       ],
       stacking: "",
     }),
@@ -52,9 +52,11 @@ test("the Defense Builder shows the target's own fields: operation, operand and 
   await expect(page.getByLabel("Applies", { exact: true })).toHaveValue("afterDr");
   const rows = page.locator("[data-defense-criteria] tbody tr");
   await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0).locator('input[name="criteria.0.value"]')).toHaveValue("Silver");
-  await expect(rows.nth(1).locator('select[name="criteria.1.value"]')).toHaveValue("piercing");
-  await expect(rows.nth(1).locator('select[name="criteria.1.list"]')).toHaveValue("exclude");
+  // Each row's fields and Remove are named by its stable key, not its position.
+  await expect(rows.nth(0).locator('input[name="criteria.c0.value"]')).toHaveValue("Silver");
+  await expect(rows.nth(1).locator('select[name="criteria.c3.value"]')).toHaveValue("piercing");
+  await expect(rows.nth(1).locator('select[name="criteria.c3.list"]')).toHaveValue("exclude");
+  await expect(rows.nth(1).locator('[data-action="removeCriterion"]')).toHaveAttribute("data-criterion-key", "c3");
   await expect(page.getByLabel("Stacking identity")).toHaveValue("");
 });
 

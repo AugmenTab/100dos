@@ -31,7 +31,12 @@ import type { PcDerivation } from "./derivation/prepare-pc.js";
 
 type ShieldActor = Actor & { derivation?: PcDerivation };
 
-type Operation = { before: ReadonlySet<string>; pending: Promise<unknown>[]; done: Promise<void>; finish: () => void };
+// `inQueue`: the operation is the executor's own write, run inside its
+// per-Actor queue (commitPlan); work it ends with must not queue there
+// again behind itself.
+type Operation = { before: ReadonlySet<string>; pending: Promise<unknown>[]; done: Promise<void>; finish: () => void; inQueue: boolean };
+
+export type OperationEndContext = { inQueue: boolean };
 
 // Per source, the event number of its latest unacknowledged mark.
 export type ShieldMarks = { introduced: ReadonlyMap<string, number>; reset: ReadonlyMap<string, number> };
@@ -49,18 +54,28 @@ type Tracker = {
 
 const trackers = new WeakMap<Actor, Tracker>();
 
-const operationEndHandlers: ((actor: Actor) => void)[] = [];
+type OperationEndHandler = (actor: Actor, context: OperationEndContext) => void | Promise<unknown>;
+const operationEndHandlers: OperationEndHandler[] = [];
 
 // The reconcilers' entry point, called after every operation (and, for
 // the shield reconciler, Actor creation): the Energy Shield reconciler,
 // and the Sense selection's (sense-selection.ts). Registered to keep this
-// module free of planning.
-export function registerShieldOperationEnd(handler: (actor: Actor) => void): void {
+// module free of planning. A handler that returns work makes the
+// operation's writer wait for it (after the operation has closed): the
+// Sense selection's cleanup, so an awaited Item write has its stale
+// selection cleared before the caller's next write. The shield
+// reconciler's work runs in its lane and isn't awaited (it may prompt).
+export function registerShieldOperationEnd(handler: OperationEndHandler): void {
   operationEndHandlers.push(handler);
 }
 
-function onOperationEnd(actor: Actor): void {
-  for (const handler of operationEndHandlers) handler(actor);
+function onOperationEnd(actor: Actor, context: OperationEndContext): Promise<unknown> {
+  const work: Promise<unknown>[] = [];
+  for (const handler of operationEndHandlers) {
+    const result = handler(actor, context);
+    if (result) work.push(result.catch((error: unknown) => console.error("100DOS | Operation end handler failed", error)));
+  }
+  return Promise.all(work);
 }
 
 export function shieldActor(actor: Actor | null | undefined): ShieldActor | null {
@@ -81,7 +96,10 @@ function tracker(actor: Actor): Tracker {
 }
 
 // Runs a write to the Actor's Items as (part of) one logical operation.
-export function withShieldOperation<T>(owner: Actor | null | undefined, write: () => Promise<T>): Promise<T> {
+// The returned promise settles once the operation has closed and the work
+// its end handlers return has finished. `inQueue` marks the executor's
+// own write inside its per-Actor queue (see Operation).
+export function withShieldOperation<T>(owner: Actor | null | undefined, write: () => Promise<T>, options: { inQueue?: boolean } = {}): Promise<T> {
   const actor = shieldActor(owner);
   if (!actor) return write();
   const tracked = tracker(actor);
@@ -92,13 +110,13 @@ export function withShieldOperation<T>(owner: Actor | null | undefined, write: (
   }
   let finish = () => {};
   const done = new Promise<void>((resolve) => (finish = resolve));
-  const operation: Operation = { before: eligibleShieldIds(actor), pending: [], done, finish };
+  const operation: Operation = { before: eligibleShieldIds(actor), pending: [], done, finish, inQueue: options.inQueue === true };
   tracked.open = operation;
   let own: Promise<T>;
   try {
     own = write();
   } catch (error) {
-    close(actor, tracked, operation);
+    void close(actor, tracked, operation);
     throw error;
   }
   operation.pending.unshift(own);
@@ -108,7 +126,7 @@ export function withShieldOperation<T>(owner: Actor | null | undefined, write: (
       for (let i = 0; i < operation.pending.length; i++) await operation.pending[i]!.catch(() => undefined);
       return await own;
     } finally {
-      close(actor, tracked, operation);
+      await close(actor, tracked, operation);
     }
   })();
 }
@@ -122,13 +140,13 @@ export function trackShieldCascade(owner: Actor | null | undefined, work: Promis
   void work.catch((error: unknown) => console.error("100DOS | Item cascade failed", error));
 }
 
-function close(actor: ShieldActor, tracked: Tracker, operation: Operation): void {
+function close(actor: ShieldActor, tracked: Tracker, operation: Operation): Promise<unknown> {
   if (tracked.open === operation) tracked.open = null;
   const after = eligibleShieldIds(actor);
   for (const id of operation.before) if (!after.has(id)) tracked.reset.set(id, ++tracked.event);
   for (const id of after) if (!operation.before.has(id)) tracked.introduced.set(id, ++tracked.event);
   operation.finish();
-  onOperationEnd(actor);
+  return onOperationEnd(actor, { inQueue: operation.inQueue });
 }
 
 // A newly created Actor's sources, as if introduced by one operation.

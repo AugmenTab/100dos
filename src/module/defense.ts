@@ -1,6 +1,6 @@
 import { ACTION_TYPES, type ActionType } from "./items/action.js";
 import { type DamageType, isDamageType } from "./items/damage.js";
-import { type SpecialRuleId, isSpecialRuleId } from "./items/special-rules.js";
+import { SPECIAL_RULES, type SpecialRuleId, isSpecialRuleId } from "./items/special-rules.js";
 import { identityKey } from "./identity.js";
 
 // ── Defensive capabilities ──────────────────────────────────────────────
@@ -176,7 +176,9 @@ export type AttackContext = {
 
 export type ConditionContext = { domain: "condition"; conditions?: readonly string[] };
 
-export type EnvironmentContext = { domain: "environment" };
+// `exposure`: the exposure the event is ("Radiation"), compared as an
+// open identity with an environmentalExposure Defense's own.
+export type EnvironmentContext = { domain: "environment"; exposure?: string };
 
 export type DefenseContext = AttackContext | ConditionContext | EnvironmentContext;
 
@@ -232,12 +234,34 @@ export function defenseMatches(match: DefenseMatch, context: DefenseContext): Ma
   return undetermined ? "undetermined" : "match";
 }
 
+// Whether the event is the subject a named target acts on: the Special
+// Rule a specialRule Defense names among the attack's rules, the exposure
+// an environmentalExposure Defense names. True for targets that name
+// nothing; null when the event doesn't say.
+export function namedTargetHolds(defense: Defense, context: DefenseContext): boolean | null {
+  if (defense.target === "specialRule") {
+    if (context.domain !== "attack" || context.specialRules === undefined) return null;
+    return defense.rule !== null && context.specialRules.includes(defense.rule);
+  }
+  if (defense.target === "environmentalExposure") {
+    if (context.domain !== "environment" || context.exposure === undefined) return null;
+    return identityKey(context.exposure) === identityKey(defense.exposure);
+  }
+  return true;
+}
+
 // Whether a Defense answers the event: the target's domain is the event's,
-// and its match succeeds.
+// the event is the subject a named target acts on, and its match
+// succeeds. Each part is match, noMatch or undetermined; a part that fails
+// decides, otherwise one that can't be judged leaves it undetermined.
 export function defenseApplies(defense: Defense, context: DefenseContext): MatchResult {
   const domain = TARGET_RULES[defense.target].domain;
   if (domain === "none" || domain !== context.domain) return "noMatch";
-  return defenseMatches(defense.match, context);
+  const named = namedTargetHolds(defense, context);
+  if (named === false) return "noMatch";
+  const matched = defenseMatches(defense.match, context);
+  if (matched === "noMatch") return "noMatch";
+  return named === null ? "undetermined" : matched;
 }
 
 // ── Validation ──────────────────────────────────────────────────────────
@@ -278,12 +302,22 @@ function criterionValid(criterion: unknown): criterion is DefenseCriterion {
   }
 }
 
-function operationErrors(target: DefenseTarget, operation: unknown): DefenseErrorCode[] {
+// The operations a Defense may use: its target's, except that a numeric
+// operation on a Special Rule needs a rule with a numerical parameter
+// (Flame X can be reduced; Headshot can only be suppressed).
+export function allowedOperations(target: DefenseTarget, specialRule: unknown): readonly DefenseOperationKind[] {
+  const operations = TARGET_RULES[target].operations;
+  if (target !== "specialRule" || !isSpecialRuleId(specialRule) || SPECIAL_RULES[specialRule].hasValue) return operations;
+  return operations.filter((kind) => kind !== "numeric");
+}
+
+function operationErrors(target: DefenseTarget, specialRule: unknown, operation: unknown): DefenseErrorCode[] {
   const rule = TARGET_RULES[target];
+  const allowed = allowedOperations(target, specialRule);
   if (rule.operations.length === 0) return operation === null ? [] : ["operation"];
   if (operation === null || typeof operation !== "object") return ["operation"];
   const { kind, type, value, stage, ...rest } = operation as Record<string, unknown>;
-  if (!rule.operations.includes(kind as DefenseOperationKind) || Object.keys(rest).length > 0) return ["operation"];
+  if (!allowed.includes(kind as DefenseOperationKind) || Object.keys(rest).length > 0) return ["operation"];
   if (kind !== "numeric") return type === undefined && value === undefined && stage === undefined ? [] : ["operation"];
   const errors: DefenseErrorCode[] = [];
   if (!NUMERIC_OPERATION_TYPES.includes(type as NumericOperationType)) errors.push("operation");
@@ -304,7 +338,7 @@ export function defenseErrors(value: unknown): DefenseErrorCode[] {
   if (target === "specialRule" ? !isSpecialRuleId(defense["rule"]) : defense["rule"] !== null) errors.add("rule");
   const exposure = defense["exposure"];
   if (typeof exposure !== "string" || (target === "environmentalExposure") !== (identityKey(exposure) !== "")) errors.add("exposure");
-  for (const code of operationErrors(target, defense["operation"])) errors.add(code);
+  for (const code of operationErrors(target, defense["rule"], defense["operation"])) errors.add(code);
   const match = defense["match"] as Record<string, unknown> | null | undefined;
   const domain = TARGET_RULES[target].domain;
   for (const list of MATCH_LISTS) {
@@ -326,13 +360,16 @@ export function defenseErrors(value: unknown): DefenseErrorCode[] {
 // ── Editing ─────────────────────────────────────────────────────────────
 
 // The Defense made valid in shape for a target and operation kind (the
-// kind the target allows, else its first): a stage only where the target
-// has one, a rule only for a Special Rule target, an exposure only for an
-// exposure target, and only criteria the target's events can describe.
-// What the author wrote is kept wherever it still fits.
+// kind allowed for the target and its Special Rule, else the first
+// allowed): a stage only where the target has one, a rule only for a
+// Special Rule target, an exposure only for an exposure target, and only
+// criteria the target's events can describe. What the author wrote is
+// kept wherever it still fits.
 export function shapeDefense(defense: Defense, target: DefenseTarget, kind: DefenseOperationKind | null = defense.operation?.kind ?? null): Defense {
   const rule = TARGET_RULES[target];
-  const chosen = kind !== null && rule.operations.includes(kind) ? kind : (rule.operations[0] ?? null);
+  const specialRule = target === "specialRule" ? (defense.rule ?? "headshot") : null;
+  const allowed = allowedOperations(target, specialRule);
+  const chosen = kind !== null && allowed.includes(kind) ? kind : (allowed[0] ?? null);
   let operation: DefenseOperation | null = null;
   if (chosen === "numeric") {
     const previous = defense.operation?.kind === "numeric" ? defense.operation : { type: "add" as const, value: "", stage: undefined };
@@ -345,7 +382,7 @@ export function shapeDefense(defense: Defense, target: DefenseTarget, kind: Defe
     ...defense,
     target,
     operation,
-    rule: target === "specialRule" ? (defense.rule ?? "headshot") : null,
+    rule: specialRule,
     exposure: target === "environmentalExposure" ? defense.exposure : "",
     match: { all: inDomain(defense.match.all), any: inDomain(defense.match.any), exclude: inDomain(defense.match.exclude) },
   };

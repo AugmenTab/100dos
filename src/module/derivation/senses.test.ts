@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PcSource } from "../actors/pc.js";
 import { CHARACTERISTIC_IDS, type CharacteristicsSource } from "../characteristic.js";
-import { type Sense, blankDetection, blankSense } from "../sense.js";
+import { type Sense, type SenseRef, blankDetection, blankSense } from "../sense.js";
 import { notesFor } from "./conditional-notes.js";
 import { preparePc } from "./prepare-pc.js";
 import { active, change, landOnly, note, physicalView } from "./test-items.js";
@@ -45,8 +45,8 @@ const tremor = sense("tremor", { name: "Tremorsense", activation: "selectable", 
 const trait = (id: string, senses: Sense[], options: { active?: boolean; changes?: never[] } = {}) =>
   active(id, "trait", { system: { senses, active: options.active ?? true }, changes: options.changes ?? [] });
 
-function run(items: Parameters<typeof preparePc>[0]["items"], selected: PcSource["senses"]["selected"] = null) {
-  return preparePc({ items, source: source(selected) });
+function run(items: Parameters<typeof preparePc>[0]["items"], selected: SenseRef | null = null) {
+  return preparePc({ items, source: source(selected && { ...selected, choice: "c" }) });
 }
 
 describe("Sense collection and activation", () => {
@@ -131,5 +131,20 @@ describe("Sense ranges", () => {
     const result = run([race, trait("t", [negative, idle])]);
     expect(result.senses.senses[0]!.detection[0]!.range.value).toBe(0);
     expect(result.diagnostics.filter((d) => d.target === "senseRange")).toEqual([]);
+  });
+
+  it("reads the resolved Perceptive Range, with its Changes, and is unavailable when it is", () => {
+    const perceptive = sense("perceptive", { vision: { mode: "darkvision", range: "@perceptiveRange" } });
+    // PER 40 → 80 m, +20 from a Change.
+    const result = run([race, trait("t", [perceptive], { changes: [change("perceptiveRange", "20") as never] })]);
+    expect(result.resources.perceptiveRange.value).toBe(100);
+    expect(result.senses.senses[0]!.vision!.range).toEqual({ formula: "@perceptiveRange", value: 100 });
+    // No Perception: no Perceptive Range, so the range is unavailable, never unlimited.
+    const blind = active("race", "race", {
+      system: { baseCharacteristics: { ...Object.fromEntries(CHARACTERISTIC_IDS.map((id) => [id, 40])), per: null }, baseMythicCharacteristics: null, baseSize: "normal", bodyLocations: {} },
+    });
+    const unavailable = run([blind, trait("t", [perceptive])]);
+    expect(unavailable.resources.perceptiveRange.value).toBeNull();
+    expect(unavailable.senses.senses[0]!.vision!.range).toMatchObject({ value: null, unavailable: true });
   });
 });

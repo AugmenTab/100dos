@@ -18,6 +18,7 @@ import {
   MATCH_LISTS,
   NUMERIC_OPERATION_TYPES,
   TARGET_RULES,
+  allowedOperations,
   blankCriterion,
   blankDefense,
   defenseErrors,
@@ -26,7 +27,11 @@ import {
 import { identityDisplay } from "../../identity.js";
 import { PromptDialog } from "../prompt-dialog.js";
 
-type CriterionRow = { list: DefenseMatchList; criterion: DefenseCriterion };
+// One editing row. `key` is the row's identity for the dialog's lifetime:
+// its fields are named by it and Remove names it, so reading the form and
+// removing a row never depend on the rows' positions, and moving a row to
+// another list never reorders them.
+type CriterionRow = { key: string; list: DefenseMatchList; criterion: DefenseCriterion };
 
 // Criteria naming an open identity, typed rather than chosen.
 const OPEN_CRITERIA = new Set<DefenseCriterionType>(["material", "property", "condition"]);
@@ -45,6 +50,7 @@ export class DefenseBuilderDialog extends PromptDialog<Defense | null> {
   #defense: Defense;
   // Criteria in editing order; each keeps its list.
   #criteria: CriterionRow[];
+  #nextKey = 0;
   readonly #adding: boolean;
 
   static async prompt(initial: Defense | null): Promise<Defense | null> {
@@ -55,7 +61,17 @@ export class DefenseBuilderDialog extends PromptDialog<Defense | null> {
     super(options);
     this.#adding = initial === null;
     this.#defense = structuredClone(initial ?? blankDefense(foundry.utils.randomID(), game.i18n.localize("DOS100.defense.new")));
-    this.#criteria = MATCH_LISTS.flatMap((list) => this.#defense.match[list].map((criterion) => ({ list, criterion })));
+    this.#criteria = MATCH_LISTS.flatMap((list) => this.#defense.match[list].map((criterion) => this.#row(list, criterion)));
+  }
+
+  #row(list: DefenseMatchList, criterion: DefenseCriterion): CriterionRow {
+    return { key: `c${this.#nextKey++}`, list, criterion };
+  }
+
+  // The draft's match lists from the rows, in row order.
+  #syncMatch(): void {
+    this.#defense.match = { all: [], any: [], exclude: [] };
+    for (const { list, criterion } of this.#criteria) this.#defense.match[list].push(criterion);
   }
 
   static override DEFAULT_OPTIONS = {
@@ -92,7 +108,7 @@ export class DefenseBuilderDialog extends PromptDialog<Defense | null> {
       targetHint: localize(`DOS100.defense.targetHint.${defense.target}`),
       rules: defense.target === "specialRule" ? options(Object.keys(SPECIAL_RULES), (v) => localize(SPECIAL_RULES[v as keyof typeof SPECIAL_RULES].name), defense.rule) : null,
       hasExposure: defense.target === "environmentalExposure",
-      operationKinds: rule.operations.length > 0 ? options(rule.operations, (v) => localize(`DOS100.defense.operation.${v}`), defense.operation?.kind) : null,
+      operationKinds: rule.operations.length > 0 ? options(allowedOperations(defense.target, defense.rule), (v) => localize(`DOS100.defense.operation.${v}`), defense.operation?.kind) : null,
       numeric: numeric
         ? {
             types: options(NUMERIC_OPERATION_TYPES, (v) => localize(`DOS100.overrides.operation.${v}`), numeric.type),
@@ -101,8 +117,8 @@ export class DefenseBuilderDialog extends PromptDialog<Defense | null> {
           }
         : null,
       canMatch: domainTypes.length > 0,
-      criteria: this.#criteria.map(({ list, criterion }, index) => ({
-        index,
+      criteria: this.#criteria.map(({ key, list, criterion }) => ({
+        key,
         lists: options(MATCH_LISTS, (v) => localize(`DOS100.defense.match.${v}`), list),
         types: options(domainTypes, (v) => localize(`DOS100.defense.criterion.${v}`), criterion.type),
         value: criterion.value,
@@ -144,23 +160,26 @@ export class DefenseBuilderDialog extends PromptDialog<Defense | null> {
         ...(value("stage") !== undefined ? { stage: value("stage") as DamageStage } : {}),
       };
     }
-    this.#criteria = this.#criteria.map(({ list, criterion }, index) => {
-      const type = (value(`criteria.${index}.type`) ?? criterion.type) as DefenseCriterionType;
+    this.#criteria = this.#criteria.map(({ key, list, criterion }) => {
+      const type = (value(`criteria.${key}.type`) ?? criterion.type) as DefenseCriterionType;
       const next = type === criterion.type ? criterion : blankCriterion(type);
-      const raw = type === criterion.type ? value(`criteria.${index}.value`) : undefined;
+      const raw = type === criterion.type ? value(`criteria.${key}.value`) : undefined;
       return {
-        list: (value(`criteria.${index}.list`) ?? list) as DefenseMatchList,
+        key,
+        list: (value(`criteria.${key}.list`) ?? list) as DefenseMatchList,
         criterion: { ...next, value: raw === undefined ? next.value : OPEN_CRITERIA.has(type) ? identityDisplay(raw) : raw } as DefenseCriterion,
       };
     });
     const stacking = identityDisplay(value("stacking") ?? "");
     draft.stacking = stacking === "" ? null : stacking;
-    draft.match = { all: [], any: [], exclude: [] };
-    for (const { list, criterion } of this.#criteria) draft.match[list].push(criterion);
+    this.#syncMatch();
     const kind = (value("operationKind") ?? draft.operation?.kind ?? null) as DefenseOperationKind | null;
-    this.#defense = shapeDefense(draft, target, kind);
-    // Criteria outside the new target's domain were dropped.
-    this.#criteria = MATCH_LISTS.flatMap((list) => this.#defense.match[list].map((criterion) => ({ list, criterion })));
+    this.#defense = shapeDefense(this.#defense, target, kind);
+    // Rows outside the new target's domain were dropped; the rest keep
+    // their keys and order.
+    const domain = TARGET_RULES[target].domain;
+    this.#criteria = this.#criteria.filter(({ criterion }) => CRITERION_DOMAINS[criterion.type] === domain);
+    this.#syncMatch();
   }
 
   override _onRender(context: Record<string, unknown>, options: Record<string, unknown>): void {
@@ -178,15 +197,16 @@ export class DefenseBuilderDialog extends PromptDialog<Defense | null> {
     this.#readForm();
     const type = CRITERION_TYPES.find((t) => CRITERION_DOMAINS[t] === TARGET_RULES[this.#defense.target].domain);
     if (!type) return;
-    this.#criteria.push({ list: "all", criterion: blankCriterion(type) });
+    this.#criteria.push(this.#row("all", blankCriterion(type)));
+    this.#syncMatch();
     await this.render();
   }
 
+  // Removes the row whose Remove was clicked, by its key.
   protected async _onRemoveCriterion(_event: PointerEvent, target: HTMLElement): Promise<void> {
     this.#readForm();
-    this.#criteria.splice(Number(target.dataset.index), 1);
-    this.#defense.match = { all: [], any: [], exclude: [] };
-    for (const { list, criterion } of this.#criteria) this.#defense.match[list].push(criterion);
+    this.#criteria = this.#criteria.filter((row) => row.key !== target.dataset.criterionKey);
+    this.#syncMatch();
     await this.render();
   }
 

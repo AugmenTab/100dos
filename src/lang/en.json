@@ -2089,6 +2089,8 @@
         },
         "source": "From {source}",
         "sources": "One rule, from: {sources}",
+        "variants": "One rule with differing versions. They don't add up: one applies.",
+        "variant": "{sources}: {rule}",
         "stacking": "Stacking identity: {identity}",
         "unconditional": "Applies to every matching event"
       }
@@ -2141,7 +2143,8 @@
       },
       "range": "Range (m)",
       "unlimited": "No limit",
-      "rangeHint": "A number or a formula over the character's statistics, such as @per.mod * 10. Blank means no additional distance limit; walls and other visibility rules still apply. A formula that can't be calculated disables that behaviour rather than making it unlimited.",
+      "rangeHint": "A number or a formula over the character's statistics, such as @per.mod * 10 or @perceptiveRange. Blank means no additional distance limit; walls and other visibility rules still apply. A formula that can't be calculated disables that behaviour rather than making it unlimited.",
+      "automationHint": "Tokens show a detected creature whole, so only behaviours that reveal Full detail or Position are applied on the canvas. Presence, Silhouette and Tremor blocked by walls are recorded for the GM to adjudicate. A detection mode disabled on the token itself stays disabled.",
       "changes": "Changes",
       "changeTarget": "Target",
       "changeValue": "Value",

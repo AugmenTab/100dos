@@ -12,7 +12,7 @@ import { identityKey } from "../identity.js";
 // order) represents the group and the rest are listed as its other
 // sources, so equivalent rules aren't counted again for each Item that
 // grants them. Which member wins when their strengths differ is Combat's
-// to decide; every member is kept. Without an identity a Defense stands
+// to decide; every member is kept whole. Without an identity a Defense stands
 // alone. Equivalence is never read from names.
 
 // The presentation group a Defense falls in.
@@ -35,7 +35,9 @@ export const DEFENSE_SECTIONS: readonly DefenseSection[] = [
   "descriptive",
 ];
 
-export type DefenseSourceRef = { itemId: string; defenseId: string; sourceLabel: string };
+// A stacking group's member with its whole definition: members may be
+// authored differently, and Combat (and Basics) need each as written.
+export type DefenseSourceRef = { itemId: string; defenseId: string; sourceLabel: string; defense: Defense };
 
 export type PreparedDefense = {
   itemId: string;
@@ -64,7 +66,7 @@ export function prepareDefenses(collected: readonly CollectedDefense[]): Defense
   const groups = new Map<string, PreparedDefense>();
   const defenses: PreparedDefense[] = [];
   for (const { itemId, sourceLabel, defense } of collected) {
-    const ref = { itemId, defenseId: defense.id, sourceLabel };
+    const ref = { itemId, defenseId: defense.id, sourceLabel, defense };
     const key = defense.stacking === null ? "" : identityKey(defense.stacking);
     if (key === "") {
       defenses.push({ itemId, sourceLabel, defense, section: defenseSection(defense), stacking: null });

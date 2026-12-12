@@ -9,6 +9,7 @@ import {
   type XpOperationPlan,
   type XpOperationState,
   isXpOperationPlan,
+  xpLedgerPlan,
   xpOffer,
   xpOperationPlan,
   xpPlanFailures,
@@ -179,7 +180,48 @@ describe("isXpOperationPlan", () => {
     expect(isXpOperationPlan({ ...valid(), set: { "wounds.upgrades": 1, "luck.purchased": 1 } })).toBe(false);
     expect(isXpOperationPlan({ ...valid(), set: { "languages.x": { name: "", xpCost: 0 } } })).toBe(false);
     expect(isXpOperationPlan({ ...valid(), entry: { ...valid().entry, value: -5 } })).toBe(false);
-    expect(isXpOperationPlan({ ...valid(), entry: { ...valid().entry, type: "reward" } })).toBe(false);
+    expect(isXpOperationPlan({ ...valid(), entry: { ...valid().entry, type: "bonus" as never } })).toBe(false);
     expect(isXpOperationPlan(null)).toBe(false);
+  });
+});
+
+describe("xpLedgerPlan: the other first-party ledger appends", () => {
+  const meta = { recordedBy: "u1", id: "e1", now: 5 };
+  const ledgerPlan = (change = {}, type: "reward" | "purchase" | "refund" = "purchase", value = 100) => {
+    const result = xpLedgerPlan({ type, description: "d", value }, meta, change);
+    if (!result.ok) throw new Error(result.error.reason);
+    return result.value;
+  };
+
+  it("builds a manual entry alone, a reward included", () => {
+    const p = ledgerPlan({}, "reward", 500);
+    expect(p).toMatchObject({ set: {}, remove: [], expect: [], entry: { id: "e1", type: "reward", value: 500, recordedBy: "u1", worldTime: null, realTime: 5 } });
+    expect(isXpOperationPlan(p)).toBe(true);
+    expect(xpLedgerPlan({ type: "reward", description: "d", value: 1.5 }, meta)).toMatchObject({ ok: false, error: { reason: "invalidAmount" } });
+  });
+
+  it("carries a Skill or Education training, an acquired Education or its removal, refusing other records", () => {
+    const skill = ledgerPlan({ set: { "skills.survival.training": "plus10" }, expect: [{ on: "source", path: "skills.survival.training", value: "trained" }] });
+    expect(isXpOperationPlan(skill)).toBe(true);
+    expect(isXpOperationPlan(ledgerPlan({ set: { "skills.survival.training": "plus30" } }))).toBe(false);
+    expect(isXpOperationPlan(ledgerPlan({ set: { "educations.tracking.training": "plus10" } }))).toBe(true);
+    expect(isXpOperationPlan(ledgerPlan({ set: { "educations.tracking": { name: "Tracking", training: "plus5" } } }))).toBe(true);
+    expect(isXpOperationPlan(ledgerPlan({ set: { "educations.tracking": { name: "Tracking", training: "plus99" } } }))).toBe(false);
+    expect(isXpOperationPlan(ledgerPlan({ remove: ["educations.tracking"] }))).toBe(true);
+    expect(isXpOperationPlan(ledgerPlan({ remove: ["skills.survival"] }))).toBe(false);
+    expect(isXpOperationPlan(ledgerPlan({ set: { "skills.survival.name": "Hacked" } }))).toBe(false);
+    expect(isXpOperationPlan(ledgerPlan({ set: { "skills.survival.training": "plus10" }, remove: ["educations.tracking"] }))).toBe(false);
+  });
+
+  it("is stale when the training the user changed from has changed", () => {
+    const p = ledgerPlan({ set: { "skills.survival.training": "plus10" }, expect: [{ on: "source", path: "skills.survival.training", value: "trained" }] });
+    expect(xpPlanFailures(p, { skills: { survival: { training: "trained" } } }, {})).toEqual([]);
+    expect(xpPlanFailures(p, { skills: { survival: { training: "plus20" } } }, {})).toHaveLength(1);
+  });
+
+  it("confirms an acquired Education by presence, whatever its data model added", () => {
+    const p = ledgerPlan({ set: { "educations.tracking": { name: "Tracking", training: "plus5" } } });
+    expect(xpPlanLanded(p, { xp: { ledger: [{ id: "e1" }] }, educations: { tracking: { name: "Tracking", training: "plus5", pinned: false } } })).toBe(true);
+    expect(xpPlanLanded(p, { xp: { ledger: [{ id: "e1" }] }, educations: {} })).toBe(false);
   });
 });

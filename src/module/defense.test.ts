@@ -52,6 +52,19 @@ describe("defenseMatches", () => {
     expect(defenseApplies(poison, { domain: "attack", materials: [] })).toBe("noMatch");
     expect(defenseApplies(defense({ target: "descriptive", operation: null }), { domain: "attack" })).toBe("noMatch");
   });
+
+  it("answers only the exposure or Special Rule its target names, undetermined when the event doesn't say", () => {
+    const radiation = defense({ target: "environmentalExposure", exposure: "Radiation", operation: { kind: "numeric", type: "add", value: "-3" } });
+    expect(defenseApplies(radiation, { domain: "environment", exposure: "radiation" })).toBe("match");
+    expect(defenseApplies(radiation, { domain: "environment", exposure: "Vacuum" })).toBe("noMatch");
+    expect(defenseApplies(radiation, { domain: "environment" })).toBe("undetermined");
+    const headshot = defense({ classification: "immunity", target: "specialRule", rule: "headshot", operation: { kind: "suppress" } });
+    expect(defenseApplies(headshot, { domain: "attack", specialRules: ["headshot", "flame"] })).toBe("match");
+    expect(defenseApplies(headshot, { domain: "attack", specialRules: ["flame"] })).toBe("noMatch");
+    expect(defenseApplies(headshot, { domain: "attack" })).toBe("undetermined");
+    // A failing criterion still decides when the rule can't be judged.
+    expect(defenseApplies({ ...headshot, match: match({ all: [silver] }) }, { domain: "attack", materials: ["Steel"] })).toBe("noMatch");
+  });
 });
 
 describe("defenseErrors", () => {
@@ -90,6 +103,9 @@ describe("defenseErrors", () => {
     expect(defenseErrors(defense({ target: "environmentalExposure", operation: { kind: "numeric", type: "add", value: "-3" } }))).toContain("exposure");
     // A descriptive Defense has no operation.
     expect(defenseErrors(defense({ target: "descriptive" }))).toContain("operation");
+    // A numeric modifier only on a Special Rule with a numerical parameter.
+    expect(defenseErrors(defense({ target: "specialRule", rule: "headshot", operation: { kind: "numeric", type: "add", value: "-1" } }))).toContain("operation");
+    expect(defenseErrors(defense({ target: "specialRule", rule: "flame", operation: { kind: "numeric", type: "add", value: "-1" } }))).toEqual([]);
   });
 
   it("refuses criteria outside the target's domain, unknown vocabulary, a blank name or stacking identity", () => {
@@ -109,9 +125,15 @@ describe("shapeDefense", () => {
     expect(pierce.match).toEqual({ all: [silver], any: [], exclude: [] });
     const immune = shapeDefense(silverScale, "conditionApplication");
     expect(immune).toMatchObject({ operation: { kind: "prevent" }, match: { all: [], any: [{ type: "condition", value: "Poison" }] } });
-    // A Special Rule's value can be modified: the numeric operation stays, without a stage.
-    expect(shapeDefense(silverScale, "specialRule")).toMatchObject({ rule: "headshot", operation: { kind: "numeric", type: "scale", value: "0.5" } });
-    expect(shapeDefense(silverScale, "specialRule").operation).not.toHaveProperty("stage");
+    // Headshot has no numerical parameter: only suppression is possible.
+    expect(shapeDefense(silverScale, "specialRule")).toMatchObject({ rule: "headshot", operation: { kind: "suppress" } });
+    // Flame X's value can be modified: the numeric operation stays, without a stage.
+    const flame = shapeDefense({ ...silverScale, rule: "flame" }, "specialRule");
+    expect(flame).toMatchObject({ rule: "flame", operation: { kind: "numeric", type: "scale", value: "0.5" } });
+    expect(flame.operation).not.toHaveProperty("stage");
+    expect(defenseErrors(flame)).toEqual([]);
+    // Changing the rule to one without a value reshapes the operation.
+    expect(shapeDefense({ ...flame, rule: "headshot" }, "specialRule").operation).toEqual({ kind: "suppress" });
     expect(shapeDefense(silverScale, "specialRule", "suppress").operation).toEqual({ kind: "suppress" });
     expect(shapeDefense(silverScale, "descriptive")).toMatchObject({ operation: null, rule: null });
     // Back to damage with a numeric kind: a stage again.

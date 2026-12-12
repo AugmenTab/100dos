@@ -1546,6 +1546,15 @@ entry to the ledger as it then is, so entries recorded meanwhile are
 kept. Only XP-operation records may be written by a plan. Counts never
 come from the ledger, and a refund never parses an entry's description.
 
+Every first-party XP ledger append takes the same path: a manual entry, a
+Skill or Education training paid for, an Ability acquired with XP, an
+Education acquired or deleted with a refund (`xpLedgerPlan`, submitted by
+`recordXp`). Each is a plan of one entry and at most one record (a
+training, an Education whose absence or training it expects), so two
+clients' appends never overwrite each other's ledger. The executor
+validates each record path against what it may hold; anything else is
+refused.
+
 Default amounts (Mythic CU1): ordinary Characteristic tiers 200, 400,
 800, 1,200 and 1,600 XP, the tier following the applied count, granted
 advancements included (p. 51); Mythic 400 and 800 (p. 70, generalized);
@@ -1585,15 +1594,26 @@ on Basics. Selecting never equips or activates the Item. Only an
 effective Sense's Changes and Notes apply.
 
 **Preparation** (stage 12, `derivation/senses.ts`) evaluates ranges
-against the finished Characteristic scope. A range that fails is reported
-and disables that behaviour: unavailable never means unlimited.
+against the finished Characteristic scope plus `@perceptiveRange`, the
+resolved Perceptive Range (Resources run first and never read a Sense, so
+there is no cycle; it is a value, not a sight cap). A range that fails,
+or reads an unavailable input, is reported and disables that behaviour:
+unavailable never means unlimited.
 
-**Stale selections** (`sense-selection.ts`). Preparation treats a
-selection whose Sense is no longer available as none and never writes.
-When an Item operation on the Actor ends (the Energy Shield operation
-boundary, which now runs several handlers), the client that ran it clears
-a stale selection, so a returning source is never re-selected
-automatically. Selecting refuses a Sense that isn't available now.
+**Selection** (`sense-selection.ts`). Choosing a sensory mode, and
+clearing a lost one, are plans on the inventory executor's authority and
+per-Actor queue (`dos100.commitSenseSelection`). Each selection stores a
+fresh `choice` id, and a plan names the selection it expects: the
+executor applies it only if the stored selection is still that exact
+choice, and refuses selecting a Sense that isn't available. Preparation
+treats a selection whose Sense is no longer available as none and never
+writes. When an Item operation on the Actor ends (the Energy Shield
+operation boundary), the client that ran it submits a compare-and-clear of
+the selection it found lost, and the Item write doesn't resolve until that
+has landed: an awaited deactivate-then-reactivate never brings the old
+selection back. Inside the executor's own queue (an inventory commit) the
+clear runs in place rather than queue behind itself. Another client's
+newer choice is a different choice id, so a stale clear never removes it.
 
 **Canvas** (`sense-canvas.ts`, `documents/token.ts`). A `TokenDocument`
 subclass applies the effective Senses to the token's prepared (never
@@ -1611,13 +1631,20 @@ stored) sight and detection modes, verified against Foundry 14's source:
 With several vision Senses in effect the selected one wins over passive
 ones. Detection modes combine, each at the longest range offered; a mode
 the token already has keeps its settings and takes the longer range. A
-blank range is unlimited. Tokens refresh when the Actor or its Items
-change. Ordinary vision is never capped: Perceptive Range is a Test
-threshold, not a visibility limit.
+blank range is unlimited. A mode disabled on the token itself stays
+disabled: the GM's choice on the token wins. Placed tokens in every Scene
+(`getDependentTokens`, which needs no canvas) refresh when the Actor or
+its Items change. Ordinary vision is never capped: Perceptive Range is a
+Test threshold, not a visibility limit.
+
+**Resolution.** A Foundry detection mode shows the whole token, so only
+behaviours that reveal Full detail or Position are applied; Presence and
+Silhouette would reveal more than the Sense grants, and stay descriptive.
+The Builder says so, and Basics marks such a behaviour "Not automated on
+the canvas". A new behaviour defaults to Full detail.
 
 **Limits.** Tremor that respects walls has no Foundry mode and stays
-descriptive. Resolution has no Foundry equivalent and is kept for
-execution. Scene distance units are assumed to be metres. A write that
+descriptive. Scene distance units are assumed to be metres. A write that
 bypasses the system's Item operations (a raw database edit) leaves a
 stale selection stored, read as none, until the next operation.
 
@@ -1642,8 +1669,10 @@ carry `conditions`, suggested from the Statuses.
 
 **An attack's identity** (`attack-identity.ts`, a contract for Combat).
 Melee and thrown attacks take the Weapon's; ranged attacks take the fired
-round's when the Weapon feeds ammunition, otherwise the Weapon's; natural
-and other attacks only their own. An Action's own set replaces each
+round's when the Weapon feeds ammunition; otherwise no Materials (the
+Weapon's body is not what hits) but the Weapon's Attack Properties (a
+Magical beam weapon's shot is magical). Natural and other attacks take only
+their own. An Action's own set replaces each
 inherited set separately. The result names its sources.
 
 **Ammunition equivalence.** Snapshots carry Materials, Attack Properties,
@@ -1663,7 +1692,7 @@ different Materials never merge, and set-equal ones do.
   |---|---|---|
   | `damage`, `specialDamage` | attack | numeric (with a before/after-DR stage), prevent |
   | `pierce` | attack | numeric |
-  | `specialRule` (names `rule`) | attack | suppress, numeric |
+  | `specialRule` (names `rule`) | attack | suppress; numeric only for a rule with a numerical parameter (Flame X, not Headshot) |
   | `specialDamageEffects` | attack | prevent |
   | `conditionApplication` | condition | prevent |
   | `conditionTest`, `conditionDuration`, `conditionSeverity`, `conditionPenalties`, `conditionResources` | condition | numeric |
@@ -1679,17 +1708,26 @@ different Materials never merge, and set-equal ones do.
 - an optional `stacking` identity.
 
 `defenseErrors` refuses an invalid combination; the Defense Builder
-reshapes its draft when the target, operation or criterion changes
-(`shapeDefense`) rather than keep one. Matching is tri-state: a criterion
-the event doesn't describe makes the Defense undetermined, never a silent
-match or miss.
+reshapes its draft when the target, Special Rule, operation or criterion
+changes (`shapeDefense`) rather than keep one. Its criterion rows keep a
+stable key for the dialog's life, so moving a row between lists and
+removing another before a re-render removes the row clicked. Matching is
+tri-state: a criterion the event doesn't describe makes the Defense
+undetermined, never a silent match or miss. A named target is part of the
+match: a `specialRule` Defense answers only an attack with its rule, an
+`environmentalExposure` one only its exposure (compared as an open
+identity), undetermined when the event doesn't say.
 
 **Preparation** (stage 13, `derivation/defenses.ts`) gathers contributing
 Items' Defenses with provenance, one per stacking identity with every
-source kept, so a Defense withdraws when its Item stops contributing and
+member kept whole (each member's own definition, for Combat to choose
+from), so a Defense withdraws when its Item stops contributing and
 nothing is written. Basics shows them in sections (Damage, Special Rule
 and Condition Resistances, Immunities, Vulnerabilities, then Other), each
-pill explained. Applying them is Combat's: nothing executes yet.
+pill explained. A group whose members are authored alike reads as one
+rule with every source; one whose members differ shows each version with
+its sources, says they don't add up, and drops the strength from its pill.
+Applying them is Combat's: nothing executes yet.
 
 ---
 

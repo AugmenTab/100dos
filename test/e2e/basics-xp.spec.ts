@@ -227,7 +227,68 @@ test("two clients' XP writes: the executor serializes them, a stale purchase is 
     await expect.poll(async () => (await system(gm, actorId)).ledger.map((e) => e.description).slice(-2)).toEqual(["Wounds", "Luck"]);
     const final = await system(gm, actorId);
     expect([final.wounds.upgrades, final.luck.purchased]).toEqual([1, 1]);
+
+    // The sheet's other XP writers go through the same queue: with a
+    // Basics purchase held at the executor, the player records a manual
+    // reward and a paid Skill training change through their dialogs. Both
+    // queue behind it (counted as they reach the GM's handler), and every
+    // entry and record survives the release.
+    await gm.evaluate(
+      ({ actorId, skill }) => game.actors.get(actorId)!.update({ "system.skills.survival": skill }),
+      { actorId, skill: { name: "Survival", difficulty: "basic", type: [], training: "trained", characteristic: "per", characteristics: ["per"], pinned: false, description: "", cost: { trained: 0, plus10: 100, plus20: 200 } } },
+    );
+    await gm.evaluate(() => {
+      const gate = window as unknown as Gate & { __queued?: number };
+      gate.__arrived = false;
+      gate.__queued = 0;
+      const held = new Promise<void>((resolve) => (gate.__release = resolve));
+      game.dos100.xp.testing.setCommitBarrier(async () => {
+        if (gate.__arrived) return;
+        gate.__arrived = true;
+        await held;
+      });
+      const queries = (globalThis as unknown as { CONFIG: { queries: Record<string, (data: unknown, context: unknown) => unknown> } }).CONFIG.queries;
+      const original = queries["dos100.commitXpOperation"]!;
+      queries["dos100.commitXpOperation"] = (data, context) => {
+        gate.__queued = (gate.__queued ?? 0) + 1;
+        return original(data, context);
+      };
+      (gate as unknown as { __restore: () => void }).__restore = () => (queries["dos100.commitXpOperation"] = original);
+    });
+    await plan(gm, { kind: "characteristic", id: "str", direction: "purchase" }, "Held purchase");
+    const heldWrite = submit(gm);
+    await gm.waitForFunction(() => (window as unknown as Gate).__arrived === true);
+
+    const playerSheet = player.page.locator(`#${await openPcSheet(player.page, actorId)}`);
+    await playerSheet.locator('[role="tab"][data-group="primary"][data-tab="record"]').click();
+    await playerSheet.locator('[role="tab"][data-group="record"][data-tab="xp"]').click();
+    await playerSheet.locator('.tab[data-group="record"][data-tab="xp"] [data-action="addLedgerTransaction"]').click();
+    const ledgerDialog = player.page.locator(".application.ability-acquisition-dialog").last();
+    await ledgerDialog.locator('select[name="type"]').selectOption("reward");
+    await ledgerDialog.locator('input[name="description"]').fill("Manual reward");
+    await ledgerDialog.locator('input[name="value"]').fill("300");
+    await ledgerDialog.locator('[data-action="record"]').click();
+    await expect(ledgerDialog).toHaveCount(0);
+    await playerSheet.locator('[role="tab"][data-group="primary"][data-tab="skills"]').click();
+    await playerSheet.locator('select[name="system.skills.survival.training"]').selectOption("plus10");
+    const trainingDialog = player.page.locator(".ability-acquisition-dialog");
+    await trainingDialog.locator('input[name="xpAmount"]').fill("100");
+    await trainingDialog.locator('button[data-action="record"]').click();
+    await expect(trainingDialog).toHaveCount(0);
+
+    // Neither has landed while the purchase is held; both are queued.
+    await gm.waitForFunction(() => (window as unknown as { __queued?: number }).__queued === 2);
+    expect((await system(gm, actorId)).ledger.map((e) => e.description)).not.toContain("Manual reward");
+    await gm.evaluate(() => (window as unknown as Gate).__release!());
+    expect((await heldWrite).ok).toBe(true);
+    await expect
+      .poll(async () => (await system(gm, actorId)).ledger.map((e) => e.description).slice(-3))
+      .toEqual(["Held purchase", "Manual reward", "Survival: Trained → +10"]);
+    const skill = await gm.evaluate((actorId) => (game.actors.get(actorId)!.toObject().system as { skills: Record<string, { training: string }> }).skills.survival!.training, actorId);
+    expect(skill).toBe("plus10");
+    expect((await system(gm, actorId)).strAdvances).toBe(2);
   } finally {
+    await gm.evaluate(() => (window as unknown as { __restore?: () => void }).__restore?.()).catch(() => {});
     await gm.evaluate(() => game.dos100.xp.testing.setCommitBarrier(null)).catch(() => {});
     await player.close();
   }

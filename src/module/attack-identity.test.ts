@@ -22,8 +22,13 @@ describe("attackIdentity", () => {
     expect(silver).toMatchObject({ materials: ["Silver"], sources: { materials: "ammunition" } });
     // An empty Weapon fires nothing known.
     expect(attackIdentity(input("rangedAttack")).sources.materials).toBe("none");
-    // A ranged Weapon without ammunition (a bow-like Weapon, an energy beam) is its own.
-    expect(attackIdentity(input("rangedAttack", { weapon: { ...plated, feedsAmmunition: false } })).materials).toEqual(["Silver"]);
+    // A ranged Weapon without ammunition (an energy beam): its body's
+    // Materials don't hit, its Attack Properties still describe the shot.
+    const beam = attackIdentity(input("rangedAttack", { weapon: { ...plated, feedsAmmunition: false } }));
+    expect(beam).toEqual({ materials: [], properties: ["Blessed"], sources: { materials: "none", properties: "weapon" } });
+    // …unless the Action authors what its projectile is made of.
+    const bolt = attackIdentity(input("rangedAttack", { weapon: { ...plated, feedsAmmunition: false }, action: { type: "rangedAttack", attack: { materials: ["Silver"] } } }));
+    expect(bolt.sources.materials).toBe("action");
   });
 
   it("gives natural and other attacks only what the Action authors, and an Action's own replaces each inherited set separately", () => {

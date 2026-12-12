@@ -13,13 +13,17 @@ import { normalizeIdentities } from "./identity.js";
 //
 //   melee, thrown      the Weapon's
 //   ranged             the round actually fired, for a Weapon that feeds
-//                      ammunition; else the Weapon's
+//                      ammunition; else no Materials (what hits is not the
+//                      Weapon's body: a silver-chased plasma rifle's bolt
+//                      isn't silver) but the Weapon's Attack Properties (a
+//                      Magical beam weapon's shot is magical)
 //   natural, other     the Action's own, if authored
 //
 // An Action that authors its own Materials (or Properties) replaces what
 // it would inherit, separately for each. So a silver-plated rifle firing
 // ordinary rounds is not a silver attack, and an ordinary rifle firing
-// silver rounds is.
+// silver rounds is. A ranged attack without ammunition whose projectile is
+// a substance (a launcher's built-in silver bolt) authors its own Materials.
 
 export type AttackIdentitySource = "action" | "weapon" | "ammunition" | "none";
 
@@ -49,7 +53,9 @@ function inherited(input: AttackIdentityInput): { values: Identities | null; sou
     case "thrownAttack":
       return { values: weapon, source: "weapon" };
     case "rangedAttack":
-      return weapon.feedsAmmunition ? { values: fired, source: fired ? "ammunition" : "none" } : { values: weapon, source: "weapon" };
+      return weapon.feedsAmmunition
+        ? { values: fired, source: fired ? "ammunition" : "none" }
+        : { values: { materials: [], attackProperties: weapon.attackProperties }, source: "weapon" };
     default:
       return { values: null, source: "none" };
   }

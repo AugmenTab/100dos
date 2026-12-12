@@ -127,6 +127,11 @@ describe("basicsSenses", () => {
     expect(pill.rangeLabel).toBe("");
     expect(pill.tooltipHtml).toContain("DOS100.sense.basics.rangeUnavailable");
     expect(pill.tooltipHtml).toContain("DOS100.sense.basics.unautomated");
+    // A supported mode at a resolution a token can't show is descriptive too.
+    const vague = prepared("vague", { detection: [{ id: "d", mode: "general", obstruction: "ignoreWalls", resolution: "presence", range: { formula: "10", value: 10 } }] });
+    expect(basicsSenses({ senses: [vague], selectable: [] }, null, format).pills[0]!.tooltipHtml).toContain("DOS100.sense.basics.unautomated");
+    const full = prepared("full", { detection: [{ id: "d", mode: "general", obstruction: "ignoreWalls", resolution: "full", range: { formula: "10", value: 10 } }] });
+    expect(basicsSenses({ senses: [full], selectable: [] }, null, format).pills[0]!.tooltipHtml).not.toContain("DOS100.sense.basics.unautomated");
   });
 });
 
@@ -154,10 +159,31 @@ describe("basicsDefenses", () => {
     expect(tooltip).toContain("DOS100.defense.target.damage");
     expect(tooltip).toContain("×0.5 (DOS100.defense.stage.beforeDr)");
     expect(tooltip).toContain("DOS100.defense.match.exclude: Silver");
-    const grouped = prepared({ ...nonSilver, stacking: "Hide" }, { stacking: { key: "hide", members: [{ itemId: "a", defenseId: "ward", sourceLabel: "A" }, { itemId: "b", defenseId: "ward", sourceLabel: "B <2>" }] } });
-    const groupTip = basicsDefenses({ defenses: [grouped] }, format)[0]!.pills[0]!.tooltipHtml;
-    expect(groupTip).toContain("DOS100.defense.basics.sources(A, B &lt;2&gt;)");
-    expect(groupTip).toContain("DOS100.defense.basics.stacking(Hide)");
+    const hide = { ...nonSilver, stacking: "Hide" };
+    const grouped = prepared(hide, { stacking: { key: "hide", members: [{ itemId: "a", defenseId: "ward", sourceLabel: "A", defense: hide }, { itemId: "b", defenseId: "ward", sourceLabel: "B <2>", defense: { ...hide, name: "Renamed" } }] } });
+    const [groupPill] = basicsDefenses({ defenses: [grouped] }, format)[0]!.pills;
+    // Authored alike (the name is not the rule): one version, every source.
+    expect(groupPill!.label).toBe("Non-Silver ×0.5");
+    expect(groupPill!.tooltipHtml).toContain("DOS100.defense.basics.sources(A, B &lt;2&gt;)");
+    expect(groupPill!.tooltipHtml).not.toContain("DOS100.defense.basics.variants");
+    expect(groupPill!.tooltipHtml).toContain("DOS100.defense.basics.stacking(Hide)");
+  });
+
+  it("shows each differing version of a stacking group, never as one cumulative rule", () => {
+    const hide = { ...nonSilver, stacking: "Hide" };
+    const stronger = { ...hide, id: "ward2", operation: { kind: "numeric" as const, type: "scale" as const, value: "0.25", stage: "afterDr" as const } };
+    const members = [
+      { itemId: "a", defenseId: "ward", sourceLabel: "A", defense: hide },
+      { itemId: "b", defenseId: "ward2", sourceLabel: "B", defense: stronger },
+      { itemId: "c", defenseId: "ward", sourceLabel: "C", defense: hide },
+    ];
+    const [pill] = basicsDefenses({ defenses: [prepared(hide, { stacking: { key: "hide", members } })] }, format)[0]!.pills;
+    // The pill doesn't claim one strength when the versions differ.
+    expect(pill!.label).toBe("Non-Silver");
+    expect(pill!.tooltipHtml).toContain("DOS100.defense.basics.variants");
+    expect(pill!.tooltipHtml).toMatch(/DOS100\.defense\.basics\.variant\(A, C\|[^)]*×0\.5 \(DOS100\.defense\.stage\.beforeDr/);
+    expect(pill!.tooltipHtml).toMatch(/DOS100\.defense\.basics\.variant\(B\|[^)]*×0\.25 \(DOS100\.defense\.stage\.afterDr/);
+    expect(pill!.tooltipHtml).not.toContain("DOS100.defense.basics.sources(");
   });
 });
 

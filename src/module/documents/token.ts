@@ -13,11 +13,14 @@ export class Dos100TokenDocument extends foundry.documents.TokenDocument {
   }
 }
 
-// Re-prepares the Actor's placed tokens and their vision sources, after
-// a change that can change its Senses (an Item operation, the selection).
+// Re-prepares the Actor's placed tokens, in every Scene, and the vision
+// sources of those rendered, after a change that can change its Senses
+// (an Item operation, the selection). getDependentTokens, unlike
+// getActiveTokens, doesn't need a ready canvas: a token in a Scene no one
+// is viewing is kept current too.
 export function refreshSenseTokens(actor: Actor): void {
-  const tokens = (actor as Actor & { getActiveTokens?: (linked?: boolean, document?: boolean) => foundry.documents.TokenDocument[] }).getActiveTokens?.(false, true) ?? [];
-  for (const token of tokens) {
+  const dependent = actor as Actor & { getDependentTokens?: (options?: { concreteOnly?: boolean }) => foundry.documents.TokenDocument[] };
+  for (const token of dependent.getDependentTokens?.({ concreteOnly: true }) ?? []) {
     token.reset();
     token.object?.initializeSources();
   }
