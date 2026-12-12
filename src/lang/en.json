@@ -1952,6 +1952,147 @@
         "burntLuckHint": "Luck permanently burnt. Correct it here; it is independent of purchased Luck."
       }
     },
+    "identity": {
+      "materials": "Materials",
+      "attackProperties": "Attack Properties",
+      "conditions": "Conditions",
+      "none": "None",
+      "addNamed": "Add to {name}",
+      "remove": "Remove {name}",
+      "own": "Author this attack's own {name}",
+      "inherit": "Inherit {name} again",
+      "inherited": "Inherited: {values}",
+      "noneInherited": "None inherited",
+      "fromAmmunition": "From the round fired"
+    },
+    "defense": {
+      "label": "Defenses",
+      "new": "New Defense",
+      "addTitle": "Add Defense",
+      "editTitle": "Edit Defense",
+      "editNamed": "Edit {name}",
+      "deleteNamed": "Delete {name}",
+      "empty": "No Defenses granted.",
+      "name": "Name",
+      "description": "Description",
+      "classification": {
+        "label": "Classification",
+        "hint": "How the Defense reads, not what it computes: a Resistance need not halve, nor a Vulnerability double.",
+        "resistance": "Resistance",
+        "immunity": "Immunity",
+        "vulnerability": "Vulnerability"
+      },
+      "target": {
+        "label": "Acts on",
+        "damage": "Damage",
+        "specialDamage": "Special Damage",
+        "pierce": "Pierce",
+        "specialRule": "Special Rule",
+        "specialDamageEffects": "Special Damage Effects",
+        "conditionApplication": "Condition application",
+        "conditionTest": "Condition Resistance Test",
+        "conditionDuration": "Condition duration",
+        "conditionSeverity": "Condition severity",
+        "conditionPenalties": "Condition penalties",
+        "conditionResources": "Condition resource consequences",
+        "environmentalExposure": "Environmental exposure",
+        "descriptive": "Descriptive rule"
+      },
+      "targetHint": {
+        "damage": "Ordinary damage from matching attacks.",
+        "specialDamage": "Special Damage from matching attacks. Its Effects are a separate target.",
+        "pierce": "The Pierce of matching attacks.",
+        "specialRule": "One Special Rule of matching attacks: suppressed for this character, or its value changed. The attack is unchanged for everyone else.",
+        "specialDamageEffects": "The consequences of Special Damage, not its accumulation.",
+        "conditionApplication": "Whether a matching condition takes hold. An existing condition is not cured.",
+        "conditionTest": "The Test to resist a matching condition.",
+        "conditionDuration": "How long a matching condition lasts.",
+        "conditionSeverity": "How severe a matching condition is.",
+        "conditionPenalties": "The penalties a matching condition imposes.",
+        "conditionResources": "What a matching condition costs in resources.",
+        "environmentalExposure": "The level of one kind of exposure, such as Radiation.",
+        "descriptive": "A rule presented for the GM to adjudicate; nothing is automated."
+      },
+      "rule": "Special Rule",
+      "exposure": "Exposure",
+      "operation": {
+        "label": "Operation",
+        "numeric": "Modify",
+        "prevent": "Prevented",
+        "suppress": "Suppressed"
+      },
+      "operationType": "How",
+      "operand": "Amount",
+      "operandHint": "A number or an expression, dice included (1D10). Kept as written for when it applies; nothing is rolled in advance.",
+      "stage": {
+        "label": "Applies",
+        "beforeDr": "before DR",
+        "afterDr": "after DR"
+      },
+      "match": {
+        "label": "Applies to",
+        "list": "Rule",
+        "all": "Requires",
+        "any": "Any of",
+        "exclude": "Excluding",
+        "unconditional": "Every matching event: no conditions.",
+        "hint": "Every Requires must hold, at least one Any of (if there are any), and no Excluding. Something an event doesn't say is never assumed to match."
+      },
+      "criterion": {
+        "label": "Kind",
+        "value": "Value",
+        "add": "Add a condition",
+        "remove": "Remove this condition",
+        "material": "Material",
+        "property": "Attack Property",
+        "damageType": "Damage Type",
+        "specialRule": "Special Rule",
+        "actionType": "Action Type",
+        "condition": "Condition"
+      },
+      "stacking": {
+        "label": "Stacking identity",
+        "hint": "Defenses sharing an identity are one rule however many sources grant them. Leave blank to stand alone. Names are never compared."
+      },
+      "errors": {
+        "blankName": "Enter the Defense's name.",
+        "classification": "Choose a classification.",
+        "target": "Choose what it acts on.",
+        "rule": "Choose the Special Rule.",
+        "exposure": "Name the exposure.",
+        "operation": "Choose an operation this target allows.",
+        "operand": "Enter an amount.",
+        "stage": "Choose when it applies.",
+        "criterion": "Give every condition a value.",
+        "criterionDomain": "A condition doesn't apply to what this Defense acts on.",
+        "stacking": "Enter a stacking identity, or leave it blank."
+      },
+      "basics": {
+        "empty": "No Defenses.",
+        "section": {
+          "damage": {
+            "resistance": "Damage Resistances",
+            "immunity": "Damage Immunities",
+            "vulnerability": "Damage Vulnerabilities"
+          },
+          "specialRule": {
+            "resistance": "Special Rule Resistances",
+            "immunity": "Special Rule Immunities",
+            "vulnerability": "Special Rule Vulnerabilities"
+          },
+          "condition": {
+            "resistance": "Condition Resistances",
+            "immunity": "Condition Immunities",
+            "vulnerability": "Condition Vulnerabilities"
+          },
+          "descriptive": "Other Defenses"
+        },
+        "source": "From {source}",
+        "sources": "One rule, from: {sources}",
+        "stacking": "Stacking identity: {identity}",
+        "unconditional": "Applies to every matching event"
+      }
+    },
     "sense": {
       "label": "Senses",
       "new": "New Sense",

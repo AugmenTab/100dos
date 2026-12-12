@@ -9,6 +9,8 @@ import { selectedItemId } from "../../exclusive-activation.js";
 import type { PreparedSense, SenseRange, SenseStage } from "../../derivation/senses.js";
 import { type SenseRef, senseKey } from "../../sense.js";
 import { foundryDetectionMode } from "../../sense-canvas.js";
+import { DEFENSE_SECTIONS, type DefenseSection, type DefenseStage, type PreparedDefense } from "../../derivation/defenses.js";
+import { matchLines, operationText, operationWithStage, targetText } from "../items/defense-context.js";
 
 // Render context for Record → Basics, from the prepared Actor alone: the
 // unified Characteristics table, the owned Race and Soldier Type tables,
@@ -113,6 +115,45 @@ export function basicsSenses(stage: SenseStage, selected: SenseRef | null, forma
           ...stage.selectable.map((sense) => ({ value: key(sense), label: `${sense.name} (${sense.sourceLabel})`, selected: key(sense) === selectedKey })),
         ];
   return { pills, modes };
+}
+
+// ── Defenses ────────────────────────────────────────────────────────────
+
+export type BasicsDefensePill = { key: string; label: string; tooltipHtml: string };
+export type BasicsDefenseSection = { key: DefenseSection; label: string; pills: BasicsDefensePill[] };
+
+function defenseTooltip(prepared: PreparedDefense, format: Format): string {
+  const { defense } = prepared;
+  const localize = (key: string) => format(key);
+  const lines: string[] = [];
+  if (defense.description.trim() !== "") lines.push(defense.description);
+  const sources = prepared.stacking?.members ?? [{ sourceLabel: prepared.sourceLabel }];
+  lines.push(sources.length > 1 ? format("DOS100.defense.basics.sources", { sources: sources.map((m) => m.sourceLabel).join(", ") }) : format("DOS100.defense.basics.source", { source: prepared.sourceLabel }));
+  lines.push(`${localize(`DOS100.defense.classification.${defense.classification}`)}: ${targetText(defense, localize)}`);
+  const operation = operationWithStage(defense, localize);
+  if (operation !== "") lines.push(operation);
+  const criteria = matchLines(defense, localize);
+  if (defense.target !== "descriptive") lines.push(...(criteria.length > 0 ? criteria : [localize("DOS100.defense.basics.unconditional")]));
+  if (defense.stacking) lines.push(format("DOS100.defense.basics.stacking", { identity: defense.stacking }));
+  return `<strong>${escape(defense.name)}</strong><ul>${lines.map((line) => `<li>${escape(line)}</li>`).join("")}</ul>`;
+}
+
+// The prepared Defenses by section, in section order, empty sections left
+// out. A pill is the Defense's name with its numeric operation ("Non-Silver
+// ×0.5"); a prevention or suppression reads from its section.
+export function basicsDefenses(stage: DefenseStage, format: Format): BasicsDefenseSection[] {
+  const localize = (key: string) => format(key);
+  return DEFENSE_SECTIONS.map((key) => ({
+    key,
+    label: localize(`DOS100.defense.basics.section.${key}`),
+    pills: stage.defenses
+      .filter((prepared) => prepared.section === key)
+      .map((prepared) => ({
+        key: `${prepared.itemId}.${prepared.defense.id}`,
+        label: prepared.defense.operation?.kind === "numeric" ? `${prepared.defense.name} ${operationText(prepared.defense.operation, localize)}` : prepared.defense.name,
+        tooltipHtml: defenseTooltip(prepared, format),
+      })),
+  })).filter((section) => section.pills.length > 0);
 }
 
 export type CompositionRow = { id: string; name: string; img: string; selected: boolean };

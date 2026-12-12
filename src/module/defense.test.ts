@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Defense, type DefenseMatch, blankDefense, defenseApplies, defenseErrors, defenseMatches, removeDefense, upsertDefense } from "./defense.js";
+import { type Defense, type DefenseMatch, blankCriterion, blankDefense, defenseApplies, defenseErrors, defenseMatches, removeDefense, shapeDefense, upsertDefense } from "./defense.js";
 
 const match = (overrides: Partial<DefenseMatch> = {}): DefenseMatch => ({ all: [], any: [], exclude: [], ...overrides });
 const silver = { type: "material", value: "Silver" } as const;
@@ -98,6 +98,31 @@ describe("defenseErrors", () => {
     expect(defenseErrors(defense({ match: match({ any: [{ type: "material", value: "  " }] }) }))).toContain("criterion");
     expect(defenseErrors(defense({ name: " " }))).toContain("blankName");
     expect(defenseErrors(defense({ stacking: " " }))).toContain("stacking");
+  });
+});
+
+describe("shapeDefense", () => {
+  it("keeps what fits a new target and replaces what doesn't, so the result is valid in shape", () => {
+    const silverScale = defense({ match: match({ all: [silver], any: [{ type: "condition", value: "Poison" }] }) });
+    const pierce = shapeDefense(silverScale, "pierce");
+    expect(pierce.operation).toEqual({ kind: "numeric", type: "scale", value: "0.5" });
+    expect(pierce.match).toEqual({ all: [silver], any: [], exclude: [] });
+    const immune = shapeDefense(silverScale, "conditionApplication");
+    expect(immune).toMatchObject({ operation: { kind: "prevent" }, match: { all: [], any: [{ type: "condition", value: "Poison" }] } });
+    // A Special Rule's value can be modified: the numeric operation stays, without a stage.
+    expect(shapeDefense(silverScale, "specialRule")).toMatchObject({ rule: "headshot", operation: { kind: "numeric", type: "scale", value: "0.5" } });
+    expect(shapeDefense(silverScale, "specialRule").operation).not.toHaveProperty("stage");
+    expect(shapeDefense(silverScale, "specialRule", "suppress").operation).toEqual({ kind: "suppress" });
+    expect(shapeDefense(silverScale, "descriptive")).toMatchObject({ operation: null, rule: null });
+    // Back to damage with a numeric kind: a stage again.
+    expect(shapeDefense(pierce, "damage", "numeric").operation).toEqual({ kind: "numeric", type: "scale", value: "0.5", stage: "beforeDr" });
+    expect(shapeDefense(silverScale, "damage", "prevent").operation).toEqual({ kind: "prevent" });
+    for (const shaped of [pierce, immune, shapeDefense(silverScale, "descriptive")]) expect(defenseErrors(shaped)).toEqual([]);
+  });
+
+  it("starts a criterion of a closed vocabulary at its first value and an open one blank", () => {
+    expect(blankCriterion("damageType")).toEqual({ type: "damageType", value: "universal" });
+    expect(blankCriterion("material")).toEqual({ type: "material", value: "" });
   });
 });
 

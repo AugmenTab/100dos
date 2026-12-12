@@ -311,6 +311,12 @@
           </div>
         </div>
 
+        {{!-- What this attack is made of: inherited (attack-identity.ts)
+              until the Action authors its own. --}}
+        {{#each identityEditors}}
+          {{> "systems/100dos/templates/items/shell/identity-editor.hbs" editor=this sheetId=../sheetId}}
+        {{/each}}
+
         {{!-- Firing Modes: ranged Attacks only. Each row is one variant of
               the firing union; only its own parameter is shown. --}}
         <div class="dense-table-wrap dos100-firing-modes" data-firing-modes>

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { type PcSystem } from "../../actors/pc.js";
 import { CHARACTERISTIC_IDS } from "../../characteristic.js";
-import { basicsContext, basicsSenses } from "./basics-context.js";
+import { basicsContext, basicsDefenses, basicsSenses } from "./basics-context.js";
+import { type Defense, blankDefense } from "../../defense.js";
+import { type PreparedDefense, defenseSection } from "../../derivation/defenses.js";
 import type { PreparedSense, SenseStage } from "../../derivation/senses.js";
 import { blankSense } from "../../sense.js";
 import { senseRows } from "../items/sense-context.js";
@@ -125,6 +127,37 @@ describe("basicsSenses", () => {
     expect(pill.rangeLabel).toBe("");
     expect(pill.tooltipHtml).toContain("DOS100.sense.basics.rangeUnavailable");
     expect(pill.tooltipHtml).toContain("DOS100.sense.basics.unautomated");
+  });
+});
+
+describe("basicsDefenses", () => {
+  const format = (key: string, data?: Record<string, unknown>) => (data ? `${key}(${Object.values(data).join("|")})` : key);
+  const prepared = (defense: Defense, overrides: Partial<PreparedDefense> = {}): PreparedDefense => ({ itemId: "trait", sourceLabel: "Lycanthropy", defense, section: defenseSection(defense), stacking: null, ...overrides });
+  const nonSilver = { ...blankDefense("ward", "Non-Silver"), match: { all: [], any: [], exclude: [{ type: "material" as const, value: "Silver" }] } };
+  const headshot = { ...blankDefense("head", "Headshot"), classification: "immunity" as const, target: "specialRule" as const, rule: "headshot" as const, operation: { kind: "suppress" as const } };
+  const effects = { ...blankDefense("sde", "Special Damage Effects"), classification: "immunity" as const, target: "specialDamageEffects" as const, operation: { kind: "prevent" as const } };
+
+  it("groups pills by section in order, leaving empty sections out; numeric operations read in the pill", () => {
+    const sections = basicsDefenses({ defenses: [prepared(headshot), prepared(nonSilver), prepared(effects)] }, format);
+    expect(sections.map((s) => [s.key, s.pills.map((p) => p.label)])).toEqual([
+      ["damage.resistance", ["Non-Silver ×0.5"]],
+      ["damage.immunity", ["Special Damage Effects"]],
+      ["specialRule.immunity", ["Headshot"]],
+    ]);
+    expect(basicsDefenses({ defenses: [] }, format)).toEqual([]);
+  });
+
+  it("explains source, target, operation and stage, criteria, and every source of a stacking group", () => {
+    const [section] = basicsDefenses({ defenses: [prepared(nonSilver)] }, format);
+    const tooltip = section!.pills[0]!.tooltipHtml;
+    expect(tooltip).toContain("DOS100.defense.basics.source(Lycanthropy)");
+    expect(tooltip).toContain("DOS100.defense.target.damage");
+    expect(tooltip).toContain("×0.5 (DOS100.defense.stage.beforeDr)");
+    expect(tooltip).toContain("DOS100.defense.match.exclude: Silver");
+    const grouped = prepared({ ...nonSilver, stacking: "Hide" }, { stacking: { key: "hide", members: [{ itemId: "a", defenseId: "ward", sourceLabel: "A" }, { itemId: "b", defenseId: "ward", sourceLabel: "B <2>" }] } });
+    const groupTip = basicsDefenses({ defenses: [grouped] }, format)[0]!.pills[0]!.tooltipHtml;
+    expect(groupTip).toContain("DOS100.defense.basics.sources(A, B &lt;2&gt;)");
+    expect(groupTip).toContain("DOS100.defense.basics.stacking(Hide)");
   });
 });
 

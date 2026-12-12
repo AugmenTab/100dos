@@ -323,6 +323,49 @@ export function defenseErrors(value: unknown): DefenseErrorCode[] {
   return [...errors];
 }
 
+// ── Editing ─────────────────────────────────────────────────────────────
+
+// The Defense made valid in shape for a target and operation kind (the
+// kind the target allows, else its first): a stage only where the target
+// has one, a rule only for a Special Rule target, an exposure only for an
+// exposure target, and only criteria the target's events can describe.
+// What the author wrote is kept wherever it still fits.
+export function shapeDefense(defense: Defense, target: DefenseTarget, kind: DefenseOperationKind | null = defense.operation?.kind ?? null): Defense {
+  const rule = TARGET_RULES[target];
+  const chosen = kind !== null && rule.operations.includes(kind) ? kind : (rule.operations[0] ?? null);
+  let operation: DefenseOperation | null = null;
+  if (chosen === "numeric") {
+    const previous = defense.operation?.kind === "numeric" ? defense.operation : { type: "add" as const, value: "", stage: undefined };
+    operation = { kind: "numeric", type: previous.type, value: previous.value, ...(rule.stage ? { stage: previous.stage ?? "beforeDr" } : {}) };
+  } else if (chosen !== null) {
+    operation = { kind: chosen };
+  }
+  const inDomain = (criteria: DefenseCriterion[]) => criteria.filter((c) => CRITERION_DOMAINS[c.type] === rule.domain);
+  return {
+    ...defense,
+    target,
+    operation,
+    rule: target === "specialRule" ? (defense.rule ?? "headshot") : null,
+    exposure: target === "environmentalExposure" ? defense.exposure : "",
+    match: { all: inDomain(defense.match.all), any: inDomain(defense.match.any), exclude: inDomain(defense.match.exclude) },
+  };
+}
+
+// A blank criterion of a type: the first value of a closed vocabulary, or
+// empty for an open identity.
+export function blankCriterion(type: DefenseCriterionType): DefenseCriterion {
+  switch (type) {
+    case "damageType":
+      return { type, value: "universal" };
+    case "specialRule":
+      return { type, value: "headshot" };
+    case "actionType":
+      return { type, value: "meleeAttack" };
+    default:
+      return { type, value: "" };
+  }
+}
+
 // ── Item data ───────────────────────────────────────────────────────────
 
 export function defensesOf(system: unknown): Defense[] {

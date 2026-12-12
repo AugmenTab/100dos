@@ -27,7 +27,10 @@ import { CHARACTERISTIC_IDS, type CharacteristicId } from "../../characteristic.
 import { MYTHIC_CHARACTERISTIC_IDS, type MythicCharacteristicId } from "../../base-mythic-characteristics.js";
 import { STANDARD_LANGUAGE_COST } from "../../languages.js";
 import { runXpOperation } from "./xp-operation-flow.js";
-import { basicsContext, basicsSenses } from "./basics-context.js";
+import { basicsContext, basicsDefenses, basicsSenses } from "./basics-context.js";
+
+// game.i18n.format, or localize when there's nothing to fill in.
+const i18nFormat = (key: string, data?: Record<string, unknown>): string => (data ? game.i18n.format(key, data as Record<string, string>) : game.i18n.localize(key));
 import { selectSense } from "../../sense-selection.js";
 import { identifierProblemMessage } from "../../identifier.js";
 import {
@@ -351,7 +354,8 @@ export class PcActorSheet extends Dos100ActorSheet {
         races: this.ownedComposition(items, "race"),
         soldierTypes: this.ownedComposition(items, "soldierType"),
       }),
-      basicsSenses: basicsSenses(derivation.senses, derivation.collection.selectedSense, (key, data) => (data ? game.i18n.format(key, data as Record<string, string>) : game.i18n.localize(key))),
+      basicsSenses: basicsSenses(derivation.senses, derivation.collection.selectedSense, i18nFormat),
+      basicsDefenses: basicsDefenses(derivation.defenses, i18nFormat),
       xpLedger: this.xpLedger(),
       financesLedger: this.financesLedger(),
       skillRows: this.skillRows(),

@@ -6,7 +6,9 @@ import { renderPage } from "./support/render.js";
 import { type PcSystem } from "../../src/module/actors/pc.js";
 import { CHARACTERISTIC_IDS } from "../../src/module/characteristic.js";
 import { formatLang } from "./support/render.js";
-import { basicsContext, basicsSenses } from "../../src/module/sheets/actors/basics-context.js";
+import { basicsContext, basicsDefenses, basicsSenses } from "../../src/module/sheets/actors/basics-context.js";
+import { type Defense, blankDefense } from "../../src/module/defense.js";
+import { type DefenseStage, type PreparedDefense, defenseSection } from "../../src/module/derivation/defenses.js";
 import type { PreparedSense, SenseStage } from "../../src/module/derivation/senses.js";
 
 const PARTIALS = ["actors/pc/record/advance-control.hbs", "actors/pc/record/composition-table.hbs"];
@@ -56,10 +58,19 @@ const visr = prepared("VISR", { activation: "selectable", effective: false, visi
 const motion = prepared("Motion Tracker", { detection: [{ id: "d", mode: "general", obstruction: "ignoreWalls", resolution: "position", range: { formula: "25", value: 25 } }] });
 const SENSES: SenseStage = { senses: [motion, visr], selectable: [visr] };
 
-function render(s: PcSystem = system(), owned: Parameters<typeof basicsContext>[1] = { races: [], soldierTypes: [] }, senses: SenseStage = SENSES): string {
+const prepare = (defense: Defense, sourceLabel: string): PreparedDefense => ({ itemId: sourceLabel, sourceLabel, defense, section: defenseSection(defense), stacking: null });
+const DEFENSES: DefenseStage = {
+  defenses: [
+    prepare({ ...blankDefense("ward", "Non-Silver"), match: { all: [], any: [], exclude: [{ type: "material", value: "Silver" }] } }, "Lycanthropy"),
+    prepare({ ...blankDefense("bite", "Silver"), classification: "vulnerability", operation: { kind: "numeric", type: "add", value: "1D10", stage: "afterDr" }, match: { all: [{ type: "material", value: "Silver" }], any: [], exclude: [] } }, "Lycanthropy"),
+    prepare({ ...blankDefense("poison", "Poison"), classification: "immunity", target: "conditionApplication", operation: { kind: "prevent" }, match: { all: [], any: [{ type: "condition", value: "Poison" }], exclude: [] } }, "Antivenom"),
+  ],
+};
+
+function render(s: PcSystem = system(), owned: Parameters<typeof basicsContext>[1] = { races: [], soldierTypes: [] }, senses: SenseStage = SENSES, defenses: DefenseStage = DEFENSES): string {
   return renderPage(
     "actors/pc/record/basics.hbs",
-    { sheetId: "basics-sheet", tabs: { record: { basics: { active: true } } }, basics: basicsContext(s, owned), basicsSenses: basicsSenses(senses, null, formatLang) },
+    { sheetId: "basics-sheet", tabs: { record: { basics: { active: true } } }, basics: basicsContext(s, owned), basicsSenses: basicsSenses(senses, null, formatLang), basicsDefenses: basicsDefenses(defenses, formatLang) },
     { partials: PARTIALS, wrapperClass: "pc-sheet-body" },
   );
 }
@@ -180,6 +191,21 @@ test("Senses are pills, selectable ones marked and dimmed until chosen as the se
   await expect(page.locator("[data-basics-senses] select")).toHaveCount(0);
   await page.setContent(render(system(), undefined, { senses: [], selectable: [] }));
   await expect(page.locator("[data-basics-senses] .dos100-hint")).toHaveText("No Senses.");
+});
+
+test("Defenses are labeled sections of pills, each explained, with a hint when there are none", async ({ page }) => {
+  await page.setContent(render());
+  const defenses = page.locator("[data-basics-defenses]");
+  await expect(defenses.locator("h4")).toHaveText(["Damage Resistances", "Damage Vulnerabilities", "Condition Immunities"]);
+  await expect(defenses.getByRole("list", { name: "Damage Resistances" }).locator("li")).toHaveText("Non-Silver ×0.5");
+  await expect(defenses.getByRole("list", { name: "Damage Vulnerabilities" }).locator("li")).toHaveText("Silver +1D10");
+  const poison = defenses.getByRole("list", { name: "Condition Immunities" }).locator("li");
+  await expect(poison).toHaveText("Poison");
+  await expect(poison).toHaveAttribute("data-tooltip-html", /From Antivenom.*Immunity: Condition application.*Prevented.*Any of: Poison/);
+  await expect(defenses.locator('[data-defense="Lycanthropy.bite"]')).toHaveAttribute("data-tooltip-html", /\+1D10 \(after DR\).*Requires: Silver/);
+
+  await page.setContent(render(system(), undefined, SENSES, { defenses: [] }));
+  await expect(page.locator("[data-basics-defenses] .dos100-hint")).toHaveText("No Defenses.");
 });
 
 test("Basics fits without page overflow at representative widths", async ({ page }) => {

@@ -159,6 +159,17 @@ describe("preparePc: repeat runs", () => {
   });
 });
 
+describe("preparePc: a partially written attack", () => {
+  it("reads the sheet's defaults for what was never stored, rather than failing the whole Actor", () => {
+    const race = active("race", "race", { system: { baseCharacteristics: Object.fromEntries(CHARACTERISTIC_IDS.map((id) => [id, 40])), baseSize: "normal", bodyLocations: {} } });
+    // Only the attack's own Materials were ever written.
+    const claws = active("claws", "ability", { system: { actions: { pinned: false, items: { swipe: { id: "swipe", name: "Swipe", type: "naturalAttack", attack: { materials: ["Bone"] } } } } } });
+    const run = preparePc({ items: [race, claws], source: source() });
+    // WFM 40 by default for a Natural Attack, no bonus.
+    expect(run.attacks).toMatchObject([{ actionId: "swipe", name: "Swipe", test: { value: 40 } }]);
+  });
+});
+
 describe("preparePc: diagnostics name a missing composition once", () => {
   const skills = {
     athletics: { name: "Athletics", difficulty: "basic", type: [], training: "none", characteristic: "str", characteristics: ["str"], pinned: false, description: "", cost: { trained: 0, plus10: 0, plus20: 0 } },
