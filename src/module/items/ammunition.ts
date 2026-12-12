@@ -1,6 +1,7 @@
 import { type BaseItemData, baseItemFields } from "./abstract-item.js";
 import { type Caliber } from "./caliber.js";
 import { type AttackOverrides, attackOverridesErrors } from "./overrides.js";
+import { identitiesField } from "../identity.js";
 import { type PhysicalItemData, derivePhysical, gameLocalize, migratePhysicalSource, physicalItemFields, quantityField } from "./physical-item.js";
 
 // The authored definition of an Ammunition, separate from inventory state
@@ -11,6 +12,10 @@ export type AmmunitionDefinition = {
   caliber: Caliber;
   abbreviation: string;
   attackOverrides: AttackOverrides;
+  // What a round fired from it is made of and its Attack Properties
+  // (attack-identity.ts): sets, compared as such.
+  materials: string[];
+  attackProperties: string[];
 };
 
 export type AmmunitionData = BaseItemData & PhysicalItemData & AmmunitionDefinition & {
@@ -39,6 +44,8 @@ export class AmmunitionDataModel extends foundry.abstract.TypeDataModel {
       caliber: new StringField({ required: true, initial: "" }),
       abbreviation: new StringField({ required: true, initial: "" }),
       attackOverrides: attackOverridesField(),
+      materials: identitiesField(),
+      attackProperties: identitiesField(),
     };
   }
 

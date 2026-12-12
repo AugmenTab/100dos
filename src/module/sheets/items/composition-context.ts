@@ -44,8 +44,9 @@ export type AdvanceRowContext = {
 export type FoundationContext = {
   required: boolean;
   xpCost: number;
-  // null when not supplied (or, on a Race, not yet set).
-  baseCharacteristics: { id: CharacteristicId; value: number }[] | null;
+  // null when not supplied (or, on a Race, not yet set). A value is null
+  // when the lineup intentionally leaves that Characteristic absent.
+  baseCharacteristics: { id: CharacteristicId; value: number | null }[] | null;
   baseMythicCharacteristics: { id: MythicCharacteristicId; value: number | null }[] | null;
   sizeNullable: boolean;
   sizeOptions: Option<Size>[];
@@ -91,7 +92,7 @@ export function compositionContext(system: CompositionSystem, mode: FoundationMo
     foundation: {
       required: mode === "required",
       xpCost: system.xpCost ?? 0,
-      baseCharacteristics: base === null ? null : CHARACTERISTIC_IDS.map((id) => ({ id, value: base[id] })),
+      baseCharacteristics: base === null ? null : CHARACTERISTIC_IDS.map((id) => ({ id, value: base[id] ?? null })),
       baseMythicCharacteristics:
         mythic === null ? null : MYTHIC_CHARACTERISTIC_IDS.map((id) => ({ id, value: mythic[id] })),
       sizeNullable: mode === "optional",

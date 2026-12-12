@@ -2,6 +2,11 @@ import { debug } from "./logger.js";
 import { registerHandlebarsHelpers } from "./handlebars-helpers.js";
 import { manageEnergyShields, registerShieldDecisionPrompt, shieldReconciliationSettled } from "./energy-shield-reconciler.js";
 import { setShieldCommitBarrier } from "./energy-shield-commit.js";
+import { setXpOperationBarrier, submitXpOperation } from "./xp-operation-commit.js";
+import { planXpOperation } from "./sheets/actors/xp-operation-flow.js";
+import { Dos100TokenDocument, registerSenseTokenRefresh } from "./documents/token.js";
+// Registers the stale Sense selection's cleanup at operation end.
+import { setSubmitObserver as setSenseSubmitObserver } from "./sense-selection.js";
 import { EnergyShieldDecisionDialog } from "./sheets/actors/energy-shield-decision-dialog.js";
 import { PcDataModel } from "./actors/pc.js";
 import { Dos100Actor } from "./documents/actor.js";
@@ -81,6 +86,18 @@ interface Dos100System {
     // Seams for reproducing concurrency under test; not for play.
     testing: { setCommitBarrier: typeof setShieldCommitBarrier };
   };
+  // Coordinated XP purchases and refunds (see xp-operations.ts).
+  xp: {
+    plan: typeof planXpOperation;
+    submit: typeof submitXpOperation;
+    // Seams for reproducing concurrency under test; not for play.
+    testing: { setCommitBarrier: typeof setXpOperationBarrier };
+  };
+  // The sensory mode (see sense-selection.ts).
+  senses: {
+    // Seams for reproducing concurrency under test; not for play.
+    testing: { setSubmitObserver: typeof setSenseSubmitObserver };
+  };
 }
 
 declare global {
@@ -98,6 +115,8 @@ Hooks.once("init", (): void => {
     "systems/100dos/templates/actors/pc/record.hbs",
     "systems/100dos/templates/actors/pc/record/basics.hbs",
     "systems/100dos/templates/actors/pc/record/xp.hbs",
+    "systems/100dos/templates/actors/pc/record/advance-control.hbs",
+    "systems/100dos/templates/actors/pc/record/composition-table.hbs",
     "systems/100dos/templates/actors/pc/record/finances.hbs",
     "systems/100dos/templates/actors/pc/record/biography.hbs",
     "systems/100dos/templates/actors/pc/record/notes.hbs",
@@ -132,6 +151,12 @@ Hooks.once("init", (): void => {
     "systems/100dos/templates/items/dialogs/armor-protection.hbs",
     "systems/100dos/templates/items/dialogs/energy-shield-grant.hbs",
     "systems/100dos/templates/items/shell/energy-shield.hbs",
+    "systems/100dos/templates/items/shell/senses.hbs",
+    "systems/100dos/templates/items/shell/defenses.hbs",
+    "systems/100dos/templates/items/shell/identity-editor.hbs",
+    "systems/100dos/templates/items/dialogs/defense-builder.hbs",
+    "systems/100dos/templates/items/dialogs/sense-builder.hbs",
+    "systems/100dos/templates/items/dialogs/sense-change-row.hbs",
     "systems/100dos/templates/actors/dialogs/energy-shield-decision.hbs",
     "systems/100dos/templates/actors/dialogs/energy-shield-sources.hbs",
     "systems/100dos/templates/actors/dialogs/ability-acquisition.hbs",
@@ -140,6 +165,7 @@ Hooks.once("init", (): void => {
     "systems/100dos/templates/actors/dialogs/education-xp.hbs",
     "systems/100dos/templates/actors/dialogs/education-delete.hbs",
     "systems/100dos/templates/actors/dialogs/skill-training-change.hbs",
+    "systems/100dos/templates/actors/dialogs/xp-operation.hbs",
     "systems/100dos/templates/items/education-shell.hbs",
     "systems/100dos/templates/items/shell/physical-sidebar.hbs",
     "systems/100dos/templates/items/overrides-summary.hbs",
@@ -204,6 +230,10 @@ Hooks.once("init", (): void => {
     types: ["vehicle"],
     makeDefault: true,
   });
+
+  // Tokens follow their Actor's effective Senses (sense-canvas.ts).
+  CONFIG.Token.documentClass = Dos100TokenDocument;
+  registerSenseTokenRefresh();
 
   CONFIG.Item.documentClass = Dos100Item;
   CONFIG.Item.dataModels["ability"] = AbilityDataModel;
@@ -299,6 +329,14 @@ Hooks.once("init", (): void => {
       settled: shieldReconciliationSettled,
       manage: manageEnergyShields,
       testing: { setCommitBarrier: setShieldCommitBarrier },
+    },
+    xp: {
+      plan: planXpOperation,
+      submit: submitXpOperation,
+      testing: { setCommitBarrier: setXpOperationBarrier },
+    },
+    senses: {
+      testing: { setSubmitObserver: setSenseSubmitObserver },
     },
   };
 });

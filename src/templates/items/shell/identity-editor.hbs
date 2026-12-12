@@ -1,0 +1,36 @@
+{{!-- A set of open identities (Materials, Attack Properties, condition
+     identities) as removable pills, with an unnamed text input and an Add
+     control: never part of the sheet's own form data. Parameters (an
+     IdentityEditor from identity-editor.ts): field, label, values,
+     inheritable / own (an Action's: inherited until authored), inherited
+     (what it would inherit), suggestions, sheetId. --}}
+<div class="dos100-form-group" data-identity-editor="{{editor.field}}">
+  <span id="{{sheetId}}-{{editor.field}}-label">{{editor.label}}</span>
+  <div>
+    {{#if (and editor.inheritable (not editor.own))}}
+      <span class="dos100-hint">{{editor.inheritedText}}</span>
+      <button type="button" class="icon-button" data-action="ownIdentities" data-identity-field="{{editor.field}}" aria-label="{{localize "DOS100.identity.own" name=editor.label}}" data-tooltip="{{localize "DOS100.identity.own" name=editor.label}}"><i class="fa-solid fa-pen" inert></i></button>
+    {{else}}
+      <ul class="dos100-sequence" aria-labelledby="{{sheetId}}-{{editor.field}}-label">
+        {{#each editor.values}}
+          <li>
+            {{this}}
+            <button type="button" class="icon-button" data-action="removeIdentity" data-identity-field="{{../editor.field}}" data-identity-value="{{this}}" aria-label="{{localize "DOS100.identity.remove" name=this}}"><i class="fa-solid fa-xmark" inert></i></button>
+          </li>
+        {{else}}
+          <li class="dos100-hint">{{localize "DOS100.identity.none"}}</li>
+        {{/each}}
+      </ul>
+      <input type="text" data-identity-input="{{editor.field}}"{{#if editor.suggestions.length}} list="{{sheetId}}-{{editor.field}}-suggestions"{{/if}} aria-label="{{localize "DOS100.identity.addNamed" name=editor.label}}" />
+      {{#if editor.suggestions.length}}
+        <datalist id="{{sheetId}}-{{editor.field}}-suggestions">
+          {{#each editor.suggestions}}<option value="{{this}}"></option>{{/each}}
+        </datalist>
+      {{/if}}
+      <button type="button" class="icon-button" data-action="addIdentity" data-identity-field="{{editor.field}}" aria-label="{{localize "DOS100.identity.addNamed" name=editor.label}}"><i class="fa-solid fa-plus" inert></i></button>
+      {{#if editor.inheritable}}
+        <button type="button" class="icon-button" data-action="inheritIdentities" data-identity-field="{{editor.field}}" aria-label="{{localize "DOS100.identity.inherit" name=editor.label}}" data-tooltip="{{localize "DOS100.identity.inherit" name=editor.label}}"><i class="fa-solid fa-rotate-left" inert></i></button>
+      {{/if}}
+    {{/if}}
+  </div>
+</div>

@@ -254,6 +254,9 @@ declare const CONFIG: {
     // Extra fields kept in every Item compendium's index.
     compendiumIndexFields: string[];
   };
+  Token: {
+    documentClass: typeof foundry.documents.TokenDocument;
+  };
   ui: Record<string, unknown>;
   statusEffects: { id: string; name: string; img: string }[];
   // Handlers for User#query, by name; `user` is the querying User.
@@ -329,7 +332,9 @@ declare namespace foundry {
         constructor(options?: { required?: boolean; initial?: boolean });
       }
       class ArrayField extends DataField {
-        constructor(element: DataField, options?: { required?: boolean; initial?: unknown[] });
+        // `validate` receives the whole array, after its elements
+        // (common/data/fields.mjs, DataField#_getValidators).
+        constructor(element: DataField, options?: { required?: boolean; initial?: unknown[]; validate?: (value: unknown) => void });
       }
       class SchemaField extends DataField {
         constructor(
@@ -353,6 +358,18 @@ declare namespace foundry {
     }
   }
   namespace documents {
+    // A placed Token. Only what the Sense canvas boundary uses: its sight
+    // and detection modes are prepared in prepareBaseData, which calls
+    // _prepareDetectionModes last (Foundry 14, client/documents/token.mjs).
+    class TokenDocument {
+      readonly actor: Actor | null;
+      readonly sight: { enabled: boolean; range: number; visionMode: string };
+      readonly detectionModes: Record<string, { enabled?: boolean; range?: number | null }>;
+      // The placeable on the canvas, if drawn.
+      readonly object: { initializeSources(): void } | null;
+      reset(): void;
+      protected _prepareDetectionModes(): void;
+    }
     // Applies several Document operations as one request: all succeed or
     // none do. Operations can't reference each other's results, so created
     // ids are chosen up front (keepId).

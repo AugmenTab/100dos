@@ -1,0 +1,39 @@
+{{!-- Minus, pips, plus for one count bought or refunded through the
+     coordinated XP operation. Parameters: control (AdvanceControl), name
+     (the localized thing advanced), kind and id (the operation), and
+     tooltipTitle to show the count's Contributions. The pips are
+     presentational; the buttons are the controls. --}}
+<span class="dos100-advance-control" data-advance-control="{{kind}}{{#if id}}-{{id}}{{/if}}">
+  <button
+    type="button"
+    class="icon-button"
+    data-action="xpOperation"
+    data-xp-kind="{{kind}}"
+    data-xp-id="{{id}}"
+    data-xp-direction="refund"
+    {{#unless control.canRefund}}disabled{{/unless}}
+    aria-label="{{localize "DOS100.basics.advance.refund" name=name}}"
+  ><i class="fa-solid fa-minus" inert></i></button>
+  <span
+    class="dos100-pips"
+    role="img"
+    aria-label="{{localize "DOS100.basics.advance.pips" name=name count=control.count max=control.max}}"
+    {{#if control.contributions.length}}
+      data-tooltip-html="{{contributionTooltipHtml tooltipTitle (concat control.count "/" control.max) control.contributions}}"
+    {{/if}}
+  >
+    {{#each (filledPips control.count control.max)}}
+      <span class="dos100-pip{{#if this}} filled{{/if}}"></span>
+    {{/each}}
+  </span>
+  <button
+    type="button"
+    class="icon-button"
+    data-action="xpOperation"
+    data-xp-kind="{{kind}}"
+    data-xp-id="{{id}}"
+    data-xp-direction="purchase"
+    {{#unless control.canPurchase}}disabled{{/unless}}
+    aria-label="{{localize "DOS100.basics.advance.purchase" name=name}}"
+  ><i class="fa-solid fa-plus" inert></i></button>
+</span>

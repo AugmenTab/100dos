@@ -38,7 +38,7 @@ function prepare(items: CollectableItem[], own: CharacteristicsSource = authored
 const total = (contributions: { value: number }[]) => contributions.reduce((sum, entry) => sum + entry.value, 0);
 
 describe("composition", () => {
-  it("takes whole profiles from the Race, falling back to the Soldier Type for what the Race lacks", () => {
+  it("takes the lineup from the Race, and Size and anatomy whole from it, falling back for what it lacks", () => {
     const { composition } = prepare([
       race("r", { baseCharacteristics: lineup(30), baseSize: "large", bodyLocations: {} }),
       soldierType("s", { baseCharacteristics: lineup(50), baseSize: "small", bodyLocations: { torso: { label: "Torso" } } }),
@@ -50,14 +50,35 @@ describe("composition", () => {
     expect(Object.keys(composition.anatomy!.locations)).toEqual(["torso"]);
   });
 
-  it("resolves each Mythic Characteristic on its own; zero is a value, null is absence", () => {
+  it("takes Mythic availability from the Race alone; zero is a value, null is absence", () => {
     const { stage } = prepare([
       race("r", { baseMythicCharacteristics: { str: 0, tou: null, agi: null } }),
-      soldierType("s", { baseMythicCharacteristics: { str: 3, tou: 2, agi: null } }),
+      soldierType("s", { baseMythicCharacteristics: { str: 3, tou: 2, agi: 1 } }),
     ]);
-    expect(stage.mythic.str).toEqual({ value: 0, contributions: [{ label: "DOS100.derivation.contribution.base", value: 0 }] });
-    expect(stage.mythic.tou?.value).toBe(2);
+    expect(stage.mythic.str).toEqual({
+      base: 0,
+      advancement: 0,
+      advancementContributions: [],
+      advancesAtCap: false,
+      value: 0,
+      contributions: [{ label: "DOS100.derivation.contribution.base", value: 0 }],
+    });
+    // The Race's absences don't fall back to the Soldier Type's values.
+    expect(stage.mythic.tou).toBeNull();
     expect(stage.mythic.agi).toBeNull();
+  });
+
+  it("gives a Race without any Mythic profile no Mythic Characteristics, whatever the Soldier Type has", () => {
+    const { stage } = prepare([race("r"), soldierType("s", { baseMythicCharacteristics: { str: 3, tou: 2, agi: 1 } })]);
+    expect(stage.mythic).toEqual({ str: null, tou: null, agi: null });
+  });
+
+  it("uses the Soldier Type's lineup and Mythic profile when no Race is selected", () => {
+    const { stage, composition } = prepare([soldierType("s", { baseCharacteristics: lineup(40), baseMythicCharacteristics: { str: 2, tou: null, agi: null } })]);
+    expect(composition.baseCharacteristics?.source.itemId).toBe("s");
+    expect(stage.characteristics.str.value).toBe(40);
+    expect(stage.mythic.str?.value).toBe(2);
+    expect(stage.mythic.tou).toBeNull();
   });
 
   it("with no selection, reports that once and leaves dependent values unavailable instead of zero", () => {
@@ -79,6 +100,99 @@ describe("composition", () => {
   it("names each part a selected Race doesn't supply", () => {
     const { codes } = prepare([race("r", { baseCharacteristics: null, baseSize: null, bodyLocations: {} })]);
     expect(codes).toEqual(["missingBaseCharacteristics", "missingSize", "missingAnatomy"]);
+  });
+
+  it("treats a selected Race without a lineup as incomplete rather than using the Soldier Type's", () => {
+    const { stage, codes } = prepare([race("r", { baseCharacteristics: null }), soldierType("s", { baseCharacteristics: lineup(50) })]);
+    expect(codes).toContain("missingBaseCharacteristics");
+    expect(stage.characteristics.str).toMatchObject({ available: "incomplete", value: null });
+  });
+});
+
+describe("Characteristic availability", () => {
+  const withoutLdr = { ...lineup(30), ldr: null, agi: 0 };
+
+  it("tells an intentional absence from zero and from an incomplete profile", () => {
+    const { stage, codes } = prepare([race("r", { baseCharacteristics: withoutLdr })]);
+    expect(stage.characteristics.ldr).toMatchObject({ available: "absent", base: null, value: null, mod: { value: null } });
+    expect(stage.characteristics.agi).toMatchObject({ available: "present", base: 0, value: 0, mod: { value: 0 } });
+    expect(stage.characteristics.str.available).toBe("present");
+    expect(codes).toEqual([]);
+    expect(prepare([]).stage.characteristics.ldr.available).toBe("incomplete");
+  });
+
+  it("never falls back to the Soldier Type's value for a Characteristic the Race leaves absent", () => {
+    const { stage } = prepare([race("r", { baseCharacteristics: withoutLdr }), soldierType("s", { baseCharacteristics: lineup(50) })]);
+    expect(stage.characteristics.ldr.value).toBeNull();
+  });
+
+  it("keeps creation, advances and temp stored but inert while absent, and applies them again when present", () => {
+    const own = authored({ ldr: { creation: 5, advances: 2, temp: 3 } });
+    const absent = prepare([race("r", { baseCharacteristics: withoutLdr })], own);
+    expect(absent.stage.characteristics.ldr.value).toBeNull();
+    expect(absent.stage.characteristics.ldr.advancement).toBe(2);
+    const present = prepare([race("r")], own);
+    expect(present.stage.characteristics.ldr.value).toBe(30 + 5 + 10 + 3);
+  });
+
+  it("doesn't let an ordinary Change establish an absent Characteristic", () => {
+    const { stage } = prepare([race("r", { baseCharacteristics: withoutLdr }), active("a", "ability", { changes: [change("ldr", "40", { mode: "set" }), change("ldrModifier", "2")] })]);
+    expect(stage.characteristics.ldr).toMatchObject({ value: null, mod: { value: null } });
+  });
+
+  it("leaves formulas over an absent Characteristic unavailable rather than zero", () => {
+    const { stage, codes } = prepare([race("r", { baseCharacteristics: withoutLdr }), active("a", "ability", { changes: [change("cha", "@ldr.base")] })]);
+    expect(stage.characteristics.cha.value).toBe(30);
+    expect(codes).toEqual(["formulaUnavailableReference"]);
+  });
+});
+
+describe("Mythic Characteristics", () => {
+  const prepareMythic = (items: CollectableItem[], mythicAdvances = { str: 0, tou: 0, agi: 0 }) => {
+    const diagnostics: Diagnostics = [];
+    const collection = collectActorItems(items, diagnostics);
+    const composition = resolveComposition(collection, diagnostics);
+    return { stage: prepareCharacteristics(composition, authored(), collection.changes, derivationLabels(PLAIN_TEXT), diagnostics, mythicAdvances), codes: diagnostics.map((d) => d.code) };
+  };
+  const armor = (formula: string, mode: "add" | "set" = "add") => active("armor", "ability", { changes: [change("mythicStr", formula, { mode })] });
+
+  it("lets a positive Change establish an absent Mythic Characteristic, with an absent Base", () => {
+    const { stage } = prepareMythic([race("r"), armor("3")]);
+    expect(stage.mythic.str).toMatchObject({ base: null, value: 3 });
+    expect(total(stage.mythic.str!.contributions)).toBe(3);
+  });
+
+  it("returns to absence when the granting Change goes away", () => {
+    expect(prepareMythic([race("r")]).stage.mythic.str).toBeNull();
+  });
+
+  it("doesn't establish one from a zero, negative or failing Change", () => {
+    expect(prepareMythic([race("r"), armor("0")]).stage.mythic.str).toBeNull();
+    expect(prepareMythic([race("r"), armor("-2")]).stage.mythic.str).toBeNull();
+    const failing = prepareMythic([race("r"), armor("@nothing")]);
+    expect(failing.stage.mythic.str).toBeNull();
+    // A failing formula is still reported once.
+    expect(failing.codes).toEqual(["formulaUnknownReference"]);
+  });
+
+  it("keeps a present Mythic Characteristic present when reduced to zero", () => {
+    const { stage } = prepareMythic([race("r", { baseMythicCharacteristics: { str: 2, tou: null, agi: null } }), armor("-5")]);
+    expect(stage.mythic.str).toMatchObject({ base: 2, value: 0 });
+  });
+
+  it("adds personal advancements only while the Characteristic exists, and never establishes one with them", () => {
+    expect(prepareMythic([race("r")], { str: 2, tou: 0, agi: 0 }).stage.mythic.str).toBeNull();
+    const granted = prepareMythic([race("r"), armor("3")], { str: 2, tou: 0, agi: 0 });
+    expect(granted.stage.mythic.str).toMatchObject({ value: 5, advancement: 2, advancesAtCap: true });
+    const innate = prepareMythic([race("r", { baseMythicCharacteristics: { str: 1, tou: null, agi: null } })], { str: 1, tou: 0, agi: 0 });
+    expect(innate.stage.mythic.str).toMatchObject({ base: 1, value: 2, advancement: 1, advancesAtCap: false });
+    expect(innate.stage.mythic.str!.advancementContributions).toEqual([{ label: "DOS100.derivation.contribution.personalAdvances", value: 1 }]);
+  });
+
+  it("resolves before ordinary Characteristic Changes, which can read it", () => {
+    const { stage } = prepareMythic([race("r"), armor("3"), active("b", "ability", { changes: [change("str", "@mythic.str")] })]);
+    expect(stage.characteristics.str.value).toBe(33);
+    expect(stage.scope.get("mythic.str")).toBe(3);
   });
 });
 

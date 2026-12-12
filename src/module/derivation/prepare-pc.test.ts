@@ -10,6 +10,9 @@ const source = (overrides: Partial<PcSource> = {}): PcSource => ({
   xp: { ledger: [] },
   finances: { ledger: [] },
   characteristics: Object.fromEntries(CHARACTERISTIC_IDS.map((id) => [id, { creation: 0, advances: 0, temp: 0 }])) as CharacteristicsSource,
+  mythicAdvances: { str: 0, tou: 0, agi: 0 },
+  languages: {},
+  senses: { selected: null },
   wounds: { value: 0, temp: 0, upgrades: 0 },
   fatigue: { value: 0 },
   luck: { value: 0, purchased: 0, burnt: 0 },
@@ -156,6 +159,17 @@ describe("preparePc: repeat runs", () => {
   });
 });
 
+describe("preparePc: a partially written attack", () => {
+  it("reads the sheet's defaults for what was never stored, rather than failing the whole Actor", () => {
+    const race = active("race", "race", { system: { baseCharacteristics: Object.fromEntries(CHARACTERISTIC_IDS.map((id) => [id, 40])), baseSize: "normal", bodyLocations: {} } });
+    // Only the attack's own Materials were ever written.
+    const claws = active("claws", "ability", { system: { actions: { pinned: false, items: { swipe: { id: "swipe", name: "Swipe", type: "naturalAttack", attack: { materials: ["Bone"] } } } } } });
+    const run = preparePc({ items: [race, claws], source: source() });
+    // WFM 40 by default for a Natural Attack, no bonus.
+    expect(run.attacks).toMatchObject([{ actionId: "swipe", name: "Swipe", test: { value: 40 } }]);
+  });
+});
+
 describe("preparePc: diagnostics name a missing composition once", () => {
   const skills = {
     athletics: { name: "Athletics", difficulty: "basic", type: [], training: "none", characteristic: "str", characteristics: ["str"], pinned: false, description: "", cost: { trained: 0, plus10: 0, plus20: 0 } },
@@ -191,5 +205,36 @@ describe("preparePc: diagnostics name a missing composition once", () => {
     });
     const codes = preparePc({ items: [race, active("m", "ability", { changes: [change("wounds", "@mythic.str")] })], source: source() }).diagnostics.map((d) => d.code);
     expect(codes).toContain("formulaUnavailableReference");
+  });
+
+  it("with intentionally absent Characteristics: dependents unavailable, nothing reported", () => {
+    const lineup = { ...Object.fromEntries(CHARACTERISTIC_IDS.map((id) => [id, 30])), tou: null, int: null, agi: null };
+    const race = active("r", "race", { system: { baseCharacteristics: lineup, baseMythicCharacteristics: null, baseSize: "normal", bodyLocations: { head: { type: "head", label: "Head", placement: "none", order: 0 } } } });
+    const run = preparePc({ items: [race, active("m", "ability", { changes: [change("wounds", "@int.mod")] })], source: source() });
+    expect(run.resources.woundsMax.value).toBeNull();
+    expect(run.resources.fatigueMax.value).toBeNull();
+    expect(run.resources.educationLimit.value).toBeNull();
+    expect(run.resources.languageLimit.value).toBeNull();
+    expect(run.resources.initiative.value).toBeNull();
+    expect(run.load.thresholds).toBeNull();
+    // Present Characteristics still give their statistics.
+    expect(run.resources.perceptiveRange.value).toBe(60);
+    expect(run.diagnostics.map((d) => d.code).filter((code) => code !== "xpTierUnavailable")).toEqual([]);
+  });
+});
+
+describe("preparePc: Languages", () => {
+  it("derives the count and a limit of one starting Language plus the Intellect modifier, with Changes", () => {
+    const race = active("r", "race", {
+      system: { baseCharacteristics: Object.fromEntries(CHARACTERISTIC_IDS.map((id) => [id, id === "int" ? 34 : 30])), baseMythicCharacteristics: null, baseSize: "normal", bodyLocations: {} },
+    });
+    const languages = { a: { name: "English", xpCost: 0 }, b: { name: "Sangheili", xpCost: 150 }, c: { name: "Trade Cant", xpCost: 150 }, d: { name: "Kig-Yar", xpCost: 150 }, e: { name: "Latin", xpCost: 150 } };
+    const run = preparePc({ items: [race, active("m", "ability", { changes: [change("languageLimit", "1")] })], source: source({ languages }) });
+    expect(run.resources.languageLimit.value).toBe(1 + 3 + 1);
+    expect(run.resources.languageLimit.contributions.map((c) => c.value)).toEqual([1, 3, 1]);
+    const system = { languages, characteristics: structuredClone(source().characteristics) } as unknown as PcSystem;
+    publishPc(Object.assign(system, { xp: {}, finances: {}, movement: landOnly(), energyShields: {}, wounds: {}, fatigue: {}, luck: {}, skills: {}, educations: {} }) as PcSystem, run);
+    // Over the limit is informative: nothing is removed.
+    expect(system.language).toMatchObject({ value: 5, max: 5 });
   });
 });

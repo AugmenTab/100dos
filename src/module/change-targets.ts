@@ -52,6 +52,7 @@ const STATIC_CATEGORY_DEFS: readonly StaticCategoryDef[] = [
       "str", "tou", "agi", "wfr", "wfm", "int", "per", "crg", "cha", "ldr",
       "strModifier", "touModifier", "agiModifier", "wfrModifier", "wfmModifier",
       "intModifier", "perModifier", "crgModifier", "chaModifier", "ldrModifier",
+      "mythicStr", "mythicTou", "mythicAgi",
     ],
   },
   {
@@ -92,7 +93,7 @@ const STATIC_CATEGORY_DEFS: readonly StaticCategoryDef[] = [
   {
     id: "miscellaneous",
     labelKey: "DOS100.item.changeTargetCategory.miscellaneous",
-    targets: ["luck", "size", "reach", "initiative", "carryWeight", "perceptiveRange", "educationLimit"],
+    targets: ["luck", "size", "reach", "initiative", "carryWeight", "perceptiveRange", "educationLimit", "languageLimit"],
   },
   {
     id: "skills",

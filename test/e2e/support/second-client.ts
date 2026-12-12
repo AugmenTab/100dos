@@ -24,6 +24,9 @@ export async function openPlayerClient(browser: Browser, lane: number): Promise<
     timeout: 60_000,
   });
   const userId = await page.evaluate(() => game.user!.id);
+  // As for the GM (foundry-session.ts): Foundry's permanent notices about
+  // this headless environment would otherwise cover sheet controls.
+  await page.evaluate(() => ui.notifications.clear());
   // The lane's own GM executes this client's inventory operations, not
   // whichever worker's GM Foundry designates (see session.ts).
   await page.evaluate((gmName) => {

@@ -38,6 +38,12 @@ export type StaticChangeTarget =
   | "crgModifier"
   | "chaModifier"
   | "ldrModifier"
+  // Mythic Characteristics. Unlike an ordinary Characteristic Change, a
+  // positive one can establish a Mythic Characteristic the foundation
+  // lacks (powered armor granting Mythic STR).
+  | "mythicStr"
+  | "mythicTou"
+  | "mythicAgi"
 
   // Attack
   | "allAttacks"
@@ -100,6 +106,8 @@ export type StaticChangeTarget =
   | "perceptiveRange"
   // How many Educations the character may hold.
   | "educationLimit"
+  // How many Languages the character may know.
+  | "languageLimit"
 
   // Skills
   | "allSkills"

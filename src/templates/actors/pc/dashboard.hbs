@@ -112,10 +112,23 @@
             <h3 class="pc-dashboard-characteristic-abbr" aria-hidden="true">{{localize (concat "DOS100.characteristic." @key ".abbr")}}</h3>
             {{!-- TODO: not wired up yet — no roll system exists to trigger a
                  Characteristic test. --}}
-            {{#if (eq this.value null)}}
+            {{!-- An absent Characteristic (the profile intentionally omits
+                 it) or an incomplete profile has no value: a disabled dash,
+                 no Test, and no temporary adjustment (its stored value is
+                 kept for if it returns). --}}
+            {{#if (eq this.available "absent")}}
               <button
                 type="button"
                 class="simple-button"
+                disabled
+                data-characteristic-absent
+                data-tooltip="{{localize "DOS100.characteristic.absentHint" name=(localize (concat "DOS100.characteristic." @key ".full"))}}"
+              >—</button>
+            {{else if (eq this.value null)}}
+              <button
+                type="button"
+                class="simple-button"
+                disabled
                 data-tooltip="{{localize "DOS100.derivation.diagnostics.missingBaseCharacteristics"}}"
               >—</button>
             {{else}}
@@ -127,22 +140,31 @@
             {{/if}}
             <label class="pc-dashboard-characteristic-modifier">
               <span aria-hidden="true">{{localize "DOS100.characteristic.temporaryModifierAbbr"}}</span>
-              <input
-                type="number"
-                name="system.characteristics.{{@key}}.temp"
-                value="{{this.temp}}"
-                aria-label="{{localize "DOS100.characteristic.temporaryModifierFor" name=(localize (concat "DOS100.characteristic." @key ".full"))}}"
-              />
+              {{#if (eq this.available "present")}}
+                <input
+                  type="number"
+                  name="system.characteristics.{{@key}}.temp"
+                  value="{{this.temp}}"
+                  aria-label="{{localize "DOS100.characteristic.temporaryModifierFor" name=(localize (concat "DOS100.characteristic." @key ".full"))}}"
+                />
+              {{else}}
+                <input
+                  type="number"
+                  value="{{this.temp}}"
+                  disabled
+                  aria-label="{{localize "DOS100.characteristic.temporaryModifierFor" name=(localize (concat "DOS100.characteristic." @key ".full"))}}"
+                />
+              {{/if}}
             </label>
             {{!-- The applied count from every source, not only purchases;
                  the tooltip says where each Advancement comes from. --}}
             <div
-              class="pc-dashboard-characteristic-pips"
+              class="pc-dashboard-characteristic-pips dos100-pips"
               aria-label="{{localize "DOS100.characteristic.advancement"}} {{this.advancement}}/5"
               data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.characteristic.advancementFor" name=(localize (concat "DOS100.characteristic." @key ".full"))) (concat this.advancement "/5") this.advancementContributions}}"
             >
               {{#each (filledPips this.advancement 5)}}
-                <span class="pc-dashboard-pip{{#if this}} filled{{/if}}"></span>
+                <span class="dos100-pip{{#if this}} filled{{/if}}"></span>
               {{/each}}
             </div>
           </div>
@@ -187,7 +209,7 @@
           <div>
             <span class="eyebrow-label">{{localize "DOS100.resource.maximum"}}</span>
             {{#if (eq actor.system.wounds.max null)}}
-              <span data-tooltip="{{localize "DOS100.derivation.diagnostics.missingBaseCharacteristics"}}">—</span>
+              <span data-tooltip="{{localize "DOS100.derivation.unavailableCharacteristic"}}">—</span>
             {{else}}
               <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.resource.maximum") (localizeNumber actor.system.wounds.max) actor.system.wounds.contributions}}">{{localizeNumber actor.system.wounds.max}}</span>
             {{/if}}
@@ -219,7 +241,7 @@
           <div>
             <span class="eyebrow-label">{{localize "DOS100.resource.maximum"}}</span>
             {{#if (eq actor.system.fatigue.max null)}}
-              <span data-tooltip="{{localize "DOS100.derivation.diagnostics.missingBaseCharacteristics"}}">—</span>
+              <span data-tooltip="{{localize "DOS100.derivation.unavailableCharacteristic"}}">—</span>
             {{else}}
               <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.resource.maximum") (localizeNumber actor.system.fatigue.max) actor.system.fatigue.contributions}}">{{localizeNumber actor.system.fatigue.max}}</span>
             {{/if}}
@@ -429,7 +451,7 @@
         <div>
           <div class="large-value">
             {{#if (eq actor.system.initiative.value null)}}
-              <span data-tooltip="{{localize "DOS100.derivation.diagnostics.missingBaseCharacteristics"}}">—</span>
+              <span data-tooltip="{{localize "DOS100.derivation.unavailableCharacteristic"}}">—</span>
             {{else}}
               <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.initiative") (numberFormat actor.system.initiative.value decimals=0 sign=true) actor.system.initiative.contributions}}">{{numberFormat actor.system.initiative.value decimals=0 sign=true}}</span>
             {{/if}}
@@ -443,7 +465,7 @@
         <div>
           <div class="large-value">
             {{#if (eq actor.system.perceptiveRange.value null)}}
-              <span data-tooltip="{{localize "DOS100.derivation.diagnostics.missingBaseCharacteristics"}}">—</span>
+              <span data-tooltip="{{localize "DOS100.derivation.unavailableCharacteristic"}}">—</span>
             {{else}}
               <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.perceptiveRange.label") (localize "DOS100.perceptiveRange.value" value=(localizeNumber actor.system.perceptiveRange.value)) actor.system.perceptiveRange.contributions}}">{{localize "DOS100.perceptiveRange.value" value=(localizeNumber actor.system.perceptiveRange.value)}}</span>
             {{/if}}

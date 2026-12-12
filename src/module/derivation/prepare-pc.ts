@@ -8,7 +8,7 @@ import { type ConditionalNotes, conditionalNotesRecord } from "./conditional-not
 import { type Diagnostics, withoutRepeatedCauses } from "./diagnostics.js";
 import { type PhysicalTotals, physicalTotals } from "./physical.js";
 import { type Composition, resolveComposition } from "./composition.js";
-import { CHARACTERISTIC_STAGE_TARGETS, type CharacteristicStage, prepareCharacteristics } from "./characteristics.js";
+import { CHARACTERISTIC_STAGE_TARGETS, type CharacteristicStage, absentCharacteristics, prepareCharacteristics } from "./characteristics.js";
 import { type DerivationText, PLAIN_TEXT, derivationLabels } from "./labels.js";
 import { CHARACTERISTIC_IDS } from "../characteristic.js";
 import { RESOURCE_STAGE_TARGETS, type ResourceStage, prepareResources } from "./resources.js";
@@ -18,6 +18,8 @@ import { DR_STAGE_TARGETS, type DrStage, prepareDamageResistance } from "./damag
 import { SKILL_STAGE_TARGETS, type SkillStage, prepareSkills } from "./skills.js";
 import { ATTACK_STAGE_TARGETS, type PreparedAttack, prepareAttacks } from "./attacks.js";
 import { ENERGY_SHIELD_STAGE_TARGETS, type EnergyShieldStage, prepareEnergyShields } from "./energy-shields.js";
+import { type SenseStage, prepareSenses } from "./senses.js";
+import { type DefenseStage, prepareDefenses } from "./defenses.js";
 
 // ── PC preparation ──────────────────────────────────────────────────────
 //
@@ -43,6 +45,14 @@ import { ENERGY_SHIELD_STAGE_TARGETS, type EnergyShieldStage, prepareEnergyShiel
 //  10. attacks      — the static part of each Attack Test (attacks.ts)
 //  11. energy shields — each eligible source's role, figures and state,
 //                     and the totals (energy-shields.ts)
+//  12. senses       — each contributing Item's Senses, their effective
+//                     state and resolved ranges (senses.ts); activation
+//                     is decided in collection, so their Changes reach
+//                     every earlier stage
+//  13. defenses     — contributing Items' Defenses with provenance,
+//                     grouped by stacking identity (defenses.ts); never
+//                     applied to anything
+
 //
 // Change targets no stage consumes yet are listed in `pendingTargets`:
 // collected and kept, never silently dropped, until their stage exists.
@@ -74,6 +84,8 @@ export type PcDerivation = {
   tests: SkillStage;
   attacks: PreparedAttack[];
   energyShields: EnergyShieldStage;
+  senses: SenseStage;
+  defenses: DefenseStage;
   pendingTargets: string[];
   diagnostics: Diagnostics;
 };
@@ -125,6 +137,7 @@ export function publishPc(system: PcSystem, derivation: PcDerivation): void {
   system.initiative = { value: resources.initiative.value, contributions: resources.initiative.contributions };
   system.perceptiveRange = { value: resources.perceptiveRange.value, contributions: resources.perceptiveRange.contributions };
   system.education = { value: derivation.tests.educationCount, max: resources.educationLimit.value, contributions: resources.educationLimit.contributions };
+  system.language = { value: Object.keys(system.languages ?? {}).length, max: resources.languageLimit.value, contributions: resources.languageLimit.contributions };
   for (const [id, test] of Object.entries(derivation.tests.skills)) Object.assign(system.skills[id]!, { value: test.value, contributions: test.contributions });
   for (const [id, test] of Object.entries(derivation.tests.educations)) Object.assign(system.educations[id]!, { value: test.value, contributions: test.contributions });
 }
@@ -170,7 +183,7 @@ export function preparePc(input: PcDerivationInput): PcDerivation {
   const diagnostics: Diagnostics = [];
 
   // 1. Collection.
-  const collection = collectActorItems(input.items, diagnostics);
+  const collection = collectActorItems(input.items, diagnostics, input.source.senses?.selected ?? null);
 
   // 2. Independent of every statistic.
   const { problems: xpProblems, ...xp } = xpSummary(input.source.xp.ledger);
@@ -184,7 +197,7 @@ export function preparePc(input: PcDerivationInput): PcDerivation {
   // 3–4. Composition, then Characteristics.
   const labels = derivationLabels(text);
   const composition = resolveComposition(collection, diagnostics);
-  const characteristics = prepareCharacteristics(composition, input.source.characteristics, collection.changes, labels, diagnostics);
+  const characteristics = prepareCharacteristics(composition, input.source.characteristics, collection.changes, labels, diagnostics, input.source.mythicAdvances);
 
   // 5. Resources and secondary statistics.
   const resources = prepareResources(
@@ -220,9 +233,20 @@ export function preparePc(input: PcDerivationInput): PcDerivation {
 
   // 11. Energy Shields.
   const energyShields = prepareEnergyShields(collection.energyShields, input.source.energyShields, { changes: collection.changes, scope: characteristics.scope, labels, diagnostics });
+  // 12. Senses: ranges over the finished Characteristics, which already
+  // include every effective Sense's Changes, and the resolved Perceptive
+  // Range (@perceptiveRange; unavailable when its inputs are). Resources
+  // never read a Sense range, so there is no cycle; Perceptive Range is
+  // only a value here, not a cap on sight.
+  const senseScope = new Map([...characteristics.scope, ["perceptiveRange", resources.perceptiveRange.value]]);
+  const senses = prepareSenses(collection.senses, senseScope, diagnostics);
+  // 13. Defenses: gathered and grouped, never applied.
+  const defenses = prepareDefenses(collection.defenses);
   const pendingTargets = [...collection.changes.keys()].filter((target) => !consumed(target)).sort();
 
   return {
+    senses,
+    defenses,
     damageResistance,
     tests,
     attacks,
@@ -239,6 +263,6 @@ export function preparePc(input: PcDerivationInput): PcDerivation {
     xp,
     finances: { ...finance, carried: physical.carriedPrice },
     conditionalNotes: conditionalNotesRecord(collection.conditionalNotes),
-    diagnostics: withoutRepeatedCauses(diagnostics),
+    diagnostics: withoutRepeatedCauses(diagnostics, absentCharacteristics(composition)),
   };
 }

@@ -6,7 +6,247 @@
   id="{{sheetId}}-record-panel-basics"
   aria-labelledby="{{sheetId}}-record-tab-basics"
 >
-  <h2>{{localize "DOS100.pc.nav.record.basics"}}</h2>
-  {{!-- TODO: Replace with real Basics content. --}}
-  <p>This page doesn't have any content yet.</p>
+  {{!-- Ordinary and Mythic Characteristics in one table: a row only for a
+       Characteristic the character has (zero included), Mythic rows after
+       the ordinary ones. Creation is stored allocation; Advancements are
+       bought and refunded through the coordinated XP operation. --}}
+  <section aria-label="{{localize "DOS100.basics.characteristics.label"}}" data-basics-characteristics>
+    <div class="dense-table-wrap">
+      <table class="dense-table">
+        <thead>
+          <tr>
+            <th scope="col" class="dense-table-flexible">{{localize "DOS100.basics.characteristics.characteristic"}}</th>
+            <th scope="col" class="dense-table-value">{{localize "DOS100.basics.characteristics.base"}}</th>
+            <th scope="col">{{localize "DOS100.basics.characteristics.creation"}}</th>
+            <th scope="col">{{localize "DOS100.basics.characteristics.advancements"}}</th>
+            <th scope="col" class="dense-table-value">{{localize "DOS100.basics.characteristics.total"}}</th>
+            <th scope="col" class="dense-table-value">{{localize "DOS100.basics.characteristics.modifier"}}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{#each basics.characteristicRows}}
+            {{#if (eq this.kind "mythic")}}
+              {{#with (localize "DOS100.mythicCharacteristic.fullName" name=(localize (concat "DOS100.characteristic." this.id ".full"))) as |name|}}
+                <tr data-basics-row="mythic-{{../id}}">
+                  <th scope="row" class="dense-table-flexible">{{name}}</th>
+                  <td class="dense-table-value">
+                    {{#if (eq ../base null)}}
+                      <span data-tooltip="{{localize "DOS100.basics.characteristics.grantedBase"}}">—</span>
+                    {{else}}
+                      {{localizeNumber ../base}}
+                    {{/if}}
+                  </td>
+                  <td><span aria-label="{{localize "DOS100.basics.characteristics.notApplicable"}}">—</span></td>
+                  <td>{{> "systems/100dos/templates/actors/pc/record/advance-control.hbs" control=../advance name=name kind="mythic" id=../id tooltipTitle=(localize "DOS100.characteristic.advancementFor" name=name)}}</td>
+                  <td class="dense-table-value">
+                    <span data-tooltip-html="{{contributionTooltipHtml name (localizeNumber ../value) ../contributions}}">{{localizeNumber ../value}}</span>
+                  </td>
+                  <td class="dense-table-value"><span aria-label="{{localize "DOS100.basics.characteristics.notApplicable"}}">—</span></td>
+                </tr>
+              {{/with}}
+            {{else}}
+              {{#with (localize (concat "DOS100.characteristic." this.id ".full")) as |name|}}
+                <tr data-basics-row="ordinary-{{../id}}">
+                  <th scope="row" class="dense-table-flexible">{{name}}</th>
+                  <td class="dense-table-value">{{localizeNumber ../base}}</td>
+                  <td>
+                    <input
+                      type="number"
+                      name="system.characteristics.{{../id}}.creation"
+                      value="{{../creation}}"
+                      min="0"
+                      step="1"
+                      aria-label="{{localize "DOS100.basics.characteristics.creationFor" name=name}}"
+                    />
+                  </td>
+                  <td>{{> "systems/100dos/templates/actors/pc/record/advance-control.hbs" control=../advance name=name kind="characteristic" id=../id tooltipTitle=(localize "DOS100.characteristic.advancementFor" name=name)}}</td>
+                  <td class="dense-table-value">
+                    <span data-tooltip-html="{{contributionTooltipHtml name (localizeNumber ../value) ../contributions}}">{{localizeNumber ../value}}</span>
+                  </td>
+                  <td class="dense-table-value">
+                    <span data-tooltip-html="{{contributionTooltipHtml name (numberFormat ../mod.value decimals=0 sign=true) ../mod.contributions}}">{{numberFormat ../mod.value decimals=0 sign=true}}</span>
+                  </td>
+                </tr>
+              {{/with}}
+            {{/if}}
+          {{else}}
+            <tr>
+              <td colspan="6" class="dense-table-empty-state">{{localize "DOS100.derivation.diagnostics.missingBaseCharacteristics"}}</td>
+            </tr>
+          {{/each}}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row" class="dense-table-flexible">{{localize "DOS100.basics.characteristics.creationTotal"}}</th>
+            <td></td>
+            <td data-creation-total data-tooltip="{{localize "DOS100.basics.characteristics.creationTotalHint"}}">{{localizeNumber basics.creationTotal}}</td>
+            <td colspan="3"></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </section>
+
+  {{> "systems/100dos/templates/actors/pc/record/composition-table.hbs" rows=basics.races.rows noneSelected=basics.races.noneSelected type="race" labelKey="DOS100.basics.races"}}
+  {{> "systems/100dos/templates/actors/pc/record/composition-table.hbs" rows=basics.soldierTypes.rows noneSelected=basics.soldierTypes.noneSelected type="soldierType" labelKey="DOS100.basics.soldierTypes"}}
+
+  {{!-- Prepared and read-only: the selected Race or Soldier Type supplies
+       Base Size, and Changes step it. Reach belongs on Combat. --}}
+  <section aria-label="{{localize "DOS100.basics.secondary.label"}}" data-basics-secondary>
+    <div class="dense-table-wrap">
+      <table class="dense-table">
+        <thead>
+          <tr>
+            <th scope="col" class="dense-table-flexible">{{localize "DOS100.basics.secondary.label"}}</th>
+            <th scope="col" class="dense-table-value"></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row" class="dense-table-flexible">{{localize "DOS100.size.label"}}</th>
+            <td class="dense-table-value" data-basics-size>
+              {{#if basics.size.value}}
+                <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.size.label") (localize (concat "DOS100.size." basics.size.value)) basics.size.contributions}}">{{localize (concat "DOS100.size." basics.size.value)}}</span>
+              {{else}}
+                <span data-tooltip="{{localize "DOS100.basics.secondary.sizeUnavailable"}}">—</span>
+              {{/if}}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  {{!-- Purchased upgrades change the maxima only, never the current pools.
+       Burnt Luck is a separate permanent correction with no XP. --}}
+  <section aria-label="{{localize "DOS100.basics.upgrades.label"}}" data-basics-upgrades>
+    <div class="dense-table-wrap">
+      <table class="dense-table">
+        <thead>
+          <tr>
+            <th scope="col" class="dense-table-flexible">{{localize "DOS100.basics.upgrades.label"}}</th>
+            <th scope="col"></th>
+          </tr>
+        </thead>
+        <tbody>
+          {{#with (localize "DOS100.basics.upgrades.wounds") as |name|}}
+            <tr data-basics-row="wounds">
+              <th scope="row" class="dense-table-flexible">{{name}}</th>
+              <td>{{> "systems/100dos/templates/actors/pc/record/advance-control.hbs" control=../basics.wounds name=name kind="wounds"}}</td>
+            </tr>
+          {{/with}}
+          {{#with (localize "DOS100.basics.upgrades.luck") as |name|}}
+            <tr data-basics-row="luck">
+              <th scope="row" class="dense-table-flexible">{{name}}</th>
+              <td>{{> "systems/100dos/templates/actors/pc/record/advance-control.hbs" control=../basics.luck name=name kind="luck"}}</td>
+            </tr>
+          {{/with}}
+          <tr data-basics-row="burntLuck">
+            <th scope="row" class="dense-table-flexible">
+              <label for="{{sheetId}}-burnt-luck" data-tooltip="{{localize "DOS100.basics.upgrades.burntLuckHint"}}">{{localize "DOS100.basics.upgrades.burntLuck"}}</label>
+            </th>
+            <td>
+              <input type="number" id="{{sheetId}}-burnt-luck" name="system.luck.burnt" value="{{basics.burntLuck}}" min="0" step="1" />
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  {{!-- Acquired Languages as pills; the limit informs, it never removes. --}}
+  <section aria-label="{{localize "DOS100.languages.label"}}" data-basics-languages>
+    <h3 class="pc-section-heading pc-section-heading-value">
+      <span aria-hidden="true">{{localize "DOS100.languages.label"}}</span>
+      <span>
+        <span aria-label="{{localize "DOS100.languages.count"}}">{{localizeNumber basics.language.value}}</span>
+        <span aria-hidden="true"> / </span>
+        {{#if (eq basics.language.max null)}}
+          <span aria-label="{{localize "DOS100.languages.limit"}}" data-tooltip="{{localize "DOS100.derivation.unavailableCharacteristic"}}">—</span>
+        {{else}}
+          <span
+            aria-label="{{localize "DOS100.languages.limit"}}"
+            data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.languages.limit") (localizeNumber basics.language.max) basics.language.contributions}}"
+          >{{localizeNumber basics.language.max}}</span>
+        {{/if}}
+        {{#if basics.language.overLimit}}
+          <i class="fa-solid fa-triangle-exclamation" data-tooltip="{{localize "DOS100.languages.overLimit"}}" aria-label="{{localize "DOS100.languages.overLimit"}}"></i>
+        {{/if}}
+        <button
+          type="button"
+          class="icon-button"
+          data-action="acquireLanguage"
+          aria-label="{{localize "DOS100.languages.add"}}"
+        ><i class="fa-solid fa-plus" inert></i></button>
+      </span>
+    </h3>
+    {{#if basics.languages.length}}
+      <ul class="dos100-sequence">
+        {{#each basics.languages}}
+          <li data-language-key="{{this.key}}">
+            {{this.name}}
+            <button
+              type="button"
+              class="icon-button"
+              data-action="removeLanguage"
+              data-language-key="{{this.key}}"
+              aria-label="{{localize "DOS100.languages.remove" name=this.name}}"
+            ><i class="fa-solid fa-xmark" inert></i></button>
+          </li>
+        {{/each}}
+      </ul>
+    {{else}}
+      <p class="dos100-hint">{{localize "DOS100.languages.empty"}}</p>
+    {{/if}}
+  </section>
+
+  {{!-- Derived from the granting Items: authored and removed there. A
+       selectable Sense shows an eye, and reads as not in effect unless it
+       is the sensory mode; the mode never changes its Item. --}}
+  <section aria-label="{{localize "DOS100.sense.label"}}" data-basics-senses>
+    <h3 class="pc-section-heading pc-section-heading-value">
+      <span aria-hidden="true">{{localize "DOS100.sense.label"}}</span>
+      {{#if basicsSenses.modes}}
+        <select data-sense-select aria-label="{{localize "DOS100.sense.basics.mode"}}">
+          {{#each basicsSenses.modes}}
+            <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>
+          {{/each}}
+        </select>
+      {{/if}}
+    </h3>
+    {{#if basicsSenses.pills.length}}
+      <ul class="dos100-sequence">
+        {{#each basicsSenses.pills}}
+          <li
+            data-sense="{{this.key}}"
+            data-activation="{{this.activation}}"
+            data-effective="{{this.effective}}"
+            {{#unless this.effective}}class="depleted"{{/unless}}
+            data-tooltip-html="{{this.tooltipHtml}}"
+          >
+            {{#if (eq this.activation "selectable")}}<i class="fa-solid fa-eye" aria-label="{{localize "DOS100.sense.basics.selectable"}}"></i>{{/if}}
+            {{this.name}}{{#if this.rangeLabel}} · {{this.rangeLabel}}{{/if}}
+          </li>
+        {{/each}}
+      </ul>
+    {{else}}
+      <p class="dos100-hint">{{localize "DOS100.sense.basics.empty"}}</p>
+    {{/if}}
+  </section>
+
+  {{!-- Derived from the granting Items (and active Effects): authored and
+       removed there. Nothing is calculated here. --}}
+  <section aria-label="{{localize "DOS100.defense.label"}}" data-basics-defenses>
+    <h3 class="pc-section-heading">{{localize "DOS100.defense.label"}}</h3>
+    {{#each basicsDefenses}}
+      <p class="eyebrow-label" id="{{../sheetId}}-defenses-{{this.key}}">{{this.label}}</p>
+      <ul class="dos100-sequence" data-defense-section="{{this.key}}" aria-labelledby="{{../sheetId}}-defenses-{{this.key}}">
+        {{#each this.pills}}
+          <li data-defense="{{this.key}}" data-tooltip-html="{{this.tooltipHtml}}">{{this.label}}</li>
+        {{/each}}
+      </ul>
+    {{else}}
+      <p class="dos100-hint">{{localize "DOS100.defense.basics.empty"}}</p>
+    {{/each}}
+  </section>
 </section>

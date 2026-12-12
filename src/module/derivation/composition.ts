@@ -10,12 +10,19 @@ import type { Diagnostics } from "./diagnostics.js";
 //
 // Resolves the foundational profile from the selected Race and Soldier
 // Type (see docs/architecture.md, "Character composition"):
-//   - Base Characteristics, Size and Body Locations resolve whole: the
-//     Race's when it supplies one, otherwise the Soldier Type's. Two
-//     anatomies are never merged.
-//   - Each Mythic Characteristic resolves on its own: the Race's value if
-//     not null, otherwise the Soldier Type's. Zero is a real value; null
-//     means the character doesn't have it.
+//   - Characteristic availability is the Race's when a Race is selected:
+//     its ordinary lineup and its Mythic profile are authoritative, and
+//     nothing falls back to the Soldier Type, neither a Characteristic the
+//     Race lineup leaves absent, nor a Mythic profile the Race doesn't
+//     have. A selected Race without a lineup is an incomplete profile, not
+//     a cue to use the Soldier Type's. With no Race selected, the selected
+//     Soldier Type supplies both.
+//   - Each ordinary Characteristic may be absent (null) in a complete
+//     lineup; each Mythic value is null (absent) or a number (zero is a
+//     real value).
+//   - Size and Body Locations resolve whole, as before: the Race's when it
+//     supplies one, otherwise the Soldier Type's. Two anatomies are never
+//     merged.
 //   - Advances come from the selected Race and Soldier Type and every
 //     active Template, whichever supplies the base.
 // A property nobody supplies is null, with a diagnostic: never a
@@ -84,11 +91,20 @@ export function resolveComposition(collection: ActorCollection, diagnostics: Dia
   };
   if (nothingSelected) diagnostics.push({ code: "noComposition" });
 
-  const baseCharacteristics = firstSupplied<BaseCharacteristics>(order.map((item) => [item, (system) => system.baseCharacteristics]));
+  // The one Item that decides which Characteristics exist: the Race when
+  // one is selected, else the Soldier Type.
+  const authority = race ?? soldierType;
+  const authoritySystem = foundation(authority);
+  const lineup = authoritySystem?.baseCharacteristics ?? null;
+  const baseCharacteristics: Sourced<BaseCharacteristics> | null = authority && lineup ? { value: lineup, source: ref(authority) } : null;
   if (!baseCharacteristics) report("missingBaseCharacteristics");
 
+  const mythicProfile = authoritySystem?.baseMythicCharacteristics ?? null;
   const mythic = Object.fromEntries(
-    MYTHIC_CHARACTERISTIC_IDS.map((id) => [id, firstSupplied<number>(order.map((item) => [item, (system) => system.baseMythicCharacteristics?.[id]]))]),
+    MYTHIC_CHARACTERISTIC_IDS.map((id) => {
+      const value = mythicProfile?.[id];
+      return [id, authority && value !== null && value !== undefined ? { value, source: ref(authority) } : null];
+    }),
   ) as Record<MythicCharacteristicId, Sourced<number> | null>;
 
   const size = firstSupplied<Size>(order.map((item) => [item, (system) => system.baseSize]));

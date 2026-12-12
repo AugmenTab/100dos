@@ -24,6 +24,27 @@ import { selectPrimaryEnergyShield } from "../../energy-shield-reconciler.js";
 import { reportShieldOperation } from "../energy-shield-notifications.js";
 import { type ShieldGrantRow, type ShieldItemStatus, shieldGrantRow, shieldItemStatus } from "../energy-shield-context.js";
 import { EnergyShieldGrantDialog } from "./energy-shield-grant-dialog.js";
+import { removeSense, sensesOf, upsertSense } from "../../sense.js";
+import { SenseBuilderDialog } from "./sense-builder-dialog.js";
+import { senseRows } from "./sense-context.js";
+import { defensesOf, removeDefense, upsertDefense } from "../../defense.js";
+import { DefenseBuilderDialog } from "./defense-builder-dialog.js";
+import { defenseRows } from "./defense-context.js";
+import { bindIdentityEditors, editedIdentities, identityEditor } from "../identity-editor.js";
+import { STATUS_IDS } from "../../status.js";
+
+// The open identity sets each type authors on its sheet.
+const ITEM_IDENTITY_FIELDS: Record<string, { field: string; label: string }[]> = {
+  weapon: [
+    { field: "materials", label: "DOS100.identity.materials" },
+    { field: "attackProperties", label: "DOS100.identity.attackProperties" },
+  ],
+  ammunition: [
+    { field: "materials", label: "DOS100.identity.materials" },
+    { field: "attackProperties", label: "DOS100.identity.attackProperties" },
+  ],
+  effect: [{ field: "conditions", label: "DOS100.identity.conditions" }],
+};
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ItemSheetV2 } = foundry.applications.sheets;
@@ -61,6 +82,14 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
       editEnergyShield: AbstractItemSheet.prototype._onEditEnergyShield,
       deleteEnergyShield: AbstractItemSheet.prototype._onDeleteEnergyShield,
       selectPrimaryEnergyShield: AbstractItemSheet.prototype._onSelectPrimaryEnergyShield,
+      addSense: AbstractItemSheet.prototype._onAddSense,
+      editSense: AbstractItemSheet.prototype._onEditSense,
+      deleteSense: AbstractItemSheet.prototype._onDeleteSense,
+      addIdentity: AbstractItemSheet.prototype._onEditIdentities,
+      removeIdentity: AbstractItemSheet.prototype._onEditIdentities,
+      addDefense: AbstractItemSheet.prototype._onAddDefense,
+      editDefense: AbstractItemSheet.prototype._onEditDefense,
+      deleteDefense: AbstractItemSheet.prototype._onDeleteDefense,
     },
   };
 
@@ -203,7 +232,42 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
       resolvedChanges,
       resolvedConditionals,
       energyShield: this._energyShieldContext(),
+      carriesSenses: "senses" in (item.system as object),
+      senses: senseRows(sensesOf(item.system), localize),
+      carriesDefenses: "defenses" in (item.system as object),
+      defenses: defenseRows(defensesOf(item.system), localize),
+      identityEditors: (ITEM_IDENTITY_FIELDS[item.type] ?? []).map(({ field, label }) =>
+        identityEditor(field, localize(label), (item.system as Record<string, string[] | undefined>)[field] ?? [], field === "conditions" ? { suggestions: STATUS_IDS.map((id) => localize(`DOS100.status.${id}`)) } : {}),
+      ),
     };
+  }
+
+  // Adds or removes one identity of the Item's own sets (Materials,
+  // Attack Properties, conditions).
+  protected async _onEditIdentities(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const field = target.dataset.identityField ?? "";
+    if (!(ITEM_IDENTITY_FIELDS[this.item.type] ?? []).some((f) => f.field === field)) return;
+    const current = (this.item.system as Record<string, string[] | undefined>)[field] ?? [];
+    const next = editedIdentities(this.element, target, current);
+    if (next) await this.item.update({ [`system.${field}`]: next });
+  }
+
+  // Adds or edits one Defense as a whole through the Defense Builder.
+  protected async _onAddDefense(): Promise<void> {
+    const defense = await DefenseBuilderDialog.prompt(null);
+    if (defense) await this.item.update({ "system.defenses": upsertDefense(defensesOf(this.item.system), defense) });
+  }
+
+  protected async _onEditDefense(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const existing = defensesOf(this.item.system).find((defense) => defense.id === target.dataset.defenseId);
+    if (!existing) return;
+    const defense = await DefenseBuilderDialog.prompt(existing);
+    if (defense) await this.item.update({ "system.defenses": upsertDefense(defensesOf(this.item.system), defense) });
+  }
+
+  protected async _onDeleteDefense(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const id = target.dataset.defenseId;
+    if (id) await this.item.update({ "system.defenses": removeDefense(defensesOf(this.item.system), id) });
   }
 
   protected async _onEditAction(_event: PointerEvent, target: HTMLElement): Promise<void> {
@@ -403,6 +467,26 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
     linked?.sheet?.render(true);
   }
 
+  // Adds or edits one Sense as a whole through the Sense Builder.
+  protected async _onAddSense(): Promise<void> {
+    const sense = await SenseBuilderDialog.prompt(null, { id: this.item.id, name: this.item.name }, this.item.actor as ActorContext);
+    if (sense) await this.item.update({ "system.senses": upsertSense(sensesOf(this.item.system), sense) });
+  }
+
+  protected async _onEditSense(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const existing = sensesOf(this.item.system).find((sense) => sense.id === target.dataset.senseId);
+    if (!existing) return;
+    const sense = await SenseBuilderDialog.prompt(existing, { id: this.item.id, name: this.item.name }, this.item.actor as ActorContext);
+    // Merged with the Senses as they are now, not as they were when the
+    // Builder opened.
+    if (sense) await this.item.update({ "system.senses": upsertSense(sensesOf(this.item.system), sense) });
+  }
+
+  protected async _onDeleteSense(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const id = target.dataset.senseId;
+    if (id) await this.item.update({ "system.senses": removeSense(sensesOf(this.item.system), id) });
+  }
+
   // Adds or edits the Energy Shield grant as a whole; the Actor's shield
   // state follows the write (see energy-shield-reconciler.ts).
   protected async _onEditEnergyShield(_event: PointerEvent, _target: HTMLElement): Promise<void> {
@@ -447,6 +531,7 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
 
   override _onRender(context: Record<string, unknown>, options: Record<string, unknown>): void {
     super._onRender(context, options);
+    bindIdentityEditors(this.element);
     for (const select of Array.from(this.element.querySelectorAll<HTMLSelectElement>("select[data-shared-uses-per]"))) {
       select.addEventListener("change", (event) => {
         event.stopImmediatePropagation();

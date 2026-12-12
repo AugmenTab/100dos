@@ -2,6 +2,9 @@ import type { Changes } from "../change.js";
 import type { AmmunitionData, AmmunitionDefinition } from "./ammunition.js";
 import type { GrantData } from "./grants.js";
 import { normalizeCaliber } from "./caliber.js";
+import { identityKey, identitySet } from "../identity.js";
+import type { Sense } from "../sense.js";
+import type { Defense } from "../defense.js";
 
 export type AmmunitionSnapshotId = string;
 
@@ -9,7 +12,10 @@ export type AmmunitionSnapshotId = string;
 // Ammunition, kept by a Magazine so loaded rounds don't depend on the loose
 // stack they came from. Excludes inventory and derived state (document id,
 // quantity, carried/equipped, derived weight totals, contributions).
-export type AmmunitionSnapshot = AmmunitionDefinition & {
+// A snapshot stored before Phase 15 lacks Materials, Attack Properties,
+// Senses and Defenses; each reads as empty (and so is equivalent to
+// ammunition authored without them).
+export type AmmunitionSnapshot = Omit<AmmunitionDefinition, "materials" | "attackProperties"> & {
   name: string;
   img: string;
   identifier: string;
@@ -19,15 +25,20 @@ export type AmmunitionSnapshot = AmmunitionDefinition & {
   grants: GrantData[];
   weight: { felt: { base: number }; actual: { base: number } };
   price: { base: number };
+  materials?: string[];
+  attackProperties?: string[];
+  senses?: Sense[];
+  defenses?: Defense[];
 };
 
 type AmmunitionSource = {
   name: string;
   img?: string | null;
-  system: Pick<AmmunitionData, "identifier" | "description" | "tags" | "changes" | "grants" | "caliber" | "abbreviation" | "attackOverrides"> & {
-    weight: { felt: { base: number }; actual: { base: number } };
-    price: { base: number };
-  };
+  system: Pick<AmmunitionData, "identifier" | "description" | "tags" | "changes" | "grants" | "caliber" | "abbreviation" | "attackOverrides"> &
+    Partial<Pick<AmmunitionData, "materials" | "attackProperties" | "senses" | "defenses">> & {
+      weight: { felt: { base: number }; actual: { base: number } };
+      price: { base: number };
+    };
 };
 
 function clone<T>(value: T): T {
@@ -48,6 +59,10 @@ export function snapshotAmmunition(item: AmmunitionSource): AmmunitionSnapshot {
     caliber: system.caliber,
     abbreviation: system.abbreviation,
     attackOverrides: clone(system.attackOverrides ?? {}),
+    materials: [...(system.materials ?? [])],
+    attackProperties: [...(system.attackProperties ?? [])],
+    senses: clone(system.senses ?? []),
+    defenses: clone(system.defenses ?? []),
     weight: { felt: { base: system.weight.felt.base }, actual: { base: system.weight.actual.base } },
     price: { base: system.price.base },
   };
@@ -78,9 +93,13 @@ export function ammunitionAbbreviation(ammunition: { abbreviation?: string } | u
 // - object keys are sorted;
 // - Caliber is compared normalized (normalizeCaliber), so "9 mm" and
 //   "9mm" designate the same ammunition;
-// - genuine sets are sorted and de-duplicated: the Tags, and an Attack
-//   Override's damage types. Every other array keeps its order (Changes
-//   and grants apply in order).
+// - genuine sets are sorted and de-duplicated: the Tags, an Attack
+//   Override's damage types, the Materials and Attack Properties (by
+//   identity key, so "Silver" and "silver" are one), and each Defense's
+//   criteria lists. Every other array keeps its order (Changes, grants,
+//   Senses and Defenses apply or present in order);
+// - a Sense's own Changes lose their row id and provenance, as the
+//   Item's do.
 // A top-level property this projection doesn't know (a future authored
 // field, such as applied modifications) is kept whole rather than
 // ignored, so adding one can't silently make different ammunition
@@ -122,9 +141,40 @@ function projectChanges(changes: unknown): unknown {
   return { ...record, computed: rows(record["computed"], ["id", "source"]), conditional: rows(record["conditional"], ["id", "source"]) };
 }
 
+// A Sense's own Changes carry the same per-copy id and provenance as the
+// Item's; the Sense and its behaviours keep their ids (authored identity,
+// referred to by the Actor's selection).
+function projectSenses(senses: unknown): unknown {
+  if (!Array.isArray(senses)) return sortedKeys(senses);
+  return senses.map((sense) => {
+    if (sense === null || typeof sense !== "object") return sortedKeys(sense);
+    const record = sense as Record<string, unknown>;
+    return sortedKeys({ ...record, changes: projectChanges(record["changes"]) });
+  });
+}
+
+// A Defense's criteria lists are sets of typed criteria.
+function projectDefenses(defenses: unknown): unknown {
+  if (!Array.isArray(defenses)) return sortedKeys(defenses);
+  return defenses.map((defense) => {
+    const match = (defense as { match?: Record<string, unknown> } | null)?.match;
+    if (!match || typeof match !== "object") return sortedKeys(defense);
+    const asSet = (criteria: unknown) =>
+      Array.isArray(criteria)
+        ? [...new Map(criteria.map((c) => {
+            const { type, value } = c as { type: string; value: string };
+            const key = typeof value === "string" && ["material", "property", "condition"].includes(type) ? identityKey(value) : value;
+            return [`${type}:${key}`, { type, value: key }] as const;
+          })).values()].sort((a, b) => `${a.type}:${a.value}`.localeCompare(`${b.type}:${b.value}`))
+        : sortedKeys(criteria);
+    return sortedKeys({ ...(defense as Record<string, unknown>), match: { ...match, all: asSet(match["all"]), any: asSet(match["any"]), exclude: asSet(match["exclude"]) } });
+  });
+}
+
 const PROJECTED = new Set([
   "name", "img", "identifier", "description", "tags", "caliber", "abbreviation",
   "attackOverrides", "weight", "price", "changes", "grants",
+  "materials", "attackProperties", "senses", "defenses",
 ]);
 
 export function canonicalDefinition(snapshot: AmmunitionSnapshot): Record<string, unknown> {
@@ -144,6 +194,12 @@ export function canonicalDefinition(snapshot: AmmunitionSnapshot): Record<string
     price: { base: snapshot.price.base },
     changes: projectChanges(snapshot.changes),
     grants: rows(snapshot.grants, ["id"]),
+    // Sets of open identities: order, repeats and spelling variants of one
+    // identity are not differences.
+    materials: identitySet(snapshot.materials ?? []),
+    attackProperties: identitySet(snapshot.attackProperties ?? []),
+    senses: projectSenses(snapshot.senses ?? []),
+    defenses: projectDefenses(snapshot.defenses ?? []),
   }) as Record<string, unknown>;
 }
 
@@ -234,6 +290,10 @@ export function reconstructAmmunition(snapshot: AmmunitionSnapshot, quantity: nu
       caliber: snapshot.caliber,
       abbreviation: snapshot.abbreviation,
       attackOverrides: clone(snapshot.attackOverrides),
+      materials: [...(snapshot.materials ?? [])],
+      attackProperties: [...(snapshot.attackProperties ?? [])],
+      senses: clone(snapshot.senses ?? []),
+      defenses: clone(snapshot.defenses ?? []),
       weight: { felt: { base: snapshot.weight.felt.base }, actual: { base: snapshot.weight.actual.base } },
       price: { base: snapshot.price.base },
       quantity,
