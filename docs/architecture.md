@@ -1745,7 +1745,9 @@ calculation. An override replaces the **baseline only**. Resources
 (`customBaseline` in `derivation/resources.ts`) keep Wound upgrades,
 purchased and burnt Luck and Fatigue on Initiative after it, then
 Changes, rounding and minimums as before. Load (`derivation/load.ts`)
-takes it as C before Changes, but STR 0 still means no carrying. A
+takes it as C before Changes, but STR 0 still means no carrying: even
+when the override fails (diagnosed, as below), C is known to be 0, so the
+zero-capacity load state and its movement stop still apply. A
 resolved override is a "Custom Baseline" contribution. A formula that fails, or reads an
 unavailable input, reports `statisticFormulaInvalid` (with its parse
 detail) and leaves the statistic **unavailable**: never the default, so
@@ -1758,7 +1760,11 @@ values (Wounds, Fatigue, Luck) are never rewritten.
 is a read-only view of `actor.derivation.diagnostics`, which preparation
 already produces: no new checks, no writes. Diagnostics are grouped by
 category (`CATEGORY_BY_CODE` covers every code; the type makes a new code
-without a category a compile error) and deduplicated by message. Each
+without a category a compile error). Only exact repeats of a record (the
+same code, Item, Change, target and detail, as when one Change is
+evaluated by more than one stage) are merged; two problems that read the
+same (two Items of one name, two broken rows of one Item) stay separate,
+each with its own source. Each
 entry names its target by label, its detail, and its originating Item
 with an Open control, or the selected Race / Soldier Type for
 composition gaps. The dialog registers in `actor.apps`, so it re-renders
@@ -1772,6 +1778,18 @@ removing the current alternate mode returns the Actor to Land in the same
 write. Restoring a mode writes the whole group (blank formulas are the
 standard calculation) and never selects it. Only changed formulas are
 written. Sprint keeps its nullable shape: rows show only where it exists.
+The save is planned against the group as the dialog opened it
+(`movementGroupConflict`). If the group's availability changed meanwhile,
+a whole-group save (restore or remove) finds the group edited, or a
+formula the save writes was edited, nothing is written and the user is
+asked to reopen the dialog. Edits to formulas the save doesn't write are
+kept. Two saves landing at the same instant aren't serialized; that alpha
+limit is shared with the sheet's own form.
+
+**Future Settings content.** Declaring and managing Spellbooks will live
+on Settings once the spellcasting subsystem exists; there is no
+placeholder control for it until then. Character creation stays an
+independent future workflow, not part of Settings.
 
 **Vision automation** (`vision-automation.ts`, `documents/token.ts`,
 `token-vision-config.ts`). Precedence, in `systemManagedVision`:

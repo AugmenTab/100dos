@@ -257,6 +257,14 @@ complete (see docs/architecture.md, "PC Settings"):
   token's own vision and detection untouched; Senses still apply to the
   character's statistics. Placed tokens refresh when any of the three
   changes.
+- **Review remediation.** Validation merges only exact repeats of a
+  diagnostic record, so same-named Items' problems each keep their own
+  source. A Movement save refuses to overwrite a group changed since its
+  dialog opened. STR 0 keeps its zero capacity under a failing Carry
+  Capacity override.
+- **Later.** Spellbook declaration and management will join Settings with
+  the spellcasting subsystem (no placeholder until then). Character
+  creation remains a separate future workflow.
 
 The short version: the **PC sheet and the Item editors are far along as
 authoring and record-keeping tools**, but **the system computes almost
