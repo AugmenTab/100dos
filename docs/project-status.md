@@ -228,6 +228,36 @@ Languages", "Senses", "Open identities and Defenses"):
   a target's named Special Rule or exposure; a stacking group keeps each
   member's own definition.
 
+**Update (2026-12-13, `phase-16`): PC Settings.** The Settings tab is
+complete (see docs/architecture.md, "PC Settings"):
+- **Utility Functions.** Prototype Token opens Foundry's own token
+  configuration (a synthetic token's own sheet on an unlinked token's
+  Actor). Validate Actor opens a read-only dialog of every calculation
+  problem, grouped by category, naming each one's target, detail and
+  originating Item (with Open) or selected Race / Soldier Type. It follows
+  the Actor while open and never writes.
+- **Statistic Formula Overrides.** Per-Actor baseline formulas for Wounds,
+  Fatigue, Luck, Initiative, Perceptive Range, Carry Capacity, Education
+  Limit and Language Limit (`system.formulas`). An override replaces only
+  the baseline: purchases (Wound upgrades, purchased and burnt Luck),
+  Fatigue on Initiative, Changes, rounding and minimums still apply. A
+  resolved override shows a "Custom Baseline" contribution; an invalid one
+  leaves the statistic unavailable with a `statisticFormulaInvalid`
+  diagnostic, never the default. Luck's maximum can now be unavailable.
+- **Movement Configuration.** One dialog per group (Land with its
+  traversal speeds, Climb, Swim, Fly, Burrow) authors the existing speed
+  formulas, each shown with its standard calculation and current value.
+  An alternate mode is made available or removed whole; removing the
+  current mode returns the Actor to Land in the same write, and restoring
+  one doesn't select it.
+- **Vision Automation.** A world setting (on by default), an Actor
+  setting (`system.automation.tokenVision`) and a per-token override
+  (Inherit, System Managed, Custom Vision) on the Vision tab of Token and
+  Prototype Token configuration. Custom Vision or automation off leaves a
+  token's own vision and detection untouched; Senses still apply to the
+  character's statistics. Placed tokens refresh when any of the three
+  changes.
+
 The short version: the **PC sheet and the Item editors are far along as
 authoring and record-keeping tools**, but **the system computes almost
 nothing**. `Dos100Actor.prepareDerivedData()` still dispatches to three empty
@@ -406,8 +436,8 @@ special rule or opposed test (see §4).
 ### Infrastructure
 
 - Vite build, strict TypeScript, ESLint and Prettier.
-- 589 Vitest unit tests.
-- Two Playwright tiers: 130 browser-tier template tests, and 106
+- 949 Vitest unit tests (as of Phase 16).
+- Two Playwright tiers: 165 browser-tier template tests, and 121
   live-Foundry tests (e2e and player simulations), including a
   second-client race and a Phase 01 world-migration fixture.
 - Three typecheck configs: `typecheck`, `typecheck:e2e` and
@@ -424,7 +454,7 @@ special rule or opposed test (see §4).
 | Dashboard | Rest button (no replenishment trigger); Characteristic and Initiative roll buttons. (The Race and Soldier Type selectors and their Add controls are wired.) |
 | Record → Basics | Placeholder page. |
 | Record → XP / Finances | Add opens a transaction dialog (type, description, whole positive amount) and the summaries derive from the ledger. There's no delete. |
-| Combat, Medical, Settings, Spells | Placeholder pages ("This page doesn't have any content yet"). `spellSources` is an empty tab group extension point. |
+| Combat, Medical, Spells | Placeholder pages ("This page doesn't have any content yet"). `spellSources` is an empty tab group extension point. |
 | Features | Templates, Abilities, Traits and Miscellaneous tables render owned Items. The Template Add button creates a blank Template and opens it; the Ability, Trait and Miscellaneous Add buttons are inert (no add flow, no Miscellaneous Item type). Row roll icons are inert. |
 | Inventory | The Miscellaneous table renders permanently empty (no such Item type). Row roll buttons are inert. There is no gift control; gifting is a possible future feature. |
 | Skills / Educations | Description popups and roll buttons are inert. |
@@ -452,8 +482,9 @@ should be derived, with no derivation anywhere in `src/`.
   `education.max` is 2 × INT mod + `educationLimit` Changes.
 - ~~**Mythic Characteristics.**~~ Derived per axis from composition; null
   means absent.
-- **Calculation notices.** `actor.derivation.diagnostics` has no sheet
-  presentation yet; that waits on the owner's page design.
+- ~~**Calculation notices.**~~ Summarized beside the Dashboard's name and
+  listed in full, by category and source, by Settings → Validate Actor
+  (Phase 16).
 
 ### Resources
 
@@ -468,8 +499,9 @@ should be derived, with no derivation anywhere in `src/`.
 ### Physical
 
 - ~~**Movement.**~~ Derived (Phase 09). Authored formulas are evaluated
-  with the safe evaluator. No page authors alternate modes, Sprint or
-  formulas yet; that waits on the owner's page design.
+  with the safe evaluator. Settings → Movement Configuration authors the
+  formulas and alternate modes (Phase 16). Sprint has no authoring
+  control: its rows appear only where Sprint already exists.
 - ~~**Damage Resistance.**~~ Derived per location and damage type (Phase
   10), with worn Armor fitted to the anatomy and a provisional
   highest-rating overlap preview. Still open:

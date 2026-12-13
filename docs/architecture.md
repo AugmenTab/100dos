@@ -1735,6 +1735,65 @@ Applying them is Combat's: nothing executes yet.
 
 ---
 
+## PC Settings
+
+**Statistic formula overrides** (`statistic-formulas.ts`,
+`system.formulas`). Eight statistics (Wounds, Fatigue, Luck, Initiative,
+Perceptive Range, Carry Capacity, Education Limit, Language Limit) each
+take an optional per-Actor formula; blank inherits the system's
+calculation. An override replaces the **baseline only**. Resources
+(`customBaseline` in `derivation/resources.ts`) keep Wound upgrades,
+purchased and burnt Luck and Fatigue on Initiative after it, then
+Changes, rounding and minimums as before. Load (`derivation/load.ts`)
+takes it as C before Changes, but STR 0 still means no carrying. A
+resolved override is a "Custom Baseline" contribution. A formula that fails, or reads an
+unavailable input, reports `statisticFormulaInvalid` (with its parse
+detail) and leaves the statistic **unavailable**: never the default, so
+a broken override can't pass unnoticed. Overrides read the
+Characteristic scope only; none can read another statistic
+(`@perceptiveRange` is undefined there), so they can't recurse. Current
+values (Wounds, Fatigue, Luck) are never rewritten.
+
+**Validation** (`actor-validation-dialog.ts`, `validation-context.ts`)
+is a read-only view of `actor.derivation.diagnostics`, which preparation
+already produces: no new checks, no writes. Diagnostics are grouped by
+category (`CATEGORY_BY_CODE` covers every code; the type makes a new code
+without a category a compile error) and deduplicated by message. Each
+entry names its target by label, its detail, and its originating Item
+with an Open control, or the selected Race / Soldier Type for
+composition gaps. The dialog registers in `actor.apps`, so it re-renders
+with the Actor.
+
+**Movement configuration** (`movement-config-context.ts`,
+`movement-config-dialog.ts`) edits the existing `system.movement`
+formulas; it adds no schema. The dialog settles with an update and the
+sheet writes it, so the Actor's `_preUpdate` mode correction applies:
+removing the current alternate mode returns the Actor to Land in the same
+write. Restoring a mode writes the whole group (blank formulas are the
+standard calculation) and never selects it. Only changed formulas are
+written. Sprint keeps its nullable shape: rows show only where it exists.
+
+**Vision automation** (`vision-automation.ts`, `documents/token.ts`,
+`token-vision-config.ts`). Precedence, in `systemManagedVision`:
+1. The world setting `tokenVisionAutomation` (default on) off: no token
+   is managed.
+2. The token's `flags.100dos.visionAutomation`: `system` manages it,
+   `custom` doesn't.
+3. Otherwise (`inherit`, or no flag) the Actor's
+   `system.automation.tokenVision` (default on) decides.
+
+Unmanaged, `_prepareDetectionModes` leaves the token's own prepared
+sight and detection exactly as Foundry built them. Senses always apply
+their Changes and Conditional Notes to the character: automation is
+about the canvas only. The override is a select injected at the top of
+the Vision tab of Token and Prototype Token configuration (render hooks,
+PC tokens only); Foundry's own form submits it with the token or the
+`prototypeToken`, so new tokens inherit it. Placed tokens refresh on the
+world setting's `onChange`, on Actor updates (as for Senses) and on a
+token's own flag change.
+
+---
+
 ## Character creation wizard is post-MVP
 
 No interactive character creation flow is planned during skeleton or initial sheet development. Characters are created by filling in sheet fields directly. A guided wizard may be added after the core sheet and data model are stable.
