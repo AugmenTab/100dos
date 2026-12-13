@@ -188,6 +188,9 @@
     <h3 class="pc-section-heading pc-section-heading-value">
       <span aria-hidden="true">{{localize "DOS100.sense.label"}}</span>
       {{#if basicsSenses.modes}}
+        {{!-- TODO: Changing the sensory mode needs a better, more accessible
+             control; it will likely move to the Dashboard. Kept here for
+             now. --}}
         <select data-sense-select aria-label="{{localize "DOS100.sense.basics.mode"}}">
           {{#each basicsSenses.modes}}
             <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>
