@@ -33,11 +33,12 @@ test("Settings: formula overrides, validation, movement configuration and the Pr
       const actor = await Actor.create({ name: "[E2E] PC", type: "pc", system: { wounds: { value: 12, upgrades: 1 } }, flags: { [systemId]: { e2eFixture: "pc", e2eLane: lane } } });
       const body = { bodyLocations: { torso: { type: "torso", label: "Torso", placement: "none", order: 0 } }, baseSize: "normal" };
       const source = { id: "x", name: "[E2E] Plating" };
-      const [, trait] = await actor!.createEmbeddedDocuments("Item", [
+      await actor!.createEmbeddedDocuments("Item", [
         { name: "[E2E] Spartan", type: "race", system: { active: true, baseCharacteristics: lineup, ...body } },
         { name: "[E2E] Plating", type: "trait", system: { active: true, changes: { computed: [{ id: "c1", enabled: true, source, target: "wounds", mode: "add", formula: "5" }], conditional: [] } } },
       ]);
-      return { actorId: actor!.id, traitId: trait!.id };
+      // By name: created Items don't come back in the order given.
+      return { actorId: actor!.id, traitId: actor!.items.getName("[E2E] Plating")!.id };
     },
     { systemId: SYSTEM_ID, lane: fixtureLane, lineup: LINEUP },
   );
