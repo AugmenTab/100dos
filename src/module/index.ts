@@ -4,7 +4,8 @@ import { manageEnergyShields, registerShieldDecisionPrompt, shieldReconciliation
 import { setShieldCommitBarrier } from "./energy-shield-commit.js";
 import { setXpOperationBarrier, submitXpOperation } from "./xp-operation-commit.js";
 import { planXpOperation } from "./sheets/actors/xp-operation-flow.js";
-import { Dos100TokenDocument, registerSenseTokenRefresh } from "./documents/token.js";
+import { Dos100TokenDocument, registerSenseTokenRefresh, registerVisionAutomationSetting } from "./documents/token.js";
+import { registerTokenVisionConfig } from "./token-vision-config.js";
 // Registers the stale Sense selection's cleanup at operation end.
 import { setSubmitObserver as setSenseSubmitObserver } from "./sense-selection.js";
 import { EnergyShieldDecisionDialog } from "./sheets/actors/energy-shield-decision-dialog.js";
@@ -166,6 +167,8 @@ Hooks.once("init", (): void => {
     "systems/100dos/templates/actors/dialogs/education-delete.hbs",
     "systems/100dos/templates/actors/dialogs/skill-training-change.hbs",
     "systems/100dos/templates/actors/dialogs/xp-operation.hbs",
+    "systems/100dos/templates/actors/dialogs/actor-validation.hbs",
+    "systems/100dos/templates/actors/dialogs/movement-config.hbs",
     "systems/100dos/templates/items/education-shell.hbs",
     "systems/100dos/templates/items/shell/physical-sidebar.hbs",
     "systems/100dos/templates/items/overrides-summary.hbs",
@@ -231,9 +234,12 @@ Hooks.once("init", (): void => {
     makeDefault: true,
   });
 
-  // Tokens follow their Actor's effective Senses (sense-canvas.ts).
+  // Tokens follow their Actor's effective Senses (sense-canvas.ts) while
+  // system-managed vision applies to them (vision-automation.ts).
+  registerVisionAutomationSetting();
   CONFIG.Token.documentClass = Dos100TokenDocument;
   registerSenseTokenRefresh();
+  registerTokenVisionConfig();
 
   CONFIG.Item.documentClass = Dos100Item;
   CONFIG.Item.dataModels["ability"] = AbilityDataModel;

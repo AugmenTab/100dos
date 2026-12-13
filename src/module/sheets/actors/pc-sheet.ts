@@ -28,6 +28,11 @@ import { MYTHIC_CHARACTERISTIC_IDS, type MythicCharacteristicId } from "../../ba
 import { STANDARD_LANGUAGE_COST } from "../../languages.js";
 import { recordXp, runXpOperation } from "./xp-operation-flow.js";
 import { basicsContext, basicsDefenses, basicsSenses } from "./basics-context.js";
+import { ActorValidationDialog } from "./actor-validation-dialog.js";
+import { MovementConfigDialog } from "./movement-config-dialog.js";
+import { MOVEMENT_GROUPS, type MovementGroup } from "./movement-config-context.js";
+import { settingsContext } from "./settings-context.js";
+import { worldVisionAutomation } from "../../documents/token.js";
 
 // game.i18n.format, or localize when there's nothing to fill in.
 const i18nFormat = (key: string, data?: Record<string, unknown>): string => (data ? game.i18n.format(key, data as Record<string, string>) : game.i18n.localize(key));
@@ -200,8 +205,38 @@ export class PcActorSheet extends Dos100ActorSheet {
       xpOperation: PcActorSheet.prototype.onXpOperation,
       acquireLanguage: PcActorSheet.prototype.onAcquireLanguage,
       removeLanguage: PcActorSheet.prototype.onRemoveLanguage,
+      configurePrototypeToken: PcActorSheet.prototype.onConfigurePrototypeToken,
+      validateActor: PcActorSheet.prototype.onValidateActor,
+      configureMovement: PcActorSheet.prototype.onConfigureMovement,
     },
   };
+
+  // Settings: Foundry's own Prototype Token configuration, or, for a
+  // token's synthetic Actor (which has no prototype of its own), that
+  // token's configuration.
+  private onConfigurePrototypeToken(_event: PointerEvent, _target: HTMLElement): void {
+    const actor = this.actor as Actor & { isToken?: boolean; token?: { sheet?: { render(options: { force: boolean }): unknown } } | null; prototypeToken: unknown };
+    if (actor.isToken) {
+      actor.token?.sheet?.render({ force: true });
+      return;
+    }
+    const PrototypeSheet = (CONFIG.Token as unknown as { prototypeSheetClass: new (options: Record<string, unknown>) => { render(options: { force: boolean }): unknown } }).prototypeSheetClass;
+    new PrototypeSheet({ prototype: actor.prototypeToken }).render({ force: true });
+  }
+
+  // Settings: the read-only diagnostics view (actor-validation-dialog.ts).
+  private onValidateActor(_event: PointerEvent, _target: HTMLElement): void {
+    void ActorValidationDialog.open(this.actor as Dos100Actor);
+  }
+
+  // Settings: one movement group's formulas and availability, in one
+  // update (the Actor corrects a current mode it removes).
+  private async onConfigureMovement(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const group = target.dataset.movementGroup as MovementGroup | undefined;
+    if (!group || !MOVEMENT_GROUPS.includes(group)) return;
+    const update = await MovementConfigDialog.prompt(this.system.movement, group, this.actor.name ?? "");
+    if (update && Object.keys(update).length > 0) await this.actor.update(update);
+  }
 
   // An advancement or upgrade purchase or refund from Basics (see
   // xp-operation-flow.ts): the count and its ledger entry in one update.
@@ -362,6 +397,10 @@ export class PcActorSheet extends Dos100ActorSheet {
       skillTrainingOptions: this.skillTrainingOptions(),
       educationRows: this.educationRows(),
       educationTrainingOptions: this.educationTrainingOptions(),
+      settings: settingsContext(this.system, derivation.diagnostics, {
+        worldVisionAutomation: worldVisionAutomation(),
+        problem: (detail) => game.i18n.format("DOS100.pc.settings.formulas.problem", { detail }),
+      }),
     };
   }
 

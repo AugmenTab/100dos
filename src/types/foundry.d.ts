@@ -30,6 +30,8 @@ interface SettingConfig {
   config: boolean;
   type: unknown;
   default: unknown;
+  // Called on every client after the stored value changes.
+  onChange?: (value: unknown) => void;
 }
 
 

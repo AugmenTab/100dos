@@ -884,6 +884,46 @@
       "criticalFailureThreshold": {
         "name": "Critical Failure Threshold",
         "hint": "Minimum die result counted as a Critical Failure (90–100)."
+      },
+      "tokenVisionAutomation": {
+        "name": "System-managed Token Vision",
+        "hint": "Apply each character's Senses to its tokens' vision and detection. When off, every token uses its own Foundry vision configuration; Senses still apply to the character's statistics."
+      }
+    },
+    "validation": {
+      "title": "Actor Validation: {name}",
+      "summary": "Calculation problems: {count}. Nothing here changes the character.",
+      "success": "Validation passed: everything could be calculated.",
+      "close": "Close",
+      "source": "Source: {name}",
+      "target": "Target: {name}",
+      "detail": "Detail: {detail}",
+      "openItem": "Open {name}",
+      "selected": {
+        "race": "Selected Race: {name}",
+        "soldierType": "Selected Soldier Type: {name}"
+      },
+      "category": {
+        "composition": "Composition",
+        "items": "Items and Grants",
+        "changes": "Changes and Formulas",
+        "statistics": "Statistics",
+        "movement": "Movement",
+        "armor": "Armor",
+        "attacks": "Attacks",
+        "energyShields": "Energy Shields",
+        "ledgers": "Ledgers"
+      }
+    },
+    "visionAutomation": {
+      "token": {
+        "legend": "100DOS Senses",
+        "label": "Vision Automation",
+        "inherit": "Inherit Actor Setting",
+        "system": "System Managed",
+        "custom": "Custom Vision",
+        "hint": "System Managed applies the character's Senses to this token's vision and detection. Custom Vision keeps this token's own vision and detection configuration. Inherit follows the character's Settings.",
+        "worldDisabled": "System-managed token vision is turned off for the whole world, so this token uses its own configuration."
       }
     },
     "effect": {
@@ -1610,6 +1650,121 @@
           "finances": "Finances",
           "biography": "Biography",
           "notes": "Notes"
+        }
+      },
+      "settings": {
+        "utilities": {
+          "label": "Utility Functions",
+          "prototypeToken": "Prototype Token",
+          "prototypeTokenHint": "Open this character's Prototype Token configuration.",
+          "validate": "Validate Actor",
+          "validateHint": "Review everything this character's calculations couldn't use or decide. Nothing is changed."
+        },
+        "formulas": {
+          "label": "Statistic Formulas",
+          "statistic": "Statistic",
+          "override": "Baseline Formula Override",
+          "overrideFor": "Baseline formula override for {name}",
+          "systemDefault": "System Default",
+          "tooltip": "Default baseline: {default}. Still applied after any baseline: {retained}.",
+          "problem": "This formula can't be calculated ({detail}), so the statistic is unavailable until it's corrected or cleared.",
+          "hint": "A formula replaces only the statistic's baseline: purchases, Changes, rounding and restrictions still apply after it. Formulas use references such as @str.mod, @int.value or @mythic.tou. Leave blank for the system's calculation.",
+          "statistics": {
+            "wounds": {
+              "label": "Wounds",
+              "default": "40 + 2 × (TOU mod + Mythic TOU)",
+              "retained": "purchased Wound upgrades, Changes"
+            },
+            "fatigue": {
+              "label": "Fatigue",
+              "default": "2 × TOU mod",
+              "retained": "Changes"
+            },
+            "luck": {
+              "label": "Luck",
+              "default": "6",
+              "retained": "purchased Luck, burnt Luck, Changes"
+            },
+            "initiative": {
+              "label": "Initiative",
+              "default": "AGI mod + half of a positive Mythic AGI (at least 1)",
+              "retained": "the Fatigue penalty, Changes"
+            },
+            "perceptiveRange": {
+              "label": "Perceptive Range",
+              "default": "2 × PER",
+              "retained": "Changes"
+            },
+            "carryWeight": {
+              "label": "Carry Capacity",
+              "default": "(STR + TOU + 10 × Mythic STR + 10 × Mythic TOU) ÷ 2, rounded down",
+              "retained": "Changes, the load thresholds built on it, and Strength 0's restriction"
+            },
+            "educationLimit": {
+              "label": "Education Limit",
+              "default": "2 × INT mod",
+              "retained": "Changes"
+            },
+            "languageLimit": {
+              "label": "Language Limit",
+              "default": "1 + INT mod",
+              "retained": "Changes"
+            }
+          }
+        },
+        "movement": {
+          "label": "Movement Configuration",
+          "mode": "Movement",
+          "status": "Status",
+          "inUse": "Current mode",
+          "isAvailable": "Available",
+          "notAvailable": "Not available",
+          "edit": "Edit {name} movement",
+          "title": "{mode} Movement: {name}",
+          "available": "Available",
+          "availableHint": "Whether this character has this movement mode. Removing the mode it's currently in returns it to Land; restoring a mode doesn't select it.",
+          "speed": "Speed",
+          "standardColumn": "Standard",
+          "formula": "Formula",
+          "formulaFor": "Formula for {name}",
+          "current": "Current",
+          "standard": "Standard",
+          "noStandard": "Required",
+          "none": "None",
+          "noStandardHint": "There's no standard calculation: the speed is unavailable until a formula is given.",
+          "unavailable": "Unavailable: the mode isn't available, or the speed can't be calculated.",
+          "landClimb": "Climb",
+          "hint": "A formula replaces the speed's standard calculation; Changes and load restrictions still apply after it. The Dashboard chooses the current mode.",
+          "sections": {
+            "landSpeeds": "Land",
+            "traversal": "Land Traversal",
+            "modeSpeeds": "Speeds"
+          },
+          "rule": {
+            "land": {
+              "half": "AGI mod + Mythic AGI (at least 0.5)",
+              "full": "2 × (AGI mod + Mythic AGI) (at least 1)",
+              "charge": "3 × (AGI mod + Mythic AGI) (at least 2)",
+              "run": "6 × (AGI mod + Mythic AGI) (at least 3)"
+            },
+            "flight": {
+              "half": "2 × Land Half",
+              "full": "2 × Land Full",
+              "charge": "2 × Land Charge",
+              "run": "2 × Land Run"
+            },
+            "jump": "STR mod ÷ 4",
+            "leap": "greater of AGI mod ÷ 2 and STR mod ÷ 2",
+            "climb": "Land Half",
+            "swimHalf": "Swim Full ÷ 2, rounded down",
+            "swimFull": "STR mod"
+          }
+        },
+        "automation": {
+          "label": "Automation",
+          "tokenVision": "System-managed token vision",
+          "tokenVisionHint": "Apply this character's Senses to its tokens' vision and detection. A token's own configuration can override this. Senses still apply to the character's statistics either way.",
+          "worldDisabled": "System-managed token vision is turned off for the whole world, so tokens use their own vision configuration."
         }
       },
       "dashboard": {
