@@ -35,14 +35,11 @@ Characteristics are derived values — composed from multiple inputs including b
 
 **Characteristic Modifier**: The tens digit of a Characteristic value (e.g., 35 → Modifier 3). Derived from the Characteristic. Damage, carry weight, and many other values key off modifiers rather than raw Characteristics.
 
-**Mythic Characteristics**: A second layer of bonus values on top of base Characteristics. Not universal to all character types. Some formulas use the Mythic value directly rather than as a modifier, so they are tracked separately.
+**Mythic Characteristics**: A second layer of bonus values on top of base Characteristics (Strength, Toughness and Agility). Not universal to all character types. Some formulas use the Mythic value directly rather than as a modifier, so they are tracked separately. A character may buy up to two Mythic advancements per Mythic Characteristic it has (+1 each); Changes may raise, lower or establish one.
 
-**Characteristic Flags**: Each Characteristic carries two independent boolean flags.
+**Absent Characteristics**: Some character types (e.g., Sentinels, certain Forerunner creatures, Cyborgs) lack a Characteristic entirely: it is removed from calculation rather than set to zero, and anything that depends on it is unavailable rather than computed from 0. *Implemented (Phase 15)*: absence is authored in the foundation's Base Characteristics (each value present or absent). A selected Race decides which Characteristics exist, with no fallback to the Soldier Type; ordinary Changes never establish an absent Characteristic.
 
-- **Active/Inactive**: Some character types (e.g., Sentinels, certain Forerunner creatures, Cyborgs) have Characteristics fully deactivated — removed from calculation rather than set to zero. The inactive flag controls this.
-- **Advanceable/Non-advanceable**: Not all Characteristics on all character types can be advanced. This flag controls whether advancements are permitted for a given Characteristic.
-
-Both flags are potentially addressable via the Changes system.
+**Advanceable/Non-advanceable**: Not all Characteristics on all character types can be advanced. Not modeled yet; an absent Characteristic simply has no advancements to buy.
 
 ---
 
@@ -118,7 +115,7 @@ Fields: Base Characteristics (all ten), Mythic Characteristics, a flag controlli
 
 Implemented fields: Base Characteristics, Base Mythic Characteristics, Base Size, Body Locations, Characteristic Advances, XP Cost, plus the shared Changes and child links (granted Traits). Not yet modeled: the NPC Mythic-advancement flag, granted Educations, and Tier.
 
-Subraces are Templates layered on a Race. Castes can be Races with the right adjustments. Where an active Race and an active Soldier Type both supply a foundational property, the Race's wins (see docs/architecture.md, "Character composition").
+Subraces are Templates layered on a Race. Castes can be Races with the right adjustments. A selected Race decides the whole Characteristic lineup and Mythic profile, absences included; with no Race, the Soldier Type supplies them. For Size and anatomy, the Race's wins when it supplies one (see docs/architecture.md, "Character composition").
 
 ### soldierType
 
@@ -192,6 +189,42 @@ Three distinct armor subsystems can coexist on the same character.
 **Natural Armor**: A standalone numeric armor value tracked directly on PC and NPC actors. Not derived solely from equipped items.
 
 **Energy Shields**: Defined by three values — Shield Integrity (total HP), Recharge Delay (rounds after last hit before recharge begins), Recharge Rate (SI restored per round). Energy shield values are provided by items rather than being an item type themselves.
+
+---
+
+## Advancement Costs
+
+Purchases spend XP and are recorded in the Experience ledger; a refund returns XP the same way. Default amounts (Mythic CU1), editable at the time of purchase:
+
+| Purchase | Default XP |
+|---|---|
+| Characteristic advancement, by tier (Simple … Mastery) | 200, 400, 800, 1,200, 1,600 |
+| Mythic advancement, first and second | 400, 800 |
+| Wound upgrade, by tier | 500 … 3,000 |
+| Luck point (up to seven) | 1,500 each |
+| Language | 150 |
+
+A Characteristic's tier follows its total applied advancements, granted ones (Race, Soldier Type, Template) included, so a granted Simple advancement makes the first purchase the Intermediate tier.
+
+---
+
+## Languages
+
+Every character begins with one Language free and can learn up to their Intellect Modifier more (Mythic CU1 p.9), plus any Language limit Changes. Language names are setting content: the system keeps no list.
+
+---
+
+## Senses
+
+Senses are open-ended capabilities granted by Items (Keen Smell, Motion Tracker, Echolocation): the system keeps no list of named Senses. A Sense is **passive** (always working while its Item does) or **selectable** (working only while chosen as the character's one sensory mode). What can be automated is a small vocabulary: environmental vision (Darkvision, Light Amplification) and detection of creatures, of invisible creatures, or of ground-bound movement (tremor), each with or without passing through walls, and a range in metres. A Sense may also carry Changes that apply only while it works. Perceptive Range is a Test threshold, not a limit on what can be seen.
+
+---
+
+## Materials, Attack Properties and Defenses
+
+**Materials and Attack Properties** are open identities (Silver, Cold Iron, Blessed) authored on Weapons and Ammunition, or on an attack itself. A melee or thrown attack uses its Weapon's; a ranged attack uses the fired round's when the Weapon takes ammunition, and otherwise has no Materials but keeps its Weapon's Attack Properties; an attack's own replaces either. Ammunition that differs only in Material is different ammunition.
+
+**Defenses** are Item-granted Resistances, Immunities and Vulnerabilities. Each acts on one kind of event (damage, special damage, Pierce, a Special Rule, special damage effects, a condition's application, Test, duration, severity, penalties or resources, an environmental exposure, or descriptively), modifies it (multiply, add or set an amount, before or after Damage Resistance for damage), prevents it, or suppresses a Special Rule, and may apply only to events with or without given Materials, Attack Properties, damage types, Special Rules, Action types or conditions. The classification is how it reads, not what it computes. Defenses sharing a stacking identity are one rule however many sources grant them.
 
 ---
 

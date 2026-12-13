@@ -21,10 +21,22 @@ export type CharacteristicModifier = {
   contributions: Contributions;
 };
 
+// Whether a Characteristic exists for the character:
+//   present     the composition supplies it (possibly at zero);
+//   absent      the composition's complete profile intentionally omits
+//               it (not an authoring error);
+//   incomplete  no complete profile is supplied at all (an unfinished
+//               character, which is diagnosed).
+// Only a present Characteristic has a value and modifier.
+export type CharacteristicAvailability = "present" | "absent" | "incomplete";
+
 // A prepared Characteristic: the authored fields plus what preparation
-// derives. `value` is null when no Race or Soldier Type supplies Base
-// Characteristics: an incomplete character, not a row of zeroes.
+// derives. `value` is null unless the Characteristic is present: never a
+// stand-in zero. The authored creation allocation, advances and temporary
+// adjustment stay stored while it's unavailable, and apply again when it
+// returns.
 export type Characteristic = CharacteristicSource & {
+  available: CharacteristicAvailability;
   base: number | null;
   // The applied Advancement count (0–5) from every source, and whether
   // the sources together reach the cap (a further personal advance would

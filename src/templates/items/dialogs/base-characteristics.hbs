@@ -1,8 +1,19 @@
+{{!-- Each Characteristic has its own Present checkbox beside its value, so
+     an intentional absence and a present zero stay distinct. A present row
+     needs a value; an absent row's input is disabled and ignored. --}}
 <form class="dos100-foundation-form">
-  <div class="dos100-foundation-grid">
+  <ul class="dos100-presence-rows">
     {{#each characteristics}}
-      <label for="{{../sheetId}}-{{id}}">
-        <span class="eyebrow-label" aria-hidden="true">{{abbr}}</span>
+      <li>
+        <label class="dos100-item-checkbox">
+          <input
+            type="checkbox"
+            data-present-for="{{id}}"
+            {{#if present}}checked{{/if}}
+            aria-label="{{localize "DOS100.foundation.presentFor" name=full}}"
+          />
+          <span>{{full}}</span>
+        </label>
         <input
           type="number"
           id="{{../sheetId}}-{{id}}"
@@ -11,11 +22,12 @@
           min="0"
           step="1"
           required
+          {{#unless present}}disabled{{/unless}}
           aria-label="{{full}}"
         />
-      </label>
+      </li>
     {{/each}}
-  </div>
+  </ul>
   <footer>
     <button type="button" data-action="saveAndClose">{{localize "DOS100.foundation.save"}}</button>
     <button type="button" data-action="cancelDialog">{{localize "DOS100.foundation.cancel"}}</button>

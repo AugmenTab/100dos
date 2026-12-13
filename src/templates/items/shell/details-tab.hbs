@@ -13,6 +13,11 @@
   {{#if typeDetailsPartial}}
     {{> (lookup . "typeDetailsPartial")}}
   {{/if}}
+  {{!-- Open identities the type authors: a Weapon's or Ammunition's
+        Materials and Attack Properties, an Effect's conditions. --}}
+  {{#each identityEditors}}
+    {{> "systems/100dos/templates/items/shell/identity-editor.hbs" editor=this sheetId=../sheetId}}
+  {{/each}}
 
   {{#if hasActions}}
   {{#if typeDetailsPartial}}<hr />{{/if}}
@@ -163,6 +168,16 @@
   {{#if energyShield}}
     {{#if (or typeDetailsPartial hasActions)}}<hr />{{/if}}
     {{> "systems/100dos/templates/items/shell/energy-shield.hbs"}}
+  {{/if}}
+
+  {{#if carriesSenses}}
+    <hr />
+    {{> "systems/100dos/templates/items/shell/senses.hbs"}}
+  {{/if}}
+
+  {{#if carriesDefenses}}
+    <hr />
+    {{> "systems/100dos/templates/items/shell/defenses.hbs"}}
   {{/if}}
 
   <hr />

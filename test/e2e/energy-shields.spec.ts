@@ -181,8 +181,10 @@ test("shield state follows acquisition, replacement declined and accepted, Overs
       ]);
       return [actor.items.getName("Extra Harness")!.id, actor.items.getName("Emitter")!.id];
     }, { actorId, grants: { extra: shield("exclusive", 70, 2, 10), emitter: shield("stackable", 15, 1, 5) } });
-    await expect(dialog.locator(`tr[data-shield-source="${extra}"]`)).toBeVisible();
-    await dialog.locator('button[data-action="cancelDialog"]').click();
+    const asking = dialog.filter({ has: page.locator(`tr[data-shield-source="${extra}"]`) });
+    await expect(asking).toBeVisible();
+    // Scoped to the asking dialog: an earlier one may still be closing.
+    await asking.locator('button[data-action="cancelDialog"]').click();
     await expect(dialog).toHaveCount(0);
     await page.waitForFunction(() => (window as unknown as Gate).__arrived === true);
     await updateItem(extra!, { "system.equipped": false });

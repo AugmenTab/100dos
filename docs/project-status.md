@@ -192,6 +192,42 @@ them that the executor checks at the plan's turn: a refresh queued behind
 a booster's removal refills to the new maximum, and a selection queued
 behind its candidate's deletion is a conflict.
 
+**Update (2026-12-12, `phase-15`): PC Record: Basics.** Record → Basics
+is complete (see docs/architecture.md, "Basics, XP operations and
+Languages", "Senses", "Open identities and Defenses"):
+- **Characteristics.** Each Base Characteristic may be intentionally
+  absent; a selected Race decides availability and the Mythic profile
+  whole, with no fallback to the Soldier Type. Absent Characteristics
+  have no value, and their dependents read as unavailable without
+  diagnostics. `mythicStr`/`mythicTou`/`mythicAgi` Changes, and personal
+  Mythic advancements (0–2).
+- **Basics page.** One Characteristics table (Creation inputs,
+  Advancement pips with purchase and refund), Race and Soldier Type
+  tables, Size, Wound and Luck upgrades, Burnt Luck, Languages, Senses
+  and Defenses.
+- **XP operations.** Purchases and refunds of advancements, upgrades and
+  Languages each write their record and ledger entry in one Actor update
+  on the executor's authority, refusing a stale decision. Two clients'
+  writes are serialized and both entries kept. Every other XP ledger
+  append (manual entries, paid training, Ability and Education
+  acquisition, Education refunds) goes through the same queue.
+- **Languages** are Actor records with a 1 + INT mod + `languageLimit`
+  limit.
+- **Senses** are authored on any Item in the Sense Builder (passive or
+  selectable; vision, detection, their own Changes), chosen on Basics as
+  the sensory mode, and applied to tokens' vision and Foundry 14
+  detection modes (the Full detail resolution only; ranges may
+  read `@perceptiveRange`). Selection and the clearing of a lost one are
+  compare-and-set plans on the executor.
+- **Materials and Attack Properties** on Weapons, Ammunition and attacks
+  (an attack's own overriding what it inherits); condition identities on
+  Effects; ammunition equivalence respects all of them.
+- **Defenses** are authored on any Item in the Defense Builder and shown
+  on Basics, withdrawn with their Item. Like attack identities, they are
+  prepared contracts: nothing applies them until Combat. Matching includes
+  a target's named Special Rule or exposure; a stacking group keeps each
+  member's own definition.
+
 The short version: the **PC sheet and the Item editors are far along as
 authoring and record-keeping tools**, but **the system computes almost
 nothing**. `Dos100Actor.prepareDerivedData()` still dispatches to three empty

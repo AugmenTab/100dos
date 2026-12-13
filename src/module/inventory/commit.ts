@@ -94,10 +94,15 @@ export function commitPlan(actor: Actor, plan: InventoryPlan, label: string): Pr
       // One logical operation for Energy Shields: modifyBatch bypasses the
       // Item writers that mark operation boundaries.
       apply: (next) =>
-        withShieldOperation(actor, async () => {
-          const operations = batchOperations({ parent: actor }, next);
-          if (operations.length > 0) await foundry.documents.modifyBatch(operations);
-        }),
+        withShieldOperation(
+          actor,
+          async () => {
+            const operations = batchOperations({ parent: actor }, next);
+            if (operations.length > 0) await foundry.documents.modifyBatch(operations);
+          },
+          // Inside this Actor's queue: work the operation ends with runs here.
+          { inQueue: true },
+        ),
       newId: () => foundry.utils.randomID(),
       now: () => Date.now(),
       ...(barrier ? { beforeApply: barrier } : {}),

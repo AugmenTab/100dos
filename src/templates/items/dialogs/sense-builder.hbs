@@ -1,0 +1,115 @@
+<form class="dos100-foundation-form">
+  <div class="dos100-form-group">
+    <label for="{{sheetId}}-name">{{localize "DOS100.sense.name"}}</label>
+    <input type="text" id="{{sheetId}}-name" name="name" value="{{sense.name}}" required />
+  </div>
+  <div class="dos100-form-group">
+    <label for="{{sheetId}}-description">{{localize "DOS100.sense.description"}}</label>
+    <textarea id="{{sheetId}}-description" name="description" rows="2">{{sense.description}}</textarea>
+  </div>
+  <div class="dos100-form-group">
+    <label for="{{sheetId}}-activation">{{localize "DOS100.sense.activation.label"}}</label>
+    <select id="{{sheetId}}-activation" name="activation">
+      {{#each activations}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}
+    </select>
+  </div>
+  <p class="dos100-hint">{{localize "DOS100.sense.activation.hint"}}</p>
+
+  {{!-- Environmental vision: how the surroundings are shown. Optional. --}}
+  <div class="dos100-form-group">
+    <label for="{{sheetId}}-has-vision">{{localize "DOS100.sense.vision"}}</label>
+    <input type="checkbox" id="{{sheetId}}-has-vision" name="hasVision"{{#if hasVision}} checked{{/if}} />
+  </div>
+  <div class="dos100-form-group">
+    <label for="{{sheetId}}-vision-mode">{{localize "DOS100.sense.visionMode.label"}}</label>
+    <select id="{{sheetId}}-vision-mode" name="visionMode" data-vision-field>
+      {{#each visionModes}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}
+    </select>
+  </div>
+  <div class="dos100-form-group">
+    <label for="{{sheetId}}-vision-range">{{localize "DOS100.sense.range"}}</label>
+    <input type="text" id="{{sheetId}}-vision-range" name="visionRange" value="{{visionRange}}" placeholder="{{localize "DOS100.sense.unlimited"}}" data-vision-field />
+  </div>
+
+  {{!-- Detection: which tokens can be perceived. Zero or more. --}}
+  <div class="dense-table-wrap" data-sense-detection>
+    <table class="dense-table">
+      <caption class="eyebrow-label">{{localize "DOS100.sense.detection"}}</caption>
+      <thead>
+        <tr>
+          <th scope="col">{{localize "DOS100.sense.detectionMode.label"}}</th>
+          <th scope="col">{{localize "DOS100.sense.obstruction.label"}}</th>
+          <th scope="col">{{localize "DOS100.sense.resolution.label"}}</th>
+          <th scope="col" class="dense-table-flexible">{{localize "DOS100.sense.range"}}</th>
+          <th scope="col">
+            <button type="button" class="icon-button" data-action="addDetection" aria-label="{{localize "DOS100.sense.addDetection"}}"><i class="fa-solid fa-plus" inert></i></button>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {{#each detection}}
+          <tr data-detection-id="{{this.id}}">
+            <td>
+              <select name="detection.{{this.id}}.mode" aria-label="{{localize "DOS100.sense.detectionMode.label"}}">
+                {{#each this.modes}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}
+              </select>
+            </td>
+            <td>
+              <select name="detection.{{this.id}}.obstruction" aria-label="{{localize "DOS100.sense.obstruction.label"}}">
+                {{#each this.obstructions}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}
+              </select>
+            </td>
+            <td>
+              <select name="detection.{{this.id}}.resolution" aria-label="{{localize "DOS100.sense.resolution.label"}}">
+                {{#each this.resolutions}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}
+              </select>
+            </td>
+            <td class="dense-table-flexible">
+              <input type="text" name="detection.{{this.id}}.range" value="{{this.rangeText}}" placeholder="{{localize "DOS100.sense.unlimited"}}" aria-label="{{localize "DOS100.sense.range"}}" />
+            </td>
+            <td>
+              <button type="button" class="icon-button" data-action="removeDetection" data-detection-id="{{this.id}}" aria-label="{{localize "DOS100.sense.removeDetection"}}"><i class="fa-solid fa-trash" inert></i></button>
+            </td>
+          </tr>
+        {{else}}
+          <tr><td colspan="5" class="dense-table-empty-state">{{localize "DOS100.sense.noDetection"}}</td></tr>
+        {{/each}}
+      </tbody>
+    </table>
+  </div>
+  <p class="dos100-hint">{{localize "DOS100.sense.rangeHint"}}</p>
+  <p class="dos100-hint" data-detection-automation>{{localize "DOS100.sense.automationHint"}}</p>
+
+  {{!-- The Sense's own Changes, in effect only while the Sense is. --}}
+  <div class="dense-table-wrap" data-sense-changes>
+    <table class="dense-table">
+      <caption class="eyebrow-label">{{localize "DOS100.sense.changes"}}</caption>
+      <thead>
+        <tr>
+          <th scope="col">{{localize "DOS100.sense.changeTarget"}}</th>
+          <th scope="col" class="dense-table-flexible">{{localize "DOS100.sense.changeValue"}}</th>
+          <th scope="col">
+            <button type="button" class="icon-button" data-action="addSenseChange" data-kind="computed" aria-label="{{localize "DOS100.item.changeEditor.title.addChange"}}"><i class="fa-solid fa-plus" inert></i></button>
+            <button type="button" class="icon-button" data-action="addSenseChange" data-kind="conditional" aria-label="{{localize "DOS100.item.changeEditor.title.addConditional"}}"><i class="fa-solid fa-note-sticky" inert></i></button>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {{#each computed}}
+          {{> "systems/100dos/templates/items/dialogs/sense-change-row.hbs"}}
+        {{/each}}
+        {{#each conditional}}
+          {{> "systems/100dos/templates/items/dialogs/sense-change-row.hbs"}}
+        {{/each}}
+        {{#unless (or computed.length conditional.length)}}
+          <tr><td colspan="3" class="dense-table-empty-state">{{localize "DOS100.sense.noChanges"}}</td></tr>
+        {{/unless}}
+      </tbody>
+    </table>
+  </div>
+
+  <footer>
+    <button type="button" data-action="saveAndClose">{{localize "DOS100.foundation.save"}}</button>
+    <button type="button" data-action="cancelDialog">{{localize "DOS100.foundation.cancel"}}</button>
+  </footer>
+</form>

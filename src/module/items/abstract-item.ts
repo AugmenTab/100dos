@@ -3,6 +3,8 @@ import { type Actions, type OrdinaryActionsPoolUses, type QuantityActionsPoolUse
 import { type GrantData, grantsField } from "./grants.js";
 import { type Identifier } from "../identifier.js";
 import { type EnergyShieldGrant, energyShieldGrantField } from "../energy-shield.js";
+import { type Sense, sensesField } from "../sense.js";
+import { type Defense, defensesField } from "../defense.js";
 
 export type { Identifier };
 export type Tag = string;
@@ -21,6 +23,10 @@ export type BaseItemData = {
   changes: Changes;
   grants: GrantData[];
   energyShield: EnergyShieldGrant | null;
+  // The Senses it grants (see sense.ts), contributing like its Changes.
+  senses: Sense[];
+  // The Defenses it grants (see defense.ts), contributing likewise.
+  defenses: Defense[];
 };
 
 // BaseItemData plus Actions. Not exclusive to abstract Items: Weapons carry
@@ -39,6 +45,8 @@ export function baseItemFields() {
     changes: changesField(),
     grants: grantsField(),
     energyShield: energyShieldGrantField(),
+    senses: sensesField(),
+    defenses: defensesField(),
   };
 }
 

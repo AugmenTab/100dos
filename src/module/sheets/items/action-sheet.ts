@@ -7,8 +7,16 @@ import { OverrideEditorDialog } from "./override-editor-dialog.js";
 import { DamageTypeDialog } from "./damage-type-dialog.js";
 import { OpposedTestDialog } from "./opposed-test-dialog.js";
 import { SpecialRulesDialog, specialRulesUpdate } from "./special-rules-dialog.js";
+import { attackIdentity } from "../../attack-identity.js";
+import { type IdentityEditor, bindIdentityEditors, editedIdentities, identityEditor } from "../identity-editor.js";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
+
+// An attack's own identity sets (ActionAttack.materials / .properties).
+const ATTACK_IDENTITY_FIELDS = [
+  { field: "materials", label: "DOS100.identity.materials" },
+  { field: "properties", label: "DOS100.identity.attackProperties" },
+] as const;
 
 export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications.api.ApplicationV2) {
   #item: Dos100Item;
@@ -40,6 +48,10 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       addOutcome: ActionSheet.prototype._onAddOutcome,
       editOutcome: ActionSheet.prototype._onEditOutcome,
       deleteOutcome: ActionSheet.prototype._onDeleteOutcome,
+      addIdentity: ActionSheet.prototype._onEditAttackIdentities,
+      removeIdentity: ActionSheet.prototype._onEditAttackIdentities,
+      ownIdentities: ActionSheet.prototype._onEditAttackIdentities,
+      inheritIdentities: ActionSheet.prototype._onEditAttackIdentities,
     },
   };
 
@@ -197,11 +209,76 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       opposedTestRows,
       targetFailureEffect,
       canCreateEffect,
+      identityEditors: this.#identityEditors(action),
     };
+  }
+
+  // The attack's own Materials and Attack Properties, or what it inherits
+  // (attack-identity.ts) until it authors them.
+  #identityEditors(action: ActionData): IdentityEditor[] {
+    const localize = (key: string) => game.i18n.localize(key);
+    const weapon = this.#item.type === "weapon" ? (this.#item.system as { materials: string[]; attackProperties: string[]; ammunition: { type: string } }) : null;
+    const inheritedFrom = attackIdentity({
+      action: { type: action.type },
+      weapon: weapon ? { materials: weapon.materials, attackProperties: weapon.attackProperties, feedsAmmunition: weapon.ammunition.type !== "none" } : null,
+      fired: null,
+    });
+    const firesRounds = weapon !== null && action.type === "rangedAttack" && weapon.ammunition.type !== "none";
+    const inheritedText = (values: string[]) =>
+      firesRounds ? localize("DOS100.identity.fromAmmunition")
+      : values.length > 0 ? game.i18n.format("DOS100.identity.inherited", { values: values.join(", ") })
+      : localize("DOS100.identity.noneInherited");
+    return ATTACK_IDENTITY_FIELDS.map(({ field, label }) => {
+      const own = action.attack?.[field];
+      return identityEditor(field, localize(label), own ?? [], {
+        inheritable: true,
+        own: own != null,
+        inheritedText: inheritedText(field === "materials" ? inheritedFrom.materials : inheritedFrom.properties),
+      });
+    });
+  }
+
+  // Adds or removes one of the attack's own identities, starts authoring
+  // them (from none), or returns to inheriting.
+  protected async _onEditAttackIdentities(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const field = target.dataset.identityField as (typeof ATTACK_IDENTITY_FIELDS)[number]["field"] | undefined;
+    if (!field || !ATTACK_IDENTITY_FIELDS.some((f) => f.field === field)) return;
+    const path = `system.actions.items.${this.#actionId}.attack.${field}`;
+    let next: string[] | null;
+    switch (target.dataset.action) {
+      case "ownIdentities":
+        next = [];
+        break;
+      case "inheritIdentities":
+        next = null;
+        break;
+      default: {
+        next = editedIdentities(this.element, target, this.#action.attack?.[field] ?? []);
+        if (next === null) return;
+      }
+    }
+    // An Action never given an attack gets a whole one, as the sheet shows
+    // it, rather than an attack of this one field.
+    const action = this.#action;
+    const update = action.attack
+      ? { [path]: next }
+      : {
+          [`system.actions.items.${this.#actionId}.attack`]: {
+            name: "",
+            held: "default",
+            characteristic: ATTACK_CHARACTERISTIC_DEFAULTS[action.type] ?? "wfm",
+            bonus: "",
+            critical: { success: 1, failure: 100 },
+            [field]: next,
+          },
+        };
+    await this.#item.update(update, { render: false });
+    await this.render();
   }
 
   override _onRender(context: Record<string, unknown>, options: Record<string, unknown>): void {
     super._onRender(context, options);
+    bindIdentityEditors(this.element);
 
     const savedScrollTop = this.#tabPanelsScrollTop;
     requestAnimationFrame(() => {

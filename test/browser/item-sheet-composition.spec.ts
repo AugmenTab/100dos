@@ -111,6 +111,13 @@ test("a Race's required Base Characteristics read as required until set, and can
   await expect(details.locator('[data-base-characteristic="crg"]')).toHaveText("45");
   await expect(details.locator('button[data-action="editBaseCharacteristics"]')).toHaveAttribute("aria-label", "Edit Base Characteristics");
   await expect(details.locator('button[data-action="deleteBaseCharacteristics"]')).toHaveCount(0);
+
+  // An intentionally absent Characteristic reads as a dash named "Absent", distinct from 0.
+  details = await renderSheet(page, "race", { system: { baseCharacteristics: { ...LINEUP, ldr: null } } });
+  await expect(details.locator('[data-base-characteristic="ldr"]')).toHaveText("—");
+  await expect(details.locator('[data-base-characteristic="ldr"] span')).toHaveAttribute("aria-label", "Absent");
+  await expect(details.locator('[data-base-characteristic="ldr"]')).toHaveClass(/dos100-absent/);
+  await expect(details.locator('[data-base-characteristic="agi"]')).toHaveText("0");
 });
 
 test("a Soldier Type's Base Characteristics offer Add when absent, and Edit and Delete when set", async ({ page }) => {
@@ -133,7 +140,8 @@ test("Base Mythic Characteristics show absence distinctly from zero, with Add/Ed
 
   details = await renderSheet(page, "soldierType", { system: { baseMythicCharacteristics: { str: 2, tou: null, agi: 0 } } });
   await expect(details.locator('[data-base-mythic-characteristic="str"]')).toHaveText("2");
-  await expect(details.locator('[data-base-mythic-characteristic="tou"]')).toHaveText("Absent");
+  await expect(details.locator('[data-base-mythic-characteristic="tou"]')).toHaveText("—");
+  await expect(details.locator('[data-base-mythic-characteristic="tou"] span')).toHaveAttribute("aria-label", "Absent");
   await expect(details.locator('[data-base-mythic-characteristic="tou"]')).toHaveClass(/dos100-absent/);
   await expect(details.locator('[data-base-mythic-characteristic="agi"]')).toHaveText("0");
   await expect(details.locator('[data-base-mythic-characteristic="agi"]')).not.toHaveClass(/dos100-absent/);

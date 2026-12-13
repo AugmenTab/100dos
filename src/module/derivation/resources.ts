@@ -6,6 +6,7 @@ import { type Statistic, applyChanges, changesFor } from "./changes.js";
 import type { CharacteristicStage } from "./characteristics.js";
 import type { Diagnostics } from "./diagnostics.js";
 import type { DerivationLabels } from "./labels.js";
+import { STARTING_LANGUAGES } from "../languages.js";
 
 // ── Resources and secondary statistics (Mythic CU1) ─────────────────────
 //
@@ -21,6 +22,8 @@ import type { DerivationLabels } from "./labels.js";
 //                `initiative` Changes; the modifier only, never a roll
 //   Perceptive Range  2 × PER metres (pp.8, 26), then `perceptiveRange`
 //   Education limit   2 × INT mod (p.105), then `educationLimit`
+//   Language limit    1 starting Language + INT mod (p.9), then
+//                     `languageLimit`
 //
 // Current Wounds, Fatigue and Luck are authored and never touched here: a
 // maximum that falls doesn't lower them, and nothing heals, spends,
@@ -53,6 +56,8 @@ export type ResourceStage = {
   initiative: Maximum;
   perceptiveRange: Maximum;
   educationLimit: Maximum;
+  // 1 starting Language + INT mod (Mythic CU1 p.9), then `languageLimit`.
+  languageLimit: Maximum;
   tests: {
     // −5 per Fatigue level: applies once to any ordinary Test.
     fatigue: TestModifier;
@@ -62,7 +67,12 @@ export type ResourceStage = {
   };
 };
 
+// The prepared shape of `system.language`: the acquired count and the
+// limit. Over the limit is informative for the GM; nothing is removed.
+export type LanguageCapacity = { value: number; max: number | null; contributions: Contribution[] };
+
 export const RESOURCE_STAGE_TARGETS: readonly string[] = [
+  "languageLimit",
   "wounds",
   "fatigue",
   "luck",
@@ -162,6 +172,10 @@ export function prepareResources(
     ? missing("educationLimit", "int")
     : maximum(apply({ value: 2 * intMod, contributions: [{ label: term("twiceIntellectModifier"), value: 2 * intMod }] }, ["educationLimit"], { minimum: 0 }));
 
+  const languageLimit = intMod === null
+    ? missing("languageLimit", "int")
+    : maximum(apply({ value: STARTING_LANGUAGES + intMod, contributions: [{ label: term("startingLanguage"), value: STARTING_LANGUAGES }, { label: term("intellectModifier"), value: intMod }] }, ["languageLimit"], { minimum: 0 }));
+
   const characteristicTests = Object.fromEntries(
     CHARACTERISTIC_IDS.map((id) => {
       const modifier = apply({ value: 0, contributions: [] }, ["allCharacteristicTests", `${id}Tests`]);
@@ -169,5 +183,5 @@ export function prepareResources(
     }),
   ) as Record<CharacteristicId, TestModifier>;
 
-  return { woundsMax, fatigueMax, luckMax, initiative, perceptiveRange, educationLimit, tests: { fatigue, characteristics: characteristicTests } };
+  return { woundsMax, fatigueMax, luckMax, initiative, perceptiveRange, educationLimit, languageLimit, tests: { fatigue, characteristics: characteristicTests } };
 }

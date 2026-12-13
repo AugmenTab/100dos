@@ -10,6 +10,7 @@ import { type WeaponAmmunition, installedMagazineId, weaponAmmunitionErrors } fr
 import type { AssembledWeight } from "./weight.js";
 import { type ReloadTime, migrateReloadTime, reloadTimeErrors } from "./reload-time.js";
 import { type WeaponRails, type WieldingType } from "./wielding.js";
+import { identitiesField } from "../identity.js";
 
 export type { WeaponRange };
 
@@ -29,6 +30,11 @@ export type WeaponData = ActionItemData & Omit<PhysicalItemData, "weight" | "pri
   range: WeaponRange;
   ammunition: WeaponAmmunition;
   reloadTime: ReloadTime | null;
+  // Attack-relevant substances and properties (attack-identity.ts): what
+  // the Weapon's melee and thrown attacks are made of, not every part of
+  // the object.
+  materials: string[];
+  attackProperties: string[];
 };
 
 function railsField(): foundry.data.fields.SchemaField {
@@ -47,6 +53,8 @@ export class WeaponDataModel extends foundry.abstract.TypeDataModel {
       ...actionItemFields({ weaponRange: true }),
       ...physicalItemFields({ assembled: true }),
       nickname: new StringField({ required: true, initial: "" }),
+      materials: identitiesField(),
+      attackProperties: identitiesField(),
       classification: new ObjectField({
         required: true,
         initial: () => ({ ...DEFAULT_WEAPON_CLASSIFICATION }),

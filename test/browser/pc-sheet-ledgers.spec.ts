@@ -86,7 +86,8 @@ test("the transaction dialog offers the ledger's types, a description, and a who
     ],
     selectedType: "income",
   };
-  await page.setContent(renderPage("actors/dialogs/ledger-transaction.hbs", context));
+  await page.setContent(renderPage("actors/dialogs/ledger-transaction.hbs", context, { wrapperClass: "ability-acquisition-dialog" }));
+  await page.addStyleTag({ content: ".ability-acquisition-dialog { width: 400px; }" });
   await expect(page.locator('select[name="type"] option')).toHaveText(["Income", "Purchase"]);
   await expect(page.locator('select[name="type"]')).toHaveValue("income");
   await expect(page.locator('input[name="description"]')).toHaveValue("");
@@ -96,6 +97,15 @@ test("the transaction dialog offers the ledger's types, a description, and a who
   await expect(page.locator("label")).toHaveText(["Type", "Description", "Value"]);
   await expect(page.locator('button[data-action="record"]')).toHaveText("Record");
   await expect(page.locator('button[data-action="cancelDialog"]')).toHaveText("Cancel");
+
+  // Like every modal: side by side at the bottom right, sized to their labels.
+  const record = (await page.locator('button[data-action="record"]').boundingBox())!;
+  const cancel = (await page.locator('button[data-action="cancelDialog"]').boundingBox())!;
+  const row = (await page.locator(".ability-acquisition-buttons").boundingBox())!;
+  expect(Math.abs(record.y - cancel.y)).toBeLessThan(2);
+  expect(record.x).toBeLessThan(cancel.x);
+  expect(row.x + row.width - (cancel.x + cancel.width)).toBeLessThan(2);
+  expect(record.width + cancel.width).toBeLessThan(row.width / 2);
 });
 
 test("XP and Finances ledgers remain usable, without whole-sheet overflow, at representative sheet widths", async ({ page }) => {

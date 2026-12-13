@@ -119,6 +119,27 @@
     min-width: 3rem;
   }
 
+  /* A small whole number (Basics' Creation allocation) needs only a few
+     digits: a fixed narrow field, for the same reason as the floor above. */
+  input[type="number"]:not(:disabled) {
+    width: 3.5rem;
+    min-width: 3.5rem;
+    text-align: center;
+  }
+
+  /* A select, for the same reason: core's percentage width collapses it
+     to its arrow in a shrink-to-content column (a Defense criterion's
+     Rule and Kind, a Sense's detection mode), or truncates its selected
+     text (a Skill's "Trained"). Outside the flexible column it takes its
+     own widest option's width; the floor keeps a short one usable. */
+  select {
+    min-width: 5.5rem;
+  }
+
+  td:not(.dense-table-flexible) > select {
+    width: auto;
+  }
+
   /* A name cell's image and text. The flex layout lives on an inner
      wrapper, not the <td> itself: an explicit display on a table cell
      stops it generating a table-cell box, so its vertical-align would no

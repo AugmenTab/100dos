@@ -88,12 +88,21 @@ export const DIAGNOSTIC_LABEL_PREFIX = "DOS100.derivation.diagnostics.";
 const CHARACTERISTIC_INPUT = new Set(CHARACTERISTIC_IDS as readonly string[]);
 const CHARACTERISTIC_REFERENCE = new RegExp(`^@(${CHARACTERISTIC_IDS.join("|")})\\.(base|value|mod)$`);
 
-export function withoutRepeatedCauses(diagnostics: Diagnostics): Diagnostics {
+//
+// A Characteristic a complete profile intentionally leaves absent isn't a
+// problem at all: what depends on it (a creature without Intellect has no
+// Education limit) is simply unavailable, so those dependents are dropped
+// for the absent Characteristics named in `absent`, with or without a root.
+export function withoutRepeatedCauses(diagnostics: Diagnostics, absent: readonly string[] = []): Diagnostics {
   const rootMissing = diagnostics.some((d) => d.code === "missingBaseCharacteristics" || d.code === "noComposition");
-  if (!rootMissing) return diagnostics;
-  return diagnostics.filter(
-    (d) =>
-      !(d.code === "unavailableInput" && d.detail !== undefined && CHARACTERISTIC_INPUT.has(d.detail)) &&
-      !(d.code === "formulaUnavailableReference" && d.detail !== undefined && CHARACTERISTIC_REFERENCE.test(d.detail)),
-  );
+  const silenced = new Set(rootMissing ? CHARACTERISTIC_INPUT : absent);
+  if (silenced.size === 0) return diagnostics;
+  return diagnostics.filter((d) => {
+    if (d.code === "unavailableInput" && d.detail !== undefined && silenced.has(d.detail)) return false;
+    if (d.code === "formulaUnavailableReference" && d.detail !== undefined) {
+      const match = CHARACTERISTIC_REFERENCE.exec(d.detail);
+      if (match && silenced.has(match[1]!)) return false;
+    }
+    return true;
+  });
 }

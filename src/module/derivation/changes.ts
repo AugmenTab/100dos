@@ -71,6 +71,13 @@ function formulaDetail(error: FormulaError): string | undefined {
   }
 }
 
+// The diagnostic for a formula that failed outside a Change (a Sense's
+// range, say): the same code and detail a Change's failure would carry.
+export function formulaFailure(error: FormulaError): { code: DiagnosticCode; detail?: string } {
+  const detail = formulaDetail(error);
+  return detail === undefined ? { code: FORMULA_DIAGNOSTICS[error.kind] } : { code: FORMULA_DIAGNOSTICS[error.kind], detail };
+}
+
 const byOwnerThenChange = (a: CollectedChange, b: CollectedChange) =>
   a.itemId < b.itemId ? -1 : a.itemId > b.itemId ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 

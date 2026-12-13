@@ -195,7 +195,7 @@ old Race's racial Traits without removing them.
 |---|---|---|---|
 | `advances` (count 0–5 per Characteristic) | yes | yes | yes |
 | `xpCost` | — | yes | yes |
-| `baseCharacteristics` (all ten, explicit) | — | required | nullable |
+| `baseCharacteristics` (ten explicit values, each nullable) | — | required | nullable |
 | `baseMythicCharacteristics` (each nullable) | — | nullable | nullable |
 | `baseSize` | — | required | nullable |
 | `bodyLocations` (keyed `BodyLocation`s) | — | required | nullable |
@@ -208,9 +208,12 @@ Resistance composes `BodyLocation` with its per-Actor state (`destroyed`,
 
 **Absence is never zero.** A zero Characteristic is real (usually an injured
 character), so `baseCharacteristics` is null until it is first authored, even
-on a Race. The sheet won't save a partial lineup, and a Race's lineup can be
-edited but never cleared. A Mythic value of `null` means the character
-doesn't have it, which is different from `0`.
+on a Race. Once authored it holds all ten keys, each a number or `null`: a
+null value is an intentional absence (a species without Leadership), a
+null lineup is an incomplete profile. The editor pairs each value with a
+Present control (the same rows as the Mythic editor), and a Race's lineup
+can be edited but never cleared. A Mythic value of `null` means the
+character doesn't have it, which is different from `0`.
 
 **Selection is activation.** An Actor may own any number of each type. At
 most one Race and at most one Soldier Type are active, independently of each
@@ -227,12 +230,16 @@ Cancel), records to the XP ledger from the Item's `xpCost`, and creates the
 Item active. Switching between owned Items is never an acquisition and never
 charges XP.
 
-**Future derivation contract** (not implemented). Foundational properties
-resolve from the active Race first and fall back to the active Soldier Type.
-Base Characteristics and Body Locations resolve as whole structures; Mythic
-Characteristics resolve one value at a time, respecting null. Advances,
-Changes and child Traits come from every active Race, Soldier Type and
-Template. The Characteristic increase from Advances is
+**Derivation contract** (implemented in Phase 15; see "Actor derivation",
+"Composition"). A selected Race decides Characteristic availability: its
+ordinary lineup and its Mythic profile are authoritative, with no per-axis
+fallback to the Soldier Type, so a Characteristic the Race leaves absent
+stays absent, and a selected Race without a lineup is incomplete rather
+than a cue to use the Soldier Type's. With no Race selected, the Soldier
+Type supplies both. Size and Body Locations resolve whole, the Race's
+when it supplies one, otherwise the Soldier Type's. Advances, Changes and
+child Traits come from every active Race, Soldier Type and Template. The
+Characteristic increase from Advances is
 `5 * clamp(0, 5, sum of every source's count)`, without mutating the
 sources. An Actor with no resolved Base Characteristics, Size or anatomy is
 incomplete but may exist and be edited.
@@ -825,6 +832,10 @@ prepared shape sheets read.
 10. *Attacks*: the static part of each Attack Test.
 11. *Energy Shields*: each eligible source's role and figures, and the
     Overshield and available totals (see "Energy Shields").
+12. *Senses*: each contributing Sense's effective state and resolved
+    ranges (see "Senses").
+13. *Defenses*: contributing Items' Defenses with provenance, grouped by
+    stacking identity (see "Open identities and Defenses").
 
 **Collection.** `collectActorItems` walks the Item collection once
 (an instrumentation test counts it), then resolves relationships from what
@@ -847,7 +858,11 @@ it recorded. Its result (`ActorCollection`):
   its owning Item id and source label, ordered by Item id then Change id,
   so iteration order never matters;
 - `energyShields`: the Energy Shield grants of contributing Items, by
-  Item id.
+  Item id;
+- `senses` and `defenses`: the Senses and Defenses of contributing Items,
+  each with its owning Item id and source label. A selectable Sense is
+  effective only while it is the Actor's selection; an effective Sense's
+  own Changes and Conditional Notes join the indexes above.
 
 Contribution rules:
 - An abstract Item contributes when its own `active` is true; a Race or
@@ -927,15 +942,17 @@ keys, in key order, once per owning Item and Change (two Items with the
 same text are two notes). A future Test keeps its notes as an immutable
 snapshot on its chat message.
 
-**Composition** (`derivation/composition.ts`). Base Characteristics, Size
-and Body Locations resolve whole: from the selected Race if it supplies
-them, otherwise from the selected Soldier Type. Two anatomies are never
-merged, and an empty Race anatomy counts as absent. Each Mythic
-Characteristic resolves separately, Race first; zero is a value and null
-is absence. Advances come from the selected Race, the selected Soldier
-Type and every active Template, whichever of them supplies the base. A
-property no Item supplies is null and diagnosed. It is never a profile of
-zeroes or an assumed humanoid.
+**Composition** (`derivation/composition.ts`). With a Race selected, its
+ordinary lineup and Mythic profile are the character's, whole: nothing
+falls back to the Soldier Type, per Characteristic or per Mythic axis.
+With no Race, the Soldier Type supplies both. Size and Body Locations
+resolve whole: from the selected Race if it supplies them, otherwise from
+the selected Soldier Type. Two anatomies are never merged, and an empty
+Race anatomy counts as absent. Zero is a value and null is absence, for
+ordinary and Mythic values alike. Advances come from the selected Race,
+the selected Soldier Type and every active Template, whichever of them
+supplies the base. A property no Item supplies is null and diagnosed. It
+is never a profile of zeroes or an assumed humanoid.
 
 **Body Location identity.** The anatomy in play is identified by its
 source Item's id together with each location's author-entered identifier.
@@ -964,11 +981,25 @@ is altered. `advancement` is the applied count (what the Dashboard's five
 pips show, not only purchases), and `advancementContributions` explains it
 in Advancements: one entry per Race, Soldier Type and Template source,
 labelled by kind ("Race: Human"), then the purchases, then any cap
-adjustment. It sums to `advancement`. `advancesAtCap` tells a future purchase control that a further
-advance would be wasted. There is no upper bound on a value. With no Base
-Characteristics, `value` and `mod` are null (the Dashboard shows a dash),
-not zero. Mythic values are prepared separately and never folded into
-ordinary modifiers.
+adjustment. It sums to `advancement`. `advancesAtCap` tells the purchase
+control that a further advance would be wasted. There is no upper bound on
+a value. With no Base Characteristics, `value` and `mod` are null (the
+Dashboard shows a dash), not zero. A Characteristic a complete lineup
+leaves absent has no value or modifier either: its stored creation,
+advances and temp are kept and apply again if it returns, an ordinary
+Change never establishes it, and its dependents read as unavailable
+without a diagnostic (the absence is intended, not an authoring problem).
+Mythic values are prepared separately and never folded into ordinary
+modifiers.
+
+**Mythic Characteristics** resolve before any ordinary Characteristic
+Change: the composition's value (or absent), plus the character's own
+advancements (`system.mythicAdvances`, 0–2 each, applying only while the
+Mythic exists), then `mythicStr`, `mythicTou` and `mythicAgi` Changes,
+floored at 0. A present Mythic reduced to zero stays present. An absent
+one is established only when its Changes alone come to a positive amount;
+advancements never establish one, nor does a Change that fails or nets to
+nothing. Their formulas see every `@<id>.base`.
 
 **Size and reach.** Size starts from the composition. `size` Changes are
 add-only category steps, clamped to the scale (Mini to Vast); a `set` is
@@ -989,6 +1020,7 @@ a restricted recursive-descent parser, not a roll engine, `eval` or
 A reference is one of `@<id>.base`, `@<id>.value` or `@<id>.mod` for each
 of the ten Characteristics, or `@mythic.str|tou|agi`. Each stage exposes
 only values resolved before it:
+- Mythic Changes see every `.base`.
 - Characteristic Changes see every `.base` (base + creation + advances)
   and the Mythic values.
 - Modifier Changes also see every `.value`.
@@ -1479,6 +1511,227 @@ independently. Damage consumes Overshield before primary Integrity; the
 order among Overshields, Pierce and special damage are for Combat's
 design. The future Combat tab shows every source in full and reuses the
 refresh. No time processing exists yet.
+
+---
+
+## Basics, XP operations and Languages
+
+**Basics** (Record → Basics, `basics.hbs`, `basics-context.ts`) is the
+PC's foundational record, top to bottom:
+- one Characteristics table: a row for each Characteristic the character
+  has (zero included, absent omitted), Mythic rows after the ordinary
+  ones, with Base, the stored Creation input, Advancements pips with
+  purchase and refund controls, Total and Mod, and the allocated Creation
+  total (no budget is enforced);
+- Race and Soldier Type tables sharing the Dashboard's selection (owning
+  several, choosing one or none);
+- read-only Size;
+- Wound and Luck upgrade pips, and Burnt Luck;
+- Languages, Senses and Defenses as pill sections.
+Nothing on the page writes a value preparation derives.
+
+**XP operations** (`xp-operations.ts`, pure; `xp-operation-commit.ts`). A
+purchase or refund changes exactly one authored record (an ordinary or
+Mythic advancement count, a Wound or Luck upgrade count, a Language) and
+appends its ledger entry, in one Actor update, which Foundry applies
+whole or not at all. The dialog shows the default amount, editable; on
+confirmation the requesting client builds a plan from the Actor as the
+dialog found it: the record, the entry, and expectations about the stored
+count, availability, the applied advancement the tier came from, and a
+Language's identity. It runs on the inventory executor's authority and
+per-Actor queue (see "Energy Shields", "Writes go through the inventory
+executor's authority"): the executor checks the expectations against the
+Actor as stored and prepared now, refuses a stale plan, and appends the
+entry to the ledger as it then is, so entries recorded meanwhile are
+kept. Only XP-operation records may be written by a plan. Counts never
+come from the ledger, and a refund never parses an entry's description.
+
+Every first-party XP ledger append takes the same path: a manual entry, a
+Skill or Education training paid for, an Ability acquired with XP, an
+Education acquired or deleted with a refund (`xpLedgerPlan`, submitted by
+`recordXp`). Each is a plan of one entry and at most one record (a
+training, an Education whose absence or training it expects), so two
+clients' appends never overwrite each other's ledger. The executor
+validates each record path against what it may hold; anything else is
+refused.
+
+Default amounts (Mythic CU1): ordinary Characteristic tiers 200, 400,
+800, 1,200 and 1,600 XP, the tier following the applied count, granted
+advancements included (p. 51); Mythic 400 and 800 (p. 70, generalized);
+Wounds 500 to 3,000; Luck 1,500 per point, up to seven (p. 51); a
+Language 150 (p. 9). A refund defaults to the tier it removes, a
+Language's to what was paid for it.
+
+**Languages** (`languages.ts`) are Actor records, not Items: a stable
+key, an unrestricted name, and `xpCost`, what was actually paid (0 for a
+starting Language). Names compare normalized (case, spacing, Unicode), so
+"Trade  cant" and "trade cant" are one Language; display keeps the
+authored text. The limit is 1 + the Intellect modifier + `languageLimit`
+Changes, shown as count / limit; a count over the limit is marked on that
+header, never prevented. Adding and removing go through XP operations.
+
+---
+
+## Senses
+
+**Senses are Item-granted and open-ended** (`sense.ts`). Every Item type
+with `BaseItemData` carries `senses`: each a name and description
+(unrestricted: Keen Smell, Motion Tracker), a passive or selectable
+activation, optional environmental vision (Darkvision, Light
+Amplification) with a range, any number of detection behaviours
+(creatures, tremor, invisible creatures; whether walls block it; how much
+it reveals; a range), and its own Computed Changes and Conditional Notes.
+A Sense with none of these is a valid descriptive capability. A range is
+a formula over the prepared statistics in metres, or blank for no
+additional distance limit. Senses are authored in the Sense Builder from
+an Item's Details tab; on an Actor a Sense is identified by its owned
+Item id and its own id.
+
+**Activation.** A passive Sense is in effect while its Item contributes.
+A selectable one is in effect only while it is the Actor's sensory mode
+(`system.senses.selected`, at most one; none is ordinary vision), chosen
+on Basics. Selecting never equips or activates the Item. Only an
+effective Sense's Changes and Notes apply.
+
+**Preparation** (stage 12, `derivation/senses.ts`) evaluates ranges
+against the finished Characteristic scope plus `@perceptiveRange`, the
+resolved Perceptive Range (Resources run first and never read a Sense, so
+there is no cycle; it is a value, not a sight cap). A range that fails,
+or reads an unavailable input, is reported and disables that behaviour:
+unavailable never means unlimited.
+
+**Selection** (`sense-selection.ts`). Choosing a sensory mode, and
+clearing a lost one, are plans on the inventory executor's authority and
+per-Actor queue (`dos100.commitSenseSelection`). Each selection stores a
+fresh `choice` id, and a plan names the selection it expects: the
+executor applies it only if the stored selection is still that exact
+choice, and refuses selecting a Sense that isn't available. Preparation
+treats a selection whose Sense is no longer available as none and never
+writes. When an Item operation on the Actor ends (the Energy Shield
+operation boundary), the client that ran it submits a compare-and-clear of
+the selection it found lost, and the Item write doesn't resolve until that
+has landed: an awaited deactivate-then-reactivate never brings the old
+selection back. Inside the executor's own queue (an inventory commit) the
+clear runs in place rather than queue behind itself. Another client's
+newer choice is a different choice id, so a stale clear never removes it.
+
+**Canvas** (`sense-canvas.ts`, `documents/token.ts`). A `TokenDocument`
+subclass applies the effective Senses to the token's prepared (never
+stored) sight and detection modes, verified against Foundry 14's source:
+
+| Sense | Foundry |
+|---|---|
+| Darkvision, Light Amplification | `sight.visionMode`, range as `sight.range` |
+| creatures, walls block | `seeAll` |
+| creatures, through walls | `senseAll` |
+| invisible creatures, walls block | `seeInvisibility` |
+| invisible creatures, through walls | `senseInvisibility` |
+| tremor, through walls | `feelTremor` |
+
+With several vision Senses in effect the selected one wins over passive
+ones. Detection modes combine, each at the longest range offered; a mode
+the token already has keeps its settings and takes the longer range. A
+blank range is unlimited. A mode disabled on the token itself stays
+disabled: the GM's choice on the token wins. Placed tokens in every Scene
+(`getDependentTokens`, which needs no canvas) refresh when the Actor or
+its Items change. Ordinary vision is never capped: Perceptive Range is a
+Test threshold, not a visibility limit.
+
+**Resolution.** A Foundry detection mode shows the whole token,
+appearance included, so only behaviours that reveal Full detail are
+applied; Presence, Position (a motion tracker's blip shows where, not
+who) and Silhouette would reveal more than the Sense grants, and stay
+descriptive.
+The Builder says so, and Basics marks such a behaviour "Not automated on
+the canvas". A new behaviour defaults to Full detail.
+
+**Limits.** Tremor that respects walls has no Foundry mode and stays
+descriptive. Scene distance units are assumed to be metres. A write that
+bypasses the system's Item operations (a raw database edit) leaves a
+stale selection stored, read as none, until the next operation.
+
+---
+
+## Open identities and Defenses
+
+**Open identities** (`identity.ts`). Materials, Attack Properties,
+condition identities and Defense stacking identities are unrestricted
+authored names, compared by one normalization: Unicode NFKC, camelCase
+split, separators and spacing collapsed, case ignored. So "Cold Iron",
+"cold-iron" and "coldIron" are one identity, and a Status id
+("bleedingOut") is the identity "Bleeding Out". Collections are sets:
+order and repeats never matter. Display keeps the authored text. Sheets
+edit them with one pill editor (`identity-editor.hbs`), outside the form
+data.
+
+**Where they are authored.** Weapons and Ammunition carry `materials` and
+`attackProperties`; an Action's attack may carry its own (`materials`,
+`properties`; null inherits, an empty list is "none of its own"). Effects
+carry `conditions`, suggested from the Statuses.
+
+**An attack's identity** (`attack-identity.ts`, a contract for Combat).
+Melee and thrown attacks take the Weapon's; ranged attacks take the fired
+round's when the Weapon feeds ammunition; otherwise no Materials (the
+Weapon's body is not what hits) but the Weapon's Attack Properties (a
+Magical beam weapon's shot is magical). Natural and other attacks take only
+their own. An Action's own set replaces each
+inherited set separately. The result names its sources.
+
+**Ammunition equivalence.** Snapshots carry Materials, Attack Properties,
+Senses and Defenses through loading and unloading. Equivalence compares
+the identity sets and Defense criteria as sets, and strips a Sense
+Change's per-copy id and provenance; a snapshot stored before these fields
+is equivalent to ammunition without them. So same-named rounds of
+different Materials never merge, and set-equal ones do.
+
+**Defenses** (`defense.ts`). Every Item type with `BaseItemData` carries
+`defenses`, each:
+- a `classification` (Resistance, Immunity, Vulnerability), which says how
+  it reads, not what it computes;
+- a `target`, which decides everything else:
+
+  | Target | Domain | Operations |
+  |---|---|---|
+  | `damage`, `specialDamage` | attack | numeric (with a before/after-DR stage), prevent |
+  | `pierce` | attack | numeric |
+  | `specialRule` (names `rule`) | attack | suppress; numeric only for a rule with a numerical parameter (Flame X, not Headshot) |
+  | `specialDamageEffects` | attack | prevent |
+  | `conditionApplication` | condition | prevent |
+  | `conditionTest`, `conditionDuration`, `conditionSeverity`, `conditionPenalties`, `conditionResources` | condition | numeric |
+  | `environmentalExposure` (names `exposure`) | environment | numeric |
+  | `descriptive` | none | none |
+
+- an `operation`: numeric (`scale`, `add` or `set`, an operand kept as
+  written, dice included, never rolled in advance), `prevent` or
+  `suppress`;
+- a `match` of `all`, `any` and `exclude` criteria (Material, Attack
+  Property, damage type, Special Rule, Action type, condition), each of a
+  kind the target's domain can describe;
+- an optional `stacking` identity.
+
+`defenseErrors` refuses an invalid combination; the Defense Builder
+reshapes its draft when the target, Special Rule, operation or criterion
+changes (`shapeDefense`) rather than keep one. Its criterion rows keep a
+stable key for the dialog's life, so moving a row between lists and
+removing another before a re-render removes the row clicked. Matching is
+tri-state: a criterion the event doesn't describe makes the Defense
+undetermined, never a silent match or miss. A named target is part of the
+match: a `specialRule` Defense answers only an attack with its rule, an
+`environmentalExposure` one only its exposure (compared as an open
+identity), undetermined when the event doesn't say.
+
+**Preparation** (stage 13, `derivation/defenses.ts`) gathers contributing
+Items' Defenses with provenance, one per stacking identity with every
+member kept whole (each member's own definition, for Combat to choose
+from), so a Defense withdraws when its Item stops contributing and
+nothing is written. Basics shows them in sections (Damage, Special Rule
+and Condition Resistances, Immunities, Vulnerabilities, then Other), each
+pill explained. A group whose members show identically (name,
+description and mechanics) reads as one rule with every source; one whose
+members differ in any of them shows each version whole (its own name and
+text, for a descriptive rule the rule itself) with its sources, says they
+don't add up, and drops the strength from its pill.
+Applying them is Combat's: nothing executes yet.
 
 ---
 

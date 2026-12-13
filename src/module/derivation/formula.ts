@@ -45,11 +45,14 @@ const CHARACTERISTIC_REFERENCE_IDS = ["str", "tou", "agi", "wfr", "wfm", "int", 
 // `@<id>.base` is a Characteristic's resolved base (composition, creation
 // allocation and Advances, before Changes); `@<id>.value` and `@<id>.mod`
 // are its final value and modifier; `@mythic.<id>` a Mythic value.
+// `@perceptiveRange` is the resolved Perceptive Range in metres, exposed
+// only to the Senses stage, which runs after Resources.
 export const KNOWN_REFERENCES: ReadonlySet<string> = new Set([
   ...CHARACTERISTIC_REFERENCE_IDS.flatMap((id) => [`${id}.base`, `${id}.value`, `${id}.mod`]),
   "mythic.str",
   "mythic.tou",
   "mythic.agi",
+  "perceptiveRange",
 ]);
 
 type Token =

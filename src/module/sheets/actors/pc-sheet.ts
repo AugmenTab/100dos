@@ -23,7 +23,15 @@ import {
 } from "../../skill.js";
 import { type SkillData } from "../../items/skill.js";
 import { type EducationData } from "../../items/education.js";
-import { type CharacteristicId } from "../../characteristic.js";
+import { CHARACTERISTIC_IDS, type CharacteristicId } from "../../characteristic.js";
+import { MYTHIC_CHARACTERISTIC_IDS, type MythicCharacteristicId } from "../../base-mythic-characteristics.js";
+import { STANDARD_LANGUAGE_COST } from "../../languages.js";
+import { recordXp, runXpOperation } from "./xp-operation-flow.js";
+import { basicsContext, basicsDefenses, basicsSenses } from "./basics-context.js";
+
+// game.i18n.format, or localize when there's nothing to fill in.
+const i18nFormat = (key: string, data?: Record<string, unknown>): string => (data ? game.i18n.format(key, data as Record<string, string>) : game.i18n.localize(key));
+import { selectSense } from "../../sense-selection.js";
 import { identifierProblemMessage } from "../../identifier.js";
 import {
   type ActorEducation,
@@ -189,8 +197,36 @@ export class PcActorSheet extends Dos100ActorSheet {
       addLedgerTransaction: PcActorSheet.prototype.onAddLedgerTransaction,
       refreshEnergyShields: PcActorSheet.prototype.onRefreshEnergyShields,
       manageEnergyShields: PcActorSheet.prototype.onManageEnergyShields,
+      xpOperation: PcActorSheet.prototype.onXpOperation,
+      acquireLanguage: PcActorSheet.prototype.onAcquireLanguage,
+      removeLanguage: PcActorSheet.prototype.onRemoveLanguage,
     },
   };
+
+  // An advancement or upgrade purchase or refund from Basics (see
+  // xp-operation-flow.ts): the count and its ledger entry in one update.
+  private async onXpOperation(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const { xpKind: kind, xpId: id, xpDirection: direction } = target.dataset;
+    if (direction !== "purchase" && direction !== "refund") return;
+    if (kind === "characteristic" && CHARACTERISTIC_IDS.includes(id as CharacteristicId)) {
+      await runXpOperation(this.actor, { kind, id: id as CharacteristicId, direction });
+    } else if (kind === "mythic" && MYTHIC_CHARACTERISTIC_IDS.includes(id as MythicCharacteristicId)) {
+      await runXpOperation(this.actor, { kind, id: id as MythicCharacteristicId, direction });
+    } else if (kind === "wounds" || kind === "luck") {
+      await runXpOperation(this.actor, { kind, direction });
+    }
+  }
+
+  // A new Language under a fresh stable key; its name and the amount paid
+  // are asked in the dialog.
+  private async onAcquireLanguage(_event: PointerEvent, _target: HTMLElement): Promise<void> {
+    await runXpOperation(this.actor, { kind: "language", direction: "purchase", key: foundry.utils.randomID(), language: { name: "", xpCost: STANDARD_LANGUAGE_COST } });
+  }
+
+  private async onRemoveLanguage(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const key = target.dataset.languageKey;
+    if (key) await runXpOperation(this.actor, { kind: "language", direction: "refund", key });
+  }
 
   // The manual Energy Shield refresh: one Actor update; nothing else.
   private async onRefreshEnergyShields(_event: PointerEvent, _target: HTMLElement): Promise<void> {
@@ -314,6 +350,12 @@ export class PcActorSheet extends Dos100ActorSheet {
       hasMythicCharacteristics: this.hasMythicCharacteristics(),
       // Null while nothing protects the Actor (the table isn't shown).
       energyShields: shieldDashboard(derivation.energyShields),
+      basics: basicsContext(this.system, {
+        races: this.ownedComposition(items, "race"),
+        soldierTypes: this.ownedComposition(items, "soldierType"),
+      }),
+      basicsSenses: basicsSenses(derivation.senses, derivation.collection.selectedSense, i18nFormat),
+      basicsDefenses: basicsDefenses(derivation.defenses, i18nFormat),
       xpLedger: this.xpLedger(),
       financesLedger: this.financesLedger(),
       skillRows: this.skillRows(),
@@ -569,6 +611,16 @@ export class PcActorSheet extends Dos100ActorSheet {
     };
   }
 
+  // The owned Items of a composition type, alphabetized, for Basics.
+  private ownedComposition(items: Map<string, Dos100Item[]>, type: CompositionSelectorType) {
+    return (items.get(type) ?? []).map((item) => ({
+      id: item.id,
+      name: item.name,
+      img: item.img,
+      active: (item.system as { active?: boolean }).active === true,
+    }));
+  }
+
   // Alphabetized rows for an Actions-bearing Item type — the Features
   // page's Template/Ability/Trait tables. Miscellaneous (Features) has no implemented Item type/source
   // yet, so its section stays wireframe-empty until one does.
@@ -718,10 +770,25 @@ export class PcActorSheet extends Dos100ActorSheet {
         void this._onShieldIntegrityChange(input);
       });
     }
-    for (const select of Array.from(this.element.querySelectorAll<HTMLSelectElement>("select[data-composition-select]"))) {
+    // The sensory mode: one selectable Sense, or ordinary vision.
+    for (const select of Array.from(this.element.querySelectorAll<HTMLSelectElement>("select[data-sense-select]"))) {
       select.addEventListener("change", (event) => {
         event.stopImmediatePropagation();
-        void this._onCompositionSelect(select);
+        const [itemId, senseId] = select.value.split(".");
+        void selectSense(this.actor, itemId && senseId ? { itemId, senseId } : null).then((applied) => {
+          if (!applied) {
+            ui.notifications?.warn(game.i18n.localize("DOS100.sense.basics.selectionStale"));
+            void this.render();
+          }
+        });
+      });
+    }
+    // The Dashboard's selectors and Basics' radios set the same selection.
+    for (const control of Array.from(this.element.querySelectorAll<HTMLSelectElement | HTMLInputElement>("[data-composition-select]"))) {
+      control.addEventListener("change", (event) => {
+        event.stopImmediatePropagation();
+        if (control instanceof HTMLInputElement && !control.checked) return;
+        void this._onCompositionSelect(control);
       });
     }
     for (const select of Array.from(
@@ -765,17 +832,22 @@ export class PcActorSheet extends Dos100ActorSheet {
       return;
     }
 
-    const update: Record<string, unknown> = { [`system.skills.${identifier}.training`]: next };
     if (result.action === "record") {
       const prevLabel = game.i18n.localize(`DOS100.skills.training.${previous}`);
       const nextLabel = game.i18n.localize(`DOS100.skills.training.${next}`);
       const isRefund = SKILL_TRAININGS.indexOf(next) < SKILL_TRAININGS.indexOf(previous);
-      Object.assign(
-        update,
-        this.xpLedgerUpdate(isRefund ? "refund" : "purchase", `${skill.name}: ${prevLabel} → ${nextLabel}`, result.xpAmount),
+      // The training and its entry in one write, on the executor, if the
+      // training is still the one the user changed from.
+      const path = `skills.${identifier}.training`;
+      const landed = await recordXp(
+        this.actor,
+        { type: isRefund ? "refund" : "purchase", description: `${skill.name}: ${prevLabel} → ${nextLabel}`, value: result.xpAmount },
+        { set: { [path]: next }, expect: [{ on: "source", path, value: previous }] },
       );
+      if (!landed) await this.render();
+      return;
     }
-    await this.actor.update(update);
+    await this.actor.update({ [`system.skills.${identifier}.training`]: next });
   }
 
   private async _onEducationTrainingChange(select: HTMLSelectElement): Promise<void> {
@@ -801,39 +873,20 @@ export class PcActorSheet extends Dos100ActorSheet {
       return;
     }
 
-    const update: Record<string, unknown> = { [`system.educations.${identifier}.training`]: next };
     if (result.action === "record") {
       const isRefund = previous === "plus10" && next === "plus5";
       const prevLabel = game.i18n.localize(`DOS100.educations.training.${previous}`);
       const nextLabel = game.i18n.localize(`DOS100.educations.training.${next}`);
-      Object.assign(
-        update,
-        this.xpLedgerUpdate(isRefund ? "refund" : "purchase", `${education.name}: ${prevLabel} → ${nextLabel}`, result.xpAmount),
+      const path = `educations.${identifier}.training`;
+      const landed = await recordXp(
+        this.actor,
+        { type: isRefund ? "refund" : "purchase", description: `${education.name}: ${prevLabel} → ${nextLabel}`, value: result.xpAmount },
+        { set: { [path]: next }, expect: [{ on: "source", path, value: previous }] },
       );
+      if (!landed) await this.render();
+      return;
     }
-    await this.actor.update(update);
-  }
-
-  // The `system.xp.ledger` update that appends one entry — returned rather
-  // than applied, so callers merge it into the same actor.update() as the
-  // change it records: one write, one re-render, and no half-applied state
-  // if either part fails.
-  private xpLedgerUpdate(
-    type: ExperienceTransactionType,
-    description: string,
-    value: number,
-  ): { "system.xp.ledger": ExperienceLedgerItem[] } {
-    const ledger = this.system.xp.ledger;
-    const entry: ExperienceLedgerItem = {
-      id: foundry.utils.randomID(),
-      type,
-      description,
-      value,
-      recordedBy: game.user?.id ?? null,
-      worldTime: null,
-      realTime: Date.now(),
-    };
-    return { "system.xp.ledger": [...ledger, entry] };
+    await this.actor.update({ [`system.educations.${identifier}.training`]: next });
   }
 
   // A manual ledger entry (an XP reward, a purchase made outside the
@@ -847,7 +900,8 @@ export class PcActorSheet extends Dos100ActorSheet {
     if (result.action === "cancel") return;
     const { type, description, value } = result.transaction;
     if (kind === "xp") {
-      await this.actor.update(this.xpLedgerUpdate(type as ExperienceTransactionType, description, value));
+      // Through the executor, so it never races a purchase's append.
+      await recordXp(this.actor, { type: type as ExperienceTransactionType, description, value });
       return;
     }
     const entry: FinanceLedgerItem = {
@@ -977,11 +1031,11 @@ export class PcActorSheet extends Dos100ActorSheet {
     created?.sheet?.render(true);
   }
 
-  // A Dashboard selector change: one batched update that leaves the chosen
-  // Item as the only active one of its type ("" = None deactivates all).
-  // Nothing is created, deleted, or charged — switching between owned
-  // Items is never a new acquisition.
-  private async _onCompositionSelect(select: HTMLSelectElement): Promise<void> {
+  // A Dashboard selector or Basics radio change: one batched update that
+  // leaves the chosen Item as the only active one of its type ("" = None
+  // deactivates all). Nothing is created, deleted, or charged — switching
+  // between owned Items is never a new acquisition.
+  private async _onCompositionSelect(select: HTMLSelectElement | HTMLInputElement): Promise<void> {
     const type = select.dataset.compositionSelect;
     if (!type || !EXCLUSIVE_ITEM_TYPES.has(type)) return;
     const candidates = Array.from(this.actor.items).map((item) => ({
@@ -1132,13 +1186,12 @@ export class PcActorSheet extends Dos100ActorSheet {
     if (EXCLUSIVE_ITEM_TYPES.has(source.type)) foundry.utils.setProperty(data, "system.active", true);
     const [created] = await this.actor.createEmbeddedDocuments("Item", [data]);
     if (!created || result.action === "skip") return;
-    await this.actor.update(
-      this.xpLedgerUpdate(
-        "purchase",
-        `${source.name} (${game.i18n.localize(`TYPES.Item.${source.type}`)})`,
-        result.xpCost,
-      ),
-    );
+    // The Item is its own document; its entry is appended on the executor.
+    await recordXp(this.actor, {
+      type: "purchase",
+      description: `${source.name} (${game.i18n.localize(`TYPES.Item.${source.type}`)})`,
+      value: result.xpCost,
+    });
   }
 
   private async _onDropSkill(source: Item): Promise<void> {
@@ -1204,14 +1257,18 @@ export class PcActorSheet extends Dos100ActorSheet {
       description: sys.description,
       cost: { plus5: sys.cost.plus5, plus10: sys.cost.plus10 },
     };
-    const update: Record<string, unknown> = {
-      [`system.educations.${identifier}`]: createActorEducationFromDefinition(definition),
-    };
+    const record = createActorEducationFromDefinition(definition);
     if (xpResult.action === "record") {
       const plus5Label = game.i18n.localize("DOS100.educations.training.plus5");
-      Object.assign(update, this.xpLedgerUpdate("purchase", `${source.name ?? ""}: ${plus5Label}`, xpResult.xpAmount));
+      const path = `educations.${identifier}`;
+      await recordXp(
+        this.actor,
+        { type: "purchase", description: `${source.name ?? ""}: ${plus5Label}`, value: xpResult.xpAmount },
+        { set: { [path]: record as unknown as Record<string, unknown> }, expect: [{ on: "source", path, value: undefined }] },
+      );
+      return;
     }
-    await this.actor.update(update);
+    await this.actor.update({ [`system.educations.${identifier}`]: record });
   }
 
   private async onTogglePinnedEducation(_event: PointerEvent, target: HTMLElement): Promise<void> {
@@ -1300,21 +1357,22 @@ export class PcActorSheet extends Dos100ActorSheet {
     });
     if (result.action === "cancel") return;
 
-    const update: Record<string, unknown> = {
-      [`system.educations.${identifier}`]: new foundry.data.operators.ForcedDeletion(),
-    };
     if (result.action === "refundAndDelete") {
       const trainingLabel = game.i18n.localize(`DOS100.educations.training.${education.training}`);
-      Object.assign(
-        update,
-        this.xpLedgerUpdate(
-          "refund",
-          game.i18n.format("DOS100.educations.ledger.removed", { name: education.name, training: trainingLabel }),
-          result.xpAmount,
-        ),
+      // Refunded only if it's still there at the training the refund was
+      // decided on.
+      await recordXp(
+        this.actor,
+        {
+          type: "refund",
+          description: game.i18n.format("DOS100.educations.ledger.removed", { name: education.name, training: trainingLabel }),
+          value: result.xpAmount,
+        },
+        { remove: [`educations.${identifier}`], expect: [{ on: "source", path: `educations.${identifier}.training`, value: education.training }] },
       );
+      return;
     }
-    await this.actor.update(update);
+    await this.actor.update({ [`system.educations.${identifier}`]: new foundry.data.operators.ForcedDeletion() });
   }
 
   // Permanent/Temporary Effects each get their own manual Add control —

@@ -2,6 +2,7 @@ import { MAX_ADVANCE, MIN_ADVANCE } from "../advances.js";
 import {
   CHARACTERISTIC_IDS,
   type Characteristic,
+  type CharacteristicAvailability,
   type CharacteristicId,
   type CharacteristicModifier,
   type CharacteristicSource,
@@ -10,7 +11,13 @@ import {
 import type { MythicCharacteristics } from "../mythic-characteristic.js";
 import type { ChangeTarget } from "../change.js";
 import type { Contribution } from "../contribution.js";
-import { MYTHIC_CHARACTERISTIC_IDS } from "../base-mythic-characteristics.js";
+import {
+  MAX_MYTHIC_ADVANCE,
+  MYTHIC_CHARACTERISTIC_IDS,
+  type MythicAdvances,
+  type MythicCharacteristicId,
+  emptyMythicAdvances,
+} from "../base-mythic-characteristics.js";
 import { type ActorSize, SIZES, type Size } from "../size.js";
 import type { ChangeIndex } from "./collect.js";
 import { type Statistic, applyChanges, changesFor } from "./changes.js";
@@ -30,8 +37,12 @@ import type { DerivationLabels } from "./labels.js";
 //   then Characteristic Changes (add/set), floored at 0, no ceiling.
 // Modifier: floor(value / 10), then modifier Changes. Mythic values stay
 // separate and are never folded into ordinary modifiers.
+// A Characteristic the composition's complete lineup leaves absent has no
+// value or modifier; its authored creation, advances and temp stay stored
+// and apply again if it returns. An ordinary Change never establishes it.
 //
 // Formula scopes, by stage snapshot:
+//   Mythic Changes see every `@<id>.base`.
 //   Characteristic Changes see every `@<id>.base` (base + creation +
 //   advances, resolved before any Change) and `@mythic.<id>`.
 //   Modifier Changes also see every `@<id>.value`.
@@ -144,24 +155,88 @@ function prepareSize(composition: Composition, changes: ChangeIndex, scope: Map<
   return { value: size, contributions, reach: { value: reach.value, contributions: reach.contributions } };
 }
 
+// Which Characteristic a composition makes available.
+export function characteristicAvailability(composition: Composition, id: CharacteristicId): CharacteristicAvailability {
+  const bases = composition.baseCharacteristics;
+  if (!bases) return "incomplete";
+  const value = bases.value[id];
+  return value === null || value === undefined ? "absent" : "present";
+}
+
+// The Characteristics a complete profile intentionally omits: dependent
+// values are unavailable without them, which isn't an authoring problem.
+export function absentCharacteristics(composition: Composition): CharacteristicId[] {
+  return CHARACTERISTIC_IDS.filter((id) => characteristicAvailability(composition, id) === "absent");
+}
+
+const mythicTarget = (id: MythicCharacteristicId): ChangeTarget => `mythic${id[0]!.toUpperCase()}${id.slice(1)}` as ChangeTarget;
+
+// Mythic Characteristics (Mythic CU1 p.70 generalized; see
+// base-mythic-characteristics.ts):
+//   foundation  the composition's value, or absent
+//   + 1 × personal advancements (0–2), only while the Characteristic exists
+//   then `mythicStr`/`mythicTou`/`mythicAgi` Changes (add/set), floored at 0.
+// A present Characteristic reduced to zero stays present. An absent one
+// is established only when its Changes alone come to a positive amount;
+// personal advancements never establish one, and neither does a Change
+// that fails or nets to nothing. Formulas here see every `@<id>.base`
+// (bases never depend on Mythic values); `@mythic.*` isn't resolved yet.
+function prepareMythics(
+  composition: Composition,
+  personal: MythicAdvances,
+  changes: ChangeIndex,
+  scope: Map<string, number | null>,
+  labels: DerivationLabels,
+  diagnostics: Diagnostics,
+): PreparedMythics {
+  const prepared = {} as PreparedMythics;
+  for (const id of MYTHIC_CHARACTERISTIC_IDS) {
+    const sourced = composition.mythic[id];
+    const targetChanges = changesFor(changes, [mythicTarget(id)]);
+    const options = { scope, labels: labels.changes, diagnostics, integer: true, minimum: 0 };
+    if (!sourced) {
+      // Probe the Changes alone, with diagnostics held back so a failing
+      // formula isn't reported twice.
+      const held: Diagnostics = [];
+      const established = targetChanges.length > 0 && applyChanges({ value: 0, contributions: [] }, targetChanges, { ...options, diagnostics: held }).value > 0;
+      if (!established) {
+        diagnostics.push(...held);
+        prepared[id] = null;
+        continue;
+      }
+    }
+    const count = Math.min(MAX_MYTHIC_ADVANCE, Math.max(0, personal[id] ?? 0));
+    const breakdown: Contribution[] = [];
+    const contributions: Contribution[] = [];
+    if (sourced) contributions.push({ label: labels.base(sourced.source.label), value: sourced.value });
+    if (count !== 0) {
+      breakdown.push({ label: labels.personalAdvances, value: count });
+      contributions.push({ label: labels.personalAdvances, value: count });
+    }
+    const baseline = (sourced?.value ?? 0) + count;
+    const statistic = applyChanges({ value: baseline, contributions }, targetChanges, options);
+    prepared[id] = {
+      base: sourced?.value ?? null,
+      advancement: count,
+      advancementContributions: breakdown,
+      advancesAtCap: count >= MAX_MYTHIC_ADVANCE,
+      value: statistic.value,
+      contributions: statistic.contributions,
+    };
+  }
+  return prepared;
+}
+
 export function prepareCharacteristics(
   composition: Composition,
   authored: CharacteristicsSource,
   changes: ChangeIndex,
   labels: DerivationLabels,
   diagnostics: Diagnostics,
+  mythicAdvances: MythicAdvances = emptyMythicAdvances(),
 ): CharacteristicStage {
   const scope = new Map<string, number | null>();
-
-  // Mythic values come straight from composition, so they're available to
-  // every Characteristic formula.
-  const mythic = Object.fromEntries(
-    MYTHIC_CHARACTERISTIC_IDS.map((id) => {
-      const sourced = composition.mythic[id];
-      scope.set(`mythic.${id}`, sourced?.value ?? null);
-      return [id, sourced ? { value: sourced.value, contributions: [{ label: labels.base(sourced.source.label), value: sourced.value }] } : null];
-    }),
-  ) as PreparedMythics;
+  for (const id of MYTHIC_CHARACTERISTIC_IDS) scope.set(`mythic.${id}`, null);
 
   // Substage 1: every base before any Change, so `@<id>.base` never
   // depends on another Characteristic's Changes.
@@ -170,12 +245,13 @@ export function prepareCharacteristics(
   for (const id of CHARACTERISTIC_IDS) {
     const own = authored[id];
     const advances = advanceContributions(id, composition, own.advances, labels);
-    if (!bases) {
+    const baseValue = bases?.value[id];
+    if (!bases || baseValue === null || baseValue === undefined) {
       scope.set(`${id}.base`, null);
       baselines.set(id, { statistic: null, advancement: advances.count, atCap: advances.atCap, breakdown: advances.breakdown });
       continue;
     }
-    const contributions: Contribution[] = [{ label: labels.base(bases.source.label), value: bases.value[id] }];
+    const contributions: Contribution[] = [{ label: labels.base(bases.source.label), value: baseValue }];
     if (own.creation !== 0) contributions.push({ label: labels.creation, value: own.creation });
     contributions.push(...advances.contributions);
     const value = sum(contributions);
@@ -184,7 +260,13 @@ export function prepareCharacteristics(
     baselines.set(id, { statistic: { value: sum(contributions), contributions }, advancement: advances.count, atCap: advances.atCap, breakdown: advances.breakdown });
   }
 
-  // Substage 2: values.
+  // Mythic values, resolved before any ordinary Characteristic Change, so
+  // they're available to every later formula and stage.
+  const mythic = prepareMythics(composition, mythicAdvances, changes, scope, labels, diagnostics);
+  for (const id of MYTHIC_CHARACTERISTIC_IDS) scope.set(`mythic.${id}`, mythic[id]?.value ?? null);
+
+  // Substage 2: values. An ordinary Change never establishes a
+  // Characteristic the foundation doesn't have.
   const values = new Map<CharacteristicId, Statistic | null>();
   for (const id of CHARACTERISTIC_IDS) {
     const baseline = baselines.get(id)!.statistic;
@@ -203,7 +285,8 @@ export function prepareCharacteristics(
       mod = applyChanges({ value: natural, contributions: [{ label: labels.naturalModifier, value: natural }] }, changesFor(changes, [modifierTarget(id)]), { scope, labels: labels.changes, diagnostics, integer: true });
     }
     characteristics[id] = {
-      base: bases ? bases.value[id] : null,
+      available: characteristicAvailability(composition, id),
+      base: bases?.value[id] ?? null,
       advancement,
       advancementContributions: breakdown,
       advancesAtCap: atCap,
@@ -221,6 +304,7 @@ export function prepareCharacteristics(
 // The Change targets this stage consumes.
 export const CHARACTERISTIC_STAGE_TARGETS: readonly string[] = [
   ...CHARACTERISTIC_IDS.flatMap((id) => [id, `${id}Modifier`]),
+  ...MYTHIC_CHARACTERISTIC_IDS.map(mythicTarget),
   "size",
   "reach",
 ];

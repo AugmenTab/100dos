@@ -17,6 +17,10 @@ import { type ActorSkills, type ActorSkillsSource } from "../skill.js";
 import { type ActorEducations, type ActorEducationsSource, type EducationRecord } from "../education.js";
 import { type EnergyShields, type EnergyShieldsSource, energyShieldsField } from "../energy-shield.js";
 import { characteristicsField } from "../characteristic.js";
+import { type MythicAdvances, mythicAdvancesField } from "../base-mythic-characteristics.js";
+import { type Languages, languagesField } from "../languages.js";
+import { type ActorSensesSource, actorSensesField } from "../sense.js";
+import { type LanguageCapacity } from "../derivation/resources.js";
 import { luckField } from "../luck.js";
 import { woundsField } from "../wounds.js";
 import { fatigueField } from "../fatigue.js";
@@ -35,6 +39,9 @@ export type PcSource = {
   xp: ExperienceLedgerSource;
   finances: FinancesSource;
   characteristics: CharacteristicsSource;
+  mythicAdvances: MythicAdvances;
+  languages: Languages;
+  senses: ActorSensesSource;
   wounds: WoundsSource;
   fatigue: FatigueSource;
   luck: LuckSource;
@@ -56,7 +63,13 @@ export type PcSystem = {
   biography: string;
   notes: string;
   characteristics: Characteristics;
+  mythicAdvances: MythicAdvances;
   mythicCharacteristics: MythicCharacteristics;
+  languages: Languages;
+  // Derived: how many Languages are known, and the limit with its
+  // explanation (null when Intellect is unavailable).
+  language: LanguageCapacity;
+  senses: ActorSensesSource;
   size: ActorSize;
   initiative: Initiative;
   perceptiveRange: PreparedRange;
@@ -91,6 +104,16 @@ export class PcDataModel extends foundry.abstract.TypeDataModel {
       // adjustment; values, modifiers, Mythic Characteristics and Size are
       // derived (derivation/characteristics.ts).
       characteristics: characteristicsField(),
+      // Purchased Mythic advancement counts (0–2 each); the Mythic values
+      // themselves are derived from composition and Changes.
+      mythicAdvances: mythicAdvancesField(),
+      // Personally acquired Languages, keyed by stable id; the count and
+      // limit are derived (derivation/resources.ts).
+      languages: languagesField(),
+      // The selected selectable Sense (owned Item id and Sense id), or
+      // none: the ordinary vision. Available Senses are derived from Items
+      // (derivation/senses.ts).
+      senses: actorSensesField(),
       // Current values and purchases only; maxima, the Fatigue penalty,
       // Initiative and Perceptive Range are derived
       // (derivation/resources.ts).

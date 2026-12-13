@@ -1,0 +1,31 @@
+{{!-- The Senses the Item grants, each edited whole in the Sense Builder. --}}
+<div class="dense-table-wrap" data-item-senses>
+  <table class="dense-table">
+    <caption class="eyebrow-label">{{localize "DOS100.sense.label"}}</caption>
+    <thead>
+      <tr>
+        <th scope="col" class="dense-table-flexible">{{localize "DOS100.sense.name"}}</th>
+        <th scope="col">{{localize "DOS100.sense.activation.label"}}</th>
+        <th scope="col">{{localize "DOS100.sense.capabilities"}}</th>
+        <th scope="col">
+          <button type="button" class="icon-button" data-action="addSense" aria-label="{{localize "DOS100.sense.addTitle"}}"><i class="fa-solid fa-plus" inert></i></button>
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      {{#each senses}}
+        <tr data-sense-id="{{this.id}}">
+          <td class="dense-table-flexible">{{this.name}}</td>
+          <td>{{this.activationLabel}}</td>
+          <td>{{this.summary}}</td>
+          <td>
+            <button type="button" class="icon-button" data-action="editSense" data-sense-id="{{this.id}}" aria-label="{{localize "DOS100.sense.editNamed" name=this.name}}"><i class="fa-solid fa-pen-to-square" inert></i></button>
+            <button type="button" class="icon-button" data-action="deleteSense" data-sense-id="{{this.id}}" aria-label="{{localize "DOS100.sense.deleteNamed" name=this.name}}"><i class="fa-solid fa-trash" inert></i></button>
+          </td>
+        </tr>
+      {{else}}
+        <tr><td colspan="4" class="dense-table-empty-state">{{localize "DOS100.sense.empty"}}</td></tr>
+      {{/each}}
+    </tbody>
+  </table>
+</div>

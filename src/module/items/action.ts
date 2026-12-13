@@ -2,6 +2,7 @@ import type { CharacteristicId } from "../characteristic.js";
 import { type DamageDie, type DamageType, isDamageDie, isDamageType } from "./damage.js";
 import { type DamageOverrides, damageOverridesErrors } from "./overrides.js";
 import { type ActionSpecialRules, specialRulesErrors } from "./special-rules.js";
+import { identityErrors } from "../identity.js";
 
 export {
   DAMAGE_DICE,
@@ -190,6 +191,10 @@ export type ActionAttack = {
   };
   // Ranged Attacks only; absent or empty means no authored firing modes.
   firingModes?: FiringModes;
+  // The attack's own Materials and Attack Properties (attack-identity.ts),
+  // replacing whatever it would inherit. Absent or null inherits.
+  materials?: string[] | null;
+  properties?: string[] | null;
 };
 
 // ── Probabilistic outcomes ───────────────────────────────────────────────
@@ -698,6 +703,10 @@ export function actionDataErrors(action: unknown, path: string, options: { onWea
   const types = (data["damage"] as { types?: unknown } | undefined)?.types;
   if (types !== undefined && (!Array.isArray(types) || !types.every(isDamageType))) errors.push(`${path}.damage.types is invalid`);
   errors.push(...firingModesErrors((data["attack"] as { firingModes?: unknown } | undefined)?.firingModes, `${path}.attack.firingModes`));
+  for (const key of ["materials", "properties"] as const) {
+    const identities = (data["attack"] as Record<string, unknown> | undefined)?.[key];
+    if (identities !== undefined && identities !== null) errors.push(...identityErrors(identities, `${path}.attack.${key}`));
+  }
   errors.push(...outcomesErrors(data["outcomes"], `${path}.outcomes`));
   errors.push(...specialRulesErrors(data["specialRules"], `${path}.specialRules`));
   return errors;

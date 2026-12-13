@@ -73,6 +73,7 @@ test("all ten Characteristics render in order with accessible names, editable te
       id,
       id === "agi"
         ? {
+            available: "present",
             value: 55,
             temp: 0,
             advancement: 5,
@@ -85,7 +86,7 @@ test("all ten Characteristics render in order with accessible names, editable te
               { label: "Advancement cap", value: -1 },
             ],
           }
-        : { value: 40, temp: 0, advancement: 0, contributions: [], advancementContributions: [] },
+        : { available: "present", value: 40, temp: 0, advancement: 0, contributions: [], advancementContributions: [] },
     ]),
   );
   await page.setContent(render(buildDashboardContext({ actor: { system: { characteristics } } } as Parameters<typeof buildDashboardContext>[0])));
@@ -136,7 +137,17 @@ test("calculation problems show as one compact line beside the name with each in
 
 test("unavailable values read as a dash that says why: a Characteristic, Initiative, Perceptive Range, and an absent Mythic axis", async ({ page }) => {
   const characteristics = Object.fromEntries(
-    CHARACTERISTIC_IDS.map((id) => [id, { value: id === "str" ? null : 40, temp: 0, advancement: 0, advancementContributions: [], contributions: [] }]),
+    CHARACTERISTIC_IDS.map((id) => [
+      id,
+      {
+        available: id === "str" ? "incomplete" : id === "ldr" ? "absent" : "present",
+        value: id === "str" || id === "ldr" ? null : 40,
+        temp: 3,
+        advancement: 0,
+        advancementContributions: [],
+        contributions: [],
+      },
+    ]),
   );
   const context = buildDashboardContext({
     actor: {
@@ -153,12 +164,22 @@ test("unavailable values read as a dash that says why: a Characteristic, Initiat
   const str = page.locator('[data-characteristic-id="str"] button');
   await expect(str).toHaveText("—");
   await expect(str).toHaveAttribute("data-tooltip", /Base Characteristics/);
+  await expect(str).toBeDisabled();
   await expect(page.locator('[data-characteristic-id="tou"] button')).toHaveText("40");
+  // An intentionally absent Characteristic says so, not "missing", and has
+  // no Test or temporary adjustment; its stored temp isn't submitted.
+  const ldr = page.locator('[data-characteristic-id="ldr"]');
+  await expect(ldr.locator("button")).toHaveText("—");
+  await expect(ldr.locator("button")).toBeDisabled();
+  await expect(ldr.locator("button")).toHaveAttribute("data-tooltip", "This character doesn't have Leadership.");
+  await expect(ldr.locator('input[name="system.characteristics.ldr.temp"]')).toHaveCount(0);
+  await expect(ldr.locator("input")).toBeDisabled();
+  await expect(page.locator('[data-characteristic-id="tou"] input[name="system.characteristics.tou.temp"]')).toBeEnabled();
 
   for (const name of ["Initiative", "Perceptive Range"]) {
     const value = page.getByRole("group", { name }).locator(".large-value > span");
     await expect(value).toHaveText("—");
-    await expect(value).toHaveAttribute("data-tooltip", /Base Characteristics/);
+    await expect(value).toHaveAttribute("data-tooltip", /Characteristic/);
   }
 
   const mythic = page.getByRole("group", { name: "Mythic", exact: true });

@@ -77,6 +77,25 @@ describe("planRefill", () => {
     expect(plan.expectations).toContainEqual({ _id: plan.creates[0]!._id, absent: true });
   });
 
+  it("keeps materially different rounds apart, whatever their name, and merges set-equal Materials", () => {
+    const withMaterials = (stack: ReturnType<typeof ammo>, materials: string[]) => {
+      (stack.system as unknown as { materials: string[] }).materials = materials;
+      return stack;
+    };
+    // The loose stack is ordinary; the loaded rounds of the same name are silver.
+    const ordinary = ammo("fmj", "Full Metal Jacket", 20);
+    const silver = withMaterials(ammo("ag", "Full Metal Jacket", 0), ["Silver", "Lead"]);
+    const apart = ok(planRefill(view({ ammunition: [ordinary], magazines: [magazine("m", loaded([[silver, 2]]), { capacity: 2 })] }), "m", [{ snapshot: snap(ordinary), quantity: 1 }]));
+    expect(apart.updates).not.toContainEqual({ _id: "fmj", set: { "system.quantity": 22 } });
+    expect(apart.creates[0]!.data).toMatchObject({ system: { quantity: 2, materials: ["Silver", "Lead"] } });
+
+    // The same Materials in another order and spelling are the same rounds.
+    const looseSilver = withMaterials(ammo("ag2", "Full Metal Jacket", 5), ["lead", "SILVER"]);
+    const merged = ok(planRefill(view({ ammunition: [ordinary, looseSilver], magazines: [magazine("m", loaded([[silver, 2]]), { capacity: 2 })] }), "m", [{ snapshot: snap(ordinary), quantity: 1 }]));
+    expect(merged.updates).toContainEqual({ _id: "ag2", set: { "system.quantity": 7 } });
+    expect(merged.creates).toHaveLength(0);
+  });
+
   it("refuses an empty pattern, a bad quantity and an incompatible caliber", () => {
     const v = view({ ammunition: [fmj], magazines: [magazine("m", loaded([]))] });
     expect(planRefill(v, "m", [])).toMatchObject({ ok: false, error: { reason: "emptyPattern" } });

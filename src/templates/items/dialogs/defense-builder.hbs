@@ -1,0 +1,130 @@
+<form class="dos100-foundation-form">
+  <div class="dos100-form-group">
+    <label for="{{sheetId}}-name">{{localize "DOS100.defense.name"}}</label>
+    <input type="text" id="{{sheetId}}-name" name="name" value="{{defense.name}}" required />
+  </div>
+  <div class="dos100-form-group">
+    <label for="{{sheetId}}-description">{{localize "DOS100.defense.description"}}</label>
+    <textarea id="{{sheetId}}-description" name="description" rows="2">{{defense.description}}</textarea>
+  </div>
+  <div class="dos100-form-group">
+    <label for="{{sheetId}}-classification">{{localize "DOS100.defense.classification.label"}}</label>
+    <select id="{{sheetId}}-classification" name="classification">
+      {{#each classifications}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}
+    </select>
+  </div>
+  <p class="dos100-hint">{{localize "DOS100.defense.classification.hint"}}</p>
+
+  <div class="dos100-form-group">
+    <label for="{{sheetId}}-target">{{localize "DOS100.defense.target.label"}}</label>
+    <select id="{{sheetId}}-target" name="target" data-reshape>
+      {{#each targets}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}
+    </select>
+  </div>
+  <p class="dos100-hint" data-target-hint>{{targetHint}}</p>
+  {{#if rules}}
+    <div class="dos100-form-group">
+      <label for="{{sheetId}}-rule">{{localize "DOS100.defense.rule"}}</label>
+      {{!-- Reshapes: a rule without a numerical parameter can only be suppressed. --}}
+      <select id="{{sheetId}}-rule" name="rule" data-reshape>
+        {{#each rules}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}
+      </select>
+    </div>
+  {{/if}}
+  {{#if hasExposure}}
+    <div class="dos100-form-group">
+      <label for="{{sheetId}}-exposure">{{localize "DOS100.defense.exposure"}}</label>
+      <input type="text" id="{{sheetId}}-exposure" name="exposure" value="{{defense.exposure}}" required />
+    </div>
+  {{/if}}
+
+  {{#if operationKinds}}
+    <div class="dos100-form-group">
+      <label for="{{sheetId}}-operation-kind">{{localize "DOS100.defense.operation.label"}}</label>
+      <select id="{{sheetId}}-operation-kind" name="operationKind" data-reshape>
+        {{#each operationKinds}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}
+      </select>
+    </div>
+    {{#with numeric}}
+      <div class="dos100-form-group">
+        <label for="{{../sheetId}}-operand">{{localize "DOS100.defense.operand"}}</label>
+        <div>
+          <select name="operationType" aria-label="{{localize "DOS100.defense.operationType"}}">
+            {{#each this.types}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}
+          </select>
+          <input type="text" id="{{../sheetId}}-operand" name="operand" value="{{this.value}}" required />
+        </div>
+      </div>
+      <p class="dos100-hint">{{localize "DOS100.defense.operandHint"}}</p>
+      {{#if this.stages}}
+        <div class="dos100-form-group">
+          <label for="{{../sheetId}}-stage">{{localize "DOS100.defense.stage.label"}}</label>
+          <select id="{{../sheetId}}-stage" name="stage">
+            {{#each this.stages}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}
+          </select>
+        </div>
+      {{/if}}
+    {{/with}}
+  {{/if}}
+
+  {{!-- Which events it answers. Empty applies to every event of its kind. --}}
+  {{#if canMatch}}
+    <div class="dense-table-wrap" data-defense-criteria>
+      <table class="dense-table">
+        <caption class="eyebrow-label">{{localize "DOS100.defense.match.label"}}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{{localize "DOS100.defense.match.list"}}</th>
+            <th scope="col">{{localize "DOS100.defense.criterion.label"}}</th>
+            <th scope="col" class="dense-table-flexible">{{localize "DOS100.defense.criterion.value"}}</th>
+            <th scope="col">
+              <button type="button" class="icon-button" data-action="addCriterion" aria-label="{{localize "DOS100.defense.criterion.add"}}"><i class="fa-solid fa-plus" inert></i></button>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {{#each criteria}}
+            <tr data-criterion-key="{{this.key}}">
+              <td>
+                <select name="criteria.{{this.key}}.list" aria-label="{{localize "DOS100.defense.match.list"}}">
+                  {{#each this.lists}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}
+                </select>
+              </td>
+              <td>
+                <select name="criteria.{{this.key}}.type" data-reshape aria-label="{{localize "DOS100.defense.criterion.label"}}">
+                  {{#each this.types}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}
+                </select>
+              </td>
+              <td class="dense-table-flexible">
+                {{#if this.choices}}
+                  <select name="criteria.{{this.key}}.value" aria-label="{{localize "DOS100.defense.criterion.value"}}">
+                    {{#each this.choices}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}
+                  </select>
+                {{else}}
+                  <input type="text" name="criteria.{{this.key}}.value" value="{{this.value}}" required aria-label="{{localize "DOS100.defense.criterion.value"}}" />
+                {{/if}}
+              </td>
+              <td>
+                <button type="button" class="icon-button" data-action="removeCriterion" data-criterion-key="{{this.key}}" aria-label="{{localize "DOS100.defense.criterion.remove"}}"><i class="fa-solid fa-trash" inert></i></button>
+              </td>
+            </tr>
+          {{else}}
+            <tr><td colspan="4" class="dense-table-empty-state">{{localize "DOS100.defense.match.unconditional"}}</td></tr>
+          {{/each}}
+        </tbody>
+      </table>
+    </div>
+    <p class="dos100-hint">{{localize "DOS100.defense.match.hint"}}</p>
+  {{/if}}
+
+  <div class="dos100-form-group">
+    <label for="{{sheetId}}-stacking">{{localize "DOS100.defense.stacking.label"}}</label>
+    <input type="text" id="{{sheetId}}-stacking" name="stacking" value="{{stacking}}" />
+  </div>
+  <p class="dos100-hint">{{localize "DOS100.defense.stacking.hint"}}</p>
+
+  <footer>
+    <button type="button" data-action="saveAndClose">{{localize "DOS100.foundation.save"}}</button>
+    <button type="button" data-action="cancelDialog">{{localize "DOS100.foundation.cancel"}}</button>
+  </footer>
+</form>

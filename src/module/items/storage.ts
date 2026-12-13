@@ -1,5 +1,6 @@
 import { calibersMatch, type Caliber } from "./caliber.js";
 import type { AmmunitionSnapshot, AmmunitionSnapshotId } from "./ammunition-snapshot.js";
+import { identityErrors } from "../identity.js";
 
 export type { AmmunitionSnapshot, AmmunitionSnapshotId };
 
@@ -238,6 +239,10 @@ export function snapshotErrors(value: unknown, path: string): string[] {
   if (typeof weight?.actual?.base !== "number" || typeof weight?.felt?.base !== "number") errors.push(`${path}.weight must have felt and actual base weights`);
   if (typeof (snapshot["price"] as { base?: unknown } | undefined)?.base !== "number") errors.push(`${path}.price must have a base`);
   if (!Array.isArray(snapshot["tags"])) errors.push(`${path}.tags must be a list`);
+  // Absent in a snapshot stored before they existed.
+  for (const key of ["materials", "attackProperties"]) {
+    if (snapshot[key] !== undefined) errors.push(...identityErrors(snapshot[key], `${path}.${key}`));
+  }
   return errors;
 }
 

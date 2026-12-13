@@ -11,15 +11,16 @@ import { BODY_LOCATION_TYPES, LOCATION_PLACEMENTS } from "../../src/module/body-
 const ABBR: Record<string, string> = { str: "STR", tou: "TOU", agi: "AGI", wfr: "WFR", wfm: "WFM", int: "INT", per: "PER", crg: "CRG", cha: "CHA", ldr: "LDR" };
 const FULL: Record<string, string> = { str: "Strength", tou: "Toughness", agi: "Agility" };
 
-test("the Base Characteristics modal requires all ten whole-number inputs, blank when adding", async ({ page }) => {
+test("the Base Characteristics modal pairs all ten values with a Present control, present and blank when adding", async ({ page }) => {
   const context = {
     sheetId: "browser-dialog",
-    characteristics: CHARACTERISTIC_IDS.map((id) => ({ id, abbr: ABBR[id], full: id, value: "" })),
+    characteristics: CHARACTERISTIC_IDS.map((id) => ({ id, abbr: ABBR[id], full: id, present: true, value: "" })),
   };
   await page.setContent(renderPage("items/dialogs/base-characteristics.hbs", context));
 
   const inputs = page.locator('input[type="number"]');
   await expect(inputs).toHaveCount(10);
+  await expect(page.locator("input[data-present-for]:checked")).toHaveCount(10);
   for (const id of CHARACTERISTIC_IDS) {
     const input = page.locator(`input[name="${id}"]`);
     await expect(input).toHaveValue("");
@@ -27,12 +28,25 @@ test("the Base Characteristics modal requires all ten whole-number inputs, blank
     await expect(input).toHaveAttribute("min", "0");
     await expect(input).toHaveAttribute("step", "1");
   }
-  await expect(page.locator(".eyebrow-label")).toHaveText(CHARACTERISTIC_IDS.map((id) => ABBR[id]!));
   // Native constraint validation rejects the untouched form, so ten blanks
   // can never stand in for a completed lineup.
   expect(await page.locator("form").evaluate((form) => (form as HTMLFormElement).checkValidity())).toBe(false);
   await expect(page.locator('button[data-action="saveAndClose"]')).toBeVisible();
   await expect(page.locator('button[data-action="cancelDialog"]')).toBeVisible();
+});
+
+test("editing a lineup with an absence shows that row unchecked and disabled, and a present zero as zero", async ({ page }) => {
+  const values: Record<string, number | null> = { ...Object.fromEntries(CHARACTERISTIC_IDS.map((id) => [id, 30])), ldr: null, agi: 0 };
+  const context = {
+    sheetId: "browser-dialog",
+    characteristics: CHARACTERISTIC_IDS.map((id) => ({ id, abbr: ABBR[id], full: id, present: values[id] !== null, value: values[id] === null ? "" : String(values[id]) })),
+  };
+  await page.setContent(renderPage("items/dialogs/base-characteristics.hbs", context));
+  await expect(page.locator('input[data-present-for="ldr"]')).not.toBeChecked();
+  await expect(page.locator('input[name="ldr"]')).toBeDisabled();
+  await expect(page.locator('input[name="agi"]')).toHaveValue("0");
+  // A disabled control is exempt from validation, so the form is valid.
+  expect(await page.locator("form").evaluate((form) => (form as HTMLFormElement).checkValidity())).toBe(true);
 });
 
 test("the Base Mythic Characteristics modal pairs each value with a Present control; absent inputs are disabled", async ({ page }) => {

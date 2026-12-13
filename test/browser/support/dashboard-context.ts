@@ -38,7 +38,7 @@ function defaultMovementBase(): Record<string, unknown> {
 
 function defaultCharacteristics(): Partial<Record<CharacteristicId, DeepPartial<Characteristic>>> {
   const out: Partial<Record<CharacteristicId, DeepPartial<Characteristic>>> = {};
-  for (const id of CHARACTERISTIC_IDS) out[id] = { value: 0, temp: 0, advancement: 0, advancementContributions: [], contributions: [] };
+  for (const id of CHARACTERISTIC_IDS) out[id] = { available: "present", value: 0, temp: 0, advancement: 0, advancementContributions: [], contributions: [] };
   return out;
 }
 

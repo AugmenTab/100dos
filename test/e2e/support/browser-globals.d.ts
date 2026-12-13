@@ -140,6 +140,19 @@ interface E2EEnergyShieldsApi {
   testing: { setCommitBarrier(barrier: (() => Promise<void>) | null): void };
 }
 
+// The system's XP operation API (game.dos100.xp).
+interface E2EXpApi {
+  plan(actor: E2EActorDocument, op: object, amount: number, description: string): E2EPlanResult;
+  submit(actor: E2EActorDocument, plan: unknown): Promise<E2EPlanResult>;
+  testing: { setCommitBarrier(barrier: (() => Promise<void>) | null): void };
+}
+
+// The system's sensory-mode API (game.dos100.senses).
+type E2ESenseSelection = { itemId: string; senseId: string; choice: string } | null;
+interface E2ESensesApi {
+  testing: { setSubmitObserver(observer: ((plan: { expected: E2ESenseSelection; next: E2ESenseSelection }) => void) | null): void };
+}
+
 // A collection an Item can live in, as the system addresses it.
 type E2ECollectionRef = { kind: "actor"; actor: E2EActorDocument } | { kind: "world" } | { kind: "pack"; pack: string };
 
@@ -166,7 +179,7 @@ declare const CompendiumCollection: {
 declare const game: {
   ready: boolean;
   system: { id: string };
-  dos100: { inventory: E2EInventoryApi; containers: E2EContainersApi; energyShields: E2EEnergyShieldsApi };
+  dos100: { inventory: E2EInventoryApi; containers: E2EContainersApi; energyShields: E2EEnergyShieldsApi; xp: E2EXpApi; senses: E2ESensesApi };
   packs: { get(id: string): E2ECompendium | undefined };
   user?: { id: string; isGM: boolean; name: string };
   users: E2EUserDocument[];
@@ -183,6 +196,10 @@ declare const game: {
   combats: {
     filter(fn: (combat: E2ECombatDocument) => boolean): E2ECombatDocument[];
   };
+  scenes: {
+    filter(fn: (scene: E2ESceneDocument) => boolean): E2ESceneDocument[];
+    get(id: string): E2ESceneDocument | undefined;
+  };
 };
 
 interface E2ECombatDocument {
@@ -195,6 +212,26 @@ interface E2ECombatDocument {
 
 declare const Combat: {
   create(data: object): Promise<E2ECombatDocument | undefined>;
+};
+
+// A placed token, read as prepared data.
+interface E2ETokenDocument {
+  readonly id: string;
+  readonly sight: { visionMode: string; range: number };
+  readonly detectionModes: Record<string, { enabled: boolean; range: number }>;
+  toObject(): unknown;
+}
+
+interface E2ESceneDocument {
+  readonly id: string;
+  readonly tokens: { get(id: string): E2ETokenDocument | undefined };
+  getFlag(scope: string, key: string): unknown;
+  createEmbeddedDocuments(type: "Token", data: object[]): Promise<E2ETokenDocument[]>;
+  delete(): Promise<unknown>;
+}
+
+declare const Scene: {
+  create(data: object): Promise<E2ESceneDocument | undefined>;
 };
 
 declare const ui: {

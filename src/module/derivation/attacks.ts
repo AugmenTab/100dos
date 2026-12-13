@@ -1,6 +1,6 @@
 import type { ChangeTarget, ConditionalNoteTarget } from "../change.js";
 import type { Contribution } from "../contribution.js";
-import { ATTACK_ACTION_TYPES, type ActionType } from "../items/action.js";
+import { ATTACK_ACTION_TYPES, ATTACK_CHARACTERISTIC_DEFAULTS, type ActionType } from "../items/action.js";
 import type { ActorCollection } from "./collect.js";
 import { applyChanges, changesFor } from "./changes.js";
 import type { CharacteristicStage } from "./characteristics.js";
@@ -67,7 +67,10 @@ export function prepareAttacks(
     const weapon = item.type === "weapon";
     const nickname = (item.system as { nickname?: string }).nickname;
     const typeTarget = TYPE_TARGET[action.type]!;
-    const base = tests.characteristicTests[action.attack.characteristic];
+    // A partially written attack (one field authored through the sheet, the
+    // rest never stored) reads the sheet's defaults for the rest.
+    const characteristic = action.attack.characteristic ?? ATTACK_CHARACTERISTIC_DEFAULTS[action.type] ?? "wfm";
+    const base = tests.characteristicTests[characteristic];
     const noteTargets: ConditionalNoteTarget[] = [...base.noteTargets, "allAttacks", ...(weapon ? (["weaponAttacks"] as const) : []), typeTarget];
     const prepared = (test: PreparedTest): PreparedAttack => ({
       itemId,
@@ -84,7 +87,7 @@ export function prepareAttacks(
       continue;
     }
     const contributions: Contribution[] = [...base.contributions];
-    const bonus = action.attack.bonus.trim();
+    const bonus = (action.attack.bonus ?? "").trim();
     if (bonus !== "") {
       const result = evaluateFormula(bonus, stage.scope);
       if (result.ok) {

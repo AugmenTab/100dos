@@ -20,4 +20,14 @@
   justify-content: space-between;
   align-items: baseline;
   gap: 0.5rem;
+
+  /* A control in the heading (Senses' sensory mode) sits on the heading's
+     line at its own width, like a value, not stretched across the row. */
+  > select {
+    flex: 0 1 auto;
+    width: auto;
+    max-width: 50%;
+    height: auto;
+    padding-block: 0;
+  }
 }

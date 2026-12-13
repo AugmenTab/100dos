@@ -22,6 +22,11 @@ function formatLangString(str: string, data?: Record<string, unknown>): string {
   return str.replace(/\{(\w+)\}/g, (match, token: string) => (token in data ? String(data[token]) : match));
 }
 
+// game.i18n.format's stand-in, for contexts that localize in code.
+export function formatLang(key: string, data?: Record<string, unknown>): string {
+  return formatLangString(lookupLangValue(key), data);
+}
+
 let helpersRegistered = false;
 
 /**

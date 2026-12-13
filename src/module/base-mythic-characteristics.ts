@@ -1,3 +1,4 @@
+import { type PresenceInput, parsePresenceInput } from "./base-characteristics.js";
 import { type Result, err } from "./result.js";
 
 export type MythicCharacteristicId = "str" | "tou" | "agi";
@@ -13,9 +14,8 @@ export const MYTHIC_CHARACTERISTIC_IDS: MythicCharacteristicId[] = ["str", "tou"
 // Characteristics are Changes, not edits to this structure.
 export type BaseMythicCharacteristics = Record<MythicCharacteristicId, number | null>;
 
-// One row of the editor's form: whether the Mythic Characteristic is
-// present at all, and (only when present) its raw input.
-export type MythicCharacteristicInput = { present: boolean; value: string };
+// One row of the editor's form (the shared presence row).
+export type MythicCharacteristicInput = PresenceInput;
 
 // Parses the editor's form. An absent row stores null regardless of its
 // input; a present row needs a whole number of zero or more (a blank
@@ -26,14 +26,8 @@ export function parseBaseMythicCharacteristics(
   const invalid: MythicCharacteristicId[] = [];
   const values: Partial<BaseMythicCharacteristics> = {};
   for (const id of MYTHIC_CHARACTERISTIC_IDS) {
-    const row = raw[id];
-    if (!row?.present) {
-      values[id] = null;
-      continue;
-    }
-    const text = row.value.trim();
-    const value = Number(text);
-    if (text === "" || !Number.isInteger(value) || value < 0) invalid.push(id);
+    const value = parsePresenceInput(raw[id]);
+    if (value === undefined) invalid.push(id);
     else values[id] = value;
   }
   if (invalid.length > 0) return err(invalid);
@@ -51,5 +45,33 @@ export function baseMythicCharacteristicsField(): foundry.data.fields.SchemaFiel
       ]),
     ),
     { required: true, nullable: true, initial: null },
+  );
+}
+
+// ── Personal Mythic advancements ─────────────────────────────────────────
+//
+// The character's own purchased Mythic advancement counts, stored on the
+// Actor. Each is +1 to a present Mythic Characteristic, at most two per
+// Characteristic (generalizing Mythic CU1 p.70's schedule to every Race
+// and Trait; permission is the GM's). A purchase never establishes an
+// absent Mythic Characteristic, and the count survives the Characteristic's
+// loss, applying again when it returns.
+export type MythicAdvances = Record<MythicCharacteristicId, number>;
+
+export const MAX_MYTHIC_ADVANCE = 2;
+
+export function emptyMythicAdvances(): MythicAdvances {
+  return { str: 0, tou: 0, agi: 0 };
+}
+
+export function mythicAdvancesField(): foundry.data.fields.SchemaField {
+  const { SchemaField, NumberField } = foundry.data.fields;
+  return new SchemaField(
+    Object.fromEntries(
+      MYTHIC_CHARACTERISTIC_IDS.map((id) => [
+        id,
+        new NumberField({ required: true, nullable: false, initial: 0, integer: true, min: 0, max: MAX_MYTHIC_ADVANCE }),
+      ]),
+    ),
   );
 }

@@ -1,0 +1,19 @@
+<div class="ability-acquisition">
+  <p class="eyebrow-label">{{subject}}</p>
+  {{#if detail}}<p>{{detail}}</p>{{/if}}
+  {{#if askName}}
+    <div class="dos100-form-group">
+      <label for="xp-operation-name">{{localize "DOS100.languages.name"}}</label>
+      <input type="text" id="xp-operation-name" name="name" value="{{name}}" required autofocus />
+    </div>
+  {{/if}}
+  <p>{{defaultCostLabel}}</p>
+  <div class="dos100-form-group">
+    <label for="xp-operation-amount">{{amountLabel}}</label>
+    <input type="number" id="xp-operation-amount" name="amount" value="{{defaultCost}}" min="0" step="1" required />
+  </div>
+  <div class="ability-acquisition-buttons">
+    <button type="button" data-action="confirm">{{confirmLabel}}</button>
+    <button type="button" data-action="cancelDialog">{{localize "DOS100.xpOperation.cancel"}}</button>
+  </div>
+</div>
