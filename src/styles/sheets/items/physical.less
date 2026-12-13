@@ -44,7 +44,12 @@
   // Foundry core gives `ol li` a bottom margin except on the last child;
   // in a stretched flex line that left the last pill taller. The gap
   // spaces the pills instead.
+  // A pill centres what it holds (a name beside its Remove control, an
+  // icon beside its label) on one line.
   > li {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
     margin: 0;
     border: 1px solid var(--color-border-light-2, currentColor);
     border-radius: 3px;

@@ -1,0 +1,13 @@
+/* Columns: sibling blocks side by side in equal shares (the Dashboard's
+   pinned row; Basics' Races beside Soldier Types). Unscoped, like the
+   other shared components. */
+
+.pc-columns {
+  display: flex;
+  gap: var(--spacer-8, 0.5rem);
+
+  > * {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}

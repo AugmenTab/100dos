@@ -157,6 +157,12 @@ test("Size is read-only and Languages are pills under a count / limit header wit
   await page.setContent(render());
   await expect(page.locator("[data-basics-size]")).toHaveText("Large");
   await expect(page.locator("[data-basics-secondary] input, [data-basics-secondary] select")).toHaveCount(0);
+  // Size shares one stat strip with the upgrades; Races sit beside Soldier Types.
+  await expect(page.locator("[data-basics-upgrades] .eyebrow-label")).toHaveText(["Size", "Wound Upgrades", "Luck Upgrades", "Burnt Luck"]);
+  const races = (await page.locator('[data-basics-composition="race"]').boundingBox())!;
+  const soldierTypes = (await page.locator('[data-basics-composition="soldierType"]').boundingBox())!;
+  expect(Math.abs(races.y - soldierTypes.y)).toBeLessThan(2);
+  expect(races.x + races.width).toBeLessThanOrEqual(soldierTypes.x);
 
   const languages = page.locator("[data-basics-languages]");
   await expect(languages.getByLabel("Languages known")).toHaveText("2");
@@ -164,6 +170,11 @@ test("Size is read-only and Languages are pills under a count / limit header wit
   await expect(languages.locator('[data-action="acquireLanguage"]')).toHaveAttribute("aria-label", "Acquire a Language");
   await expect(languages.locator("li")).toHaveText(["English", "Sangheili"]);
   await expect(languages.getByRole("button", { name: "Remove English" })).toHaveAttribute("data-language-key", "b");
+  // A pill centres its name and its Remove control on one line.
+  const pill = (await languages.locator("li").first().boundingBox())!;
+  const remove = (await languages.getByRole("button", { name: "Remove English" }).boundingBox())!;
+  expect(Math.abs(remove.y + remove.height / 2 - (pill.y + pill.height / 2))).toBeLessThan(1);
+  expect(await languages.locator("li").first().evaluate((el) => getComputedStyle(el).alignItems)).toBe("center");
   await expect(languages.locator(".fa-triangle-exclamation")).toHaveCount(0);
 
   const over = system();
@@ -185,6 +196,11 @@ test("Senses are pills, selectable ones marked and dimmed until chosen as the se
   const mode = senses.getByRole("combobox", { name: "Sensory mode" });
   await expect(mode.locator("option")).toHaveText(["Ordinary vision", "VISR (VISR Helmet)"]);
   await expect(mode).toHaveValue("");
+  // The mode select sits on the heading's line at its own width, not across it.
+  const heading = (await senses.locator("h3").boundingBox())!;
+  const select = (await mode.boundingBox())!;
+  expect(select.width).toBeLessThanOrEqual(heading.width / 2);
+  expect(select.x + select.width).toBeGreaterThan(heading.x + heading.width - 2);
 
   // Passive Senses alone: no sensory mode to choose. None at all: a hint.
   await page.setContent(render(system(), undefined, { senses: [motion], selectable: [] }));

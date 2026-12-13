@@ -69,7 +69,7 @@
 
   {{!-- Base Characteristics: the full ten-Characteristic lineup, edited as
        a whole in a modal. Each Characteristic may be intentionally absent,
-       which reads "Absent", distinct from a present zero. A Race's lineup
+       which reads as a dash ("Absent" on hover), distinct from a present zero. A Race's lineup
        is required — it can be set and edited, never deleted. --}}
   <div class="dense-table-wrap dos100-base-characteristics">
     <table class="dense-table">
@@ -87,7 +87,7 @@
           <tr>
             {{#each foundation.baseCharacteristics}}
               {{#if (eq this.value null)}}
-                <td data-base-characteristic="{{this.id}}" class="dos100-absent">{{localize "DOS100.foundation.absent"}}</td>
+                <td data-base-characteristic="{{this.id}}" class="dos100-absent"><span aria-label="{{localize "DOS100.foundation.absent"}}" data-tooltip="{{localize "DOS100.foundation.absent"}}">—</span></td>
               {{else}}
                 <td data-base-characteristic="{{this.id}}">{{this.value}}</td>
               {{/if}}
@@ -116,7 +116,7 @@
   </div>
 
   {{!-- Base Mythic Characteristics: optional as a whole and per value; an
-       absent value reads "Absent", distinct from a present zero. --}}
+       absent value reads as a dash, distinct from a present zero. --}}
   <div class="dense-table-wrap dos100-base-mythic-characteristics">
     <table class="dense-table">
       <caption class="eyebrow-label">{{localize "DOS100.foundation.baseMythicCharacteristics.label"}}</caption>
@@ -133,7 +133,7 @@
           <tr>
             {{#each foundation.baseMythicCharacteristics}}
               {{#if (eq this.value null)}}
-                <td data-base-mythic-characteristic="{{this.id}}" class="dos100-absent">{{localize "DOS100.foundation.baseMythicCharacteristics.absent"}}</td>
+                <td data-base-mythic-characteristic="{{this.id}}" class="dos100-absent"><span aria-label="{{localize "DOS100.foundation.baseMythicCharacteristics.absent"}}" data-tooltip="{{localize "DOS100.foundation.baseMythicCharacteristics.absent"}}">—</span></td>
               {{else}}
                 <td data-base-mythic-characteristic="{{this.id}}">{{this.value}}</td>
               {{/if}}

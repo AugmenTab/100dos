@@ -48,6 +48,10 @@ test("the Sense Builder has vision, detection rows and the Sense's own Changes",
     ),
   );
   await expect(page.getByLabel("Name")).toHaveValue("VISR");
+  // The description fills its field, as wide as the Name beside the same label column.
+  const name = (await page.getByLabel("Name").boundingBox())!;
+  const description = (await page.getByLabel("Description").boundingBox())!;
+  expect(Math.abs(description.width - name.width)).toBeLessThan(2);
   await expect(page.getByLabel("Activation")).toHaveValue("selectable");
   await expect(page.getByLabel("Environmental vision")).toBeChecked();
   await expect(page.getByLabel("Vision mode")).toHaveValue("lightAmplification");

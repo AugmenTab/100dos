@@ -16,10 +16,15 @@ export type FixtureIds = {
  * race on each other's fixture Documents. Visible names stay identical
  * across lanes (only the flags carry lane identity) so UI assertions don't
  * need to know the suite runs in parallel.
+ *
+ * It also clears the session's notifications: a worker's page outlives its
+ * tests, and a toast an earlier test raised can still sit over the controls
+ * (or a synthetic drop point) the next test uses.
  */
 export async function resetFixtures(page: Page, lane: number): Promise<FixtureIds> {
   return page.evaluate(
     async ({ systemId, lane }) => {
+      ui.notifications.clear();
       const staleActors = game.actors.filter(
         (a) => Boolean(a.getFlag(systemId, "e2eFixture")) && a.getFlag(systemId, "e2eLane") === lane,
       );

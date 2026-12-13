@@ -1941,7 +1941,7 @@
         "none": "No Soldier Type"
       },
       "secondary": {
-        "label": "Secondary Attributes",
+        "label": "Size and upgrades",
         "sizeUnavailable": "No Race or Soldier Type supplies a Base Size."
       },
       "upgrades": {

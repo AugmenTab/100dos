@@ -7,12 +7,45 @@
 
 .pc-sheet-body {
   /* A section needs separation from the table above it (Educations under
-     Skills) and, on Basics, from the section above it (Senses under
-     Languages, Defenses under Senses) — the tab-shell gap between every
-     section was removed sheet-wide, so these pairings get theirs back. */
-  .dense-table-wrap + section,
-  [data-tab="basics"] > section + section {
+     Skills) — the tab-shell gap between every section was removed
+     sheet-wide, so this pairing gets its back. */
+  .dense-table-wrap + section {
     margin-top: var(--spacer-8, 0.5rem);
+  }
+
+  /* Basics is a page of distinct groups, not flush tables: every block is
+     spaced from the next, the rules between groups take the same spacing
+     as Inventory's (the gap supplies it, so no margins of their own), and
+     within a section its heading, labels and pill lists are spaced too.
+     `.tab` outranks pc-shell's sheet-wide `.tab.active { gap: 0 }`.
+     No block may shrink: the tab is a fixed-height flex column, and once
+     its content overflows (a short window) flexbox would crush the blocks
+     with little min-content (the rules, the stat strip) to nothing, under
+     their neighbours (see Effects' hr). The page scrolls instead. */
+  section.tab[data-tab="basics"] {
+    gap: var(--spacer-8, 0.5rem);
+
+    > * {
+      flex-shrink: 0;
+    }
+
+    > hr {
+      margin: 0;
+    }
+
+    > section {
+      display: flex;
+      flex-direction: column;
+      gap: 0.375rem;
+
+      > .pc-section-heading {
+        margin: 0;
+      }
+
+      > p {
+        margin: 0;
+      }
+    }
   }
 
   /* Scoped to the primary tab group (Skills, Effects, Features, Inventory)
