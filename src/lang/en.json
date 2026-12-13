@@ -1734,6 +1734,7 @@
           "noStandardHint": "There's no standard calculation: the speed is unavailable until a formula is given.",
           "unavailable": "Unavailable: the mode isn't available, or the speed can't be calculated.",
           "landClimb": "Climb",
+          "stale": "This movement changed while the dialog was open, so nothing was saved. Open it again to see the current configuration.",
           "hint": "A formula replaces the speed's standard calculation; Changes and load restrictions still apply after it. The Dashboard chooses the current mode.",
           "sections": {
             "landSpeeds": "Land",

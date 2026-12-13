@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ActorMovement, MovementSpeed } from "../../movement.js";
 import { blankStatisticFormulas } from "../../statistic-formulas.js";
 import type { Diagnostics } from "../../derivation/diagnostics.js";
-import { movementGroupContext, movementGroupUpdate } from "./movement-config-context.js";
+import { movementGroupConflict, movementGroupContext, movementGroupSnapshot, movementGroupUpdate } from "./movement-config-context.js";
 import { settingsContext } from "./settings-context.js";
 import { diagnosticCategory, validationGroups } from "./validation-context.js";
 
@@ -73,6 +73,37 @@ describe("movementGroupUpdate", () => {
   });
 });
 
+describe("movementGroupConflict", () => {
+  const snap = (m: ActorMovement, group: Parameters<typeof movementGroupContext>[1]) => movementGroupSnapshot(movementGroupContext(m, group));
+
+  it("refuses enabling a mode another client enabled and configured meanwhile", () => {
+    const opened = snap(movement(), "fly");
+    const plan = movementGroupUpdate(movementGroupContext(movement(), "fly"), { "fly.half": "5" }, true);
+    const flyB = { half: speed("9"), full: speed("18"), charge: speed(), run: speed(), sprint: null };
+    expect(movementGroupConflict(opened, snap(movement({ fly: flyB }), "fly"), plan, "fly")).toBe(true);
+    expect(movementGroupConflict(opened, snap(movement(), "fly"), plan, "fly")).toBe(false);
+  });
+
+  it("refuses removing a mode edited since the dialog opened", () => {
+    const opened = snap(movement({ fly: mode() }), "fly");
+    const plan = movementGroupUpdate(movementGroupContext(movement({ fly: mode() }), "fly"), {}, false);
+    const edited = { ...mode(), run: speed("30") };
+    expect(movementGroupConflict(opened, snap(movement({ fly: edited }), "fly"), plan, "fly")).toBe(true);
+    expect(movementGroupConflict(opened, snap(movement({ fly: null }), "fly"), plan, "fly")).toBe(true);
+  });
+
+  it("keeps an unrelated edit, refusing only a formula it writes that changed", () => {
+    const land = movementGroupContext(movement(), "land");
+    const opened = movementGroupSnapshot(land);
+    const plan = movementGroupUpdate(land, { ...opened.formulas, "base.jump": "3" }, true);
+    expect(plan).toEqual({ "system.movement.base.jump.formula": "3" });
+    const otherEdit = movement({ base: { ...movement().base, leap: speed("6") } });
+    expect(movementGroupConflict(opened, snap(otherEdit, "land"), plan, "land")).toBe(false);
+    const sameEdit = movement({ base: { ...movement().base, jump: speed("4") } });
+    expect(movementGroupConflict(opened, snap(sameEdit, "land"), plan, "land")).toBe(true);
+  });
+});
+
 describe("settingsContext", () => {
   it("lists every statistic formula, flags overrides and their problems", () => {
     const formulas = { ...blankStatisticFormulas(), wounds: "50", luck: "@x" };
@@ -120,6 +151,24 @@ describe("validationGroups", () => {
     expect(result[0]!.entries).toHaveLength(1);
     expect(result[0]!.entries[0]!.items).toEqual([{ id: "human", name: "Human", label: "DOS100.validation.selected.race|Human" }]);
     expect(result[1]!.entries[0]).toMatchObject({ items: [{ id: "armor", name: "Powered Armor" }], target: "<carryWeight>", detail: "@str.mod" });
+  });
+
+  it("keeps distinct problems that read identically, each with its own Item; drops only exact repeats", () => {
+    // Two Items named Plating, each with a broken Wounds Change, and one
+    // of them with a second broken row: three problems, three Open links.
+    const plating = new Map([["p1", "Plating"], ["p2", "Plating"]]);
+    const broken = (itemId: string, changeId: string) => ({ code: "formulaUnknownReference" as const, itemId, changeId, target: "wounds", detail: "@nope" });
+    const result = validationGroups({
+      diagnostics: [broken("p1", "c1"), broken("p2", "c1"), broken("p1", "c2"), broken("p1", "c1")],
+      itemName: (id) => plating.get(id),
+      composition: [],
+      format,
+      targetLabel: (target) => target,
+    });
+    const entries = result[0]!.entries;
+    expect(entries).toHaveLength(3);
+    expect(new Set(entries.map((e) => e.message)).size).toBe(1);
+    expect(entries.map((e) => e.items.map((i) => i.id))).toEqual([["p1"], ["p2"], ["p1"]]);
   });
 
   it("offers no Item to open when the originating Item is gone", () => {

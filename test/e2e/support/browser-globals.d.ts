@@ -222,6 +222,7 @@ declare const Combat: {
 interface E2ETokenDocument {
   readonly id: string;
   readonly name: string;
+  readonly sheet: { id: string; render(force?: boolean): Promise<unknown> };
   readonly sight: { visionMode: string; range: number };
   readonly detectionModes: Record<string, { enabled: boolean; range: number }>;
   toObject(): unknown;

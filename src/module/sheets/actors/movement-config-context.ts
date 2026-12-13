@@ -109,6 +109,39 @@ export function movementGroupContext(movement: ActorMovement, group: MovementGro
   };
 }
 
+// The group's authored state as the dialog showed it: whether it exists,
+// and each shown speed's formula (Sprint's row only where it exists).
+export type MovementGroupSnapshot = { available: boolean; formulas: Record<string, string> };
+
+export function movementGroupSnapshot(context: MovementGroupContext): MovementGroupSnapshot {
+  return {
+    available: context.available,
+    formulas: Object.fromEntries(context.sections.flatMap((section) => section.rows.map((speed) => [speed.path, speed.formula]))),
+  };
+}
+
+const sameFormulas = (a: Record<string, string>, b: Record<string, string>) => {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => key in b && a[key] === b[key]);
+};
+
+// Whether a save planned against `opened` would discard a change made
+// since the dialog opened (another client, another window). A changed
+// availability always conflicts: the dialog's whole meaning changed. A save
+// that writes the whole group (restore or remove) conflicts with any
+// change to it. A save of individual formulas conflicts only where a
+// formula it writes changed meanwhile; formulas it doesn't touch aren't
+// written, so another edit to them is kept.
+export function movementGroupConflict(opened: MovementGroupSnapshot, current: MovementGroupSnapshot, update: Record<string, unknown>, group: MovementGroup): boolean {
+  if (opened.available !== current.available) return true;
+  const prefix = `system.movement.`;
+  if (`${prefix}${group}` in update) return !sameFormulas(opened.formulas, current.formulas);
+  return Object.keys(update).some((key) => {
+    const path = key.slice(prefix.length).replace(/\.formula$/, "");
+    return opened.formulas[path] !== current.formulas[path];
+  });
+}
+
 // The one Actor update a save makes, under `system.movement`. Formulas are
 // written by path, so an existing group keeps everything else (its Sprint);
 // a restored group is written whole, without Sprint; a removed group is

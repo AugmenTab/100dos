@@ -134,13 +134,15 @@ export function prepareLoad(
 
   // A custom baseline replaces the rule's formula and its STR and TOU
   // dependency; the STR 0 restriction still applies, and the thresholds
-  // follow the resolved capacity as ever.
+  // follow the resolved capacity as ever. With STR 0 the capacity is known
+  // to be zero whatever the formula, so even an override that fails (still
+  // diagnosed) leaves the zero-capacity load state and its restrictions.
   const custom = customBaseline(formulas, "carryWeight", scope, labels, diagnostics);
   let carry: { value: number; contributions: Contribution[] };
-  if (custom === null) {
-    return unavailable();
-  } else if (custom !== undefined) {
-    carry = str === 0 ? noStrength() : withChanges(custom);
+  if (custom !== undefined) {
+    if (str === 0) carry = noStrength();
+    else if (custom === null) return unavailable();
+    else carry = withChanges(custom);
   } else {
     if (str === null || tou === null) {
       diagnostics.push({ code: "unavailableInput", target: "carryWeight", detail: str === null ? "str" : "tou" });

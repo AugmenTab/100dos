@@ -15,7 +15,11 @@ const LINEUP = { str: 30, tou: 30, agi: 30, wfr: 30, wfm: 30, int: 40, per: 30, 
 type Prepared = {
   wounds: { value: number; max: number | null; contributions: { label: string; value: number }[] };
   luck: { max: number | null };
-  movement: { mode: string; base: { jump: { formula: string; value: number | null } }; fly: { half: { formula: string; value: number | null } } | null };
+  movement: {
+    mode: string;
+    base: { jump: { formula: string; value: number | null }; leap: { formula: string } };
+    fly: { half: { formula: string; value: number | null }; full: { formula: string } } | null;
+  };
 };
 
 // The prepared fields, copied out of the data model (whose own JSON is its source).
@@ -120,9 +124,31 @@ test("Settings: formula overrides, validation, movement configuration and the Pr
   // The Dashboard reflects it: no mode to choose.
   await openTab(sheet, "dashboard");
   await expect(sheet.locator('[data-tab="dashboard"] select[name="system.movement.mode"]')).toHaveCount(0);
+  await openTab(sheet, "settings");
+
+  // A dialog opened on unavailable Flight, while Flight is enabled and
+  // configured elsewhere: its save would overwrite that, so nothing is written.
+  await panel.getByRole("button", { name: "Edit Fly movement" }).click();
+  dialog = page.locator('[data-movement-config="fly"]');
+  await page.evaluate((actorId) => game.actors.get(actorId)!.update({ "system.movement.fly": { half: { formula: "9" }, full: { formula: "18" }, charge: { formula: "" }, run: { formula: "" }, sprint: null } }), actorId);
+  await dialog.getByRole("checkbox", { name: "Available" }).check();
+  await dialog.getByRole("textbox", { name: "Formula for Half" }).fill("5");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.locator("#notifications")).toContainText("This movement changed while the dialog was open");
+  const fly = (await prepared(page, actorId)).movement.fly;
+  expect([fly?.half.formula, fly?.full.formula]).toEqual(["9", "18"]);
+  // An edit elsewhere in the group is kept: the save writes only its own formula.
+  await panel.getByRole("button", { name: "Edit Land movement" }).click();
+  dialog = page.locator('[data-movement-config="land"]');
+  await page.evaluate((actorId) => game.actors.get(actorId)!.update({ "system.movement.base.leap.formula": "6" }), actorId);
+  await dialog.getByRole("textbox", { name: "Formula for Jump" }).fill("3");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect.poll(async () => {
+    const base = (await prepared(page, actorId)).movement.base;
+    return [base.jump.formula, base.leap.formula];
+  }).toEqual(["3", "6"]);
 
   // Prototype Token: Foundry's own configuration, with the system's vision override on its Vision tab.
-  await openTab(sheet, "settings");
   await panel.getByRole("button", { name: "Prototype Token" }).click();
   const config = page.locator(".prototype-token-config");
   await expect(config).toBeVisible();

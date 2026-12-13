@@ -30,7 +30,7 @@ import { recordXp, runXpOperation } from "./xp-operation-flow.js";
 import { basicsContext, basicsDefenses, basicsSenses } from "./basics-context.js";
 import { ActorValidationDialog } from "./actor-validation-dialog.js";
 import { MovementConfigDialog } from "./movement-config-dialog.js";
-import { MOVEMENT_GROUPS, type MovementGroup } from "./movement-config-context.js";
+import { MOVEMENT_GROUPS, type MovementGroup, movementGroupConflict, movementGroupContext, movementGroupSnapshot } from "./movement-config-context.js";
 import { settingsContext } from "./settings-context.js";
 import { worldVisionAutomation } from "../../documents/token.js";
 
@@ -230,12 +230,23 @@ export class PcActorSheet extends Dos100ActorSheet {
   }
 
   // Settings: one movement group's formulas and availability, in one
-  // update (the Actor corrects a current mode it removes).
+  // update (the Actor corrects a current mode it removes). The update is
+  // planned against the group as the dialog opened it: if the group
+  // changed since in a way the save would undo, nothing is written and the
+  // user reopens it. Two saves landing at the very same moment aren't
+  // serialized (an accepted alpha limit, as for the sheet's own form).
   private async onConfigureMovement(_event: PointerEvent, target: HTMLElement): Promise<void> {
     const group = target.dataset.movementGroup as MovementGroup | undefined;
     if (!group || !MOVEMENT_GROUPS.includes(group)) return;
+    const opened = movementGroupSnapshot(movementGroupContext(this.system.movement, group));
     const update = await MovementConfigDialog.prompt(this.system.movement, group, this.actor.name ?? "");
-    if (update && Object.keys(update).length > 0) await this.actor.update(update);
+    if (!update || Object.keys(update).length === 0) return;
+    const current = movementGroupSnapshot(movementGroupContext(this.system.movement, group));
+    if (movementGroupConflict(opened, current, update, group)) {
+      ui.notifications?.warn(game.i18n.localize("DOS100.pc.settings.movement.stale"));
+      return;
+    }
+    await this.actor.update(update);
   }
 
   // An advancement or upgrade purchase or refund from Basics (see

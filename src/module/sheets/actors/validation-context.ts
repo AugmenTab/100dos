@@ -95,17 +95,24 @@ export type ValidationInput = {
   targetLabel: (target: string) => string;
 };
 
+// A diagnostic record's identity: what it is, and the stable ids of where
+// it comes from. Never its display text: two Items of the same name, or
+// two broken rows of one Item, read identically but are separate problems.
+const recordKey = (d: DerivationDiagnostic) => JSON.stringify([d.code, d.itemId ?? null, d.changeId ?? null, d.target ?? null, d.detail ?? null]);
+
 export function validationGroups(input: ValidationInput): ValidationGroup[] {
   const { format } = input;
   const groups = new Map<ValidationCategory, ValidationEntry[]>();
   const seen = new Set<string>();
   for (const diagnostic of input.diagnostics) {
+    // Several stages can report the same record (a Change evaluated for
+    // more than one statistic); it is listed once.
+    const key = recordKey(diagnostic);
+    if (seen.has(key)) continue;
+    seen.add(key);
     const itemName = diagnostic.itemId ? (input.itemName(diagnostic.itemId) ?? diagnostic.itemId) : "";
     const target = diagnostic.target ? input.targetLabel(diagnostic.target) : null;
     const message = format(`${DIAGNOSTIC_LABEL_PREFIX}${diagnostic.code}`, { item: itemName, target: target ?? "", detail: diagnostic.detail ?? "" });
-    // Several stages can report the same problem; it is listed once.
-    if (seen.has(message)) continue;
-    seen.add(message);
     const items: ValidationItem[] = [];
     if (diagnostic.itemId && input.itemName(diagnostic.itemId) !== undefined) {
       items.push({ id: diagnostic.itemId, name: itemName, label: format("DOS100.validation.source", { name: itemName }) });
