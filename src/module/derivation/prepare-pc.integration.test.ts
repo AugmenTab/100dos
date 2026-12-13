@@ -7,6 +7,7 @@ import { preparePc } from "./prepare-pc.js";
 import { notesForTest } from "./skills.js";
 import { active, change, countingIterable, landOnly, note, physicalView, view } from "./test-items.js";
 import type { CollectableItem } from "./collect.js";
+import { blankStatisticFormulas } from "../statistic-formulas.js";
 
 // One representative character through every stage, and the bounds the
 // whole run keeps as the inventory grows.
@@ -79,6 +80,8 @@ const authored = (): PcSource => ({
   educations: {
     tracking: { name: "Tracking", difficulty: "basic", training: "plus10", selected: "survival", characteristics: [], skills: [{ identifier: "survival", name: "Survival" }], pinned: false, description: "", cost: { plus5: 0, plus10: 0 } },
   },
+  formulas: blankStatisticFormulas(),
+  automation: { tokenVision: true },
 });
 
 describe("a representative PC", () => {

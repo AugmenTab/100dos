@@ -1049,7 +1049,7 @@
       "label": "Calculation Notices",
       "unavailable": "Unavailable",
       "unavailableHint": "Can't be calculated: {reason}",
-      "unavailableCharacteristic": "Can't be calculated: a Characteristic it's built on is absent for this character, or no Base Characteristics are supplied.",
+      "unavailableCharacteristic": "Can't be calculated: a Characteristic it's built on is absent for this character, no Base Characteristics are supplied, or its custom formula can't be calculated.",
       "noNotices": "Everything could be calculated.",
       "contribution": {
         "set": "{source} (set)",
@@ -1111,6 +1111,7 @@
             "cannotFly": "Too heavy to fly"
           },
           "authoredFormula": "Formula",
+          "customBaseline": "Custom Baseline",
           "noAgility": "Agility 0",
           "noStrength": "Strength 0",
           "minimumMovement": "Minimum movement",
@@ -1172,6 +1173,7 @@
         "educationOverLimit": "{detail} Educations are purchased, more than the maximum. None is removed.",
         "movementModeUnavailable": "The current movement mode ({detail}) isn't available; Land is used.",
         "movementOverride": "{item}'s Change to {target} would override a load restriction; restrictions still apply.",
+        "statisticFormulaInvalid": "The custom {target} formula can't be calculated ({detail}), so {target} is unavailable until the formula is corrected or cleared.",
         "armorRegionUnmatched": "{item}'s region {detail} matches no Body Location; it protects nothing until assigned.",
         "armorRegionAmbiguous": "{item}'s region {detail} matches more than one Body Location; it protects nothing until assigned.",
         "armorAssignmentInvalid": "{item}'s region {detail} is assigned to a Body Location this character doesn't have; the assignment is ignored.",

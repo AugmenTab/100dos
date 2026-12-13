@@ -31,6 +31,8 @@ import { financesField } from "../finances.js";
 import { basicField } from "../basic.js";
 import { skillsField } from "../skill.js";
 import { educationsField } from "../education.js";
+import { type StatisticFormulas, statisticFormulasField } from "../statistic-formulas.js";
+import { type ActorAutomation, actorAutomationField } from "../vision-automation.js";
 
 // What a PC stores and a preparation run reads: the authored fields of
 // defineSchema() below. Derived fields are absent here by design; they are
@@ -51,6 +53,8 @@ export type PcSource = {
   energyShields: EnergyShieldsSource;
   skills: ActorSkillsSource;
   educations: ActorEducationsSource;
+  formulas: StatisticFormulas;
+  automation: ActorAutomation;
 };
 
 // The prepared shape of a PC's `actor.system`: the stored fields of
@@ -85,6 +89,8 @@ export type PcSystem = {
   skills: ActorSkills;
   education: EducationRecord;
   educations: ActorEducations;
+  formulas: StatisticFormulas;
+  automation: ActorAutomation;
   spells: object | null;
 };
 
@@ -139,6 +145,13 @@ export class PcDataModel extends foundry.abstract.TypeDataModel {
       // derived (derivation/skills.ts, resources.ts).
       skills: skillsField(),
       educations: educationsField(),
+      // Per-Actor baseline formula overrides for selected derived
+      // statistics (statistic-formulas.ts); blank inherits the system's
+      // calculation. The statistics themselves stay derived.
+      formulas: statisticFormulasField(),
+      // Automation preferences (vision-automation.ts): whether this
+      // Actor's tokens follow its Senses by default.
+      automation: actorAutomationField(),
       // TODO: no spellcasting subsystem is defined yet — this stays null
       // for the entire MVP (not in scope), and only exists so the Spells
       // tab has a real field to check for its own conditional visibility.

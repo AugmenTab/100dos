@@ -4,7 +4,8 @@ import { applyChanges, changesFor } from "./changes.js";
 import type { CharacteristicStage } from "./characteristics.js";
 import type { Diagnostics } from "./diagnostics.js";
 import type { DerivationLabels } from "./labels.js";
-import type { TestModifier } from "./resources.js";
+import { type TestModifier, customBaseline } from "./resources.js";
+import type { StatisticFormulas } from "../statistic-formulas.js";
 
 // ── Carrying capacity and load (Mythic pp.16–17, 51, 87) ────────────────
 //
@@ -25,6 +26,9 @@ import type { TestModifier } from "./resources.js";
 // contribution, with no `carryWeight` Changes), so every threshold is 0
 // and any load is immobile. `canLiftCarryPush` states the same capability
 // directly for execution and the sheet.
+//
+// A per-Actor custom baseline (statistic-formulas.ts) replaces the formula
+// above, before `carryWeight` Changes; STR 0 still makes C 0.
 //
 // Swimming (p.16), the strongest band only:
 //   > 0.5C  −10 swim Tests, −1 swim speed
@@ -103,45 +107,59 @@ export function prepareLoad(
   changes: ChangeIndex,
   labels: DerivationLabels,
   diagnostics: Diagnostics,
+  formulas?: Partial<StatisticFormulas>,
 ): LoadStage {
   const { characteristics, mythic, scope } = stage;
   const term = labels.term;
   const str = characteristics.str.value;
   const tou = characteristics.tou.value;
-  if (str === null || tou === null) {
-    diagnostics.push({ code: "unavailableInput", target: "carryWeight", detail: str === null ? "str" : "tou" });
-    return {
-      thresholds: null,
-      state: null,
-      swim: null,
-      flight: null,
-      canLiftCarryPush: str === null ? null : str > 0,
-      tests: { movement: noModifier(), swim: noModifier() },
-    };
-  }
+  const unavailable = (): LoadStage => ({
+    thresholds: null,
+    state: null,
+    swim: null,
+    flight: null,
+    canLiftCarryPush: str === null ? null : str > 0,
+    tests: { movement: noModifier(), swim: noModifier() },
+  });
+  const withChanges = (baseline: { value: number; contributions: Contribution[] }) =>
+    applyChanges(baseline, changesFor(changes, ["carryWeight"]), {
+      scope,
+      labels: labels.changes,
+      diagnostics,
+      integer: true,
+      minimum: 0,
+    });
+  // STR 0 can't lift, carry or push (p.7), whatever the baseline.
+  const noStrength = () => ({ value: 0, contributions: [{ label: term("noStrength"), value: 0 }] });
 
-  // Each Mythic value adds 10 to its Characteristic before halving.
-  const contributions: Contribution[] = [
-    { label: term("halfStrength"), value: str / 2 },
-    { label: term("halfToughness"), value: tou / 2 },
-  ];
-  const mythicStr = mythic.str?.value ?? 0;
-  const mythicTou = mythic.tou?.value ?? 0;
-  if (mythicStr !== 0) contributions.push({ label: term("mythicStrengthCarry"), value: 5 * mythicStr });
-  if (mythicTou !== 0) contributions.push({ label: term("mythicToughnessCarry"), value: 5 * mythicTou });
-  const exact = tidy(contributions.reduce((sum, entry) => sum + entry.value, 0));
-  const floored = Math.floor(exact);
-  if (floored !== exact) contributions.push({ label: labels.changes.rounding, value: tidy(floored - exact) });
-  const carry =
-    str === 0
-      ? { value: 0, contributions: [{ label: term("noStrength"), value: 0 }] }
-      : applyChanges({ value: floored, contributions }, changesFor(changes, ["carryWeight"]), {
-          scope,
-          labels: labels.changes,
-          diagnostics,
-          integer: true,
-          minimum: 0,
-        });
+  // A custom baseline replaces the rule's formula and its STR and TOU
+  // dependency; the STR 0 restriction still applies, and the thresholds
+  // follow the resolved capacity as ever.
+  const custom = customBaseline(formulas, "carryWeight", scope, labels, diagnostics);
+  let carry: { value: number; contributions: Contribution[] };
+  if (custom === null) {
+    return unavailable();
+  } else if (custom !== undefined) {
+    carry = str === 0 ? noStrength() : withChanges(custom);
+  } else {
+    if (str === null || tou === null) {
+      diagnostics.push({ code: "unavailableInput", target: "carryWeight", detail: str === null ? "str" : "tou" });
+      return unavailable();
+    }
+    // Each Mythic value adds 10 to its Characteristic before halving.
+    const contributions: Contribution[] = [
+      { label: term("halfStrength"), value: str / 2 },
+      { label: term("halfToughness"), value: tou / 2 },
+    ];
+    const mythicStr = mythic.str?.value ?? 0;
+    const mythicTou = mythic.tou?.value ?? 0;
+    if (mythicStr !== 0) contributions.push({ label: term("mythicStrengthCarry"), value: 5 * mythicStr });
+    if (mythicTou !== 0) contributions.push({ label: term("mythicToughnessCarry"), value: 5 * mythicTou });
+    const exact = tidy(contributions.reduce((sum, entry) => sum + entry.value, 0));
+    const floored = Math.floor(exact);
+    if (floored !== exact) contributions.push({ label: labels.changes.rounding, value: tidy(floored - exact) });
+    carry = str === 0 ? noStrength() : withChanges({ value: floored, contributions });
+  }
   const c = carry.value;
   const scaled = (factor: number, key: string): Threshold => ({ value: tidy(factor * c), contributions: [{ label: term(key), value: tidy(factor * c) }] });
 
@@ -171,7 +189,7 @@ export function prepareLoad(
     state,
     swim: { state: swimState, speedPenalty: swimBand?.speed ?? 0 },
     flight: hasFlight ? flightLoadState(felt, c) : null,
-    canLiftCarryPush: str > 0,
+    canLiftCarryPush: str === null ? null : str > 0,
     tests: {
       movement: { value: movementPenalty, contributions: movementPenalty === 0 ? [] : [{ label: term(`load.${state}`), value: movementPenalty }] },
       swim: { value: swimBand?.test ?? 0, contributions: swimBand ? [{ label: term(`swimLoad.${swimState}`), value: swimBand.test }] : [] },

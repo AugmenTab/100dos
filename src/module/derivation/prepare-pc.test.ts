@@ -5,6 +5,7 @@ import type { PcSystem } from "../actors/pc.js";
 import { notesFor } from "./conditional-notes.js";
 import { preparePc, publishPc } from "./prepare-pc.js";
 import { active, change, landOnly, note, physicalView } from "./test-items.js";
+import { blankStatisticFormulas } from "../statistic-formulas.js";
 
 const source = (overrides: Partial<PcSource> = {}): PcSource => ({
   xp: { ledger: [] },
@@ -22,6 +23,8 @@ const source = (overrides: Partial<PcSource> = {}): PcSource => ({
   energyShields: { primarySourceId: null, sources: {} },
   skills: {},
   educations: {},
+  formulas: blankStatisticFormulas(),
+  automation: { tokenVision: true },
   ...overrides,
 });
 
