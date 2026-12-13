@@ -9,9 +9,10 @@ export type LuckSource = {
   burnt: number;
 };
 
-// Prepared: the maximum. Current Luck is never adjusted to fit it.
+// Prepared: the maximum. Current Luck is never adjusted to fit it. Null
+// only when a custom baseline formula can't be calculated.
 export type Luck = LuckSource & {
-  max: number;
+  max: number | null;
   contributions: Contributions;
 };
 

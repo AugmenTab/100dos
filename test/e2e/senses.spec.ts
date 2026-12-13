@@ -13,6 +13,11 @@ import { openPlayerClient } from "./support/second-client.js";
 
 const LINEUP = { str: 30, tou: 30, agi: 30, wfr: 30, wfm: 30, int: 30, per: 40, crg: 30, cha: 30, ldr: 30 };
 
+// One at a time: the vision automation test turns the world setting off
+// for a moment, which would change what the other tests' tokens prepare.
+// No other spec reads a token's prepared vision.
+test.describe.configure({ mode: "serial" });
+
 async function senseActor(page: Page, lane: number): Promise<{ actorId: string; raceId: string }> {
   return page.evaluate(
     async ({ systemId, lane, lineup }) => {
@@ -136,6 +141,173 @@ test("a Sense authored in the Builder is selected on Basics, drives the token, a
   await expect.poll(async () => (await state(page, actorId)).selected).toBeNull();
   expect(await state(page, actorId)).toMatchObject({ visionMode: "lightAmplification", senseAll: 12 });
   await expect(senses.locator("select")).toHaveCount(0);
+});
+
+test("system-managed vision follows the world, Actor and token settings, and switching it off restores each token's own", async ({ foundryPage: page, fixtureLane }) => {
+  // A passive Sense: darkvision 30 m and full-detail sensing through walls
+  // at 12 m, with a Perceptive Range Change and a Conditional Note.
+  const { actorId, sceneId, tokens } = await page.evaluate(
+    async ({ systemId, lane, lineup }) => {
+      for (const actor of game.actors.filter((a) => a.getFlag(systemId, "e2eLane") === lane && Boolean(a.getFlag(systemId, "e2eFixture")))) await actor.delete();
+      for (const scene of game.scenes.filter((s) => s.getFlag(systemId, "e2eLane") === lane)) await scene.delete();
+      const actor = await Actor.create({ name: "[E2E] PC", type: "pc", flags: { [systemId]: { e2eFixture: "pc", e2eLane: lane } } });
+      const body = { bodyLocations: { torso: { type: "torso", label: "Torso", placement: "none", order: 0 } }, baseSize: "normal" };
+      const source = { id: "eyes", name: "[E2E] Eyes" };
+      const sense = {
+        id: "dark",
+        name: "Darkvision",
+        description: "",
+        activation: "passive",
+        vision: { mode: "darkvision", range: "30" },
+        detection: [{ id: "d1", mode: "general", obstruction: "ignoreWalls", resolution: "full", range: "12" }],
+        changes: {
+          computed: [{ id: "c1", enabled: true, source, target: "perceptiveRange", mode: "add", formula: "5" }],
+          conditional: [{ id: "n1", enabled: true, source, target: "perTests", value: "+10 in darkness" }],
+        },
+      };
+      await actor!.createEmbeddedDocuments("Item", [
+        { name: "[E2E] Spartan", type: "race", system: { active: true, baseCharacteristics: lineup, ...body } },
+        { name: "[E2E] Eyes", type: "trait", system: { active: true, senses: [sense] } },
+      ]);
+      const scene = await Scene.create({ name: "[E2E] Vision", flags: { [systemId]: { e2eLane: lane } } });
+      const own = { actorId: actor!.id, actorLink: true, x: 100, y: 100, sight: { range: 7 } };
+      const placed = await scene!.createEmbeddedDocuments("Token", [
+        { ...own, name: "Inherit" },
+        { ...own, name: "Custom", flags: { [systemId]: { visionAutomation: "custom" } } },
+        { ...own, name: "System", flags: { [systemId]: { visionAutomation: "system" } } },
+      ]);
+      const id = (name: string) => placed.find((t) => t.name === name)!.id;
+      return { actorId: actor!.id, sceneId: scene!.id, tokens: [id("Inherit"), id("Custom"), id("System")] };
+    },
+    { systemId: SYSTEM_ID, lane: fixtureLane, lineup: LINEUP },
+  );
+  // Each placed token's prepared vision; stored data never changes.
+  const vision = () =>
+    page.evaluate(({ sceneId, tokens }) => {
+      const scene = game.scenes.get(sceneId)!;
+      return tokens.map((id) => {
+        const token = scene.tokens.get(id)!;
+        return `${token.sight.visionMode} ${token.sight.range} ${token.detectionModes.senseAll?.range ?? "-"}`;
+      });
+    }, { sceneId, tokens });
+  const stored = () => page.evaluate(({ sceneId, tokens }) => tokens.map((id) => JSON.stringify(game.scenes.get(sceneId)!.tokens.get(id)!.toObject())), { sceneId, tokens });
+  const managed = "darkvision 30 12";
+  const own = "basic 7 -";
+  const setWorld = (value: boolean) => page.evaluate(({ systemId, value }) => game.settings.set(systemId, "tokenVisionAutomation", value), { systemId: SYSTEM_ID, value });
+
+  try {
+    // Default (Phase 15 behaviour) for an inheriting token; each override as chosen.
+    await expect.poll(vision).toEqual([managed, own, managed]);
+    const before = await stored();
+
+    // The Actor turns it off: its inheriting token is back to its own configuration; the explicit System token isn't.
+    const sheet = page.locator(`#${await openPcSheet(page, actorId)}`);
+    await openTab(sheet, "settings");
+    await sheet.getByRole("checkbox", { name: "System-managed token vision" }).uncheck();
+    await expect.poll(() => page.evaluate((actorId) => (game.actors.get(actorId)!.system as { automation: { tokenVision: boolean } }).automation.tokenVision, actorId)).toBe(false);
+    await expect.poll(vision).toEqual([own, own, managed]);
+    // The character keeps its Senses' Changes and Conditional Notes.
+    const mechanics = await page.evaluate((actorId) => {
+      const actor = game.actors.get(actorId)!;
+      const system = actor.system as { perceptiveRange: { value: number }; conditionalNotes: Record<string, { value: string }[]> };
+      return { range: system.perceptiveRange.value, notes: (system.conditionalNotes.perTests ?? []).map((note) => note.value) };
+    }, actorId);
+    expect(mechanics).toEqual({ range: 85, notes: ["+10 in darkness"] });
+
+    // A token override to System Managed: that token follows its Senses again.
+    await page.evaluate(({ sceneId, id, systemId }) => game.scenes.get(sceneId)!.tokens.get(id)!.update({ [`flags.${systemId}.visionAutomation`]: "system" }), { sceneId, id: tokens[0]!, systemId: SYSTEM_ID });
+    await expect.poll(vision).toEqual([managed, own, managed]);
+
+    // The world turns it off: every token uses its own configuration; on again, the effective Senses return.
+    await setWorld(false);
+    await expect.poll(vision).toEqual([own, own, own]);
+    await setWorld(true);
+    await expect.poll(vision).toEqual([managed, own, managed]);
+
+    // Back to inheriting the Actor (still off), then the Actor on again.
+    await page.evaluate(({ sceneId, id, systemId }) => game.scenes.get(sceneId)!.tokens.get(id)!.update({ [`flags.${systemId}.visionAutomation`]: "inherit" }), { sceneId, id: tokens[0]!, systemId: SYSTEM_ID });
+    await expect.poll(vision).toEqual([own, own, managed]);
+    await sheet.getByRole("checkbox", { name: "System-managed token vision" }).check();
+    await expect.poll(vision).toEqual([managed, own, managed]);
+    // Only flags changed in storage; vision and detection never did.
+    const after = await stored();
+    const strip = (json: string) => {
+      const { flags: _flags, _stats: _s, ...rest } = JSON.parse(json) as Record<string, unknown>;
+      return rest;
+    };
+    expect(after.map(strip)).toEqual(before.map(strip));
+
+    // Foundry's own Token configuration of a managed token, whose prepared
+    // vision (darkvision 30) differs from its stored (basic 7): saving
+    // Custom Vision there stores the flag and nothing derived, and the
+    // token is back to its own configuration.
+    const tokenSheet = page.locator(`#${await page.evaluate(async ({ sceneId, id }) => {
+      const token = game.scenes.get(sceneId)!.tokens.get(id)!;
+      await token.sheet.render(true);
+      return token.sheet.id;
+    }, { sceneId, id: tokens[0]! })}`);
+    await tokenSheet.locator('nav [data-tab="vision"]').click();
+    const tokenOverride = tokenSheet.getByRole("combobox", { name: "Vision Automation" });
+    await expect(tokenOverride).toHaveValue("inherit");
+    await tokenOverride.selectOption("custom");
+    await tokenSheet.locator('button[type="submit"]').click();
+    await expect(tokenSheet).toHaveCount(0);
+    await expect.poll(vision).toEqual([own, own, managed]);
+    // Foundry's form rewrites unrelated fields of its own on any save (the
+    // dynamic ring's effects), so only vision and detection are compared.
+    const storedVision = async () =>
+      (await stored()).map((json) => {
+        const { sight, detectionModes } = JSON.parse(json) as Record<string, unknown>;
+        return { sight, detectionModes };
+      });
+    const visionBefore = before.map((json) => {
+      const { sight, detectionModes } = JSON.parse(json) as Record<string, unknown>;
+      return { sight, detectionModes };
+    });
+    expect(await storedVision()).toEqual(visionBefore);
+    // Reopened, it shows the stored choice and the token's own vision.
+    await page.evaluate(({ sceneId, id }) => game.scenes.get(sceneId)!.tokens.get(id)!.sheet.render(true), { sceneId, id: tokens[0]! });
+    await tokenSheet.locator('nav [data-tab="vision"]').click();
+    await expect(tokenOverride).toHaveValue("custom");
+    await expect(tokenSheet.locator('input[name="sight.range"]')).toHaveValue("7");
+    // Saved back to System Managed through the same form: managed again, still nothing derived stored.
+    await tokenOverride.selectOption("system");
+    await tokenSheet.locator('button[type="submit"]').click();
+    await expect(tokenSheet).toHaveCount(0);
+    await expect.poll(vision).toEqual([managed, own, managed]);
+    expect(await storedVision()).toEqual(visionBefore);
+
+    // The Prototype Token through its own form, with effective Senses: a
+    // newly placed token follows its override; the prototype's stored
+    // vision is never the derived one.
+    const fresh = () =>
+      page.evaluate(async (actorId) => {
+        const token = await game.actors.get(actorId)!.getTokenDocument();
+        return token.sight.visionMode;
+      }, actorId);
+    const prototypeSight = () => page.evaluate((actorId) => JSON.stringify((game.actors.get(actorId)!.toObject() as unknown as { prototypeToken: { sight: unknown; detectionModes: unknown } }).prototypeToken), actorId);
+    expect(await fresh()).toBe("darkvision");
+    const prototypeBefore = JSON.parse(await prototypeSight()) as { sight: unknown; detectionModes: unknown };
+    const savePrototype = async (choice: string) => {
+      await sheet.getByRole("button", { name: "Prototype Token" }).click();
+      const config = page.locator(".prototype-token-config");
+      await config.locator('nav [data-tab="vision"]').click();
+      await config.getByRole("combobox", { name: "Vision Automation" }).selectOption(choice);
+      await config.locator('button[type="submit"]').click();
+      await expect(config).toHaveCount(0);
+    };
+    await savePrototype("custom");
+    expect(await fresh()).toBe("basic");
+    await savePrototype("inherit");
+    expect(await fresh()).toBe("darkvision");
+    const prototypeAfter = JSON.parse(await prototypeSight()) as { sight: unknown; detectionModes: unknown };
+    expect([prototypeAfter.sight, prototypeAfter.detectionModes]).toEqual([prototypeBefore.sight, prototypeBefore.detectionModes]);
+    // Canvas rendering isn't exercised: the harness runs without a canvas,
+    // so the refreshed sources are checked on the documents only.
+  } finally {
+    await setWorld(true);
+    await page.evaluate((sceneId) => game.scenes.get(sceneId)?.delete(), sceneId);
+  }
 });
 
 type Gate = {

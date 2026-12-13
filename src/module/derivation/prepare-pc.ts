@@ -130,9 +130,9 @@ export function publishPc(system: PcSystem, derivation: PcDerivation): void {
   system.fatigue.max = resources.fatigueMax.value;
   system.fatigue.contributions = resources.fatigueMax.contributions;
   system.fatigue.penalty = resources.tests.fatigue.value;
-  // A run without a valid Luck maximum can't happen: Luck needs no
-  // Characteristic.
-  system.luck.max = resources.luckMax.value ?? 0;
+  // Luck needs no Characteristic: only a custom baseline formula that
+  // can't be calculated leaves it unavailable.
+  system.luck.max = resources.luckMax.value;
   system.luck.contributions = resources.luckMax.contributions;
   system.initiative = { value: resources.initiative.value, contributions: resources.initiative.contributions };
   system.perceptiveRange = { value: resources.perceptiveRange.value, contributions: resources.perceptiveRange.contributions };
@@ -206,11 +206,12 @@ export function preparePc(input: PcDerivationInput): PcDerivation {
     collection.changes,
     labels,
     diagnostics,
+    input.source.formulas,
   );
 
   // 6–7. Load, then movement.
   const movementSource = input.source.movement;
-  const load = prepareLoad(characteristics, physical.carriedFelt, movementSource.fly !== null, collection.changes, labels, diagnostics);
+  const load = prepareLoad(characteristics, physical.carriedFelt, movementSource.fly !== null, collection.changes, labels, diagnostics, input.source.formulas);
   const movement = prepareMovement(movementSource, characteristics, load, collection.changes, labels, diagnostics, collection.equipment);
 
   // 8. Damage Resistance.

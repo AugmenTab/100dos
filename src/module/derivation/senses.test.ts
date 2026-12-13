@@ -5,6 +5,7 @@ import { type Sense, type SenseRef, blankDetection, blankSense } from "../sense.
 import { notesFor } from "./conditional-notes.js";
 import { preparePc } from "./prepare-pc.js";
 import { active, change, landOnly, note, physicalView } from "./test-items.js";
+import { blankStatisticFormulas } from "../statistic-formulas.js";
 
 const source = (selected: PcSource["senses"]["selected"] = null): PcSource => ({
   xp: { ledger: [] },
@@ -22,6 +23,8 @@ const source = (selected: PcSource["senses"]["selected"] = null): PcSource => ({
   energyShields: { primarySourceId: null, sources: {} },
   skills: {},
   educations: {},
+  formulas: blankStatisticFormulas(),
+  automation: { tokenVision: true },
 });
 
 const race = active("race", "race", {

@@ -98,7 +98,8 @@ test("PC sheet shows the primary tab shell, defaults to Dashboard, and switches 
       tabId !== "skills" &&
       tabId !== "effects" &&
       tabId !== "features" &&
-      tabId !== "inventory"
+      tabId !== "inventory" &&
+      tabId !== "settings"
     ) {
       await expect(primaryPanel(sheet, tabId).locator("h2")).toBeVisible();
     }

@@ -8,6 +8,7 @@ import type { Diagnostics } from "./diagnostics.js";
 import { PLAIN_TEXT, derivationLabels } from "./labels.js";
 import { flightLoadState, loadState, prepareLoad, swimLoadState } from "./load.js";
 import { type MovementSource, prepareMovement } from "./movement.js";
+import type { StatisticFormulas } from "../statistic-formulas.js";
 import { active, change, landOnly, physicalView } from "./test-items.js";
 
 const race = (values: Record<string, number>, mythic: Record<string, number | null> | null = null) =>
@@ -23,13 +24,13 @@ const race = (values: Record<string, number>, mythic: Record<string, number | nu
 
 const authored = Object.fromEntries(CHARACTERISTIC_IDS.map((id) => [id, { creation: 0, advances: 0, temp: 0 }])) as CharacteristicsSource;
 
-function prepare(items: CollectableItem[], felt = 0, movement: MovementSource = landOnly()) {
+function prepare(items: CollectableItem[], felt = 0, movement: MovementSource = landOnly(), formulas?: Partial<StatisticFormulas>) {
   const diagnostics: Diagnostics = [];
   const labels = derivationLabels(PLAIN_TEXT);
   const collection = collectActorItems(items, diagnostics);
   const stage = prepareCharacteristics(resolveComposition(collection, diagnostics), authored, collection.changes, labels, diagnostics);
   const before = structuredClone(stage.characteristics);
-  const load = prepareLoad(stage, felt, movement.fly !== null, collection.changes, labels, diagnostics);
+  const load = prepareLoad(stage, felt, movement.fly !== null, collection.changes, labels, diagnostics, formulas);
   const prepared = prepareMovement(movement, stage, load, collection.changes, labels, diagnostics, collection.equipment);
   expect(stage.characteristics).toEqual(before);
   return { load, movement: prepared, codes: diagnostics.map((d) => d.code) };
@@ -155,6 +156,19 @@ describe("movement", () => {
     const strong = prepare([race({ str: 10, tou: 50 }), boost]).load;
     expect(strong.canLiftCarryPush).toBe(true);
     expect(strong.thresholds?.base.carry.value).toBe(40);
+  });
+
+  it("keeps STR 0's zero capacity, and so its stop on any load, under a custom formula that can't be calculated", () => {
+    const items = [race({ str: 0, tou: 50, agi: 40 })];
+    const broken = prepare(items, 1, landOnly(), { carryWeight: "1 / 0" });
+    expect(broken.codes).toContain("statisticFormulaInvalid");
+    expect(broken.load).toMatchObject({ state: "immobile", canLiftCarryPush: false });
+    expect(broken.load.thresholds?.base.carry.value).toBe(0);
+    expect(broken.movement.base.full.value).toBe(0);
+    // Unloaded, the same character still walks.
+    expect(prepare(items, 0, landOnly(), { carryWeight: "1 / 0" }).movement.base.full.value).toBe(8);
+    // With STR above 0 the capacity, and so the load, stays unknown.
+    expect(prepare([race({ str: 30, tou: 50 })], 1, landOnly(), { carryWeight: "1 / 0" }).load.state).toBeNull();
   });
 
   it("applies Changes before load, halves when heavy and stops when immobile", () => {

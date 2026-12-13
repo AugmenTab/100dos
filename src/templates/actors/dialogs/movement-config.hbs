@@ -1,0 +1,65 @@
+{{!-- One movement group's authored speed formulas. A blank formula uses
+     the standard calculation; Changes and load restrictions still apply
+     after either. --}}
+<form class="dos100-foundation-form" data-movement-config="{{group}}">
+  {{#if alternate}}
+    <div class="dos100-form-group">
+      <label for="{{sheetId}}-available">{{localize "DOS100.pc.settings.movement.available"}}</label>
+      <input type="checkbox" id="{{sheetId}}-available" name="available"{{#if available}} checked{{/if}} />
+    </div>
+    <p class="dos100-hint">{{localize "DOS100.pc.settings.movement.availableHint"}}</p>
+  {{/if}}
+
+  {{#each sections}}
+    <div class="dense-table-wrap">
+      <table class="dense-table">
+        <caption class="eyebrow-label">{{this.label}}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{{localize "DOS100.pc.settings.movement.speed"}}</th>
+            <th scope="col">{{localize "DOS100.pc.settings.movement.standardColumn"}}</th>
+            <th scope="col" class="dense-table-flexible">{{localize "DOS100.pc.settings.movement.formula"}}</th>
+            <th scope="col" class="dense-table-value">{{localize "DOS100.pc.settings.movement.current"}}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{#each this.rows}}
+            <tr data-speed="{{this.path}}">
+              <th scope="row">{{this.label}}</th>
+              <td>
+                {{#if this.rule}}
+                  {{this.rule}}
+                {{else}}
+                  <span data-tooltip="{{localize "DOS100.pc.settings.movement.noStandardHint"}}">{{localize "DOS100.pc.settings.movement.none"}}</span>
+                {{/if}}
+              </td>
+              <td class="dense-table-flexible">
+                <input
+                  type="text"
+                  name="{{this.path}}"
+                  value="{{this.formula}}"
+                  placeholder="{{this.placeholder}}"
+                  aria-label="{{localize "DOS100.pc.settings.movement.formulaFor" name=this.label}}"
+                  data-speed-formula
+                />
+              </td>
+              <td class="dense-table-value">
+                {{#if (eq this.current null)}}
+                  <span data-tooltip="{{localize "DOS100.pc.settings.movement.unavailable"}}">—</span>
+                {{else}}
+                  <span data-tooltip-html="{{contributionTooltipHtml this.label (localizeNumber this.current) this.contributions}}">{{localizeNumber this.current}}</span>
+                {{/if}}
+              </td>
+            </tr>
+          {{/each}}
+        </tbody>
+      </table>
+    </div>
+  {{/each}}
+  <p class="dos100-hint">{{localize "DOS100.pc.settings.movement.hint"}}</p>
+
+  <footer>
+    <button type="button" data-action="saveAndClose">{{localize "DOS100.foundation.save"}}</button>
+    <button type="button" data-action="cancelDialog">{{localize "DOS100.foundation.cancel"}}</button>
+  </footer>
+</form>

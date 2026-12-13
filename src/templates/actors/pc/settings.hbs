@@ -6,7 +6,120 @@
   id="{{sheetId}}-primary-panel-settings"
   aria-labelledby="{{sheetId}}-primary-tab-settings"
 >
-  <h2>{{localize "DOS100.pc.nav.primary.settings"}}</h2>
-  {{!-- TODO: Replace with real Settings/Attributes controls. --}}
-  <p>This page doesn't have any content yet.</p>
+  {{!-- Administrative utilities: nothing here writes by itself. --}}
+  <section aria-label="{{localize "DOS100.pc.settings.utilities.label"}}" data-settings-utilities>
+    <h3 class="pc-section-heading" aria-hidden="true">{{localize "DOS100.pc.settings.utilities.label"}}</h3>
+    <div class="dos100-button-row">
+      <button type="button" class="simple-button" data-action="configurePrototypeToken" data-tooltip="{{localize "DOS100.pc.settings.utilities.prototypeTokenHint"}}">
+        <i class="fa-solid fa-circle-user" inert></i> {{localize "DOS100.pc.settings.utilities.prototypeToken"}}
+      </button>
+      <button type="button" class="simple-button" data-action="validateActor" data-tooltip="{{localize "DOS100.pc.settings.utilities.validateHint"}}">
+        <i class="fa-solid fa-stethoscope" inert></i> {{localize "DOS100.pc.settings.utilities.validate"}}
+      </button>
+    </div>
+  </section>
+
+  {{!-- Baseline overrides, not derived values: purchases, Changes and
+       restrictions still apply after a custom baseline. --}}
+  <section aria-label="{{localize "DOS100.pc.settings.formulas.label"}}" data-settings-formulas>
+    <h3 class="pc-section-heading" aria-hidden="true">{{localize "DOS100.pc.settings.formulas.label"}}</h3>
+    <div class="dense-table-wrap">
+      <table class="dense-table">
+        <thead>
+          <tr>
+            <th scope="col">{{localize "DOS100.pc.settings.formulas.statistic"}}</th>
+            <th scope="col" class="dense-table-flexible">{{localize "DOS100.pc.settings.formulas.override"}}</th>
+            <th scope="col"></th>
+          </tr>
+        </thead>
+        <tbody>
+          {{#each settings.formulas}}
+            {{#with (localize (concat "DOS100.pc.settings.formulas.statistics." this.target ".label")) as |name|}}
+              <tr data-formula-row="{{../target}}">
+                <th scope="row">
+                  <span data-tooltip="{{localize "DOS100.pc.settings.formulas.tooltip" default=(localize (concat "DOS100.pc.settings.formulas.statistics." ../target ".default")) retained=(localize (concat "DOS100.pc.settings.formulas.statistics." ../target ".retained"))}}">{{name}}</span>
+                </th>
+                <td class="dense-table-flexible">
+                  <input
+                    type="text"
+                    name="system.formulas.{{../target}}"
+                    value="{{../formula}}"
+                    placeholder="{{localize "DOS100.pc.settings.formulas.systemDefault"}}"
+                    aria-label="{{localize "DOS100.pc.settings.formulas.overrideFor" name=name}}"
+                  />
+                </td>
+                <td>
+                  {{#if ../problem}}
+                    <i class="fa-solid fa-triangle-exclamation" data-formula-problem data-tooltip="{{../problem}}" aria-label="{{../problem}}"></i>
+                  {{/if}}
+                </td>
+              </tr>
+            {{/with}}
+          {{/each}}
+        </tbody>
+      </table>
+    </div>
+    <p class="dos100-hint">{{localize "DOS100.pc.settings.formulas.hint"}}</p>
+  </section>
+
+  {{!-- The authored speed formulas and alternate modes; the Dashboard
+       chooses the current mode. --}}
+  <section aria-label="{{localize "DOS100.pc.settings.movement.label"}}" data-settings-movement>
+    <h3 class="pc-section-heading" aria-hidden="true">{{localize "DOS100.pc.settings.movement.label"}}</h3>
+    <div class="dense-table-wrap">
+      <table class="dense-table">
+        <thead>
+          <tr>
+            <th scope="col" class="dense-table-flexible">{{localize "DOS100.pc.settings.movement.mode"}}</th>
+            <th scope="col">{{localize "DOS100.pc.settings.movement.status"}}</th>
+            <th scope="col"></th>
+          </tr>
+        </thead>
+        <tbody>
+          {{#each settings.movement}}
+            {{#with (localize (concat "DOS100.movement.modes." this.group)) as |name|}}
+              <tr data-movement-row="{{../group}}">
+                <th scope="row" class="dense-table-flexible">{{name}}</th>
+                <td>
+                  {{#if ../current}}
+                    {{localize "DOS100.pc.settings.movement.inUse"}}
+                  {{else if ../available}}
+                    {{localize "DOS100.pc.settings.movement.isAvailable"}}
+                  {{else}}
+                    <span class="dos100-hint">{{localize "DOS100.pc.settings.movement.notAvailable"}}</span>
+                  {{/if}}
+                </td>
+                <td>
+                  <button
+                    type="button"
+                    class="icon-button"
+                    data-action="configureMovement"
+                    data-movement-group="{{../group}}"
+                    aria-label="{{localize "DOS100.pc.settings.movement.edit" name=name}}"
+                    data-tooltip="{{localize "DOS100.pc.settings.movement.edit" name=name}}"
+                  ><i class="fa-solid fa-pen-to-square" inert></i></button>
+                </td>
+              </tr>
+            {{/with}}
+          {{/each}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  {{!-- Canvas behaviour only: Senses still apply to the character. --}}
+  <section aria-label="{{localize "DOS100.pc.settings.automation.label"}}" data-settings-automation>
+    <h3 class="pc-section-heading" aria-hidden="true">{{localize "DOS100.pc.settings.automation.label"}}</h3>
+    <div class="dos100-form-group">
+      <label for="{{sheetId}}-token-vision">{{localize "DOS100.pc.settings.automation.tokenVision"}}</label>
+      <input type="checkbox" id="{{sheetId}}-token-vision" name="system.automation.tokenVision"{{#if settings.automation.tokenVision}} checked{{/if}} />
+    </div>
+    <p class="dos100-hint">
+      {{#if settings.automation.worldEnabled}}
+        {{localize "DOS100.pc.settings.automation.tokenVisionHint"}}
+      {{else}}
+        {{localize "DOS100.pc.settings.automation.worldDisabled"}}
+      {{/if}}
+    </p>
+  </section>
 </section>

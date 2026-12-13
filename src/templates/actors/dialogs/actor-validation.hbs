@@ -1,0 +1,44 @@
+{{!-- Read-only: the Actor's latest preparation diagnostics, grouped. --}}
+<div class="dos100-foundation-form" data-actor-validation>
+  {{#if groups.length}}
+    <p class="dos100-hint" data-validation-summary>{{summary}}</p>
+    {{#each groups}}
+      <section data-validation-category="{{this.category}}" aria-label="{{this.label}}">
+        <h3 class="pc-section-heading" aria-hidden="true">{{this.label}}</h3>
+        {{#each this.entries}}
+          <div data-validation-entry="{{this.code}}">
+            <p>{{this.message}}</p>
+            {{#if (or this.items.length this.target this.detail)}}
+              <ul class="dos100-sequence">
+                {{#if this.target}}
+                  <li data-validation-target>{{localize "DOS100.validation.target" name=this.target}}</li>
+                {{/if}}
+                {{#if this.detail}}
+                  <li data-validation-detail>{{localize "DOS100.validation.detail" detail=this.detail}}</li>
+                {{/if}}
+                {{#each this.items}}
+                  <li data-validation-item="{{this.id}}">
+                    {{this.label}}
+                    <button
+                      type="button"
+                      class="icon-button"
+                      data-action="openValidationItem"
+                      data-item-id="{{this.id}}"
+                      aria-label="{{localize "DOS100.validation.openItem" name=this.name}}"
+                      data-tooltip="{{localize "DOS100.validation.openItem" name=this.name}}"
+                    ><i class="fa-solid fa-arrow-up-right-from-square" inert></i></button>
+                  </li>
+                {{/each}}
+              </ul>
+            {{/if}}
+          </div>
+        {{/each}}
+      </section>
+    {{/each}}
+  {{else}}
+    <p data-validation-success><i class="fa-solid fa-circle-check" inert></i> {{localize "DOS100.validation.success"}}</p>
+  {{/if}}
+  <footer>
+    <button type="button" data-action="cancelDialog">{{localize "DOS100.validation.close"}}</button>
+  </footer>
+</div>

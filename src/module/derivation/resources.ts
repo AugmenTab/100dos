@@ -2,11 +2,13 @@ import { CHARACTERISTIC_IDS, type CharacteristicId } from "../characteristic.js"
 import type { ChangeTarget } from "../change.js";
 import type { Contribution } from "../contribution.js";
 import type { ChangeIndex } from "./collect.js";
-import { type Statistic, applyChanges, changesFor } from "./changes.js";
+import { type Statistic, applyChanges, changesFor, formulaFailure } from "./changes.js";
 import type { CharacteristicStage } from "./characteristics.js";
 import type { Diagnostics } from "./diagnostics.js";
 import type { DerivationLabels } from "./labels.js";
 import { STARTING_LANGUAGES } from "../languages.js";
+import { type StatisticFormulaTarget, type StatisticFormulas, statisticOverride } from "../statistic-formulas.js";
+import { type FormulaScope, evaluateFormula } from "./formula.js";
 
 // ── Resources and secondary statistics (Mythic CU1) ─────────────────────
 //
@@ -24,6 +26,13 @@ import { STARTING_LANGUAGES } from "../languages.js";
 //   Education limit   2 × INT mod (p.105), then `educationLimit`
 //   Language limit    1 starting Language + INT mod (p.9), then
 //                     `languageLimit`
+//
+// Each maximum, Initiative, Perceptive Range and both limits may have a
+// per-Actor custom baseline (statistic-formulas.ts). It replaces only the
+// rule's baseline: Wound upgrades, purchased and burnt Luck, the Fatigue
+// penalty on Initiative, Changes, rounding and minimums still apply after
+// it. Its own dependencies decide whether it resolves: a Wounds formula
+// on INT doesn't need TOU.
 //
 // Current Wounds, Fatigue and Luck are authored and never touched here: a
 // maximum that falls doesn't lower them, and nothing heals, spends,
@@ -96,12 +105,34 @@ export function mythicInitiativeBonus(mythicAgi: number | null): number {
   return Math.max(1, Math.floor(mythicAgi / 2));
 }
 
+// A statistic's custom baseline (statistic-formulas.ts): undefined when it
+// inherits the default; null when the authored formula can't be calculated
+// (diagnosed, and never replaced by the default); else the formula's value
+// as one "Custom Baseline" Contribution. Evaluated in the Characteristics
+// stage's scope, so it reads Characteristic and Mythic references only:
+// no statistic of this or a later stage, so no recursion.
+export function customBaseline(
+  formulas: Partial<StatisticFormulas> | undefined,
+  target: StatisticFormulaTarget,
+  scope: FormulaScope,
+  labels: DerivationLabels,
+  diagnostics: Diagnostics,
+): Statistic | null | undefined {
+  const formula = statisticOverride(formulas, target);
+  if (formula === null) return undefined;
+  const result = evaluateFormula(formula, scope);
+  if (result.ok) return { value: result.value, contributions: [{ label: labels.term("customBaseline"), value: result.value }] };
+  diagnostics.push({ code: "statisticFormulaInvalid", target, detail: formulaFailure(result.errors).detail ?? formula.trim() });
+  return null;
+}
+
 export function prepareResources(
   stage: CharacteristicStage,
   sources: ResourceSources,
   changes: ChangeIndex,
   labels: DerivationLabels,
   diagnostics: Diagnostics,
+  formulas?: Partial<StatisticFormulas>,
 ): ResourceStage {
   const { characteristics, mythic, scope } = stage;
   const term = labels.term;
@@ -110,6 +141,17 @@ export function prepareResources(
   const missing = (target: string, input: string): Maximum => {
     diagnostics.push({ code: "unavailableInput", target, detail: input });
     return unavailable();
+  };
+  const custom = (target: StatisticFormulaTarget) => customBaseline(formulas, target, scope, labels, diagnostics);
+  // A statistic with a custom baseline: the formula, then the statistic's
+  // independent contributions (`extra`), then its Changes. With no
+  // override, `fallback` computes the default exactly as before.
+  const resolve = (target: StatisticFormulaTarget, extra: Contribution[], finish: (baseline: Statistic) => Maximum, fallback: () => Maximum): Maximum => {
+    const baseline = custom(target);
+    if (baseline === undefined) return fallback();
+    if (baseline === null) return unavailable();
+    const contributions = [...baseline.contributions, ...extra];
+    return finish({ value: contributions.reduce((sum, entry) => sum + entry.value, 0), contributions });
   };
 
   // Fatigue penalty first: it depends only on authored current Fatigue.
@@ -122,59 +164,69 @@ export function prepareResources(
 
   const touMod = characteristics.tou.mod.value;
   const mythicTou = mythic.tou?.value ?? null;
-  let woundsMax: Maximum;
-  if (touMod === null) {
-    woundsMax = missing("wounds", "tou");
-  } else {
+  const upgrades: Contribution[] = sources.wounds.upgrades !== 0 ? [{ label: term("woundUpgrades"), value: WOUNDS_PER_UPGRADE * sources.wounds.upgrades }] : [];
+  const finishWounds = (baseline: Statistic) => maximum(apply(baseline, ["wounds"], { minimum: 0 }));
+  const woundsMax = resolve("wounds", upgrades, finishWounds, () => {
+    if (touMod === null) return missing("wounds", "tou");
     const contributions: Contribution[] = [
       { label: term("woundsBase"), value: WOUNDS_BASE },
       { label: term("twiceToughnessModifier"), value: 2 * touMod },
     ];
     if (mythicTou !== null && mythicTou !== 0) contributions.push({ label: term("twiceMythicToughness"), value: 2 * mythicTou });
-    if (sources.wounds.upgrades !== 0) contributions.push({ label: term("woundUpgrades"), value: WOUNDS_PER_UPGRADE * sources.wounds.upgrades });
+    contributions.push(...upgrades);
     const value = contributions.reduce((sum, entry) => sum + entry.value, 0);
-    woundsMax = maximum(apply({ value, contributions }, ["wounds"], { minimum: 0 }));
-  }
+    return finishWounds({ value, contributions });
+  });
 
-  const fatigueMax = touMod === null
-    ? missing("fatigue", "tou")
-    : maximum(apply({ value: 2 * touMod, contributions: [{ label: term("twiceToughnessModifier"), value: 2 * touMod }] }, ["fatigue"], { minimum: 0 }));
+  const finishFatigue = (baseline: Statistic) => maximum(apply(baseline, ["fatigue"], { minimum: 0 }));
+  const fatigueMax = resolve("fatigue", [], finishFatigue, () =>
+    touMod === null ? missing("fatigue", "tou") : finishFatigue({ value: 2 * touMod, contributions: [{ label: term("twiceToughnessModifier"), value: 2 * touMod }] }),
+  );
 
   const purchased = Math.min(MAX_LUCK_PURCHASES, sources.luck.purchased);
   if (purchased !== sources.luck.purchased) diagnostics.push({ code: "luckPurchaseCap", target: "luck", detail: String(sources.luck.purchased) });
-  const luckContributions: Contribution[] = [{ label: term("startingLuck"), value: STARTING_LUCK }];
-  if (purchased !== 0) luckContributions.push({ label: term("purchasedLuck"), value: purchased });
-  if (sources.luck.burnt !== 0) luckContributions.push({ label: term("burntLuck"), value: -sources.luck.burnt });
-  const luckBase = luckContributions.reduce((sum, entry) => sum + entry.value, 0);
-  const luckMax = maximum(apply({ value: luckBase, contributions: luckContributions }, ["luck"], { minimum: 0 }));
+  const luckAdjustments: Contribution[] = [];
+  if (purchased !== 0) luckAdjustments.push({ label: term("purchasedLuck"), value: purchased });
+  if (sources.luck.burnt !== 0) luckAdjustments.push({ label: term("burntLuck"), value: -sources.luck.burnt });
+  const finishLuck = (baseline: Statistic) => maximum(apply(baseline, ["luck"], { minimum: 0 }));
+  const luckMax = resolve("luck", luckAdjustments, finishLuck, () => {
+    const luckContributions: Contribution[] = [{ label: term("startingLuck"), value: STARTING_LUCK }, ...luckAdjustments];
+    const luckBase = luckContributions.reduce((sum, entry) => sum + entry.value, 0);
+    return finishLuck({ value: luckBase, contributions: luckContributions });
+  });
 
   const agiMod = characteristics.agi.mod.value;
-  let initiative: Maximum;
-  if (agiMod === null) {
-    initiative = missing("initiative", "agi");
-  } else {
+  // Fatigue's all-Test penalty also lowers Initiative (owner ruling),
+  // whatever its baseline.
+  const finishInitiative = (baseline: Statistic) => maximum(apply(baseline, ["initiative"]));
+  const initiative = resolve("initiative", fatigue.contributions, finishInitiative, () => {
+    if (agiMod === null) return missing("initiative", "agi");
     const contributions: Contribution[] = [{ label: term("agilityModifier"), value: agiMod }];
     const bonus = mythicInitiativeBonus(mythic.agi?.value ?? null);
     if (bonus !== 0) contributions.push({ label: term("mythicAgility"), value: bonus });
-    // Fatigue's all-Test penalty also lowers Initiative (owner ruling).
     contributions.push(...fatigue.contributions);
     const value = contributions.reduce((sum, entry) => sum + entry.value, 0);
-    initiative = maximum(apply({ value, contributions }, ["initiative"]));
-  }
+    return finishInitiative({ value, contributions });
+  });
 
   const per = characteristics.per.value;
-  const perceptiveRange = per === null
-    ? missing("perceptiveRange", "per")
-    : maximum(apply({ value: 2 * per, contributions: [{ label: term("twicePerception"), value: 2 * per }] }, ["perceptiveRange"], { minimum: 0 }));
+  const finishPerceptive = (baseline: Statistic) => maximum(apply(baseline, ["perceptiveRange"], { minimum: 0 }));
+  const perceptiveRange = resolve("perceptiveRange", [], finishPerceptive, () =>
+    per === null ? missing("perceptiveRange", "per") : finishPerceptive({ value: 2 * per, contributions: [{ label: term("twicePerception"), value: 2 * per }] }),
+  );
 
   const intMod = characteristics.int.mod.value;
-  const educationLimit = intMod === null
-    ? missing("educationLimit", "int")
-    : maximum(apply({ value: 2 * intMod, contributions: [{ label: term("twiceIntellectModifier"), value: 2 * intMod }] }, ["educationLimit"], { minimum: 0 }));
+  const finishEducation = (baseline: Statistic) => maximum(apply(baseline, ["educationLimit"], { minimum: 0 }));
+  const educationLimit = resolve("educationLimit", [], finishEducation, () =>
+    intMod === null ? missing("educationLimit", "int") : finishEducation({ value: 2 * intMod, contributions: [{ label: term("twiceIntellectModifier"), value: 2 * intMod }] }),
+  );
 
-  const languageLimit = intMod === null
-    ? missing("languageLimit", "int")
-    : maximum(apply({ value: STARTING_LANGUAGES + intMod, contributions: [{ label: term("startingLanguage"), value: STARTING_LANGUAGES }, { label: term("intellectModifier"), value: intMod }] }, ["languageLimit"], { minimum: 0 }));
+  const finishLanguage = (baseline: Statistic) => maximum(apply(baseline, ["languageLimit"], { minimum: 0 }));
+  const languageLimit = resolve("languageLimit", [], finishLanguage, () =>
+    intMod === null
+      ? missing("languageLimit", "int")
+      : finishLanguage({ value: STARTING_LANGUAGES + intMod, contributions: [{ label: term("startingLanguage"), value: STARTING_LANGUAGES }, { label: term("intellectModifier"), value: intMod }] }),
+  );
 
   const characteristicTests = Object.fromEntries(
     CHARACTERISTIC_IDS.map((id) => {

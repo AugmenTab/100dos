@@ -267,7 +267,11 @@
           </div>
           <div>
             <span class="eyebrow-label">{{localize "DOS100.resource.maximum"}}</span>
-            <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.resource.maximum") (localizeNumber actor.system.luck.max) actor.system.luck.contributions}}">{{localizeNumber actor.system.luck.max}}</span>
+            {{#if (eq actor.system.luck.max null)}}
+              <span data-tooltip="{{localize "DOS100.derivation.unavailableCharacteristic"}}">—</span>
+            {{else}}
+              <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.resource.maximum") (localizeNumber actor.system.luck.max) actor.system.luck.contributions}}">{{localizeNumber actor.system.luck.max}}</span>
+            {{/if}}
           </div>
         </div>
       </div>

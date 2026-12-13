@@ -47,6 +47,9 @@ export type DiagnosticCode =
   | "educationOverLimit"
   | "movementModeUnavailable"
   | "movementOverride"
+  // A per-Actor custom baseline formula that can't be calculated
+  // (statistic-formulas.ts); its statistic is unavailable.
+  | "statisticFormulaInvalid"
   // Armor
   | "armorRegionUnmatched"
   | "armorRegionAmbiguous"
