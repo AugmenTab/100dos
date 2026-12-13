@@ -21,8 +21,10 @@
      No block may shrink: the tab is a fixed-height flex column, and once
      its content overflows (a short window) flexbox would crush the blocks
      with little min-content (the rules, the stat strip) to nothing, under
-     their neighbours (see Effects' hr). The page scrolls instead. */
-  section.tab[data-tab="basics"] {
+     their neighbours (see Effects' hr). The page scrolls instead.
+     Settings is the same kind of page. */
+  section.tab[data-tab="basics"],
+  section.tab[data-tab="settings"] {
     gap: var(--spacer-8, 0.5rem);
 
     > * {
