@@ -46,6 +46,9 @@ interface E2EActorDocument {
     _onDrop(event: object): unknown;
   };
   readonly statuses: Set<string>;
+  readonly prototypeToken: { flags: Record<string, Record<string, unknown> | undefined> };
+  // A new, unplaced token built from the Prototype Token.
+  getTokenDocument(): Promise<E2ETokenDocument>;
   // The latest preparation's full result (Dos100Actor#derivation).
   readonly derivation: Record<string, unknown> | undefined;
   toObject(): { system: Record<string, unknown> } & Record<string, unknown>;
@@ -181,6 +184,7 @@ declare const game: {
   system: { id: string };
   dos100: { inventory: E2EInventoryApi; containers: E2EContainersApi; energyShields: E2EEnergyShieldsApi; xp: E2EXpApi; senses: E2ESensesApi };
   packs: { get(id: string): E2ECompendium | undefined };
+  settings: { get(scope: string, key: string): unknown; set(scope: string, key: string, value: unknown): Promise<unknown> };
   user?: { id: string; isGM: boolean; name: string };
   users: E2EUserDocument[];
   actors: {
@@ -217,9 +221,11 @@ declare const Combat: {
 // A placed token, read as prepared data.
 interface E2ETokenDocument {
   readonly id: string;
+  readonly name: string;
   readonly sight: { visionMode: string; range: number };
   readonly detectionModes: Record<string, { enabled: boolean; range: number }>;
   toObject(): unknown;
+  update(data: Record<string, unknown>): Promise<unknown>;
 }
 
 interface E2ESceneDocument {

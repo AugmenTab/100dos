@@ -101,7 +101,8 @@ export function validationGroups(input: ValidationInput): ValidationGroup[] {
   const seen = new Set<string>();
   for (const diagnostic of input.diagnostics) {
     const itemName = diagnostic.itemId ? (input.itemName(diagnostic.itemId) ?? diagnostic.itemId) : "";
-    const message = format(`${DIAGNOSTIC_LABEL_PREFIX}${diagnostic.code}`, { item: itemName, target: diagnostic.target ?? "", detail: diagnostic.detail ?? "" });
+    const target = diagnostic.target ? input.targetLabel(diagnostic.target) : null;
+    const message = format(`${DIAGNOSTIC_LABEL_PREFIX}${diagnostic.code}`, { item: itemName, target: target ?? "", detail: diagnostic.detail ?? "" });
     // Several stages can report the same problem; it is listed once.
     if (seen.has(message)) continue;
     seen.add(message);
@@ -117,7 +118,7 @@ export function validationGroups(input: ValidationInput): ValidationGroup[] {
       code: diagnostic.code,
       message,
       items,
-      target: diagnostic.target ? input.targetLabel(diagnostic.target) : null,
+      target,
       detail: diagnostic.detail ?? null,
     });
     groups.set(category, entries);
