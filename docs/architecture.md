@@ -1826,7 +1826,10 @@ layer's typed override (`add`, `scale`, `set`) in order. Each step is a
 Contribution, so the breakdown always sums. A formula that can't be
 evaluated leaves the value **unresolved** (null) with the problem kept.
 Later `add` or `scale` can't revive it; only a `set` replaces it. Nothing
-falls back to 0 or 1.
+falls back to 0 or 1. Arithmetic whose result isn't finite (finite
+operands don't guarantee a finite sum or product) is unresolved too, with
+a `notFinite` problem, and `tidy` never rounds a large value into
+Infinity.
 
 **Static Attack projection** (`derivation/attack-projection.ts`). Every
 prepared Attack (`attacks.ts`, Phase 12) gains a projection in
@@ -1835,7 +1838,8 @@ prepared Attack (`attacks.ts`, Phase 12) gains a projection in
 - Damage (dice count, die, Base, Pierce, Special Damage, types). Base,
   Pierce and Special Damage are optional terms like the Test bonus: blank,
   or absent on an older stored Action, is no term. The dice count is
-  required.
+  required, and one that resolves below zero is unresolved with a
+  `negative` problem, never a roll of negative dice.
 - Range: total Reach (the Actor's Reach and additional Reach) for melee,
   Optimal Range for ranged (never the maximum usable distance), or the
   Action's own range. Weapon Default inherits the Weapon's.
@@ -1851,15 +1855,19 @@ the Magazine's own snapshots, so it doesn't depend on the loose stack it
 came from. A Tank's stored definition is its round; a Battery has only
 charge. An Attack that needs ammunition and has none isn't `ready`; its
 figures stay inspectable. `variants` projects each distinct loaded
-definition (by snapshot fingerprint) for the composition table.
+definition by the same projection as the next round (Test, damage, range,
+Special Rules, Materials and Properties). Definitions are grouped by
+canonical equality through `definitionKeyer` (`ammunition-snapshot.ts`,
+shared with the Workbench), never by the fingerprint alone: a collision
+gets a suffixed key, so two definitions are never merged.
 
 **Effective Special Rules** (`derivation/special-rule-evaluation.ts`)
 apply `SpecialRuleOverride` per layer, keeping each step and its source
 for the pill's breakdown. Two departures from the reference function:
 - A numeric rule enabled without a value stays valueless, never 0. Add on
   it counts it as 0, and Scale leaves it valueless.
-- An operand that can't be evaluated makes the rule unresolved rather than
-  substituting 0 or 1.
+- An operand that can't be evaluated, or an Add or Scale whose result
+  isn't finite, makes the rule unresolved rather than substituting 0 or 1.
 
 **Reload** (`derivation/reload.ts`, `derivation/weapons.ts`). Per Weapon,
 with its installed Magazine:
@@ -1877,15 +1885,27 @@ unit tests and the browser tier share one fixture
 - **Weapons:** the main list is equipped Weapons that contribute. The
   unequipped list is the carried rest, with the reason when one can't be
   equipped (stored in a Container, or an inactive granting parent).
-- **Magazines:** the installed one first (Eject), then the others that
-  `installBlocker` allows or blocks only for being installed elsewhere
-  (shown disabled with the reason). A Weapon with nothing installed offers
-  Load, otherwise Swap In; both are one `planSwap`, never an eject and an
-  install submitted separately.
+- **Magazines:** the installed one first (Eject), then every candidate.
+  A candidate is decided by family and Caliber alone
+  (`magazineIncompatibility`), whatever its installation; one locked in
+  an internal-storage Weapon never is. The planners then decide each
+  control, so one installed elsewhere is listed disabled with its holder.
+  A Weapon with nothing installed offers Load, otherwise Swap In; both are
+  one `planSwap`, never an eject and an install submitted separately.
 - **Storage controls:** discrete storage gets Top-Up and Unload, a Battery
   Recharge, a Tank Drain. Refill and Fill stay in the Workbench. Every
   control is planned against the live inventory when it runs, through
   `runInventoryOperation` and its undo.
+- **Stale controls:** every Magazine and storage control carries the
+  Magazine it showed installed (`data-installed-id`, empty for none). The
+  plan first checks `expectInstalled` (`planners.ts`): if the Weapon now
+  holds another, it is refused as `stale` and the sheet re-renders. A Load
+  never becomes a Swap, and an Eject never takes a Magazine the user
+  didn't see installed.
+- **The comparison** (`comparison`) sets the loaded definitions side by
+  side. Only figures that differ between them get a column (Test, Damage,
+  Pierce, Range, Special Rules, Materials & Properties). Firing modes show
+  their rate and their charge.
 - **Expansion state** is a Set on the sheet instance, keyed `weapon:<id>`,
   `unequipped` or `dr:<location>`, so re-renders keep it.
 - **The Movement section** is a shared partial (`shared/movement.hbs`).
@@ -1913,9 +1933,30 @@ offers:
 - Any location explicitly.
 
 Unmatched and ambiguous regions say so, and so do regions overlapping
-another. The dialog returns the anatomy source it was opened for;
-`armorFittingUpdate` returns null if that's no longer the current one,
-and the sheet then warns and writes nothing.
+another. The dialog returns the anatomy source it was opened for, and
+for each changed region what was stored when it opened. When it returns,
+`armorFittingUpdate` checks the changes against a fitting rebuilt from
+the live Actor. It returns null, and the sheet warns and writes nothing,
+in any of these cases:
+- the anatomy is no longer the one the dialog opened for;
+- a changed region's Armor or region is gone;
+- its stored assignment changed meanwhile;
+- the chosen location no longer exists.
+
+Otherwise the update is one object per Armor, holding every changed
+region (a location, or `ForcedDeletion`). Several regions of one Armor,
+set and removed together, all land, and every untouched assignment is
+kept.
+
+**Layout.** Combat, Basics and Settings share the `.pc-page-stack` page
+contract (`pc-shell.less`). Blocks are spaced by the standard gap, never
+shrink, and the content container is the page's one vertical scroll, so
+an expanded Weapon pushes later sections down instead of crushing earlier
+ones. Every Combat table names its group in its own header (the shared
+`attack-table.hbs` takes a `label`). Only the Training pill sections have
+headings. An expanded row holds one `.dense-table-detail-region`: left
+aligned, with each table in its own `.dense-table-wrap`, never a table
+nested two deep.
 
 **Energy Shields on Combat** reuse the coordinated writes (see "Energy
 Shields"). Each Integrity or Delay field is one `manageEnergyShields`

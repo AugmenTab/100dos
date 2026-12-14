@@ -235,7 +235,7 @@ Senses are open-ended capabilities granted by Items (Keen Smell, Motion Tracker,
 
 ## Weapons, Reload and Training
 
-**Attack figures** shown before a roll are static: the Test target, damage and Pierce, and range. Melee range is the character's Reach plus any additional Reach on the Weapon or attack; ranged range is the Weapon's Optimal Range, not the furthest it can shoot. A ranged attack that fires ammunition takes the installed Magazine's and the **next loaded round's** overrides; other attacks on the same Weapon (a Butt Strike) take neither. An attack that needs ammunition and has none can't be fired.
+**Attack figures** shown before a roll are static: the Test target, damage and Pierce, and range. Melee range is the character's Reach plus any additional Reach on the Weapon or attack; ranged range is the Weapon's Optimal Range, not the furthest it can shoot. A ranged attack that fires ammunition takes the installed Magazine's and the **next loaded round's** overrides; other attacks on the same Weapon (a Butt Strike) take neither. An attack that needs ammunition and has none can't be fired. A Magazine holding several kinds of round shows each kind's figures beside the others, so the player can see what a round changes (its To Hit, damage, Pierce, range or Special Rules). A damage roll never has a negative number of dice: a formula that works out below zero is shown as unavailable.
 
 **Reload Time** (Mythic CU1 p.12), in Half Actions: the Weapon's Base Reload Time (a Magazine may adjust it), less half the AGI modifier and half the WFR modifier (each rounded down separately), at least 1. **Single Loading** loads one round per two points of AGI mod + WFR mod per Half Action, at most four.
 

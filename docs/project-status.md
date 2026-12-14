@@ -276,19 +276,22 @@ complete as a static, read-and-manage page (see docs/architecture.md,
   Faction, adjustable Breakpoints with their condition, Reload Time, every
   Attack with its static projection (Test, damage, Pierce, Optimal Range
   or Reach, Special Rule pills with each contributing step, the next
-  round), the compatible Magazines with Eject / Swap In / Load, the loaded
-  sequence and composition, storage controls (Top-Up, Unload, Recharge,
-  Drain) and the Workbench. Unequipped carried Weapons are listed
+  round), the loaded sequence beside each loaded definition's differing
+  figures, the compatible Magazines with Eject / Swap In / Load, storage
+  controls (Top-Up, Unload, Recharge, Drain) and the Workbench, as one
+  left-aligned detail region. Unequipped carried Weapons are listed
   compactly with Equip, or why they can't be equipped. Magazine and
-  storage controls use the inventory executor and its undo.
+  storage controls use the inventory executor and its undo, and a control
+  whose Weapon now holds a different Magazine than it showed is refused.
 - **Natural and Other Attacks** from usable non-Weapon Items, naming their
   source.
 - **Damage Resistance** by location with B, P and S columns, each
   expandable into per-source Contributions aligned across the three types
   and linking to their Items. **Armor Fitting** assigns each equipped
   Armor region to a location (Automatic or explicit), explains unmatched,
-  ambiguous and overlapping regions, and writes nothing if the anatomy
-  changed while it was open.
+  ambiguous and overlapping regions. It saves every changed region of
+  an Armor together, and writes nothing if the anatomy, the Armor or a
+  changed region's assignment changed while it was open.
 - **Energy Shields** with each source's role, Integrity and Delay editing,
   Use as primary, Refresh and Manage, through the coordinated shield
   writes.
@@ -297,7 +300,8 @@ complete as a static, read-and-manage page (see docs/architecture.md,
   Stamps acquire the same records by drag-and-drop.
 - Physical Items gained Faction and Civilian availability.
 - Empty Natural, Other and Energy Shield sections are omitted; expansion
-  survives re-renders.
+  survives re-renders. Combat, Basics and Settings share one page layout
+  in which no section shrinks; the page scrolls instead.
 
 The short version: the **PC sheet and the Item editors are far along as
 authoring and record-keeping tools**, but **the system computes almost
@@ -477,8 +481,8 @@ special rule or opposed test (see §4).
 ### Infrastructure
 
 - Vite build, strict TypeScript, ESLint and Prettier.
-- 1041 Vitest unit tests (as of Phase 17).
-- Two Playwright tiers: 174 browser-tier template tests, and 123
+- 1054 Vitest unit tests (as of Phase 17).
+- Two Playwright tiers: 178 browser-tier template tests, and 123
   live-Foundry tests (e2e and player simulations), including a
   second-client race and a Phase 01 world-migration fixture.
 - Three typecheck configs: `typecheck`, `typecheck:e2e` and
