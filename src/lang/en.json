@@ -52,7 +52,12 @@
       "carryingUnits": "Carrying Units",
       "carryingUnitsHint": "The space one object occupies, independent of its Weight. Fractions are allowed.",
       "carryingUnitsStack": "Stack: {value} Units",
-      "intrinsicHint": "The empty Container's own value. Its totals with contents are on the Contents tab."
+      "intrinsicHint": "The empty Container's own value. Its totals with contents are on the Contents tab.",
+      "faction": "Faction",
+      "factionNone": "None",
+      "factionHint": "The Faction that makes or issues this, if any. Spelling and capitalization variants name the same Faction.",
+      "civilian": "Civilian",
+      "civilianHint": "An ordinary civilian without military connections can readily acquire this on the civilian market. Unchecked, that isn't presumed: it may still be obtained through military connections, the black market or the campaign. This is availability only, not legality or who may use it."
     },
     "breakpoints": {
       "label": "Breakpoints",

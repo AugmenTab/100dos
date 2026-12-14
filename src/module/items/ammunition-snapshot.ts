@@ -5,6 +5,7 @@ import { normalizeCaliber } from "./caliber.js";
 import { identityKey, identitySet } from "../identity.js";
 import type { Sense } from "../sense.js";
 import type { Defense } from "../defense.js";
+import { availabilityOf, factionKey } from "./availability.js";
 
 export type AmmunitionSnapshotId = string;
 
@@ -29,13 +30,17 @@ export type AmmunitionSnapshot = Omit<AmmunitionDefinition, "materials" | "attac
   attackProperties?: string[];
   senses?: Sense[];
   defenses?: Defense[];
+  // Absent in a snapshot stored before Phase 17: no Faction, not civilian
+  // (availability.ts).
+  faction?: string;
+  civilian?: boolean;
 };
 
 type AmmunitionSource = {
   name: string;
   img?: string | null;
   system: Pick<AmmunitionData, "identifier" | "description" | "tags" | "changes" | "grants" | "caliber" | "abbreviation" | "attackOverrides"> &
-    Partial<Pick<AmmunitionData, "materials" | "attackProperties" | "senses" | "defenses">> & {
+    Partial<Pick<AmmunitionData, "materials" | "attackProperties" | "senses" | "defenses" | "faction" | "civilian">> & {
       weight: { felt: { base: number }; actual: { base: number } };
       price: { base: number };
     };
@@ -63,6 +68,7 @@ export function snapshotAmmunition(item: AmmunitionSource): AmmunitionSnapshot {
     attackProperties: [...(system.attackProperties ?? [])],
     senses: clone(system.senses ?? []),
     defenses: clone(system.defenses ?? []),
+    ...availabilityOf(system),
     weight: { felt: { base: system.weight.felt.base }, actual: { base: system.weight.actual.base } },
     price: { base: system.price.base },
   };
@@ -175,6 +181,7 @@ const PROJECTED = new Set([
   "name", "img", "identifier", "description", "tags", "caliber", "abbreviation",
   "attackOverrides", "weight", "price", "changes", "grants",
   "materials", "attackProperties", "senses", "defenses",
+  "faction", "civilian",
 ]);
 
 export function canonicalDefinition(snapshot: AmmunitionSnapshot): Record<string, unknown> {
@@ -200,6 +207,10 @@ export function canonicalDefinition(snapshot: AmmunitionSnapshot): Record<string
     attackProperties: identitySet(snapshot.attackProperties ?? []),
     senses: projectSenses(snapshot.senses ?? []),
     defenses: projectDefenses(snapshot.defenses ?? []),
+    // An open identity (spelling variants are one Faction) and a flag; a
+    // snapshot from before either existed reads as the defaults.
+    faction: factionKey(snapshot.faction),
+    civilian: snapshot.civilian === true,
   }) as Record<string, unknown>;
 }
 
@@ -294,6 +305,7 @@ export function reconstructAmmunition(snapshot: AmmunitionSnapshot, quantity: nu
       attackProperties: [...(snapshot.attackProperties ?? [])],
       senses: clone(snapshot.senses ?? []),
       defenses: clone(snapshot.defenses ?? []),
+      ...availabilityOf(snapshot),
       weight: { felt: { base: snapshot.weight.felt.base }, actual: { base: snapshot.weight.actual.base } },
       price: { base: snapshot.price.base },
       quantity,

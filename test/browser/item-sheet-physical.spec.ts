@@ -49,6 +49,23 @@ test("a Weapon's sidebar has no Quantity, gives assembled figures in tooltips, a
   await expect(breakpoints.locator("[data-condition]")).toHaveText("Damaged");
 });
 
+test("every physical Item authors a free-form Faction and a localized, explained Civilian classification", async ({ page }) => {
+  await page.setContent(renderPage("items/shell/availability.hbs", { sheetId: "s", item: { system: { faction: "UNSC", civilian: true } } }));
+  const faction = page.locator('input[name="system.faction"]');
+  await expect(faction).toHaveValue("UNSC");
+  await expect(faction).toHaveAttribute("placeholder", "None");
+  await expect(page.locator('label[for="s-faction"]')).toHaveText("Faction");
+  const civilian = page.locator('input[name="system.civilian"]');
+  await expect(civilian).toBeChecked();
+  const label = page.locator("label:has(input[name='system.civilian'])");
+  await expect(label).toContainText("Civilian");
+  await expect(label).toHaveAttribute("data-tooltip", /civilian market.*availability only/);
+
+  await page.setContent(renderPage("items/shell/availability.hbs", { sheetId: "s", item: { system: { faction: "", civilian: false } } }));
+  await expect(page.locator('input[name="system.faction"]')).toHaveValue("");
+  await expect(page.locator('input[name="system.civilian"]')).not.toBeChecked();
+});
+
 const shotgun: WeaponSystem = {
   nickname: "",
   classification: { category: "firearm", type: "shotgun" },

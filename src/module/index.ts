@@ -171,6 +171,7 @@ Hooks.once("init", (): void => {
     "systems/100dos/templates/actors/dialogs/movement-config.hbs",
     "systems/100dos/templates/items/education-shell.hbs",
     "systems/100dos/templates/items/shell/physical-sidebar.hbs",
+    "systems/100dos/templates/items/shell/availability.hbs",
     "systems/100dos/templates/items/overrides-summary.hbs",
     "systems/100dos/templates/items/weapon-details-fields.hbs",
     "systems/100dos/templates/items/ammunition-details-fields.hbs",
