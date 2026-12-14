@@ -151,6 +151,13 @@ describe("range, firing modes and unavailable values", () => {
     expect(projection.damage?.pierce.value).toBe(0);
   });
 
+  it("reads a blank optional damage term, or one an older Action never stored, as none; a blank dice count stays unresolved", () => {
+    const legacy = action("legacy", "meleeAttack", { damage: { dice: { count: "", die: "d5" }, base: "", pierce: " ", types: ["bludgeoning"] } as unknown as ActionData["damage"] });
+    const projection = find(rifle(null, { actions: { legacy } }), "legacy");
+    expect(projection.damage).toMatchObject({ base: { value: 0, problems: [] }, pierce: { value: 0 }, specialDamage: { value: 0, contributions: [] } });
+    expect(projection.damage?.dice.count).toMatchObject({ value: null, problems: [{ error: { kind: "empty" } }] });
+  });
+
   it("serves an Attack that isn't on a Weapon", () => {
     const claws = view("claws", "trait", { system: { active: true, actions: { pinned: false, items: { claw: action("claw", "naturalAttack", { range: { type: "melee", reach: "0" } }) } } } });
     const items = [...rifle(null), claws];

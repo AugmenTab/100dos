@@ -19,7 +19,7 @@ import type { CharacteristicStage } from "./characteristics.js";
 import type { ActorCollection } from "./collect.js";
 import type { FormulaScope } from "./formula.js";
 import type { DerivationLabels } from "./labels.js";
-import { type Resolved, applyNumericOverride, floorResolved, resolveFormula, unresolved } from "./numeric-override.js";
+import { type Resolved, applyNumericOverride, floorResolved, resolveFormula, resolvedValue, unresolved } from "./numeric-override.js";
 import { type EffectiveSpecialRule, effectiveSpecialRules } from "./special-rule-evaluation.js";
 
 // ── Static Attack projection ────────────────────────────────────────────
@@ -135,8 +135,13 @@ function projectDamage(action: ActionData, source: string, layers: readonly Laye
   const damage = action.damage;
   if (!damage) return null;
   const { scope, labels } = context;
-  const numeric = (formula: string, pick: (o: AttackOverrides) => Parameters<typeof applyNumericOverride>[1]): Resolved =>
-    layers.reduce((value, layer) => applyNumericOverride(value, pick(layer.overrides), layer.source, scope, labels), resolveFormula(formula, scope, source));
+  // Base, Pierce and Special Damage are optional terms, like the Test
+  // bonus: blank (or absent, on an Action stored before the field
+  // existed) is no term, 0, not an unresolved formula.
+  const numeric = (formula: string | undefined, pick: (o: AttackOverrides) => Parameters<typeof applyNumericOverride>[1], optional = true): Resolved => {
+    const start = optional && (formula ?? "").trim() === "" ? resolvedValue(0, source) : resolveFormula(formula ?? "", scope, source);
+    return layers.reduce((value, layer) => applyNumericOverride(value, pick(layer.overrides), layer.source, scope, labels), start);
+  };
   let die = damage.dice.die;
   let types = [...damage.types];
   for (const { overrides } of layers) {
@@ -144,7 +149,7 @@ function projectDamage(action: ActionData, source: string, layers: readonly Laye
     if (overrides.damageTypes?.length) types = [...overrides.damageTypes];
   }
   return {
-    dice: { count: floorResolved(numeric(damage.dice.count, (o) => o.dice?.count), labels), die },
+    dice: { count: floorResolved(numeric(damage.dice.count, (o) => o.dice?.count, false), labels), die },
     base: numeric(damage.base, (o) => o.baseDamage),
     pierce: numeric(damage.pierce, (o) => o.pierce),
     specialDamage: numeric(damage.specialDamageBonus, (o) => o.specialDamage),

@@ -95,6 +95,7 @@ test("PC sheet shows the primary tab shell, defaults to Dashboard, and switches 
       await expect(sheet.locator('input[name="name"]')).toBeVisible();
     } else if (
       tabId !== "record" &&
+      tabId !== "combat" &&
       tabId !== "skills" &&
       tabId !== "effects" &&
       tabId !== "features" &&
