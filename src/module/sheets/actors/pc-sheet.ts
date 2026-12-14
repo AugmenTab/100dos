@@ -26,7 +26,9 @@ import { type EducationData } from "../../items/education.js";
 import { CHARACTERISTIC_IDS, type CharacteristicId } from "../../characteristic.js";
 import { MYTHIC_CHARACTERISTIC_IDS, type MythicCharacteristicId } from "../../base-mythic-characteristics.js";
 import { STANDARD_LANGUAGE_COST } from "../../languages.js";
-import { recordXp, runXpOperation } from "./xp-operation-flow.js";
+import { recordXp, runWeaponTrainingPurchase, runXpOperation } from "./xp-operation-flow.js";
+import { isAcquisitionStampType, stampCost } from "../../items/acquisition-stamp.js";
+import { isWeaponTrainingId } from "../../weapon-training.js";
 import { basicsContext, basicsDefenses, basicsSenses } from "./basics-context.js";
 import { ActorValidationDialog } from "./actor-validation-dialog.js";
 import { MovementConfigDialog } from "./movement-config-dialog.js";
@@ -205,6 +207,10 @@ export class PcActorSheet extends Dos100ActorSheet {
       xpOperation: PcActorSheet.prototype.onXpOperation,
       acquireLanguage: PcActorSheet.prototype.onAcquireLanguage,
       removeLanguage: PcActorSheet.prototype.onRemoveLanguage,
+      purchaseWeaponTraining: PcActorSheet.prototype.onPurchaseWeaponTraining,
+      refundWeaponTraining: PcActorSheet.prototype.onRefundWeaponTraining,
+      purchaseFactionTraining: PcActorSheet.prototype.onPurchaseFactionTraining,
+      refundFactionTraining: PcActorSheet.prototype.onRefundFactionTraining,
       configurePrototypeToken: PcActorSheet.prototype.onConfigurePrototypeToken,
       validateActor: PcActorSheet.prototype.onValidateActor,
       configureMovement: PcActorSheet.prototype.onConfigureMovement,
@@ -272,6 +278,28 @@ export class PcActorSheet extends Dos100ActorSheet {
   private async onRemoveLanguage(_event: PointerEvent, target: HTMLElement): Promise<void> {
     const key = target.dataset.languageKey;
     if (key) await runXpOperation(this.actor, { kind: "language", direction: "refund", key });
+  }
+
+  // Combat's Training sections: purchases and refunds through the same
+  // coordinated operation as Languages.
+  private async onPurchaseWeaponTraining(_event: PointerEvent, _target: HTMLElement): Promise<void> {
+    await runWeaponTrainingPurchase(this.actor);
+  }
+
+  private async onRefundWeaponTraining(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const id = target.dataset.trainingId;
+    if (isWeaponTrainingId(id)) await runXpOperation(this.actor, { kind: "weaponTraining", direction: "refund", id });
+  }
+
+  // A new Faction Training under a fresh stable key; its name and cost
+  // are asked in the dialog, with no standard price.
+  private async onPurchaseFactionTraining(_event: PointerEvent, _target: HTMLElement): Promise<void> {
+    await runXpOperation(this.actor, { kind: "factionTraining", direction: "purchase", key: foundry.utils.randomID(), training: { name: "", xpCost: 0 } });
+  }
+
+  private async onRefundFactionTraining(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const key = target.dataset.trainingKey;
+    if (key) await runXpOperation(this.actor, { kind: "factionTraining", direction: "refund", key });
   }
 
   // The manual Energy Shield refresh: one Actor update; nothing else.
@@ -1217,9 +1245,30 @@ export class PcActorSheet extends Dos100ActorSheet {
       case "education":
         await this._onDropEducation(item);
         return null;
+      case "language":
+      case "factionTraining":
+        await this._onDropAcquisitionStamp(item);
+        return null;
       default:
         return super._onDropItem(event, item);
     }
+  }
+
+  // A Language or Faction Training Stamp acquires its record immediately
+  // (see acquisition-stamp.ts): the Stamp's name, its cost as the editable
+  // default, and no embedded Item. The same operation as acquiring one by
+  // hand, so the record is the same.
+  private async _onDropAcquisitionStamp(source: Item): Promise<void> {
+    if (!isAcquisitionStampType(source.type)) return;
+    const name = source.name ?? "";
+    const xpCost = stampCost(source.type, source.system);
+    const key = foundry.utils.randomID();
+    await runXpOperation(
+      this.actor,
+      source.type === "language"
+        ? { kind: "language", direction: "purchase", key, language: { name, xpCost } }
+        : { kind: "factionTraining", direction: "purchase", key, training: { name, xpCost } },
+    );
   }
 
   // The acquisition flow for any XP-costed Item: the dialog is answered

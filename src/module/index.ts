@@ -23,6 +23,8 @@ import { GearItemSheet } from "./sheets/items/gear-sheet.js";
 import { AmmunitionItemSheet } from "./sheets/items/ammunition-sheet.js";
 import { SkillItemSheet } from "./sheets/items/skill-sheet.js";
 import { EducationItemSheet } from "./sheets/items/education-sheet.js";
+import { AcquisitionStampSheet } from "./sheets/items/acquisition-stamp-sheet.js";
+import { FactionTrainingStampDataModel, LanguageStampDataModel } from "./items/acquisition-stamp-models.js";
 import { TemplateItemSheet } from "./sheets/items/template-sheet.js";
 import { RaceItemSheet } from "./sheets/items/race-sheet.js";
 import { SoldierTypeItemSheet } from "./sheets/items/soldier-type-sheet.js";
@@ -257,6 +259,8 @@ Hooks.once("init", (): void => {
   registerContainerDirectory();
   CONFIG.Item.dataModels["skill"] = SkillDataModel;
   CONFIG.Item.dataModels["education"] = EducationDataModel;
+  CONFIG.Item.dataModels["language"] = LanguageStampDataModel;
+  CONFIG.Item.dataModels["factionTraining"] = FactionTrainingStampDataModel;
   CONFIG.Item.dataModels["template"] = TemplateDataModel;
   CONFIG.Item.dataModels["race"] = RaceDataModel;
   CONFIG.Item.dataModels["soldierType"] = SoldierTypeDataModel;
@@ -302,6 +306,10 @@ Hooks.once("init", (): void => {
   });
   foundry.documents.collections.Items.registerSheet(game.system.id, EducationItemSheet, {
     types: ["education"],
+    makeDefault: true,
+  });
+  foundry.documents.collections.Items.registerSheet(game.system.id, AcquisitionStampSheet, {
+    types: ["language", "factionTraining"],
     makeDefault: true,
   });
   foundry.documents.collections.Items.registerSheet(game.system.id, TemplateItemSheet, {

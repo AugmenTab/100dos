@@ -17,6 +17,8 @@
       "container": "Container",
       "skill": "Skill",
       "education": "Education",
+      "language": "Language",
+      "factionTraining": "Faction Training",
       "template": "Template",
       "race": "Race",
       "soldierType": "Soldier Type"
@@ -29,6 +31,13 @@
     "dialog": {
       "save": "Save",
       "cancel": "Cancel"
+    },
+    "acquisitionStamp": {
+      "xpCost": "XP Cost",
+      "hint": {
+        "language": "Drop on a PC to learn this Language at this cost, which can be changed before confirming.",
+        "factionTraining": "Drop on a PC to acquire this Faction Training at this cost, which can be changed before confirming."
+      }
     },
     "weight": {
       "base": "Base",
@@ -2363,6 +2372,34 @@
         "duplicate": "This character already knows {name}."
       }
     },
+    "weaponTraining": {
+      "label": "Weapon Training",
+      "training": "Training",
+      "add": "Purchase Weapon Training",
+      "remove": "Refund {name}",
+      "empty": "No Weapon Training acquired.",
+      "allAcquired": "Every Weapon Training is already acquired.",
+      "basic": "Basic",
+      "infantry": "Infantry",
+      "heavy": "Heavy",
+      "advanced": "Advanced",
+      "launcher": "Launcher",
+      "longRange": "Long Range",
+      "ordnance": "Ordnance",
+      "cannon": "Cannon",
+      "melee": "Melee"
+    },
+    "factionTraining": {
+      "label": "Faction Training",
+      "add": "Purchase Faction Training",
+      "remove": "Refund {name}",
+      "empty": "No Faction Training acquired.",
+      "name": "Name",
+      "errors": {
+        "blankName": "Enter the Faction's name.",
+        "duplicate": "This character already has {name} Faction Training."
+      }
+    },
     "xpOperation": {
       "title": {
         "purchase": "Purchase with XP",
@@ -2374,6 +2411,10 @@
       "luck": "Luck Upgrade {tier}",
       "language": "Language: {name}",
       "acquireLanguage": "Acquire a Language",
+      "weaponTraining": "Weapon Training: {name}",
+      "purchaseWeaponTraining": "Purchase Weapon Training",
+      "factionTraining": "Faction Training: {name}",
+      "acquireFactionTraining": "Purchase Faction Training",
       "default": {
         "purchase": "Standard cost: {cost} XP",
         "refund": "Standard refund: {cost} XP"
@@ -2391,7 +2432,7 @@
         "invalidAmount": "Enter a whole number of XP, zero or more.",
         "full": "No further advancement is available.",
         "empty": "There is no purchased advancement to refund.",
-        "duplicate": "That Language is already known.",
+        "duplicate": "The character already has that.",
         "stale": "The character changed while you decided; nothing was written. Look again and retry.",
         "failed": "The change could not be saved: {detail}"
       }

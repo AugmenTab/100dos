@@ -13,6 +13,8 @@ const source = (overrides: Partial<PcSource> = {}): PcSource => ({
   characteristics: Object.fromEntries(CHARACTERISTIC_IDS.map((id) => [id, { creation: 0, advances: 0, temp: 0 }])) as CharacteristicsSource,
   mythicAdvances: { str: 0, tou: 0, agi: 0 },
   languages: {},
+  weaponTrainings: {},
+  factionTrainings: {},
   senses: { selected: null },
   wounds: { value: 0, temp: 0, upgrades: 0 },
   fatigue: { value: 0 },
