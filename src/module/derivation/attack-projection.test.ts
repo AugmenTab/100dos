@@ -1,0 +1,194 @@
+import { describe, expect, it } from "vitest";
+import type { PcSource } from "../actors/pc.js";
+import { CHARACTERISTIC_IDS, type CharacteristicsSource } from "../characteristic.js";
+import { emptyAdvances } from "../advances.js";
+import type { ActionData } from "../items/action.js";
+import type { AmmunitionStorage } from "../items/storage.js";
+import { ammo, loaded, snap } from "../inventory/test-fixtures.js";
+import { blankStatisticFormulas } from "../statistic-formulas.js";
+import type { CollectableItem } from "./collect.js";
+import { preparePc } from "./prepare-pc.js";
+import { active, landOnly, physicalView, view } from "./test-items.js";
+
+// The static Attack projection end to end: an Actor with a rifle (a
+// ranged Attack fed by a detachable Magazine, and a Butt Strike), and the
+// layers each of them does and doesn't take.
+
+const lineup = Object.fromEntries(CHARACTERISTIC_IDS.map((id) => [id, 40]));
+
+const action = (id: string, type: ActionData["type"], extra: Partial<ActionData> = {}): ActionData =>
+  ({
+    id,
+    name: id,
+    type,
+    range: { type: "weapon" },
+    attack: { name: "", held: "default", characteristic: type === "rangedAttack" ? "wfr" : "wfm", bonus: "", critical: { success: 0, failure: 0 } },
+    damage: { dice: { count: "2", die: "d10" }, base: "15", pierce: "5", types: ["piercing"], specialDamageBonus: "0" },
+    specialRules: { headshot: { mode: "override" } },
+    ...extra,
+  }) as unknown as ActionData;
+
+const fmj = ammo("fmj", "FMJ", 30, { abbreviation: "FMJ" });
+const apStack = ammo("ap", "AP", 30, { abbreviation: "AP" });
+const ap = { ...apStack, system: { ...apStack.system, attackOverrides: { pierce: { type: "add", value: "3" }, toHit: { type: "add", value: "-5" }, specialRules: { penetrating: { mode: "override" } } }, materials: ["Tungsten"] } } as typeof apStack;
+
+function rifle(storage: AmmunitionStorage | null, extra: { ammunition?: unknown; range?: unknown; actions?: Record<string, ActionData> } = {}): CollectableItem[] {
+  const items: CollectableItem[] = [
+    active("race", "race", { name: "Human", system: { advances: emptyAdvances(), baseCharacteristics: lineup, baseSize: "normal", bodyLocations: {} } }),
+    physicalView("rifle", "weapon", {
+      name: "MA5",
+      equipped: true,
+      system: {
+        nickname: "Bessie",
+        materials: ["Steel"],
+        attackProperties: ["Magical"],
+        range: extra.range ?? { optimal: { min: "20", max: "80" }, reach: "1" },
+        ammunition: extra.ammunition ?? { type: "detachable", families: ["ma5"], caliber: "7.62", magazineId: storage ? "mag" : null },
+        reloadTime: { type: "time", base: "3" },
+        actions: { pinned: false, items: extra.actions ?? { shoot: action("shoot", "rangedAttack", { attack: { name: "Fire", held: "default", characteristic: "wfr", bonus: "", critical: { success: 0, failure: 0 }, firingModes: [{ id: "auto", firing: { type: "automatic", rate: "6" }, charge: null }] } } as Partial<ActionData>), butt: action("butt", "meleeAttack", { damage: { dice: { count: "1", die: "d5" }, base: "@str.mod", pierce: "0", types: ["bludgeoning"], specialDamageBonus: "0" } }) } },
+      },
+    }),
+  ];
+  if (storage) {
+    items.push(physicalView("mag", "magazine", {
+      name: "Magazine A",
+      system: { nickname: "", family: "ma5", caliber: "7.62", capacity: 36, storage, reloadTimeOverride: { type: "add", value: "1" }, attackOverrides: { pierce: { type: "add", value: "1" }, specialRules: { headshot: { mode: "disabled" } } } },
+    }));
+  }
+  return items;
+}
+
+const source = (): PcSource => ({
+  xp: { ledger: [] },
+  finances: { ledger: [] },
+  characteristics: Object.fromEntries(CHARACTERISTIC_IDS.map((id) => [id, { creation: 0, advances: 0, temp: 0 }])) as CharacteristicsSource,
+  mythicAdvances: { str: 0, tou: 0, agi: 0 },
+  languages: {},
+  weaponTrainings: {},
+  factionTrainings: {},
+  senses: { selected: null },
+  wounds: { value: 0, temp: 0, upgrades: 0 },
+  fatigue: { value: 0 },
+  luck: { value: 0, purchased: 0, burnt: 0 },
+  movement: landOnly(),
+  bodyState: {},
+  armorAssignments: {},
+  energyShields: { primarySourceId: null, sources: {} },
+  skills: {},
+  educations: {},
+  formulas: blankStatisticFormulas(),
+  automation: { tokenVision: true },
+});
+
+const run = (items: CollectableItem[]) => preparePc({ items, source: source() });
+const find = (items: CollectableItem[], id: string) => run(items).attacks.find((a) => a.actionId === id)!.projection;
+
+describe("the ranged Attack's layers: Action, then Magazine, then the next round", () => {
+  const storage = loaded([[ap, 1], [fmj, 2], [ap, 3]]);
+
+  it("projects the next round actually loaded, not the pattern", () => {
+    const shot = find(rifle(storage), "shoot");
+    expect(shot).toMatchObject({ feedsAmmunition: true, ready: true, supply: { status: "round", name: "AP", abbreviation: "AP" } });
+    // Pierce 5 + Magazine 1 + AP 3.
+    expect(shot.damage?.pierce).toMatchObject({ value: 9, contributions: [{ label: "Fire", value: 5 }, { label: "Magazine A", value: 1 }, { label: "AP", value: 3 }] });
+    expect(shot.damage?.dice).toMatchObject({ count: { value: 2 }, die: "d10" });
+    // WFR 40 then the round's toHit, explicit in the provenance.
+    expect(shot.test.value).toBe(35);
+    expect(shot.test.contributions.at(-1)).toEqual({ label: "AP", value: -5 });
+    // The Magazine disables Headshot; the round enables Penetrating.
+    expect(shot.specialRules.map((r) => r.id)).toEqual(["penetrating"]);
+    expect(shot.identity).toMatchObject({ materials: ["Tungsten"], sources: { materials: "ammunition" } });
+  });
+
+  it("follows the head of the sequence as it changes", () => {
+    const shot = find(rifle(loaded([[fmj, 2], [ap, 1]], [[ap, 1], [fmj, 2]], 0)), "shoot");
+    expect(shot.supply).toMatchObject({ status: "round", name: "FMJ" });
+    expect(shot.damage?.pierce.value).toBe(6);
+    expect(shot.specialRules).toEqual([]);
+  });
+
+  it("summarizes each distinct loaded definition with its own figures, the next one first", () => {
+    const shot = find(rifle(storage), "shoot");
+    expect(shot.variants.map((v) => [v.name, v.count, v.next, v.damage?.pierce.value, v.specialRules.map((r) => r.id)])).toEqual([
+      ["AP", 4, true, 9, ["penetrating"]],
+      ["FMJ", 2, false, 6, []],
+    ]);
+  });
+
+  it("keeps the Butt Strike free of the Magazine's and the round's overrides", () => {
+    const butt = find(rifle(storage), "butt");
+    expect(butt).toMatchObject({ feedsAmmunition: false, ready: true, supply: { status: "none" }, variants: [] });
+    expect(butt.damage?.pierce.value).toBe(0);
+    expect(butt.test.value).toBe(40);
+    expect(butt.specialRules.map((r) => r.id)).toEqual(["headshot"]);
+    // Melee inherits the Weapon's own identities, and its Reach on the Actor's.
+    expect(butt.identity).toMatchObject({ materials: ["Steel"], properties: ["Magical"] });
+    expect(butt.range).toMatchObject({ type: "reach", value: { value: 2 } });
+    expect(butt.damage?.base.value).toBe(4);
+  });
+
+  it("works without the round's original loose Ammunition, from the snapshot alone", () => {
+    const items = rifle(storage);
+    expect(items.some((i) => i.type === "ammunition")).toBe(false);
+    expect(find(items, "shoot").supply).toMatchObject({ status: "round", name: "AP" });
+  });
+});
+
+describe("ammunition that isn't there", () => {
+  it("is explicit, and the baseline isn't presented as ready", () => {
+    const empty = find(rifle(loaded([])), "shoot");
+    expect(empty).toMatchObject({ ready: false, supply: { status: "empty", magazineId: "mag" } });
+    // The baseline stays inspectable with the Magazine alone.
+    expect(empty.damage?.pierce.value).toBe(6);
+    expect(find(rifle(null), "shoot")).toMatchObject({ ready: false, supply: { status: "noMagazine" } });
+  });
+
+  it("from a Tank is its stored definition, and a Battery is its charge alone", () => {
+    const tank = find(rifle({ type: "tank", ammunition: snap(ap), value: 10 }), "shoot");
+    expect(tank).toMatchObject({ ready: true, supply: { status: "tank", name: "AP", value: 10 }, variants: [] });
+    expect(tank.damage?.pierce.value).toBe(9);
+    const battery = find(rifle({ type: "battery", value: 12 }), "shoot");
+    expect(battery).toMatchObject({ ready: true, supply: { status: "battery", charge: 12, capacity: 36 } });
+    expect(battery.damage?.pierce.value).toBe(6);
+    expect(find(rifle({ type: "battery", value: 0 }), "shoot").ready).toBe(false);
+  });
+
+  it("isn't needed by a Weapon that feeds none", () => {
+    const beam = find(rifle(null, { ammunition: { type: "none" } }), "shoot");
+    expect(beam).toMatchObject({ feedsAmmunition: false, ready: true, supply: { status: "none" } });
+    expect(beam.identity).toMatchObject({ materials: [], properties: ["Magical"] });
+  });
+});
+
+describe("range, firing modes and unavailable values", () => {
+  it("inherits Optimal Range for ranged Attacks, with the layers' range overrides", () => {
+    const shot = find(rifle(loaded([[fmj, 1]])), "shoot");
+    expect(shot.range).toMatchObject({ type: "optimal", min: { value: 20 }, max: { value: 80 } });
+    expect(shot.firingModes).toMatchObject([{ id: "auto", type: "automatic", parameter: { value: 6 }, charge: null }]);
+    expect(find(rifle(loaded([[fmj, 1]]), { range: { optimal: null, reach: null } }), "shoot").range).toEqual({ type: "unavailable" });
+  });
+
+  it("keeps a damage formula that can't be evaluated unavailable rather than zero", () => {
+    const bad = action("bad", "meleeAttack", { damage: { dice: { count: "1", die: "d10" }, base: "@nope", pierce: "0", types: ["slashing"], specialDamageBonus: "0" } });
+    const projection = find(rifle(null, { actions: { bad } }), "bad");
+    expect(projection.damage?.base).toMatchObject({ value: null, problems: [{ error: { kind: "unknownReference" } }] });
+    expect(projection.damage?.pierce.value).toBe(0);
+  });
+
+  it("serves an Attack that isn't on a Weapon", () => {
+    const claws = view("claws", "trait", { system: { active: true, actions: { pinned: false, items: { claw: action("claw", "naturalAttack", { range: { type: "melee", reach: "0" } }) } } } });
+    const items = [...rifle(null), claws];
+    const claw = find(items, "claw");
+    expect(claw).toMatchObject({ feedsAmmunition: false, ready: true, range: { type: "reach", value: { value: 1 } } });
+    expect(claw.identity.sources).toEqual({ materials: "none", properties: "none" });
+  });
+});
+
+describe("the Weapon's reload", () => {
+  it("uses the installed Magazine's override", () => {
+    const weapons = run(rifle(loaded([[fmj, 1]]))).weapons;
+    // 3 + Magazine 1 − floor(4/2) − floor(4/2) = 0, raised to 1.
+    expect(weapons).toMatchObject([{ itemId: "rifle", magazineId: "mag", reload: { type: "time", value: 1 } }]);
+    expect(run(rifle(null)).weapons).toMatchObject([{ magazineId: null, reload: { value: 1 } }]);
+  });
+});

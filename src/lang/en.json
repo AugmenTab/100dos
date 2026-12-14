@@ -1182,6 +1182,14 @@
           "naturalArmor": "Natural Armor",
           "naturalArmorHalved": "Natural Armor (halved under Armor)",
           "attackBonus": "Attack Bonus",
+          "scaled": "{source} (×{factor})",
+          "warfareRangeModifier": "Warfare Range modifier",
+          "halfAgilityModifierReload": "Agility modifier ÷ 2",
+          "halfWarfareRangeModifierReload": "Warfare Range modifier ÷ 2",
+          "halfLoadingModifiers": "(Agility + Warfare Range modifiers) ÷ 2",
+          "singleLoadingMaximum": "Limit (4 rounds)",
+          "actorReach": "Reach",
+          "additionalReach": "{source} (Reach)",
           "untrained": {
             "basic": "Untrained (Basic)",
             "advanced": "Untrained (Advanced)"

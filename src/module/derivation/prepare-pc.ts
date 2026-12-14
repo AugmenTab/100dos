@@ -16,7 +16,9 @@ import { LOAD_STAGE_TARGETS, type LoadStage, prepareLoad } from "./load.js";
 import { MOVEMENT_STAGE_TARGETS, type PreparedMovement, type Speed, prepareMovement } from "./movement.js";
 import { DR_STAGE_TARGETS, type DrStage, prepareDamageResistance } from "./damage-resistance.js";
 import { SKILL_STAGE_TARGETS, type SkillStage, prepareSkills } from "./skills.js";
-import { ATTACK_STAGE_TARGETS, type PreparedAttack, prepareAttacks } from "./attacks.js";
+import { ATTACK_STAGE_TARGETS, prepareAttacks } from "./attacks.js";
+import { type ProjectedAttack, projectAttacks } from "./attack-projection.js";
+import { type PreparedWeapon, prepareWeapons } from "./weapons.js";
 import { ENERGY_SHIELD_STAGE_TARGETS, type EnergyShieldStage, prepareEnergyShields } from "./energy-shields.js";
 import { type SenseStage, prepareSenses } from "./senses.js";
 import { type DefenseStage, prepareDefenses } from "./defenses.js";
@@ -42,7 +44,9 @@ import { type DefenseStage, prepareDefenses } from "./defenses.js";
 //                     regions fitted to the anatomy (damage-resistance.ts)
 //   9. tests        — Characteristic, Skill and Education Test targets,
 //                     and the Education count (skills.ts)
-//  10. attacks      — the static part of each Attack Test (attacks.ts)
+//  10. attacks      — the static part of each Attack Test (attacks.ts),
+//                     its static projection (attack-projection.ts), and
+//                     each Weapon's reload (weapons.ts, reload.ts)
 //  11. energy shields — each eligible source's role, figures and state,
 //                     and the totals (energy-shields.ts)
 //  12. senses       — each contributing Item's Senses, their effective
@@ -82,7 +86,8 @@ export type PcDerivation = {
   movement: PreparedMovement;
   damageResistance: DrStage;
   tests: SkillStage;
-  attacks: PreparedAttack[];
+  attacks: ProjectedAttack[];
+  weapons: PreparedWeapon[];
   energyShields: EnergyShieldStage;
   senses: SenseStage;
   defenses: DefenseStage;
@@ -229,8 +234,11 @@ export function preparePc(input: PcDerivationInput): PcDerivation {
   // 9. Test targets.
   const tests = prepareSkills(input.source.skills, input.source.educations, characteristics, resources, load, collection.changes, labels, diagnostics);
 
-  // 10. Attacks.
-  const attacks = prepareAttacks(collection, characteristics, tests, labels, diagnostics);
+  // 10. Attacks: each static Test target, then its projection (damage,
+  // range, Special Rules, identities, the next round's overrides), and
+  // each Weapon's reload with its installed Magazine.
+  const attacks = projectAttacks(prepareAttacks(collection, characteristics, tests, labels, diagnostics), collection, characteristics, labels);
+  const weapons = prepareWeapons(collection, characteristics, labels);
 
   // 11. Energy Shields.
   const energyShields = prepareEnergyShields(collection.energyShields, input.source.energyShields, { changes: collection.changes, scope: characteristics.scope, labels, diagnostics });
@@ -251,6 +259,7 @@ export function preparePc(input: PcDerivationInput): PcDerivation {
     damageResistance,
     tests,
     attacks,
+    weapons,
     energyShields,
     composition,
     characteristics,

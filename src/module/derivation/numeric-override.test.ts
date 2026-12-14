@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+import { PLAIN_TEXT, derivationLabels } from "./labels.js";
+import { applyNumericOverride, floorResolved, minimumResolved, resolveFormula, resolvedValue } from "./numeric-override.js";
+
+const labels = derivationLabels(PLAIN_TEXT);
+const scope = new Map<string, number | null>([["str.mod", 4], ["agi.mod", null]]);
+const sum = (contributions: { value: number }[]) => contributions.reduce((total, c) => total + c.value, 0);
+
+describe("resolved values", () => {
+  it("evaluate an authored formula with its source, or stay unresolved with the problem", () => {
+    expect(resolveFormula("10 + @str.mod", scope, "Rifle")).toEqual({ value: 14, contributions: [{ label: "Rifle", value: 14 }], problems: [] });
+    const missing = resolveFormula("@agi.mod", scope, "Rifle");
+    expect(missing.value).toBeNull();
+    expect(missing.problems).toEqual([{ source: "Rifle", formula: "@agi.mod", error: { kind: "unavailableReference", reference: "@agi.mod" } }]);
+    // Zero is a value, not a missing one.
+    expect(resolveFormula("0", scope, "Rifle")).toEqual({ value: 0, contributions: [], problems: [] });
+  });
+
+  it("apply add, scale and set, each explained so the breakdown sums to the value", () => {
+    const base = resolvedValue(5, "Rifle");
+    const added = applyNumericOverride(base, { type: "add", value: "3" }, "Magazine", scope, labels);
+    expect(added.value).toBe(8);
+    const scaled = applyNumericOverride(added, { type: "scale", value: "2" }, "AP", scope, labels);
+    expect(scaled.value).toBe(16);
+    expect(scaled.contributions.at(-1)).toEqual({ label: "DOS100.derivation.contribution.terms.scaled", value: 8 });
+    const set = applyNumericOverride(scaled, { type: "set", value: "4" }, "Slug", scope, labels);
+    expect(set.value).toBe(4);
+    expect(sum(set.contributions)).toBe(4);
+    expect(applyNumericOverride(base, null, "None", scope, labels)).toBe(base);
+  });
+
+  it("never substitutes an operand that can't be evaluated", () => {
+    const failed = applyNumericOverride(resolvedValue(5, "Rifle"), { type: "add", value: "@agi.mod" }, "Magazine", scope, labels);
+    expect(failed.value).toBeNull();
+    expect(failed.problems).toHaveLength(1);
+    // A later add can't resolve it; a set replaces it.
+    expect(applyNumericOverride(failed, { type: "add", value: "1" }, "AP", scope, labels).value).toBeNull();
+    expect(applyNumericOverride(failed, { type: "set", value: "7" }, "AP", scope, labels).value).toBe(7);
+  });
+
+  it("round down and apply a floor as their own Contributions", () => {
+    const rounded = floorResolved(resolvedValue(2.5, "x"), labels);
+    expect(rounded.value).toBe(2);
+    expect(sum(rounded.contributions)).toBe(2);
+    const floored = minimumResolved(resolvedValue(-3, "x"), 1, labels);
+    expect(floored.value).toBe(1);
+    expect(sum(floored.contributions)).toBe(1);
+  });
+});

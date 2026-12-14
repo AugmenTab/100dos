@@ -1,0 +1,331 @@
+import { type AttackIdentity, attackIdentity } from "../attack-identity.js";
+import { type AmmunitionSnapshot, ammunitionAbbreviation, snapshotFingerprint } from "../items/ammunition-snapshot.js";
+import {
+  type ActionData,
+  type ActionRange,
+  FIRING_TYPES,
+  type FiringTypeId,
+  type WeaponRange,
+  WEAPON_RANGE_INHERITANCE,
+  firingParameter,
+} from "../items/action.js";
+import type { DamageDie, DamageType } from "../items/damage.js";
+import type { MagazineData } from "../items/magazine.js";
+import type { AttackOverrides } from "../items/overrides.js";
+import { type AmmunitionStorage, isDiscreteStorage, sequenceTotals } from "../items/storage.js";
+import type { WeaponAmmunition } from "../items/weapon-ammunition.js";
+import type { PreparedAttack } from "./attacks.js";
+import type { CharacteristicStage } from "./characteristics.js";
+import type { ActorCollection } from "./collect.js";
+import type { FormulaScope } from "./formula.js";
+import type { DerivationLabels } from "./labels.js";
+import { type Resolved, applyNumericOverride, floorResolved, resolveFormula, unresolved } from "./numeric-override.js";
+import { type EffectiveSpecialRule, effectiveSpecialRules } from "./special-rule-evaluation.js";
+
+// ── Static Attack projection ────────────────────────────────────────────
+//
+// What one prepared Attack would be, statically, right now: its Test
+// target, damage, range, firing modes, effective Special Rules, Materials
+// and Attack Properties. Derived every preparation, never stored; the
+// Combat tab shows it, and Attack execution will start from it.
+//
+// Layers, in order:
+//   1. the Action (and, through Weapon Default range, its Weapon)
+//   2. the installed Magazine's Attack Overrides
+//   3. the actual next round's Attack Overrides (a Tank's stored
+//      definition; a Battery has no round, only its charge)
+// Layers 2–3 reach only an attack that fires ammunition: a ranged Attack
+// on a Weapon that feeds it. A Butt Strike on a rifle gets neither.
+//
+// The next round is the head of the actual stored sequence, never the
+// authored loading pattern. When an attack needs ammunition and has none
+// (no Magazine, empty storage, a flat Battery) it isn't `ready`: its
+// baseline stays inspectable but isn't presented as fireable. How many
+// rounds an Attack spends is execution's decision.
+//
+// Every value keeps its Contributions; one that can't be evaluated stays
+// unresolved with its problem, never 0. `toHit` overrides are applied
+// after the static Test target (attacks.ts), as their own Contributions.
+// Everything situational (aim, range bands, recoil, Training penalties,
+// targets, rolls, Special Rule effects, consumption) stays out.
+
+export type AmmunitionSupply =
+  // The attack doesn't fire ammunition.
+  | { status: "none" }
+  | { status: "noMagazine" }
+  | { status: "empty"; magazineId: string }
+  | { status: "round"; magazineId: string; snapshotId: string; name: string; abbreviation: string }
+  | { status: "tank"; magazineId: string; name: string; abbreviation: string; value: number }
+  | { status: "battery"; magazineId: string; charge: number; capacity: number };
+
+export type ProjectedDamage = {
+  dice: { count: Resolved; die: DamageDie };
+  base: Resolved;
+  pierce: Resolved;
+  specialDamage: Resolved;
+  types: DamageType[];
+};
+
+export type ProjectedRange =
+  // Total melee reach: the Actor's Reach and any additional Reach.
+  | { type: "reach"; value: Resolved }
+  // Optimal Range, not the maximum usable distance.
+  | { type: "optimal"; min: Resolved; max: Resolved }
+  | { type: "meters"; value: Resolved }
+  | { type: "special"; text: string }
+  // Weapon Default on a Weapon that defines no such range.
+  | { type: "unavailable" }
+  | { type: "none" | "personal" | "touch" | "seeText" | "unlimited" };
+
+export type ProjectedFiringMode = {
+  id: string;
+  type: FiringTypeId;
+  labelKey: string;
+  // The rate (or a Drawback's preparation time); null when the type has
+  // no parameter.
+  parameter: Resolved | null;
+  charge: Resolved | null;
+};
+
+// One distinct loaded ammunition definition, as the attack would be with
+// it: its count and the figures it changes.
+export type AmmunitionVariant = {
+  key: string;
+  name: string;
+  abbreviation: string;
+  count: number;
+  next: boolean;
+  test: Resolved;
+  damage: ProjectedDamage | null;
+  specialRules: EffectiveSpecialRule[];
+};
+
+export type AttackProjection = {
+  feedsAmmunition: boolean;
+  supply: AmmunitionSupply;
+  ready: boolean;
+  test: Resolved;
+  damage: ProjectedDamage | null;
+  range: ProjectedRange;
+  firingModes: ProjectedFiringMode[];
+  specialRules: EffectiveSpecialRule[];
+  identity: AttackIdentity;
+  // Every distinct definition loaded in discrete storage, in firing order
+  // of first appearance; empty otherwise.
+  variants: AmmunitionVariant[];
+};
+
+export type ProjectedAttack = PreparedAttack & { projection: AttackProjection };
+
+type WeaponSystem = {
+  nickname?: string;
+  range?: WeaponRange;
+  ammunition?: WeaponAmmunition;
+  materials?: string[];
+  attackProperties?: string[];
+};
+
+type Layer = { source: string; overrides: AttackOverrides };
+
+type Context = { scope: FormulaScope; labels: DerivationLabels; reach: Resolved };
+
+// ── Pieces ──────────────────────────────────────────────────────────────
+
+function projectDamage(action: ActionData, source: string, layers: readonly Layer[], context: Context): ProjectedDamage | null {
+  const damage = action.damage;
+  if (!damage) return null;
+  const { scope, labels } = context;
+  const numeric = (formula: string, pick: (o: AttackOverrides) => Parameters<typeof applyNumericOverride>[1]): Resolved =>
+    layers.reduce((value, layer) => applyNumericOverride(value, pick(layer.overrides), layer.source, scope, labels), resolveFormula(formula, scope, source));
+  let die = damage.dice.die;
+  let types = [...damage.types];
+  for (const { overrides } of layers) {
+    if (overrides.dice?.die) die = overrides.dice.die;
+    if (overrides.damageTypes?.length) types = [...overrides.damageTypes];
+  }
+  return {
+    dice: { count: floorResolved(numeric(damage.dice.count, (o) => o.dice?.count), labels), die },
+    base: numeric(damage.base, (o) => o.baseDamage),
+    pierce: numeric(damage.pierce, (o) => o.pierce),
+    specialDamage: numeric(damage.specialDamageBonus, (o) => o.specialDamage),
+    types,
+  };
+}
+
+// The Actor's Reach plus an additional Reach formula.
+function totalReach(additional: string | null, source: string, context: Context): Resolved {
+  if (context.reach.value === null) return context.reach;
+  if (additional === null || additional.trim() === "") return context.reach;
+  const extra = resolveFormula(additional, context.scope, context.labels.term("additionalReach", { source }));
+  if (extra.value === null) return extra;
+  return { value: context.reach.value + extra.value, contributions: [...context.reach.contributions, ...extra.contributions], problems: [] };
+}
+
+function projectRange(action: ActionData, weapon: WeaponSystem | null, weaponName: string, layers: readonly Layer[], context: Context): ProjectedRange {
+  const { scope, labels } = context;
+  const optimal = (min: string, max: string, source: string): ProjectedRange => ({
+    type: "optimal",
+    min: layers.reduce((value, layer) => applyNumericOverride(value, layer.overrides.range?.min, layer.source, scope, labels), resolveFormula(min, scope, source)),
+    max: layers.reduce((value, layer) => applyNumericOverride(value, layer.overrides.range?.max, layer.source, scope, labels), resolveFormula(max, scope, source)),
+  });
+  const range: ActionRange = action.range ?? { type: "none" };
+  switch (range.type) {
+    case "weapon": {
+      const inherits = WEAPON_RANGE_INHERITANCE[action.type];
+      if (!weapon || !inherits) return { type: "unavailable" };
+      if (inherits === "reach") return { type: "reach", value: totalReach(weapon.range?.reach ?? null, weaponName, context) };
+      const authored = weapon.range?.optimal;
+      return authored ? optimal(authored.min, authored.max, weaponName) : { type: "unavailable" };
+    }
+    case "melee":
+      return { type: "reach", value: totalReach(range.reach, action.name, context) };
+    case "optimal":
+      return optimal(range.range.min, range.range.max, action.name);
+    case "meters":
+      return { type: "meters", value: resolveFormula(range.value, scope, action.name) };
+    case "special":
+      return { type: "special", text: range.value };
+    default:
+      return { type: range.type };
+  }
+}
+
+function projectFiringModes(action: ActionData, context: Context): ProjectedFiringMode[] {
+  if (action.type !== "rangedAttack") return [];
+  return (action.attack?.firingModes ?? []).map((mode) => {
+    const parameter = firingParameter(mode.firing);
+    const hasParameter = "rate" in mode.firing || "duration" in mode.firing;
+    return {
+      id: mode.id,
+      type: mode.firing.type,
+      labelKey: FIRING_TYPES[mode.firing.type],
+      parameter: hasParameter ? resolveFormula(parameter, context.scope, action.name) : null,
+      charge: mode.charge === null ? null : resolveFormula(mode.charge, context.scope, action.name),
+    };
+  });
+}
+
+function projectTest(attack: PreparedAttack, layers: readonly Layer[], context: Context): Resolved {
+  const start: Resolved = attack.test.value === null ? unresolved() : { value: attack.test.value, contributions: attack.test.contributions, problems: [] };
+  const withToHit = layers.reduce((value, layer) => applyNumericOverride(value, layer.overrides.toHit, layer.source, context.scope, context.labels), start);
+  return floorResolved(withToHit, context.labels);
+}
+
+// ── Ammunition ──────────────────────────────────────────────────────────
+
+type Supplied = { supply: AmmunitionSupply; magazine: { name: string; system: MagazineData } | null; round: AmmunitionSnapshot | null };
+
+function supplyOf(weapon: WeaponSystem, collection: ActorCollection): Supplied {
+  const ammunition = weapon.ammunition;
+  const magazineId = ammunition && ammunition.type !== "none" ? ammunition.magazineId : null;
+  const item = magazineId ? collection.itemsById.get(magazineId) : undefined;
+  if (!magazineId || !item || item.type !== "magazine") return { supply: { status: "noMagazine" }, magazine: null, round: null };
+  const system = item.system as MagazineData;
+  const magazine = { name: system.nickname || item.name, system };
+  const storage: AmmunitionStorage = system.storage;
+  if (isDiscreteStorage(storage)) {
+    const head = storage.sequence.find((run) => run.quantity > 0);
+    const snapshot = head ? storage.ammunition[head.ammunitionId] : undefined;
+    if (!head || !snapshot) return { supply: { status: "empty", magazineId }, magazine, round: null };
+    return { supply: { status: "round", magazineId, snapshotId: head.ammunitionId, name: snapshot.name, abbreviation: ammunitionAbbreviation(snapshot) }, magazine, round: snapshot };
+  }
+  if (storage.type === "tank") {
+    if (!storage.ammunition || storage.value <= 0) return { supply: { status: "empty", magazineId }, magazine, round: null };
+    return { supply: { status: "tank", magazineId, name: storage.ammunition.name, abbreviation: ammunitionAbbreviation(storage.ammunition), value: storage.value }, magazine, round: storage.ammunition };
+  }
+  return { supply: { status: "battery", magazineId, charge: storage.value, capacity: system.capacity }, magazine, round: null };
+}
+
+function layersFor(magazine: Supplied["magazine"], round: AmmunitionSnapshot | null): Layer[] {
+  return [
+    ...(magazine ? [{ source: magazine.name, overrides: magazine.system.attackOverrides ?? {} }] : []),
+    ...(round ? [{ source: round.name, overrides: round.attackOverrides ?? {} }] : []),
+  ];
+}
+
+function isReady(supply: AmmunitionSupply): boolean {
+  switch (supply.status) {
+    case "none":
+    case "round":
+    case "tank":
+      return true;
+    case "battery":
+      return supply.charge > 0;
+    default:
+      return false;
+  }
+}
+
+// ── The projection ──────────────────────────────────────────────────────
+
+export function projectAttack(attack: PreparedAttack, action: ActionData, collection: ActorCollection, stage: CharacteristicStage, labels: DerivationLabels): AttackProjection {
+  const item = collection.itemsById.get(attack.itemId)!;
+  const weapon = item.type === "weapon" ? (item.system as WeaponSystem) : null;
+  const weaponName = weapon ? weapon.nickname || item.name : item.name;
+  const feedsAmmunition = !!weapon && action.type === "rangedAttack" && !!weapon.ammunition && weapon.ammunition.type !== "none";
+  const reachValue = stage.size.reach.value;
+  const context: Context = {
+    scope: stage.scope,
+    labels,
+    reach: reachValue === null
+      ? unresolved([{ source: labels.term("actorReach"), formula: "", error: { kind: "unavailableReference", reference: "reach" } }])
+      : { value: reachValue, contributions: reachValue === 0 ? [] : [{ label: labels.term("actorReach"), value: reachValue }], problems: [] },
+  };
+
+  const supplied: Supplied = feedsAmmunition ? supplyOf(weapon!, collection) : { supply: { status: "none" }, magazine: null, round: null };
+  const source = attack.name;
+  const project = (round: AmmunitionSnapshot | null) => {
+    const layers = feedsAmmunition ? layersFor(supplied.magazine, round) : [];
+    return {
+      test: projectTest(attack, layers, context),
+      damage: projectDamage(action, source, layers, context),
+      specialRules: effectiveSpecialRules([{ source, rules: action.specialRules }, ...layers.map((layer) => ({ source: layer.source, rules: layer.overrides.specialRules }))], stage.scope),
+      layers,
+    };
+  };
+  const current = project(supplied.round);
+
+  const variants: AmmunitionVariant[] = [];
+  const storage = supplied.magazine?.system.storage;
+  if (feedsAmmunition && storage && isDiscreteStorage(storage)) {
+    // Grouped by the definition's identity, not its display name.
+    const byKey = new Map<string, AmmunitionVariant>();
+    const totals = sequenceTotals(storage.sequence);
+    for (const run of storage.sequence) {
+      const snapshot = storage.ammunition[run.ammunitionId];
+      if (!snapshot || run.quantity <= 0) continue;
+      const key = snapshotFingerprint(snapshot);
+      if (byKey.has(key)) continue;
+      const figures = project(snapshot);
+      byKey.set(key, { key, name: snapshot.name, abbreviation: ammunitionAbbreviation(snapshot), count: 0, next: byKey.size === 0, test: figures.test, damage: figures.damage, specialRules: figures.specialRules });
+    }
+    for (const [id, count] of totals) {
+      const snapshot = storage.ammunition[id];
+      if (snapshot) byKey.get(snapshotFingerprint(snapshot))!.count += count;
+    }
+    variants.push(...byKey.values());
+  }
+
+  return {
+    feedsAmmunition,
+    supply: supplied.supply,
+    ready: isReady(supplied.supply),
+    test: current.test,
+    damage: current.damage,
+    range: projectRange(action, weapon, weaponName, feedsAmmunition ? current.layers : [], context),
+    firingModes: projectFiringModes(action, context),
+    specialRules: current.specialRules,
+    identity: attackIdentity({
+      action,
+      weapon: weapon ? { materials: weapon.materials ?? [], attackProperties: weapon.attackProperties ?? [], feedsAmmunition: !!weapon.ammunition && weapon.ammunition.type !== "none" } : null,
+      fired: supplied.round ? { materials: supplied.round.materials ?? [], attackProperties: supplied.round.attackProperties ?? [] } : null,
+    }),
+    variants,
+  };
+}
+
+// Every prepared Attack with its projection, in the same order.
+export function projectAttacks(attacks: readonly PreparedAttack[], collection: ActorCollection, stage: CharacteristicStage, labels: DerivationLabels): ProjectedAttack[] {
+  const actions = new Map(collection.actions.map((entry) => [`${entry.itemId}\u0000${entry.actionId}`, entry.action]));
+  return attacks.map((attack) => ({ ...attack, projection: projectAttack(attack, actions.get(`${attack.itemId}\u0000${attack.actionId}`)!, collection, stage, labels) }));
+}
