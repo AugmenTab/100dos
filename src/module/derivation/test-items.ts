@@ -1,6 +1,9 @@
 // Plain prepared Item views for derivation unit tests. Each builder gives
 // the fields its stage reads; Weight and Price totals are already derived,
 // as an Item's own preparation leaves them.
+import type { PcSource } from "../actors/pc.js";
+import { CHARACTERISTIC_IDS, type CharacteristicsSource } from "../characteristic.js";
+import { blankStatisticFormulas } from "../statistic-formulas.js";
 import type { ChangeData, ConditionalChangeData } from "../change.js";
 import type { CollectableItem } from "./collect.js";
 import type { MovementSource } from "./movement.js";
@@ -80,6 +83,33 @@ export function landOnly(): MovementSource {
     swim: null,
     fly: null,
     burrow: null,
+  };
+}
+
+// A PC's authored data with nothing in it: every Characteristic 0 beyond
+// its base, no ledgers, records or state, land movement only.
+export function blankPcSource(overrides: Partial<PcSource> = {}): PcSource {
+  return {
+    xp: { ledger: [] },
+    finances: { ledger: [] },
+    characteristics: Object.fromEntries(CHARACTERISTIC_IDS.map((id) => [id, { creation: 0, advances: 0, temp: 0 }])) as CharacteristicsSource,
+    mythicAdvances: { str: 0, tou: 0, agi: 0 },
+    languages: {},
+    weaponTrainings: {},
+    factionTrainings: {},
+    senses: { selected: null },
+    wounds: { value: 0, temp: 0, upgrades: 0 },
+    fatigue: { value: 0 },
+    luck: { value: 0, purchased: 0, burnt: 0 },
+    movement: landOnly(),
+    bodyState: {},
+    armorAssignments: {},
+    energyShields: { primarySourceId: null, sources: {} },
+    skills: {},
+    educations: {},
+    formulas: blankStatisticFormulas(),
+    automation: { tokenVision: true },
+    ...overrides,
   };
 }
 

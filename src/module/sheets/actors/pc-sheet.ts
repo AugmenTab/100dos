@@ -66,6 +66,19 @@ import { reportShieldOperation } from "../energy-shield-notifications.js";
 import { EnergyShieldSourcesDialog } from "./energy-shield-sources-dialog.js";
 import { ammunitionRows, armorRows, duplicateData, gearRows, magazineRows, weaponRows } from "./weapon-inventory-context.js";
 import { type GearStacking, adjustedQuantity } from "../../items/gear-stacking.js";
+import { combatContext } from "./combat-context.js";
+import { armorFittingContext, armorFittingUpdate } from "./armor-fitting-context.js";
+import { ArmorFittingDialog } from "./armor-fitting-dialog.js";
+import { localizeNumber } from "../../handlebars-helpers.js";
+import { displayName } from "../../display-name.js";
+import { runInventoryOperation } from "../../inventory/actor-inventory.js";
+import { type InventoryView, planDrain, planEject, planRecharge, planSwap, planTopUp, planUnload } from "../../inventory/planners.js";
+import type { PlanResult } from "../../inventory/plan.js";
+import { AmmunitionWorkbench } from "../workbench/ammunition-workbench.js";
+import { selectPrimaryEnergyShield } from "../../energy-shield-reconciler.js";
+import type { Breakpoints } from "../../items/breakpoints.js";
+import type { WeaponTrainings } from "../../weapon-training.js";
+import type { FactionTrainings } from "../../faction-training.js";
 
 export type XpLedgerRow = ExperienceLedgerItem & {
   recordedByName: string;
@@ -214,8 +227,143 @@ export class PcActorSheet extends Dos100ActorSheet {
       configurePrototypeToken: PcActorSheet.prototype.onConfigurePrototypeToken,
       validateActor: PcActorSheet.prototype.onValidateActor,
       configureMovement: PcActorSheet.prototype.onConfigureMovement,
+      toggleCombatExpanded: PcActorSheet.prototype.onToggleCombatExpanded,
+      equipWeapon: PcActorSheet.prototype.onEquipWeapon,
+      unequipWeapon: PcActorSheet.prototype.onUnequipWeapon,
+      openWorkbench: PcActorSheet.prototype.onOpenWorkbench,
+      ejectMagazine: PcActorSheet.prototype.onEjectMagazine,
+      swapMagazine: PcActorSheet.prototype.onSwapMagazine,
+      topUpMagazine: PcActorSheet.prototype.onTopUpMagazine,
+      unloadMagazine: PcActorSheet.prototype.onUnloadMagazine,
+      drainMagazine: PcActorSheet.prototype.onDrainMagazine,
+      rechargeMagazine: PcActorSheet.prototype.onRechargeMagazine,
+      fitArmor: PcActorSheet.prototype.onFitArmor,
+      selectPrimaryShield: PcActorSheet.prototype.onSelectPrimaryShield,
     },
   };
+
+  // ── Combat ────────────────────────────────────────────────────────────
+
+  // Which Weapons, Body Locations and lists Combat shows expanded: view
+  // state of this open sheet, not stored, so it survives re-renders.
+  private readonly combatExpanded = new Set<string>();
+
+  private async onToggleCombatExpanded(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const key = target.dataset.expandKey;
+    if (!key) return;
+    if (!this.combatExpanded.delete(key)) this.combatExpanded.add(key);
+    await this.render();
+  }
+
+  // Equipping from Combat is the Inventory's own toggle: the same field and
+  // rules, no Combat-only state. A stored Weapon's control is disabled.
+  private async onEquipWeapon(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    await this.setEquipped(target.dataset.itemId, true);
+  }
+
+  private async onUnequipWeapon(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    await this.setEquipped(target.dataset.itemId, false);
+  }
+
+  private async setEquipped(itemId: string | undefined, equipped: boolean): Promise<void> {
+    const item = itemId ? this.actor.items.get(itemId) : undefined;
+    if (!item || item.type !== "weapon") return;
+    if ((item.system as { equipped: boolean }).equipped !== equipped) await item.update({ "system.equipped": equipped });
+  }
+
+  private onOpenWorkbench(_event: PointerEvent, target: HTMLElement): void {
+    const item = target.dataset.itemId ? this.actor.items.get(target.dataset.itemId) : undefined;
+    if (item) void AmmunitionWorkbench.open(item as Dos100Item);
+  }
+
+  // Magazine and storage operations: planned against the live inventory
+  // when they run, through the same executor (and undo) as the Workbench.
+  private async weaponOperation(target: HTMLElement, key: string, planner: (view: InventoryView, weaponId: string, magazineId: string) => PlanResult): Promise<void> {
+    const { weaponId, magazineId } = target.dataset;
+    const weapon = weaponId ? this.actor.items.get(weaponId) : undefined;
+    if (!weapon || !magazineId) return;
+    await runInventoryOperation(this.actor, `${game.i18n.localize(key)}: ${displayName(weapon)}`, (view) => planner(view, weapon.id, magazineId));
+  }
+
+  private async onEjectMagazine(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    await this.weaponOperation(target, "DOS100.workbench.eject", (view, weaponId) => planEject(view, weaponId));
+  }
+
+  // Load or Swap In: one plan either way (planSwap installs into an empty
+  // Weapon), never an eject and an install submitted separately.
+  private async onSwapMagazine(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    await this.weaponOperation(target, "DOS100.workbench.swap", (view, weaponId, magazineId) => planSwap(view, weaponId, magazineId));
+  }
+
+  private async onTopUpMagazine(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    await this.weaponOperation(target, "DOS100.workbench.topUp", (view, _weaponId, magazineId) => planTopUp(view, magazineId));
+  }
+
+  private async onUnloadMagazine(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    await this.weaponOperation(target, "DOS100.workbench.unload", (view, _weaponId, magazineId) => planUnload(view, magazineId));
+  }
+
+  private async onDrainMagazine(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    await this.weaponOperation(target, "DOS100.workbench.drain", (view, _weaponId, magazineId) => planDrain(view, magazineId));
+  }
+
+  private async onRechargeMagazine(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    await this.weaponOperation(target, "DOS100.workbench.recharge", (view, _weaponId, magazineId) => planRecharge(view, magazineId));
+  }
+
+  // Armor Fitting, written only if the anatomy it was opened for is still
+  // the current one; automatic removes the explicit assignment.
+  private async onFitArmor(_event: PointerEvent, _target: HTMLElement): Promise<void> {
+    const derivation = this.derivation;
+    const context = armorFittingContext(derivation.composition.anatomy, derivation.collection.equippedArmor, this.system.armorAssignments, derivation.damageResistance, i18nFormat);
+    const result = await ArmorFittingDialog.prompt(context);
+    if (!result || result.changes.length === 0) return;
+    const update = armorFittingUpdate(result.openedFor, this.derivation.composition.anatomy?.source.itemId ?? null, result.changes);
+    if (!update) {
+      ui.notifications?.warn(game.i18n.localize("DOS100.combat.fitting.stale"));
+      return;
+    }
+    const data: Record<string, unknown> = { ...update.set };
+    for (const { armorId, regionId } of update.remove) {
+      data[`system.armorAssignments.${result.openedFor}.${armorId}`] = { [regionId]: new foundry.data.operators.ForcedDeletion() };
+    }
+    await this.actor.update(data);
+  }
+
+  private async onSelectPrimaryShield(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const itemId = target.dataset.itemId;
+    if (itemId) reportShieldOperation(await selectPrimaryEnergyShield(this.actor, itemId));
+  }
+
+  // Combat's Integrity and Delay: one field of one source, expecting the
+  // primary and the value shown (the coordinated shield write).
+  private async _onCombatShieldChange(input: HTMLInputElement): Promise<void> {
+    const itemId = input.dataset.itemId;
+    const field = input.dataset.combatShield;
+    if (!itemId || (field !== "integrity" && field !== "remainingDelay")) return;
+    const shownPrimary = input.closest<HTMLElement>("[data-shown-primary]")?.dataset.shownPrimary || null;
+    const to = input.value.trim() === "" ? Number.NaN : Number(input.value);
+    const result = await manageEnergyShields(this.actor, { shownPrimary, primary: null, edits: [{ itemId, field, from: Number(input.dataset.shown), to }] });
+    reportShieldOperation(result);
+    if (result !== "applied") void this.render();
+  }
+
+  // A Weapon's current Breakpoints, within 0 and its maximum.
+  private async _onBreakpointsChange(input: HTMLInputElement): Promise<void> {
+    const item = input.dataset.weaponBreakpoints ? this.actor.items.get(input.dataset.weaponBreakpoints) : undefined;
+    const breakpoints = (item?.system as { breakpoints?: Breakpoints } | undefined)?.breakpoints;
+    const value = Number(input.value);
+    if (!item || !breakpoints || input.value.trim() === "" || !Number.isInteger(value)) {
+      void this.render();
+      return;
+    }
+    await item.update({ "system.breakpoints.value": Math.min(breakpoints.max, Math.max(0, value)) });
+  }
+
+  // The Movement Mode, from the Dashboard's or Combat's selector.
+  private async _onMovementModeChange(select: HTMLSelectElement): Promise<void> {
+    if (select.value !== this.system.movement.mode) await this.actor.update({ "system.movement.mode": select.value });
+  }
 
   // Settings: Foundry's own Prototype Token configuration, or, for a
   // token's synthetic Actor (which has no prototype of its own), that
@@ -424,6 +572,19 @@ export class PcActorSheet extends Dos100ActorSheet {
       hasMythicCharacteristics: this.hasMythicCharacteristics(),
       // Null while nothing protects the Actor (the table isn't shown).
       energyShields: shieldDashboard(derivation.energyShields),
+      combat: combatContext(
+        {
+          collection: derivation.collection,
+          attacks: derivation.attacks,
+          weapons: derivation.weapons,
+          damageResistance: derivation.damageResistance,
+          energyShields: derivation.energyShields,
+          weaponTrainings: this.system.weaponTrainings as WeaponTrainings,
+          factionTrainings: this.system.factionTrainings as FactionTrainings,
+          expanded: this.combatExpanded,
+        },
+        { format: i18nFormat, number: localizeNumber },
+      ),
       basics: basicsContext(this.system, {
         races: this.ownedComposition(items, "race"),
         soldierTypes: this.ownedComposition(items, "soldierType"),
@@ -846,6 +1007,24 @@ export class PcActorSheet extends Dos100ActorSheet {
       input.addEventListener("change", (event) => {
         event.stopImmediatePropagation();
         void this._onShieldIntegrityChange(input);
+      });
+    }
+    for (const input of Array.from(this.element.querySelectorAll<HTMLInputElement>("input[data-combat-shield]"))) {
+      input.addEventListener("change", (event) => {
+        event.stopImmediatePropagation();
+        void this._onCombatShieldChange(input);
+      });
+    }
+    for (const input of Array.from(this.element.querySelectorAll<HTMLInputElement>("input[data-weapon-breakpoints]"))) {
+      input.addEventListener("change", (event) => {
+        event.stopImmediatePropagation();
+        void this._onBreakpointsChange(input);
+      });
+    }
+    for (const select of Array.from(this.element.querySelectorAll<HTMLSelectElement>("select[data-movement-mode]"))) {
+      select.addEventListener("change", (event) => {
+        event.stopImmediatePropagation();
+        void this._onMovementModeChange(select);
       });
     }
     // The sensory mode: one selectable Sense, or ordinary vision.

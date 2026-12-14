@@ -1,6 +1,12 @@
 export type Contribution = {
   label: string;
   value: number;
+  // Optional identity, for presentations that line up one source's
+  // Contributions across several statistics (Damage Resistance's three
+  // tracks): two sources sharing a label keep distinct keys. Never shown.
+  key?: string;
+  // The contributing Item, when one is unambiguous.
+  itemId?: string;
 };
 
 export type Contributions = Contribution[];

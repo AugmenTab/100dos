@@ -1,14 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { PcSource } from "../actors/pc.js";
-import { CHARACTERISTIC_IDS, type CharacteristicsSource } from "../characteristic.js";
+import { CHARACTERISTIC_IDS } from "../characteristic.js";
 import { emptyAdvances } from "../advances.js";
 import type { ActionData } from "../items/action.js";
 import type { AmmunitionStorage } from "../items/storage.js";
 import { ammo, loaded, snap } from "../inventory/test-fixtures.js";
-import { blankStatisticFormulas } from "../statistic-formulas.js";
 import type { CollectableItem } from "./collect.js";
 import { preparePc } from "./prepare-pc.js";
-import { active, landOnly, physicalView, view } from "./test-items.js";
+import { active, blankPcSource, physicalView, view } from "./test-items.js";
 
 // The static Attack projection end to end: an Actor with a rifle (a
 // ranged Attack fed by a detachable Magazine, and a Butt Strike), and the
@@ -58,29 +56,7 @@ function rifle(storage: AmmunitionStorage | null, extra: { ammunition?: unknown;
   return items;
 }
 
-const source = (): PcSource => ({
-  xp: { ledger: [] },
-  finances: { ledger: [] },
-  characteristics: Object.fromEntries(CHARACTERISTIC_IDS.map((id) => [id, { creation: 0, advances: 0, temp: 0 }])) as CharacteristicsSource,
-  mythicAdvances: { str: 0, tou: 0, agi: 0 },
-  languages: {},
-  weaponTrainings: {},
-  factionTrainings: {},
-  senses: { selected: null },
-  wounds: { value: 0, temp: 0, upgrades: 0 },
-  fatigue: { value: 0 },
-  luck: { value: 0, purchased: 0, burnt: 0 },
-  movement: landOnly(),
-  bodyState: {},
-  armorAssignments: {},
-  energyShields: { primarySourceId: null, sources: {} },
-  skills: {},
-  educations: {},
-  formulas: blankStatisticFormulas(),
-  automation: { tokenVision: true },
-});
-
-const run = (items: CollectableItem[]) => preparePc({ items, source: source() });
+const run = (items: CollectableItem[]) => preparePc({ items, source: blankPcSource() });
 const find = (items: CollectableItem[], id: string) => run(items).attacks.find((a) => a.actionId === id)!.projection;
 
 describe("the ranged Attack's layers: Action, then Magazine, then the next round", () => {

@@ -123,7 +123,7 @@ test("Settings: formula overrides, validation, movement configuration and the Pr
   }).toEqual(["land", null]);
   // The Dashboard reflects it: no mode to choose.
   await openTab(sheet, "dashboard");
-  await expect(sheet.locator('[data-tab="dashboard"] select[name="system.movement.mode"]')).toHaveCount(0);
+  await expect(sheet.locator('[data-tab="dashboard"] select[data-movement-mode]')).toHaveCount(0);
   await openTab(sheet, "settings");
 
   // A dialog opened on unavailable Flight, while Flight is enabled and

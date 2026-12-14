@@ -176,13 +176,14 @@ export function prepareDamageResistance(
 
     const track = (type: ArmorRatingDamageType): DrTrack => {
       if (destroyed || touMod === null) return { value: null, contributions: [] };
-      const contributions: Contribution[] = [{ label: labels.term("toughnessModifier"), value: touMod }];
-      if (mythicTou !== null && mythicTou !== 0) contributions.push({ label: labels.term("mythicToughness"), value: mythicTou });
+      // Keyed, so the three tracks line up by source (Combat's DR table).
+      const contributions: Contribution[] = [{ label: labels.term("toughnessModifier"), value: touMod, key: "toughnessModifier" }];
+      if (mythicTou !== null && mythicTou !== 0) contributions.push({ label: labels.term("mythicToughness"), value: mythicTou, key: "mythicToughness" });
       const best = armor.reduce<Candidate | null>((top, entry) => (top === null || entry.rating[type] > top.rating[type] ? entry : top), null);
-      if (best && best.rating[type] !== 0) contributions.push({ label: best.label, value: best.rating[type] });
+      if (best && best.rating[type] !== 0) contributions.push({ label: best.label, value: best.rating[type], key: `armor:${best.itemId}:${best.regionId}`, itemId: best.itemId });
       const armored = (best?.rating[type] ?? 0) > 0;
       const natural = armored ? Math.floor(naturalArmor / 2) : naturalArmor;
-      if (natural !== 0) contributions.push({ label: labels.term(armored ? "naturalArmorHalved" : "naturalArmor"), value: natural });
+      if (natural !== 0) contributions.push({ label: labels.term(armored ? "naturalArmorHalved" : "naturalArmor"), value: natural, key: armored ? "naturalArmorHalved" : "naturalArmor" });
       const base = contributions.reduce((sum, entry) => sum + entry.value, 0);
       // The same Changes apply to all three tracks: report their formula
       // failures once, from the first.
@@ -192,6 +193,7 @@ export function prepareDamageResistance(
         diagnostics: type === ARMOR_RATING_DAMAGE_TYPES[0] ? diagnostics : [],
         integer: true,
         minimum: 0,
+        keyed: true,
       });
       return { value: result.value, contributions: result.contributions };
     };

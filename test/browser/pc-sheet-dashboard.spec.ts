@@ -11,7 +11,7 @@ import { renderFragment, renderPage } from "./support/render.js";
 
 const CHARACTERISTIC_IDS = ["str", "tou", "agi", "wfr", "wfm", "int", "per", "crg", "cha", "ldr"];
 
-const render = (context: Record<string, unknown>) => renderPage("actors/pc/dashboard.hbs", context, { wrapperClass: "pc-sheet-body" });
+const render = (context: Record<string, unknown>) => renderPage("actors/pc/dashboard.hbs", context, { wrapperClass: "pc-sheet-body", partials: ["actors/pc/shared/movement.hbs"] });
 
 test("Dashboard renders identity, resources, Movement, Initiative, Perceptive Range and empty pinned sections, and no Damage Resistance", async ({
   page,

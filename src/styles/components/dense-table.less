@@ -166,4 +166,28 @@
     align-items: center;
     gap: 0.375rem;
   }
+
+  /* An expanded row's content (Combat's Weapons and Attacks): one cell
+     spanning the table, indented under its row, its text wrapping rather
+     than widening the table. Its blocks stack with a small gap; labelled
+     figures run inline. */
+  .dense-table-detail > td {
+    white-space: normal;
+    padding-inline-start: 1.5rem;
+
+    > * + * {
+      margin-top: 0.375rem;
+    }
+
+    > span {
+      display: inline-block;
+      margin-inline-end: 0.75rem;
+    }
+  }
+
+  /* Why a row's control is unavailable, under it (the Workbench, Combat). */
+  .dos100-reason-row td {
+    padding-top: 0;
+    white-space: normal;
+  }
 }

@@ -36,10 +36,11 @@ export type DraftRow = { key: string; quantity: number };
 
 export type AmmunitionOption = { key: string; snapshot: AmmunitionSnapshot; label: string; abbreviation: string; available: number };
 
-// A control and, when it can't be used, why.
+// A control and, when it can't be used, why. Shared with the Combat tab's
+// ammunition controls, which plan the same operations.
 export type Control = { enabled: boolean; reasonKey: string | null; reasonDetail: string };
 
-function control(result: PlanResult<unknown>): Control {
+export function control(result: PlanResult<unknown>): Control {
   return result.ok
     ? { enabled: true, reasonKey: null, reasonDetail: "" }
     : { enabled: false, reasonKey: INVENTORY_ERROR_LABELS[result.error.reason], reasonDetail: result.error.detail ?? "" };
