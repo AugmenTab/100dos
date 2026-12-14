@@ -113,6 +113,32 @@ test("Natural and Other Attacks name their source; Damage Resistance expands int
   await expect(page.locator("[data-combat-faction-training] li")).toHaveText(["UNSC"]);
 });
 
+test("Armor Fitting lists each region with Automatic or an explicit location, and says why a region is unmatched, ambiguous or overlapping", async ({ page }) => {
+  const options = [{ value: "", label: "Automatic" }, { value: "head", label: "Head" }, { value: "torso", label: "Torso" }];
+  const row = (regionId: string, extra: Record<string, unknown>) => ({ armorId: "plate", armorName: "Plate", regionId, regionLabel: regionId, selected: "", automatic: null, problem: null, overlaps: "", options, ...extra });
+  await page.setContent(renderPage("actors/dialogs/armor-fitting.hbs", {
+    sourceItemId: "human",
+    rows: [
+      row("chest", { automatic: "torso", options: [{ value: "", label: "Automatic (Torso)" }, ...options.slice(1)] }),
+      row("helm", { selected: "head", overlaps: "Hood (Head)" }),
+      row("tail", { problem: "unmatched" }),
+      row("arm", { problem: "ambiguous" }),
+    ],
+  }));
+  await expect(page.getByRole("combobox", { name: "Body Location: Plate · chest" })).toHaveValue("");
+  await expect(page.getByRole("combobox", { name: "Body Location: Plate · chest" }).locator("option:checked")).toHaveText("Automatic (Torso)");
+  await expect(page.getByRole("combobox", { name: "Body Location: Plate · helm" })).toHaveValue("head");
+  await expect(page.locator("[data-fitting-overlap]")).toContainText("Hood (Head)");
+  await expect(page.locator("[data-fitting-problem]")).toHaveCount(2);
+  await expect(page.locator("[data-fitting-problem='unmatched']")).not.toBeEmpty();
+  await expect(page.locator("[data-fitting-problem='ambiguous']")).not.toBeEmpty();
+  await expect(page.locator('button[data-action="saveAndClose"]')).toBeVisible();
+
+  await page.setContent(renderPage("actors/dialogs/armor-fitting.hbs", { sourceItemId: null, rows: [] }));
+  await expect(page.locator("[data-fitting-empty]")).not.toBeEmpty();
+  await expect(page.locator('button[data-action="saveAndClose"]')).toHaveCount(0);
+});
+
 test("the expanded Combat tab fits the sheet's default width without scrolling sideways", async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 1200 });
   await page.setContent(render(["weapon:rifle", "unequipped", "dr:torso"]));
