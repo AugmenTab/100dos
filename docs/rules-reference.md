@@ -203,6 +203,11 @@ Purchases spend XP and are recorded in the Experience ledger; a refund returns X
 | Wound upgrade, by tier | 500 … 3,000 |
 | Luck point (up to seven) | 1,500 each |
 | Language | 150 |
+| Weapon Training: Basic, Long Range, Melee | 150 |
+| Weapon Training: Infantry, Heavy | 200 |
+| Weapon Training: Launcher, Cannon | 250 |
+| Weapon Training: Advanced, Ordnance | 300 |
+| Faction Training | no standard price; entered at purchase |
 
 A Characteristic's tier follows its total applied advancements, granted ones (Race, Soldier Type, Template) included, so a granted Simple advancement makes the first purchase the Intermediate tier.
 
@@ -225,6 +230,18 @@ Senses are open-ended capabilities granted by Items (Keen Smell, Motion Tracker,
 **Materials and Attack Properties** are open identities (Silver, Cold Iron, Blessed) authored on Weapons and Ammunition, or on an attack itself. A melee or thrown attack uses its Weapon's; a ranged attack uses the fired round's when the Weapon takes ammunition, and otherwise has no Materials but keeps its Weapon's Attack Properties; an attack's own replaces either. Ammunition that differs only in Material is different ammunition.
 
 **Defenses** are Item-granted Resistances, Immunities and Vulnerabilities. Each acts on one kind of event (damage, special damage, Pierce, a Special Rule, special damage effects, a condition's application, Test, duration, severity, penalties or resources, an environmental exposure, or descriptively), modifies it (multiply, add or set an amount, before or after Damage Resistance for damage), prevents it, or suppresses a Special Rule, and may apply only to events with or without given Materials, Attack Properties, damage types, Special Rules, Action types or conditions. The classification is how it reads, not what it computes. Defenses sharing a stacking identity are one rule however many sources grant them.
+
+---
+
+## Weapons, Reload and Training
+
+**Attack figures** shown before a roll are static: the Test target, damage and Pierce, and range. Melee range is the character's Reach plus any additional Reach on the Weapon or attack; ranged range is the Weapon's Optimal Range, not the furthest it can shoot. A ranged attack that fires ammunition takes the installed Magazine's and the **next loaded round's** overrides; other attacks on the same Weapon (a Butt Strike) take neither. An attack that needs ammunition and has none can't be fired.
+
+**Reload Time** (Mythic CU1 p.12), in Half Actions: the Weapon's Base Reload Time (a Magazine may adjust it), less half the AGI modifier and half the WFR modifier (each rounded down separately), at least 1. **Single Loading** loads one round per two points of AGI mod + WFR mod per Half Action, at most four.
+
+**Weapon Training** comes in nine groups, each covering Weapon Types: Basic (pistols, knives, shotguns), Infantry (rifles, carbines, SMGs, grenades), Heavy (machine guns), Advanced (energy weapons, railguns, sprayers, beams), Launcher, Long Range (sniper rifles), Ordnance, Cannon, and Melee (melee weapons other than knives, and Physical Shields). **Faction Training** names a Faction freely; Factions are open identities, so differently written names for the same Faction are one Training. Every physical Item records its Faction (if any) and whether it's readily available on the civilian market. Training penalties aren't applied yet.
+
+**Armor fitting.** Each protective region of worn Armor covers the one body location of the same type, side and order. Where that's unclear (no such location, or several), the player assigns it; assignments are kept per anatomy, so a character with several Races keeps each one's fitting.
 
 ---
 

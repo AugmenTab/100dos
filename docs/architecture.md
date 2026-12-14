@@ -1812,6 +1812,136 @@ token's own flag change.
 
 ---
 
+## PC Combat
+
+The Combat tab is a static view of what the character can do right now,
+plus the management controls that already exist elsewhere. It rolls
+nothing and spends no Action; Attack execution will start from the
+projection below.
+
+**Resolved values and typed overrides** (`derivation/numeric-override.ts`).
+A static statistic is a `Resolved`: a value, its Contributions and its
+problems. It starts from an authored formula, then each applicable
+layer's typed override (`add`, `scale`, `set`) in order. Each step is a
+Contribution, so the breakdown always sums. A formula that can't be
+evaluated leaves the value **unresolved** (null) with the problem kept.
+Later `add` or `scale` can't revive it; only a `set` replaces it. Nothing
+falls back to 0 or 1.
+
+**Static Attack projection** (`derivation/attack-projection.ts`). Every
+prepared Attack (`attacks.ts`, Phase 12) gains a projection in
+`actor.derivation.attacks`:
+- The Test target with `toHit` overrides after it.
+- Damage (dice count, die, Base, Pierce, Special Damage, types). Base,
+  Pierce and Special Damage are optional terms like the Test bonus: blank,
+  or absent on an older stored Action, is no term. The dice count is
+  required.
+- Range: total Reach (the Actor's Reach and additional Reach) for melee,
+  Optimal Range for ranged (never the maximum usable distance), or the
+  Action's own range. Weapon Default inherits the Weapon's.
+- Firing modes, effective Special Rules, and Materials and Attack
+  Properties.
+
+The layers are the Action itself (with its Weapon's range), then the
+installed Magazine's Attack Overrides, then the actual next round's.
+Layers 2–3 reach only an Attack that fires ammunition: a ranged Attack on
+a Weapon that feeds it, never a Butt Strike. The next round is the head of
+the **stored sequence**, never the authored loading pattern, read from
+the Magazine's own snapshots, so it doesn't depend on the loose stack it
+came from. A Tank's stored definition is its round; a Battery has only
+charge. An Attack that needs ammunition and has none isn't `ready`; its
+figures stay inspectable. `variants` projects each distinct loaded
+definition (by snapshot fingerprint) for the composition table.
+
+**Effective Special Rules** (`derivation/special-rule-evaluation.ts`)
+apply `SpecialRuleOverride` per layer, keeping each step and its source
+for the pill's breakdown. Two departures from the reference function:
+- A numeric rule enabled without a value stays valueless, never 0. Add on
+  it counts it as 0, and Scale leaves it valueless.
+- An operand that can't be evaluated makes the rule unresolved rather than
+  substituting 0 or 1.
+
+**Reload** (`derivation/reload.ts`, `derivation/weapons.ts`). Per Weapon,
+with its installed Magazine:
+
+    effective base = Base Reload Time, then the Magazine's reloadTimeOverride
+    Reload Time    = max(1, floor(base − floor(AGI mod ÷ 2) − floor(WFR mod ÷ 2)))
+    Single Loading = min(4, max(0, floor((AGI mod + WFR mod) ÷ 2))) rounds per Half Action
+
+It is informational: nothing is spent. The Magazine is a parameter, so
+pricing a different one later needs no new code.
+
+**The Combat context** (`sheets/actors/combat-context.ts`) is pure. Its
+unit tests and the browser tier share one fixture
+(`combat-test-fixtures.ts`).
+- **Weapons:** the main list is equipped Weapons that contribute. The
+  unequipped list is the carried rest, with the reason when one can't be
+  equipped (stored in a Container, or an inactive granting parent).
+- **Magazines:** the installed one first (Eject), then the others that
+  `installBlocker` allows or blocks only for being installed elsewhere
+  (shown disabled with the reason). A Weapon with nothing installed offers
+  Load, otherwise Swap In; both are one `planSwap`, never an eject and an
+  install submitted separately.
+- **Storage controls:** discrete storage gets Top-Up and Unload, a Battery
+  Recharge, a Tank Drain. Refill and Fill stay in the Workbench. Every
+  control is planned against the live inventory when it runs, through
+  `runInventoryOperation` and its undo.
+- **Expansion state** is a Set on the sheet instance, keyed `weapon:<id>`,
+  `unequipped` or `dr:<location>`, so re-renders keep it.
+- **The Movement section** is a shared partial (`shared/movement.hbs`).
+  Its selector has no form name; each page's change handler writes
+  `system.movement.mode`.
+
+**Damage Resistance contributions** are keyed
+(`changes.ts` `keyed: true`, `damage-resistance.ts`):
+- `toughnessModifier` and `mythicToughness`.
+- `armor:<itemId>:<regionId>`.
+- `naturalArmor` and `naturalArmorHalved`.
+- `change:<itemId>:<changeId>`.
+- `set`, `rounding` and `minimum`.
+
+Each keyed contribution carries its owning Item id. The DR table aligns a
+source's Contributions across B, P and S by key, so two sources sharing a
+name stay apart, and each row links to its Item.
+
+**Armor Fitting** (`armor-fitting-context.ts`, `armor-fitting-dialog.ts`)
+edits `system.armorAssignments`, which is scoped by the anatomy's source
+Item (assignments made for another Race are kept untouched). Each region
+offers:
+- **Automatic**, the one location of the same type, placement and order.
+  Choosing it removes the explicit assignment (`ForcedDeletion`).
+- Any location explicitly.
+
+Unmatched and ambiguous regions say so, and so do regions overlapping
+another. The dialog returns the anatomy source it was opened for;
+`armorFittingUpdate` returns null if that's no longer the current one,
+and the sheet then warns and writes nothing.
+
+**Energy Shields on Combat** reuse the coordinated writes (see "Energy
+Shields"). Each Integrity or Delay field is one `manageEnergyShields`
+edit, expecting the primary and the value shown; Use as primary is
+`selectPrimaryEnergyShield`.
+
+**Trainings and Stamps** (`weapon-training.ts`, `faction-training.ts`,
+`items/acquisition-stamp.ts`):
+- **Weapon Training** is a fixed registry of nine groups with standard
+  costs and covered Weapon Types. Types the rules don't place are left
+  unassigned, not guessed.
+- **Faction Training** is free-form records keyed by a stable id, with
+  duplicates detected by Faction identity normalization.
+
+Both are bought and refunded through the coordinated XP operation, the
+record and its ledger entry in one update. Language and Faction Training
+Stamps are content Items: dropping one acquires the same record by hand
+would, with its cost as the editable default, and embeds nothing.
+Acquiring a Training changes no Test yet.
+
+**Faction and Civilian availability** (`items/availability.ts`) are
+authored on every physical Item. Ammunition snapshots carry them, and
+equivalence compares Faction by normalized identity.
+
+---
+
 ## Character creation wizard is post-MVP
 
 No interactive character creation flow is planned during skeleton or initial sheet development. Characters are created by filling in sheet fields directly. A guided wizard may be added after the core sheet and data model are stable.
