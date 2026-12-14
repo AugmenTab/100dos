@@ -3,8 +3,8 @@ import {
   type AmmunitionSnapshot,
   ammunitionAbbreviation,
   canonicalSnapshot,
+  definitionKeyer,
   snapshotAmmunition,
-  snapshotFingerprint,
 } from "../../items/ammunition-snapshot.js";
 import { calibersMatch } from "../../items/caliber.js";
 import {
@@ -54,23 +54,18 @@ function blocked(error: InventoryError["reason"], detail = ""): Control {
 // choose: loose stacks (grouped by equivalence, quantities summed) and
 // the definitions already in the Magazine's storage or pattern.
 export function ammunitionOptions(view: InventoryView, magazine: MagazineView): AmmunitionOption[] {
-  // Grouped by canonical definition. An option's key is its fingerprint,
-  // suffixed if a non-equivalent definition already holds it, so a
-  // fingerprint collision can't make two choices share a key.
+  // Grouped by canonical definition (definitionKeyer), so a fingerprint
+  // collision can't make two choices share a key.
   const options = new Map<string, AmmunitionOption>();
-  const keys = new Set<string>();
+  const keyOf = definitionKeyer();
   const add = (snapshot: AmmunitionSnapshot, available: number, label: string): void => {
-    const canonical = canonicalSnapshot(snapshot);
-    const existing = options.get(canonical);
+    const key = keyOf(snapshot);
+    const existing = options.get(key);
     if (existing) {
       existing.available += available;
       return;
     }
-    const base = snapshotFingerprint(snapshot);
-    let key = base;
-    for (let n = 2; keys.has(key); n++) key = `${base}-${n}`;
-    keys.add(key);
-    options.set(canonical, { key, snapshot, label, abbreviation: ammunitionAbbreviation(snapshot), available });
+    options.set(key, { key, snapshot, label, abbreviation: ammunitionAbbreviation(snapshot), available });
   };
   for (const stack of view.ammunition) {
     if (calibersMatch(stack.system.caliber, magazine.system.caliber)) add(snapshotAmmunition(stack), stack.system.quantity, stack.name);

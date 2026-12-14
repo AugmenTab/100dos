@@ -4,6 +4,7 @@ import { emptyAdvances } from "../advances.js";
 import type { ActionData } from "../items/action.js";
 import type { AmmunitionStorage } from "../items/storage.js";
 import { ammo, loaded, snap } from "../inventory/test-fixtures.js";
+import { setFingerprintFunction } from "../items/ammunition-snapshot.js";
 import type { CollectableItem } from "./collect.js";
 import { preparePc } from "./prepare-pc.js";
 import { active, blankPcSource, physicalView, view } from "./test-items.js";
@@ -85,10 +86,30 @@ describe("the ranged Attack's layers: Action, then Magazine, then the next round
 
   it("summarizes each distinct loaded definition with its own figures, the next one first", () => {
     const shot = find(rifle(storage), "shoot");
-    expect(shot.variants.map((v) => [v.name, v.count, v.next, v.damage?.pierce.value, v.specialRules.map((r) => r.id)])).toEqual([
-      ["AP", 4, true, 9, ["penetrating"]],
-      ["FMJ", 2, false, 6, []],
+    expect(shot.variants.map((v) => [v.name, v.count, v.next, v.damage?.pierce.value, v.test.value, v.specialRules.map((r) => r.id)])).toEqual([
+      ["AP", 4, true, 9, 35, ["penetrating"]],
+      ["FMJ", 2, false, 6, 40, []],
     ]);
+    expect(shot.variants[0]!.identity.materials).toEqual(["Tungsten"]);
+    expect(shot.variants[1]!.identity.materials).not.toContain("Tungsten");
+  });
+
+  it("projects each definition's own range", () => {
+    const long = { ...fmj, id: "long", name: "Long", system: { ...fmj.system, abbreviation: "LR", attackOverrides: { range: { max: { type: "add", value: "20" } } } } } as typeof fmj;
+    const shot = find(rifle(loaded([[fmj, 1], [long, 1]])), "shoot");
+    expect(shot.variants.map((v) => [v.name, v.range])).toMatchObject([["FMJ", { type: "optimal", max: { value: 80 } }], ["Long", { type: "optimal", max: { value: 100 } }]]);
+  });
+
+  it("keeps definitions apart whose fingerprints collide, with stable distinct keys", () => {
+    setFingerprintFunction(() => "same");
+    try {
+      const shot = find(rifle(storage), "shoot");
+      expect(shot.variants.map((v) => [v.key, v.name, v.count, v.damage?.pierce.value])).toEqual([["same", "AP", 4, 9], ["same-2", "FMJ", 2, 6]]);
+      // The next round is still the head snapshot.
+      expect(shot.supply).toMatchObject({ status: "round", name: "AP" });
+    } finally {
+      setFingerprintFunction(null);
+    }
   });
 
   it("keeps the Butt Strike free of the Magazine's and the round's overrides", () => {
@@ -156,6 +177,23 @@ describe("range, firing modes and unavailable values", () => {
     const projection = find(rifle(null, { actions: { legacy } }), "legacy");
     expect(projection.damage).toMatchObject({ base: { value: 0, problems: [] }, pierce: { value: 0 }, specialDamage: { value: 0, contributions: [] } });
     expect(projection.damage?.dice.count).toMatchObject({ value: null, problems: [{ error: { kind: "empty" } }] });
+  });
+
+  it("leaves a dice count below zero unresolved, with its problem, never a roll of negative dice", () => {
+    const negative = action("negative", "meleeAttack", { damage: { dice: { count: "-1", die: "d10" }, base: "0", pierce: "0", types: ["slashing"], specialDamageBonus: "0" } });
+    const projection = find(rifle(null, { actions: { negative } }), "negative");
+    expect(projection.damage?.dice.count).toMatchObject({ value: null, problems: [{ formula: "-1", error: { kind: "negative" } }] });
+    // Zero dice is a real count.
+    const none = action("none", "meleeAttack", { damage: { dice: { count: "0", die: "d10" }, base: "3", pierce: "0", types: ["slashing"], specialDamageBonus: "0" } });
+    expect(find(rifle(null, { actions: { none } }), "none").damage?.dice.count.value).toBe(0);
+  });
+
+  it("leaves an override that overflows unresolved rather than infinite", () => {
+    // Each operand finite (about 1e300); their product isn't.
+    const big = "9".repeat(300);
+    const huge = { ...fmj, id: "huge", system: { ...fmj.system, attackOverrides: { pierce: { type: "scale", value: big } } } } as typeof fmj;
+    const shot = find(rifle(loaded([[huge, 1]]), { actions: { shoot: action("shoot", "rangedAttack", { damage: { dice: { count: "2", die: "d10" }, base: "0", pierce: big, types: ["piercing"], specialDamageBonus: "0" } }) } }), "shoot");
+    expect(shot.damage?.pierce).toMatchObject({ value: null, problems: [{ error: { kind: "notFinite" } }] });
   });
 
   it("serves an Attack that isn't on a Weapon", () => {

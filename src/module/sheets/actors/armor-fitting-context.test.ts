@@ -69,15 +69,30 @@ describe("Armor Fitting", () => {
 });
 
 describe("the fitting update", () => {
-  it("sets explicit assignments and removes automatic ones under the anatomy it was opened for", () => {
-    expect(armorFittingUpdate("race", "race", [
-      { armorId: "bracer", regionId: "arm", locationId: "upperArm" },
-      { armorId: "helm", regionId: "head", locationId: null },
-    ])).toEqual({ set: { "system.armorAssignments.race.bracer.arm": "upperArm" }, remove: [{ armorId: "helm", regionId: "head" }] });
+  it("groups each Armor's regions into one entry, so several set and removed together all land", () => {
+    const current = fitting({ race: { bracer: { arm: "lowerArm", tail: "head" }, helm: { head: "head" } } });
+    expect(armorFittingUpdate("race", current, [
+      { armorId: "bracer", regionId: "arm", from: "lowerArm", locationId: null },
+      { armorId: "bracer", regionId: "tail", from: "head", locationId: null },
+      { armorId: "helm", regionId: "head", from: "head", locationId: "upperArm" },
+    ])).toEqual({ bracer: { arm: null, tail: null }, helm: { head: "upperArm" } });
   });
 
   it("writes nothing when the anatomy changed while the dialog was open", () => {
-    expect(armorFittingUpdate("race", "otherRace", [{ armorId: "bracer", regionId: "arm", locationId: "upperArm" }])).toBeNull();
-    expect(armorFittingUpdate("race", null, [])).toBeNull();
+    expect(armorFittingUpdate("otherRace", fitting(), [{ armorId: "bracer", regionId: "arm", from: "", locationId: "upperArm" }])).toBeNull();
+    const run = preparePc({ items: items().slice(1), source: blankPcSource() });
+    expect(armorFittingUpdate("race", armorFittingContext(run.composition.anatomy, run.collection.equippedArmor, {}, run.damageResistance, text), [])).toBeNull();
+  });
+
+  it("writes nothing when a changed region's assignment changed meanwhile within the same anatomy", () => {
+    const current = fitting({ race: { bracer: { arm: "upperArm" } } });
+    expect(armorFittingUpdate("race", current, [{ armorId: "bracer", regionId: "arm", from: "", locationId: "lowerArm" }])).toBeNull();
+  });
+
+  it("writes nothing when a changed region's Armor or region is gone, or its chosen location is", () => {
+    const current = fitting();
+    expect(armorFittingUpdate("race", current, [{ armorId: "gone", regionId: "arm", from: "", locationId: "upperArm" }])).toBeNull();
+    expect(armorFittingUpdate("race", current, [{ armorId: "bracer", regionId: "wing", from: "", locationId: "upperArm" }])).toBeNull();
+    expect(armorFittingUpdate("race", current, [{ armorId: "bracer", regionId: "arm", from: "", locationId: "deletedLocation" }])).toBeNull();
   });
 });

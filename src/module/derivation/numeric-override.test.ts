@@ -38,6 +38,16 @@ describe("resolved values", () => {
     expect(applyNumericOverride(failed, { type: "set", value: "7" }, "AP", scope, labels).value).toBe(7);
   });
 
+  it("leave a sum or product that isn't finite unresolved, and never tidy a large value into Infinity", () => {
+    const near = 1.7e308;
+    const summed = applyNumericOverride(resolvedValue(near, "Rifle"), { type: "add", value: `17${"0".repeat(307)}` }, "AP", scope, labels);
+    expect(summed).toMatchObject({ value: null, problems: [{ source: "AP", error: { kind: "notFinite" } }] });
+    const scaled = applyNumericOverride(resolvedValue(near, "Rifle"), { type: "scale", value: "2" }, "AP", scope, labels);
+    expect(scaled).toMatchObject({ value: null, problems: [{ error: { kind: "notFinite" } }] });
+    // Large but finite stays exactly that.
+    expect(applyNumericOverride(resolvedValue(1e300, "Rifle"), { type: "add", value: "1" }, "AP", scope, labels).value).toBe(1e300);
+  });
+
   it("round down and apply a floor as their own Contributions", () => {
     const rounded = floorResolved(resolvedValue(2.5, "x"), labels);
     expect(rounded.value).toBe(2);

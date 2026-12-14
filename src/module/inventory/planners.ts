@@ -524,6 +524,17 @@ export function planSwap(view: InventoryView, weaponId: string, magazineId: stri
   return planOk(placeMagazine(placeMagazine(swapped, ejected, weapon.system.containerId ?? null), target, null));
 }
 
+// A Weapon control acts on what it showed: the Magazine installed then
+// (null for none). Planned against a Weapon that now holds another, it is
+// refused as stale, never reinterpreted (a Load becoming a Swap, an Eject
+// taking a Magazine the user never saw installed).
+export function expectInstalled(view: InventoryView, weaponId: string, shown: string | null): PlanResult<WeaponView> {
+  const weapon = view.weapons.find((w) => w.id === weaponId);
+  if (!weapon) return planErr("notFound", weaponId);
+  if (installedMagazineId(weapon.system.ammunition) !== shown) return planErr("stale");
+  return planOk(weapon);
+}
+
 // Every other Weapon must still not hold the Magazine at commit time —
 // guards against a concurrent install of the same Magazine elsewhere.
 function linkExpectations(view: InventoryView, _magazineId: string): Expectation[] {

@@ -66,4 +66,43 @@
     min-height: 0;
     padding-top: var(--spacer-8, 0.5rem);
   }
+
+  /* A page of distinct groups, not flush tables (Basics, Settings,
+     Combat): every block is spaced from the next by the standard gap, a
+     rule between groups takes that spacing (no margins of its own), and
+     within a plain section its heading, labels, tables and pill lists are
+     spaced too. `section.tab` outranks the sheet-wide `.tab.active
+     { gap: 0 }` above.
+     No block may shrink: the tab is a fixed-height flex column, and once
+     its content overflows (a short window, an expanded Weapon) flexbox
+     would crush the blocks with little min-content (the rules, a stat
+     strip, a table's header) under their neighbours instead of letting
+     .primary-tab-content scroll. Every block keeps its intrinsic height;
+     the content container is the page's one vertical scroll. */
+  section.tab.pc-page-stack {
+    gap: var(--spacer-8, 0.5rem);
+
+    > * {
+      flex-shrink: 0;
+    }
+
+    > hr {
+      margin: 0;
+    }
+
+    /* A stat table is a section with its own layout (stat-table.less). */
+    > section:not(.simple-stat-table) {
+      display: flex;
+      flex-direction: column;
+      gap: 0.375rem;
+
+      > .pc-section-heading {
+        margin: 0;
+      }
+
+      > p {
+        margin: 0;
+      }
+    }
+  }
 }

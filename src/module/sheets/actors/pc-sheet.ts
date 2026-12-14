@@ -67,12 +67,12 @@ import { EnergyShieldSourcesDialog } from "./energy-shield-sources-dialog.js";
 import { ammunitionRows, armorRows, duplicateData, gearRows, magazineRows, weaponRows } from "./weapon-inventory-context.js";
 import { type GearStacking, adjustedQuantity } from "../../items/gear-stacking.js";
 import { combatContext } from "./combat-context.js";
-import { armorFittingContext, armorFittingUpdate } from "./armor-fitting-context.js";
+import { type FittingContext, armorFittingContext, armorFittingUpdate } from "./armor-fitting-context.js";
 import { ArmorFittingDialog } from "./armor-fitting-dialog.js";
 import { localizeNumber } from "../../handlebars-helpers.js";
 import { displayName } from "../../display-name.js";
 import { runInventoryOperation } from "../../inventory/actor-inventory.js";
-import { type InventoryView, planDrain, planEject, planRecharge, planSwap, planTopUp, planUnload } from "../../inventory/planners.js";
+import { type InventoryView, expectInstalled, planDrain, planEject, planRecharge, planSwap, planTopUp, planUnload } from "../../inventory/planners.js";
 import type { PlanResult } from "../../inventory/plan.js";
 import { AmmunitionWorkbench } from "../workbench/ammunition-workbench.js";
 import { selectPrimaryEnergyShield } from "../../energy-shield-reconciler.js";
@@ -278,11 +278,20 @@ export class PcActorSheet extends Dos100ActorSheet {
 
   // Magazine and storage operations: planned against the live inventory
   // when they run, through the same executor (and undo) as the Workbench.
+  // Each control carries the Magazine the Weapon showed installed
+  // (data-installed-id, empty for none): if the Weapon now holds another,
+  // the operation is refused as stale and the sheet re-renders, rather
+  // than acting on a Magazine the user didn't see.
   private async weaponOperation(target: HTMLElement, key: string, planner: (view: InventoryView, weaponId: string, magazineId: string) => PlanResult): Promise<void> {
-    const { weaponId, magazineId } = target.dataset;
+    const { weaponId, magazineId, installedId } = target.dataset;
     const weapon = weaponId ? this.actor.items.get(weaponId) : undefined;
-    if (!weapon || !magazineId) return;
-    await runInventoryOperation(this.actor, `${game.i18n.localize(key)}: ${displayName(weapon)}`, (view) => planner(view, weapon.id, magazineId));
+    if (!weapon || !magazineId || installedId === undefined) return;
+    const shown = installedId === "" ? null : installedId;
+    const result = await runInventoryOperation(this.actor, `${game.i18n.localize(key)}: ${displayName(weapon)}`, (view) => {
+      const check = expectInstalled(view, weapon.id, shown);
+      return check.ok ? planner(view, weapon.id, magazineId) : check;
+    });
+    if (!result.ok && result.error.reason === "stale") void this.render();
   }
 
   private async onEjectMagazine(_event: PointerEvent, target: HTMLElement): Promise<void> {
@@ -311,21 +320,28 @@ export class PcActorSheet extends Dos100ActorSheet {
     await this.weaponOperation(target, "DOS100.workbench.recharge", (view, _weaponId, magazineId) => planRecharge(view, magazineId));
   }
 
-  // Armor Fitting, written only if the anatomy it was opened for is still
-  // the current one; automatic removes the explicit assignment.
-  private async onFitArmor(_event: PointerEvent, _target: HTMLElement): Promise<void> {
+  // Armor Fitting, written only if nothing it changes changed meanwhile
+  // (armorFittingUpdate, against the live Actor); automatic removes the
+  // explicit assignment. One object per Armor, so several of its regions
+  // set or removed together all land.
+  private fittingContext(): FittingContext {
     const derivation = this.derivation;
-    const context = armorFittingContext(derivation.composition.anatomy, derivation.collection.equippedArmor, this.system.armorAssignments, derivation.damageResistance, i18nFormat);
-    const result = await ArmorFittingDialog.prompt(context);
+    return armorFittingContext(derivation.composition.anatomy, derivation.collection.equippedArmor, this.system.armorAssignments, derivation.damageResistance, i18nFormat);
+  }
+
+  private async onFitArmor(_event: PointerEvent, _target: HTMLElement): Promise<void> {
+    const result = await ArmorFittingDialog.prompt(this.fittingContext());
     if (!result || result.changes.length === 0) return;
-    const update = armorFittingUpdate(result.openedFor, this.derivation.composition.anatomy?.source.itemId ?? null, result.changes);
+    const update = armorFittingUpdate(result.openedFor, this.fittingContext(), result.changes);
     if (!update) {
       ui.notifications?.warn(game.i18n.localize("DOS100.combat.fitting.stale"));
       return;
     }
-    const data: Record<string, unknown> = { ...update.set };
-    for (const { armorId, regionId } of update.remove) {
-      data[`system.armorAssignments.${result.openedFor}.${armorId}`] = { [regionId]: new foundry.data.operators.ForcedDeletion() };
+    const data: Record<string, unknown> = {};
+    for (const [armorId, regions] of Object.entries(update)) {
+      data[`system.armorAssignments.${result.openedFor}.${armorId}`] = Object.fromEntries(
+        Object.entries(regions).map(([regionId, locationId]) => [regionId, locationId ?? new foundry.data.operators.ForcedDeletion()]),
+      );
     }
     await this.actor.update(data);
   }

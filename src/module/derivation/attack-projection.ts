@@ -1,5 +1,5 @@
 import { type AttackIdentity, attackIdentity } from "../attack-identity.js";
-import { type AmmunitionSnapshot, ammunitionAbbreviation, snapshotFingerprint } from "../items/ammunition-snapshot.js";
+import { type AmmunitionSnapshot, ammunitionAbbreviation, definitionKeyer } from "../items/ammunition-snapshot.js";
 import {
   type ActionData,
   type ActionRange,
@@ -19,7 +19,7 @@ import type { CharacteristicStage } from "./characteristics.js";
 import type { ActorCollection } from "./collect.js";
 import type { FormulaScope } from "./formula.js";
 import type { DerivationLabels } from "./labels.js";
-import { type Resolved, applyNumericOverride, floorResolved, resolveFormula, resolvedValue, unresolved } from "./numeric-override.js";
+import { type Resolved, applyNumericOverride, floorResolved, resolveFormula, resolvedValue, unresolved, withProblem } from "./numeric-override.js";
 import { type EffectiveSpecialRule, effectiveSpecialRules } from "./special-rule-evaluation.js";
 
 // ── Static Attack projection ────────────────────────────────────────────
@@ -88,7 +88,8 @@ export type ProjectedFiringMode = {
 };
 
 // One distinct loaded ammunition definition, as the attack would be with
-// it: its count and the figures it changes.
+// it: its count and every figure it can change, by the same projection as
+// the next round.
 export type AmmunitionVariant = {
   key: string;
   name: string;
@@ -97,7 +98,9 @@ export type AmmunitionVariant = {
   next: boolean;
   test: Resolved;
   damage: ProjectedDamage | null;
+  range: ProjectedRange;
   specialRules: EffectiveSpecialRule[];
+  identity: AttackIdentity;
 };
 
 export type AttackProjection = {
@@ -148,8 +151,12 @@ function projectDamage(action: ActionData, source: string, layers: readonly Laye
     if (overrides.dice?.die) die = overrides.dice.die;
     if (overrides.damageTypes?.length) types = [...overrides.damageTypes];
   }
+  // A dice count is a nonnegative whole number (action.ts): one that
+  // resolves below zero is unresolved, never a roll of negative dice.
+  const rounded = floorResolved(numeric(damage.dice.count, (o) => o.dice?.count, false), labels);
+  const count = rounded.value !== null && rounded.value < 0 ? withProblem(rounded, { source, formula: damage.dice.count, error: { kind: "negative" } }) : rounded;
   return {
-    dice: { count: floorResolved(numeric(damage.dice.count, (o) => o.dice?.count, false), labels), die },
+    dice: { count, die },
     base: numeric(damage.base, (o) => o.baseDamage),
     pierce: numeric(damage.pierce, (o) => o.pierce),
     specialDamage: numeric(damage.specialDamageBonus, (o) => o.specialDamage),
@@ -163,7 +170,9 @@ function totalReach(additional: string | null, source: string, context: Context)
   if (additional === null || additional.trim() === "") return context.reach;
   const extra = resolveFormula(additional, context.scope, context.labels.term("additionalReach", { source }));
   if (extra.value === null) return extra;
-  return { value: context.reach.value + extra.value, contributions: [...context.reach.contributions, ...extra.contributions], problems: [] };
+  const total = context.reach.value + extra.value;
+  if (!Number.isFinite(total)) return unresolved([{ source, formula: additional, error: { kind: "notFinite" } }]);
+  return { value: total, contributions: [...context.reach.contributions, ...extra.contributions], problems: [] };
 }
 
 function projectRange(action: ActionData, weapon: WeaponSystem | null, weaponName: string, layers: readonly Layer[], context: Context): ProjectedRange {
@@ -279,13 +288,19 @@ export function projectAttack(attack: PreparedAttack, action: ActionData, collec
 
   const supplied: Supplied = feedsAmmunition ? supplyOf(weapon!, collection) : { supply: { status: "none" }, magazine: null, round: null };
   const source = attack.name;
+  const weaponIdentity = weapon ? { materials: weapon.materials ?? [], attackProperties: weapon.attackProperties ?? [], feedsAmmunition: !!weapon.ammunition && weapon.ammunition.type !== "none" } : null;
   const project = (round: AmmunitionSnapshot | null) => {
     const layers = feedsAmmunition ? layersFor(supplied.magazine, round) : [];
     return {
       test: projectTest(attack, layers, context),
       damage: projectDamage(action, source, layers, context),
+      range: projectRange(action, weapon, weaponName, layers, context),
       specialRules: effectiveSpecialRules([{ source, rules: action.specialRules }, ...layers.map((layer) => ({ source: layer.source, rules: layer.overrides.specialRules }))], stage.scope),
-      layers,
+      identity: attackIdentity({
+        action,
+        weapon: weaponIdentity,
+        fired: round ? { materials: round.materials ?? [], attackProperties: round.attackProperties ?? [] } : null,
+      }),
     };
   };
   const current = project(supplied.round);
@@ -293,20 +308,21 @@ export function projectAttack(attack: PreparedAttack, action: ActionData, collec
   const variants: AmmunitionVariant[] = [];
   const storage = supplied.magazine?.system.storage;
   if (feedsAmmunition && storage && isDiscreteStorage(storage)) {
-    // Grouped by the definition's identity, not its display name.
+    // Grouped by the definition's canonical identity (never its display
+    // name or its fingerprint alone), in order of first appearance.
+    const keyOf = definitionKeyer();
     const byKey = new Map<string, AmmunitionVariant>();
-    const totals = sequenceTotals(storage.sequence);
     for (const run of storage.sequence) {
       const snapshot = storage.ammunition[run.ammunitionId];
       if (!snapshot || run.quantity <= 0) continue;
-      const key = snapshotFingerprint(snapshot);
+      const key = keyOf(snapshot);
       if (byKey.has(key)) continue;
       const figures = project(snapshot);
-      byKey.set(key, { key, name: snapshot.name, abbreviation: ammunitionAbbreviation(snapshot), count: 0, next: byKey.size === 0, test: figures.test, damage: figures.damage, specialRules: figures.specialRules });
+      byKey.set(key, { key, name: snapshot.name, abbreviation: ammunitionAbbreviation(snapshot), count: 0, next: byKey.size === 0, ...figures });
     }
-    for (const [id, count] of totals) {
+    for (const [id, count] of sequenceTotals(storage.sequence)) {
       const snapshot = storage.ammunition[id];
-      if (snapshot) byKey.get(snapshotFingerprint(snapshot))!.count += count;
+      if (snapshot) byKey.get(keyOf(snapshot))!.count += count;
     }
     variants.push(...byKey.values());
   }
@@ -317,14 +333,10 @@ export function projectAttack(attack: PreparedAttack, action: ActionData, collec
     ready: isReady(supplied.supply),
     test: current.test,
     damage: current.damage,
-    range: projectRange(action, weapon, weaponName, feedsAmmunition ? current.layers : [], context),
+    range: current.range,
     firingModes: projectFiringModes(action, context),
     specialRules: current.specialRules,
-    identity: attackIdentity({
-      action,
-      weapon: weapon ? { materials: weapon.materials ?? [], attackProperties: weapon.attackProperties ?? [], feedsAmmunition: !!weapon.ammunition && weapon.ammunition.type !== "none" } : null,
-      fired: supplied.round ? { materials: supplied.round.materials ?? [], attackProperties: supplied.round.attackProperties ?? [] } : null,
-    }),
+    identity: current.identity,
     variants,
   };
 }

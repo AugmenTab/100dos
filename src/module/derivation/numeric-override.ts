@@ -13,13 +13,19 @@ import type { DerivationLabels } from "./labels.js";
 //   set    the change replacement made ("<source> (set)")
 // A formula that can't be evaluated leaves the value unresolved (null),
 // with the problem kept; nothing falls back to zero or one, and later
-// layers can't resolve it again, except a `set`, which replaces it.
+// layers can't resolve it again, except a `set`, which replaces it. So
+// does arithmetic whose result isn't a finite number: finite operands
+// don't guarantee a finite sum or product.
+
+// A formula's own error, or a value its use can't take (a negative dice
+// count).
+export type ResolutionError = FormulaError | { kind: "negative" };
 
 export type ResolutionProblem = {
   // Who authored the formula: an Item or layer label.
   source: string;
   formula: string;
-  error: FormulaError;
+  error: ResolutionError;
 };
 
 export type Resolved = {
@@ -28,10 +34,20 @@ export type Resolved = {
   problems: ResolutionProblem[];
 };
 
-const tidy = (value: number) => Math.round(value * 1e9) / 1e9;
+// Rounds off floating-point noise. A value too large to scale is kept as
+// it is, never turned into Infinity here.
+export function tidy(value: number): number {
+  const scaled = value * 1e9;
+  return Number.isFinite(scaled) ? Math.round(scaled) / 1e9 : value;
+}
 
 export function unresolved(problems: ResolutionProblem[] = []): Resolved {
   return { value: null, contributions: [], problems };
+}
+
+// The value unresolved with a problem, keeping what it had.
+export function withProblem(current: Resolved, problem: ResolutionProblem): Resolved {
+  return { ...current, value: null, problems: [...current.problems, problem] };
 }
 
 // An authored formula as the starting value, explained by its source.
@@ -55,7 +71,7 @@ export function applyNumericOverride(
 ): Resolved {
   if (!override) return current;
   const operand = evaluateFormula(override.value, scope);
-  if (!operand.ok) return { ...current, value: null, problems: [...current.problems, { source, formula: override.value, error: operand.errors }] };
+  if (!operand.ok) return withProblem(current, { source, formula: override.value, error: operand.errors });
   const k = operand.value;
   if (override.type === "set") {
     // A replacement needs no earlier value, so it resolves an unresolved one.
@@ -63,10 +79,14 @@ export function applyNumericOverride(
     return { value: k, contributions: [...(current.value === null ? [] : current.contributions), { label: labels.changes.set(source), value: delta }], problems: current.problems };
   }
   if (current.value === null) return current;
+  const overflow = { source, formula: override.value, error: { kind: "notFinite" } } as const;
   if (override.type === "add") {
-    return { value: tidy(current.value + k), contributions: [...current.contributions, { label: source, value: k }], problems: current.problems };
+    const sum = tidy(current.value + k);
+    if (!Number.isFinite(sum)) return withProblem(current, overflow);
+    return { value: sum, contributions: [...current.contributions, { label: source, value: k }], problems: current.problems };
   }
   const scaled = tidy(current.value * k);
+  if (!Number.isFinite(scaled)) return withProblem(current, overflow);
   return {
     value: scaled,
     contributions: [...current.contributions, { label: labels.term("scaled", { source, factor: labels.text.number(k) }), value: tidy(scaled - current.value) }],

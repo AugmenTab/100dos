@@ -5,8 +5,9 @@ export type ArmorFittingResult = { openedFor: string; changes: FittingChange[] }
 
 // Each equipped Armor region's Body Location: automatic, or an explicit
 // choice. Resolves only what the user changed, with the anatomy the
-// dialog was opened for, or null on cancel; the sheet writes it only if
-// that anatomy is still the current one (armorFittingUpdate).
+// dialog was opened for and what each changed region held then, or null
+// on cancel; the sheet writes it only if none of that changed meanwhile
+// (armorFittingUpdate).
 export class ArmorFittingDialog extends PromptDialog<ArmorFittingResult | null> {
   protected override readonly cancelResult: ArmorFittingResult | null = null;
   readonly #context: FittingContext;
@@ -44,7 +45,7 @@ export class ArmorFittingDialog extends PromptDialog<ArmorFittingResult | null> 
     for (const select of Array.from(this.element.querySelectorAll<HTMLSelectElement>("select[data-fitting-region]"))) {
       const row = this.#context.rows.find((r) => `${r.armorId}.${r.regionId}` === select.dataset.fittingRegion);
       if (!row || select.value === row.selected) continue;
-      changes.push({ armorId: row.armorId, regionId: row.regionId, locationId: select.value === "" ? null : select.value });
+      changes.push({ armorId: row.armorId, regionId: row.regionId, from: row.stored, locationId: select.value === "" ? null : select.value });
     }
     await this.settle({ openedFor, changes });
   }

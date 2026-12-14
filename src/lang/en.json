@@ -2413,6 +2413,7 @@
       "reach": "Reach",
       "meters": "{value} m",
       "unresolved": "Can't be evaluated: {formula}",
+      "negative": "Can't be negative: {formula}",
       "total": "Total",
       "unavailable": "Unavailable",
       "controls": "Controls",
@@ -2450,6 +2451,8 @@
         "source": "Source",
         "materials": "Materials",
         "properties": "Attack Properties",
+        "identity": "Materials & Properties",
+        "charge": "Charge {value}",
         "specialRules": "Special Rules",
         "nextRound": "Next Round",
         "notReady": "Needs ammunition: the figures shown are the Weapon's baseline."
@@ -2521,7 +2524,7 @@
         "overlap": "Overlaps {regions}: the highest rating is used.",
         "noArmor": "No Armor is equipped.",
         "noAnatomy": "No anatomy to fit Armor to.",
-        "stale": "The anatomy changed while Armor Fitting was open; nothing was saved. Open it again.",
+        "stale": "The anatomy or Armor changed while Armor Fitting was open; nothing was saved. Open it again.",
         "save": "Save"
       },
       "energyShields": {

@@ -21,6 +21,35 @@
   opacity: 0.7;
 }
 
+/* An expanded row's content: independent blocks stacked with a small gap,
+   read left to right whatever the table's own cell alignment. Outside the
+   .dense-table block on purpose: a table inside a region is its own
+   .dense-table in its own .dense-table-wrap, sized and scrolled on its own,
+   never a cell layout inherited from the row it expands. */
+.dense-table-detail-region {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.5rem;
+  min-width: 0;
+  text-align: left;
+}
+
+/* Labelled figures on one wrapping line (a Weapon's classification and
+   Breakpoints, an Attack's secondary figures, the loaded sequence): each a
+   label and its value, the line's items spaced apart. */
+.dense-table-detail-figures {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+
+  > ol,
+  > ul {
+    margin: 0;
+  }
+}
+
 .dense-table-wrap {
   /* Horizontal scroll containment for the table itself, not the whole
      sheet — stays usable at narrow widths rather than forcing the sheet
@@ -167,22 +196,18 @@
     gap: 0.375rem;
   }
 
-  /* An expanded row's content (Combat's Weapons and Attacks): one cell
-     spanning the table, indented under its row, its text wrapping rather
-     than widening the table. Its blocks stack with a small gap; labelled
-     figures run inline. */
+  /* An expanded row (Combat's Weapons and Attacks): one cell spanning the
+     table, indented under its row, its text wrapping rather than widening
+     the table. Its content is one .dense-table-detail-region (below). */
   .dense-table-detail > td {
     white-space: normal;
     padding-inline-start: 1.5rem;
+  }
 
-    > * + * {
-      margin-top: 0.375rem;
-    }
-
-    > span {
-      display: inline-block;
-      margin-inline-end: 0.75rem;
-    }
+  /* A row that belongs to the one above it (a DR location's sources),
+     indented under that row's name. */
+  .dense-table-indent {
+    padding-inline-start: 2rem;
   }
 
   /* Why a row's control is unavailable, under it (the Workbench, Combat). */

@@ -3,17 +3,17 @@ import type { Contribution } from "../../contribution.js";
 import { displayName } from "../../display-name.js";
 import { sortedFactionTrainings, type FactionTrainings } from "../../faction-training.js";
 import { acquiredWeaponTrainings, unpurchasedWeaponTrainings, type WeaponTrainings } from "../../weapon-training.js";
-import { ammunitionAbbreviation, snapshotFingerprint } from "../../items/ammunition-snapshot.js";
+import { ammunitionAbbreviation, definitionKeyer } from "../../items/ammunition-snapshot.js";
 import { BREAKPOINT_CONDITIONS, type Breakpoints, breakpointCondition } from "../../items/breakpoints.js";
 import { calibersMatch } from "../../items/caliber.js";
 import { effectiveCarried, immediateContainer } from "../../items/containment.js";
 import { DAMAGE_DICE, DAMAGE_TYPES } from "../../items/damage.js";
 import { factionDisplay, hasFaction } from "../../items/availability.js";
 import { type AmmunitionStorage, isDiscreteStorage, sequenceTotals, storedCount, describeSequence } from "../../items/storage.js";
-import { type WeaponAmmunition, installedMagazineId, weaponHolding } from "../../items/weapon-ammunition.js";
+import { type WeaponAmmunition, installedMagazineId, magazineIncompatibility, weaponHolding } from "../../items/weapon-ammunition.js";
 import { type WeaponClassification, weaponCategoryLabel, weaponTypeLabel } from "../../items/weapon-classification.js";
 import type { AmmunitionView, InventoryView, MagazineView, WeaponView } from "../../inventory/planners.js";
-import { installBlocker, planDrain, planEject, planRecharge, planSwap, planTopUp, planUnload } from "../../inventory/planners.js";
+import { planDrain, planEject, planRecharge, planSwap, planTopUp, planUnload } from "../../inventory/planners.js";
 import type { ActorCollection, CollectableItem } from "../../derivation/collect.js";
 import type { AmmunitionVariant, ProjectedAttack, ProjectedDamage, ProjectedRange } from "../../derivation/attack-projection.js";
 import type { DrStage, PreparedDrLocation } from "../../derivation/damage-resistance.js";
@@ -66,7 +66,16 @@ export type AttackRow = {
   // ammunition.
   supply: { text: string; ready: boolean } | null;
   specialRules: SpecialRulePill[];
-  composition: { name: string; abbreviation: string; count: number; next: boolean; damage: Figure; pierce: Figure; specialRules: string }[];
+  // Each loaded definition beside the others, for discrete storage: only
+  // the figures that differ between them get a column.
+  comparison: Comparison | null;
+};
+
+export type ComparisonColumn = "test" | "damage" | "pierce" | "range" | "specialRules" | "identity";
+
+export type Comparison = {
+  columns: { key: ComparisonColumn; labelKey: string }[];
+  rows: { key: string; name: string; abbreviation: string; count: number; next: boolean; cells: Figure[] }[];
 };
 
 export type MagazineOption = {
@@ -158,7 +167,10 @@ const DR_COLUMNS: ArmorRatingDamageType[] = ["bludgeoning", "piercing", "slashin
 const signed = (text: CombatText, value: number) => (value > 0 ? `+${text.number(value)}` : text.number(value));
 
 function problemRows(resolved: Resolved, text: CombatText): Row[] {
-  return resolved.problems.map((problem) => ({ label: problem.source, value: text.format("DOS100.combat.unresolved", { formula: problem.formula }) }));
+  return resolved.problems.map((problem) => ({
+    label: problem.source,
+    value: text.format(problem.error.kind === "negative" ? "DOS100.combat.negative" : "DOS100.combat.unresolved", { formula: problem.formula }),
+  }));
 }
 
 function figure(resolved: Resolved, title: string, text: CombatText, show: (value: number) => string = text.number): Figure {
@@ -246,16 +258,60 @@ function supplyText(attack: ProjectedAttack, text: CombatText): { text: string; 
   }
 }
 
-function variantRow(variant: AmmunitionVariant, text: CombatText): AttackRow["composition"][number] {
-  return {
-    name: variant.name,
-    abbreviation: variant.abbreviation,
-    count: variant.count,
-    next: variant.next,
+const plain = (value: string): Figure => ({ text: value, title: "", rows: [], unavailable: false });
+
+function pierceFigure(damage: ProjectedDamage | null, text: CombatText): Figure {
+  return damage ? figure(damage.pierce, text.format("DOS100.action.damage.pierce"), text) : plain("—");
+}
+
+function identityText(identity: AmmunitionVariant["identity"]): string {
+  return [...identity.materials, ...identity.properties].join(", ");
+}
+
+const COMPARISON_COLUMNS: { key: ComparisonColumn; labelKey: string }[] = [
+  { key: "test", labelKey: "DOS100.combat.attack.test" },
+  { key: "damage", labelKey: "DOS100.combat.attack.damage" },
+  { key: "pierce", labelKey: "DOS100.combat.attack.pierce" },
+  { key: "range", labelKey: "DOS100.combat.attack.range" },
+  { key: "specialRules", labelKey: "DOS100.combat.attack.specialRules" },
+  { key: "identity", labelKey: "DOS100.combat.attack.identity" },
+];
+
+// The loaded definitions side by side, by the same projection as the next
+// round. A figure every definition shares says nothing about the choice,
+// so only those that differ get a column.
+export function comparison(attack: ProjectedAttack, text: CombatText): Comparison | null {
+  const variants = attack.projection.variants;
+  if (variants.length === 0) return null;
+  const cellsOf = (variant: AmmunitionVariant): Record<ComparisonColumn, Figure> => ({
+    test: figure(variant.test, attack.name, text),
     damage: damageFigure(variant.damage, text.format("DOS100.combat.attack.damage"), text),
-    pierce: variant.damage ? figure(variant.damage.pierce, text.format("DOS100.action.damage.pierce"), text) : { text: "—", title: "", rows: [], unavailable: false },
-    specialRules: variant.specialRules.map((rule) => specialRulePill(rule, text).text).join(", "),
+    pierce: pierceFigure(variant.damage, text),
+    range: rangeFigure(variant.range, text.format("DOS100.action.range.label"), text),
+    specialRules: plain(variant.specialRules.map((rule) => specialRulePill(rule, text).text).join(", ") || "—"),
+    identity: plain(identityText(variant.identity) || "—"),
+  });
+  const all = variants.map(cellsOf);
+  const columns = COMPARISON_COLUMNS.filter(({ key }) => new Set(all.map((cells) => cells[key].text)).size > 1);
+  return {
+    columns,
+    rows: variants.map((variant, index) => ({
+      key: variant.key,
+      name: variant.name,
+      abbreviation: variant.abbreviation,
+      count: variant.count,
+      next: variant.next,
+      cells: columns.map(({ key }) => all[index]![key]),
+    })),
   };
+}
+
+function firingModeText(mode: ProjectedAttack["projection"]["firingModes"][number], text: CombatText): string {
+  const label = text.format(mode.labelKey);
+  const parameters: string[] = [];
+  if (mode.parameter) parameters.push(mode.parameter.value === null ? "—" : text.number(mode.parameter.value));
+  if (mode.charge) parameters.push(text.format("DOS100.combat.attack.charge", { value: mode.charge.value === null ? "—" : text.number(mode.charge.value) }));
+  return parameters.length > 0 ? `${label} (${parameters.join(", ")})` : label;
 }
 
 export function attackRow(attack: ProjectedAttack, text: CombatText): AttackRow {
@@ -269,12 +325,7 @@ export function attackRow(attack: ProjectedAttack, text: CombatText): AttackRow 
     else if (special.value !== 0) details.push({ labelKey: "DOS100.action.damage.specialDamageBonus", text: signed(text, special.value) });
   }
   if (projection.firingModes.length > 0) {
-    const modes = projection.firingModes.map((mode) => {
-      const label = text.format(mode.labelKey);
-      if (!mode.parameter) return label;
-      return `${label} (${mode.parameter.value === null ? "—" : text.number(mode.parameter.value)})`;
-    });
-    details.push({ labelKey: "DOS100.action.firing.label", text: modes.join(", ") });
+    details.push({ labelKey: "DOS100.action.firing.label", text: projection.firingModes.map((mode) => firingModeText(mode, text)).join(", ") });
   }
   if (projection.identity.materials.length > 0) details.push({ labelKey: "DOS100.combat.attack.materials", text: projection.identity.materials.join(", ") });
   if (projection.identity.properties.length > 0) details.push({ labelKey: "DOS100.combat.attack.properties", text: projection.identity.properties.join(", ") });
@@ -286,12 +337,12 @@ export function attackRow(attack: ProjectedAttack, text: CombatText): AttackRow 
     ready: projection.ready,
     test: figure(projection.test, attack.name, text),
     damage: damageFigure(projection.damage, text.format("DOS100.combat.attack.damage"), text),
-    pierce: projection.damage ? figure(projection.damage.pierce, text.format("DOS100.action.damage.pierce"), text) : { text: "—", title: "", rows: [], unavailable: false },
+    pierce: pierceFigure(projection.damage, text),
     range: rangeFigure(projection.range, text.format("DOS100.action.range.label"), text),
     details,
     supply: supplyText(attack, text),
     specialRules: projection.specialRules.map((rule) => specialRulePill(rule, text)),
-    composition: projection.variants.length > 0 ? projection.variants.map((variant) => variantRow(variant, text)) : [],
+    comparison: comparison(attack, text),
   };
 }
 
@@ -315,12 +366,13 @@ export function preparedInventoryView(collection: ActorCollection): InventoryVie
 export function storageComposition(storage: AmmunitionStorage, text: CombatText): string {
   if (isDiscreteStorage(storage)) {
     if (storage.sequence.length === 0) return text.format("DOS100.combat.ammunition.empty");
-    // Grouped by definition, not by name: two definitions sharing a name
-    // stay apart.
+    // Grouped by canonical definition, not by name or fingerprint alone:
+    // two definitions sharing either stay apart.
+    const keyOf = definitionKeyer();
     const groups = new Map<string, { label: string; count: number }>();
     for (const [id, count] of sequenceTotals(storage.sequence)) {
       const snapshot = storage.ammunition[id];
-      const key = snapshot ? snapshotFingerprint(snapshot) : id;
+      const key = snapshot ? keyOf(snapshot) : `missing:${id}`;
       const group = groups.get(key) ?? { label: ammunitionAbbreviation(snapshot), count: 0 };
       group.count += count;
       groups.set(key, group);
@@ -347,14 +399,18 @@ function storagePanel(weapon: CollectableItem, collection: ActorCollection, view
   const storage = installed?.system.storage ?? null;
 
   // The installed Magazine first, then every compatible one: an empty one
-  // too, one installed elsewhere disabled with its holder named. An
-  // incompatible or locked internal Magazine isn't a candidate at all.
+  // too, one installed elsewhere disabled with its holder named. Whether a
+  // Magazine is a candidate is its family and Caliber alone, whatever its
+  // installation; one locked in an internal-storage Weapon never is. The
+  // planners then decide each control.
   const magazines: MagazineOption[] = [];
   if (ammunition.type === "detachable") {
     for (const magazine of view.magazines) {
       const mine = magazine.id === magazineId;
-      const check = mine ? null : installBlocker(view, weapon.id, magazine.id);
-      if (check && !check.ok && check.error.reason !== "installedElsewhere") continue;
+      if (!mine) {
+        if (magazineIncompatibility(ammunition, magazine) !== null) continue;
+        if (weaponHolding(view.weapons, magazine.id)?.system.ammunition.type === "internal") continue;
+      }
       magazines.push({
         id: magazine.id,
         name: displayName(magazine),

@@ -54,7 +54,13 @@ test("Magazines swap, eject and load from an expanded Weapon that stays expanded
       {
         name: "Plate",
         type: "armor",
-        system: { equipped: true, protection: { chest: { location: body.torso, rating: { piercing: 8, slashing: 8, bludgeoning: 8 }, permutationHardpoints: 0 } } },
+        system: {
+          equipped: true,
+          protection: {
+            chest: { location: body.torso, rating: { piercing: 8, slashing: 8, bludgeoning: 8 }, permutationHardpoints: 0 },
+            helm: { location: body.head, rating: { piercing: 4, slashing: 4, bludgeoning: 4 }, permutationHardpoints: 0 },
+          },
+        },
       },
     ]);
     const id = (name: string) => actor.items.getName(name)!.id;
@@ -63,6 +69,8 @@ test("Magazines swap, eject and load from an expanded Weapon that stays expanded
     if (!plan.ok) throw new Error(JSON.stringify(plan));
     await api.submit(actor, plan.value, "[E2E] setup");
     await actor.items.get(id("Rifle"))!.update({ "system.ammunition.magazineId": id("Box A") });
+    // An assignment made for the other anatomy, which no save here touches.
+    await actor.update({ [`system.armorAssignments.${id("Elite")}.${id("Plate")}.chest`]: "head" });
     return { human: id("Human"), elite: id("Elite"), rifle: id("Rifle"), boxA: id("Box A"), boxB: id("Box B"), plate: id("Plate") };
   }, { actorId, physical, body: BODY });
 
@@ -85,11 +93,54 @@ test("Magazines swap, eject and load from an expanded Weapon that stays expanded
   await expect.poll(async () => (await weaponState(page, actorId, "Rifle")).magazineId).toBe(ids.boxA);
   await expect(detail.locator("[data-loaded-sequence] li")).toHaveText(["FMJ ×10"]);
 
+  // ── A stale control: Box B goes in elsewhere (no re-render here), so
+  // the Eject still shown for Box A is refused, not applied to Box B. ──
+  await page.evaluate(async ({ actorId, rifle, boxB }) => {
+    await game.actors.get(actorId)!.items.get(rifle)!.update({ "system.ammunition.magazineId": boxB }, { render: false });
+  }, { actorId, rifle: ids.rifle, boxB: ids.boxB });
+  await expect(detail.locator(`[data-magazine="${ids.boxA}"] button`)).toHaveText("Eject");
+  await detail.locator(`[data-magazine="${ids.boxA}"] button`).click();
+  await expect(page.locator("#notifications")).toContainText("The inventory changed before this could be applied.");
+  // Re-rendered to what is now installed; nothing was ejected.
+  await expect(detail.locator(`[data-magazine="${ids.boxB}"] button`)).toHaveText("Eject");
+  expect((await weaponState(page, actorId, "Rifle")).magazineId).toBe(ids.boxB);
+  await detail.locator(`[data-magazine="${ids.boxA}"] button`).click();
+  await expect.poll(async () => (await weaponState(page, actorId, "Rifle")).magazineId).toBe(ids.boxA);
+
   // ── Equipping from the compact list ────────────────────────────────
   await tab.locator('[data-action="toggleCombatExpanded"][data-expand-key="unequipped"]').click();
   await tab.getByRole("button", { name: "Equip Carbine" }).click();
   await expect.poll(async () => (await weaponState(page, actorId, "Carbine")).equipped).toBe(true);
   await expect(tab.locator("[data-weapon]", { hasText: "Carbine" })).toHaveCount(1);
+
+  // ── Layout in the real sheet, at a short window, both Weapons
+  // expanded: the header tables keep their height and spacing, the page
+  // scrolls instead, and the last section's control is reachable. ──
+  const carbine = await page.evaluate((actorId) => game.actors.get(actorId)!.items.getName("Carbine")!.id, actorId);
+  const headers = () => tab.evaluate((el) => {
+    const box = (s: string) => el.querySelector(s)!.getBoundingClientRect();
+    return { statistics: box("[data-combat-statistics]").height, movement: box("[data-movement]").height, gap: box("[data-movement]").top - box("[data-combat-statistics]").bottom };
+  });
+  await page.evaluate((actorId) => game.actors.get(actorId)!.sheet.setPosition({ width: 640, height: 480 }), actorId);
+  const before = await headers();
+  await tab.locator(`[data-weapon="${carbine}"] [data-action="toggleCombatExpanded"]`).click();
+  await expect(tab.locator("[data-weapon-detail]")).toHaveCount(2);
+  const after = await headers();
+  expect(after.statistics).toBeCloseTo(before.statistics, 0);
+  expect(after.movement).toBeCloseTo(before.movement, 0);
+  expect(after.gap).toBeCloseTo(8, 0);
+  const content = sheet.locator(".primary-tab-content");
+  expect(await content.evaluate((el) => [el.scrollHeight > el.clientHeight, el.scrollWidth - el.clientWidth])).toEqual([true, 0]);
+  await content.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await expect(sheet.locator("nav.primary-tabs")).toBeInViewport();
+  const purchase = tab.getByRole("button", { name: "Purchase Faction Training" });
+  await expect(purchase).toBeInViewport();
+  expect(await purchase.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+  })).toBe(true);
+  await page.evaluate((actorId) => game.actors.get(actorId)!.sheet.setPosition({ width: 800, height: 800 }), actorId);
+
   await tab.getByRole("button", { name: "Unequip Carbine" }).click();
   await expect.poll(async () => (await weaponState(page, actorId, "Carbine")).equipped).toBe(false);
 
@@ -102,35 +153,58 @@ test("Magazines swap, eject and load from an expanded Weapon that stays expanded
   await expect(sheet.getByRole("combobox", { name: "Movement mode" })).toHaveValue("swim");
   await openTab(sheet, "combat");
 
-  // ── Armor Fitting: explicit, back to automatic, and stale ──────────
+  // ── Armor Fitting: both regions of one Armor in one save, a mixed
+  // save, back to automatic together, and stale saves ────────────────
   const assignments = () => page.evaluate((actorId) => JSON.parse(JSON.stringify(game.actors.get(actorId)!.toObject().system["armorAssignments"])) as Record<string, unknown>, actorId);
+  const elsewhere = { [ids.elite]: { [ids.plate]: { chest: "head" } } };
   const fitting = page.locator(".application", { has: page.locator("[data-fitting-region]") });
-  const region = fitting.locator(`select[data-fitting-region="${ids.plate}.chest"]`);
+  const chest = fitting.locator(`select[data-fitting-region="${ids.plate}.chest"]`);
+  const helm = fitting.locator(`select[data-fitting-region="${ids.plate}.helm"]`);
+  const fit = async (choices: [Locator, string][]) => {
+    await tab.getByRole("button", { name: "Armor Fitting" }).click();
+    for (const [select, value] of choices) await select.selectOption(value);
+    await answer(fitting, "saveAndClose");
+  };
   await tab.getByRole("button", { name: "Armor Fitting" }).click();
-  await expect(region).toHaveValue("");
-  await expect(region.locator("option:checked")).toHaveText("Automatic (Torso)");
-  await region.selectOption("head");
-  await answer(fitting, "saveAndClose");
-  await expect.poll(assignments).toEqual({ [ids.human]: { [ids.plate]: { chest: "head" } } });
+  await expect(chest).toHaveValue("");
+  await expect(chest.locator("option:checked")).toHaveText("Automatic (Torso)");
+  await answer(fitting, "cancelDialog");
+
+  await fit([[chest, "head"], [helm, "torso"]]);
+  await expect.poll(assignments).toEqual({ ...elsewhere, [ids.human]: { [ids.plate]: { chest: "head", helm: "torso" } } });
   await expect(tab.locator('[data-dr-location="head"] [data-dr-track]').first()).toHaveText(/\d+/);
 
+  // Mixed: one back to automatic, the other moved.
+  await fit([[chest, ""], [helm, "head"]]);
+  await expect.poll(assignments).toEqual({ ...elsewhere, [ids.human]: { [ids.plate]: { helm: "head" } } });
+
+  await fit([[chest, "torso"]]);
+  await expect.poll(assignments).toEqual({ ...elsewhere, [ids.human]: { [ids.plate]: { chest: "torso", helm: "head" } } });
+  // Both back to automatic in one save: both cleared.
+  await fit([[chest, ""], [helm, ""]]);
+  await expect.poll(assignments).toEqual({ ...elsewhere, [ids.human]: { [ids.plate]: {} } });
+
+  // Stale within the same anatomy: the region changes while the dialog
+  // is open; Save writes nothing.
   await tab.getByRole("button", { name: "Armor Fitting" }).click();
-  await expect(region).toHaveValue("head");
-  await region.selectOption("");
+  await chest.selectOption("head");
+  await page.evaluate(async ({ actorId, human, plate }) => {
+    await game.actors.get(actorId)!.update({ [`system.armorAssignments.${human}.${plate}.chest`]: "torso" });
+  }, { actorId, human: ids.human, plate: ids.plate });
   await answer(fitting, "saveAndClose");
-  await expect.poll(assignments).toEqual({ [ids.human]: { [ids.plate]: {} } });
+  await expect(page.locator("#notifications")).toContainText("The anatomy or Armor changed while Armor Fitting was open; nothing was saved.");
+  expect(await assignments()).toEqual({ ...elsewhere, [ids.human]: { [ids.plate]: { chest: "torso" } } });
 
   // The Race changes while the dialog is open: Save writes nothing.
   await tab.getByRole("button", { name: "Armor Fitting" }).click();
-  await region.selectOption("head");
+  await helm.selectOption("torso");
   await page.evaluate(async ({ actorId, human, elite }) => {
     const actor = game.actors.get(actorId)!;
     await actor.items.get(human)!.update({ "system.active": false });
     await actor.items.get(elite)!.update({ "system.active": true });
   }, { actorId, human: ids.human, elite: ids.elite });
   await answer(fitting, "saveAndClose");
-  await expect(page.locator("#notifications")).toContainText("The anatomy changed while Armor Fitting was open; nothing was saved.");
-  expect(await assignments()).toEqual({ [ids.human]: { [ids.plate]: {} } });
+  expect(await assignments()).toEqual({ ...elsewhere, [ids.human]: { [ids.plate]: { chest: "torso" } } });
 });
 
 test("Weapon and Faction Training are purchased and refunded from Combat, and a Faction Training Stamp acquires the same record", async ({ foundryPage: page, fixtureLane }) => {
@@ -151,10 +225,14 @@ test("Weapon and Faction Training are purchased and refunded from Combat, and a 
   const tab = combatTab(sheet);
   const dialog = page.locator(".application.ability-acquisition-dialog");
 
-  // Weapon Training: the chosen group's standard cost fills in, editable.
+  // Weapon Training: the chosen group's standard cost fills in, editable,
+  // with no cost line or subject repeating the title.
   await tab.getByRole("button", { name: "Purchase Weapon Training" }).click();
+  await expect(dialog.locator(".ability-acquisition-buttons button")).toHaveText(["Purchase", "Cancel"]);
   await dialog.locator('select[name="choice"]').selectOption("melee");
   await expect(dialog.locator('input[name="amount"]')).toHaveValue("150");
+  await expect(dialog).not.toContainText("Standard cost");
+  await expect(dialog.locator(".window-content .eyebrow-label")).toHaveCount(0);
   await dialog.locator('input[name="amount"]').fill("120");
   await answer(dialog, "confirm");
   await expect.poll(async () => (await trainings()).weapon).toEqual({ melee: { xpCost: 120 } });
@@ -162,6 +240,9 @@ test("Weapon and Faction Training are purchased and refunded from Combat, and a 
 
   // Faction Training by hand, then refunded.
   await tab.getByRole("button", { name: "Purchase Faction Training" }).click();
+  // No standard price to state.
+  await expect(dialog).not.toContainText("Standard cost");
+  await expect(dialog.locator(".ability-acquisition-buttons button")).toHaveText(["Purchase", "Cancel"]);
   await dialog.locator('input[name="name"]').fill("Covenant");
   await dialog.locator('input[name="amount"]').fill("50");
   await answer(dialog, "confirm");

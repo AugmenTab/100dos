@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ammo, loaded } from "../../inventory/test-fixtures.js";
+import { setFingerprintFunction } from "../../items/ammunition-snapshot.js";
+import { active } from "../../derivation/test-items.js";
 import { type CombatText, SEQUENCE_PREVIEW_RUNS, specialRulePill, storageComposition } from "./combat-context.js";
-import { ap, combatActor as actor, combatFixture, fmj, magazine, weapon } from "./combat-test-fixtures.js";
+import { ap, combatActor as actor, attackAction, combatFixture, fmj, magazine, weapon } from "./combat-test-fixtures.js";
 
 // The Combat tab's context from one prepared Actor (combat-test-fixtures):
 // Weapons by readiness, their Attacks, Magazines and storage controls,
@@ -50,8 +52,32 @@ describe("Weapons", () => {
     const [shoot, butt] = context().weapons[0]!.attacks;
     expect(shoot).toMatchObject({ actionId: "rifle-shoot", ready: true, damage: { text: "2D10+15" }, pierce: { text: "5" }, range: { text: "20–80 m" }, supply: { text: "AP [AP]", ready: true } });
     expect(shoot!.specialRules.map((rule) => rule.text)).toEqual(["Headshot"]);
-    expect(shoot!.composition.map((row) => [row.abbreviation, row.count, row.next])).toEqual([["AP", 1, true], ["FMJ", 3, false]]);
-    expect(butt).toMatchObject({ actionId: "rifle-butt", damage: { text: "1D5+3" }, supply: null, range: { text: "1 m" }, composition: [], specialRules: [] });
+    // AP and FMJ change nothing: both listed, with no figure columns.
+    expect(shoot!.comparison).toEqual({ columns: [], rows: [expect.objectContaining({ abbreviation: "AP", count: 1, next: true, cells: [] }), expect.objectContaining({ abbreviation: "FMJ", count: 3, next: false, cells: [] })] });
+    expect(butt).toMatchObject({ actionId: "rifle-butt", damage: { text: "1D5+3" }, supply: null, range: { text: "1 m" }, comparison: null, specialRules: [] });
+  });
+
+  it("compares the loaded definitions on exactly the figures that differ, To Hit and Optimal Range included", () => {
+    const tracer = ammo("tracer", "Tracer", 0, { abbreviation: "T", caliber: "7.62" });
+    (tracer.system as { attackOverrides: unknown }).attackOverrides = { toHit: { type: "add", value: "10" }, range: { max: { type: "add", value: "20" } } };
+    const items = actor().map((item) => (item.id === "magA" ? magazine("magA", loaded([[tracer, 1], [fmj, 2]])) : item));
+    const shoot = context([], items).weapons[0]!.attacks[0]!;
+    const { columns, rows } = shoot.comparison!;
+    expect(columns.map((c) => c.key)).toEqual(["test", "range"]);
+    expect(rows.map((row) => [row.abbreviation, row.count, row.cells[1]!.text])).toEqual([["T", 1, "20–100 m"], ["FMJ", 2, "20–80 m"]]);
+    expect(Number(rows[0]!.cells[0]!.text) - Number(rows[1]!.cells[0]!.text)).toBe(10);
+    // The next round is the head of the sequence, its figures the Attack's.
+    expect(shoot.range.text).toBe("20–100 m");
+  });
+
+  it("states every firing mode's parameters, its charge included", () => {
+    const modes = [
+      { id: "a", firing: { type: "flintlock" }, charge: null },
+      { id: "b", firing: { type: "burst", rate: "3" }, charge: "2" },
+    ];
+    const items = actor().map((item) => (item.id === "psi" ? active("psi", "trait", { name: "Psionics", system: { actions: { pinned: false, items: { blast: attackAction("rangedAttack", { range: { type: "meters", value: "20" }, attack: { name: "", held: "default", characteristic: "wfr", bonus: "", critical: { success: 0, failure: 0 }, firingModes: modes } }) } } } }) : item));
+    const firing = context([], items).otherAttacks[0]!.details.find((d) => d.labelKey === "DOS100.action.firing.label")!;
+    expect(firing.text).toBe("Flintlock, Burst (3, Charge 2)");
   });
 });
 
@@ -79,6 +105,18 @@ describe("Magazines", () => {
     ]);
     expect(storage().magazines.find((m) => m.id === "magC")!.control.reasonKey).toBeTruthy();
     expect(storage().magazines.find((m) => m.id === "magB")!.composition).toBe("Empty");
+  });
+
+  it("decides candidates by family and Caliber whatever their installation: an incompatible Magazine held elsewhere isn't one", () => {
+    // magD (another family) installed in a second Weapon; magC (compatible)
+    // still listed, disabled, with its holder named.
+    const items = [...actor(), weapon("dmr", { magazineId: "magD" })];
+    expect(context([], items).weapons[0]!.storage!.magazines.map((m) => [m.id, m.control.enabled])).toEqual([
+      ["magA", true],
+      ["magB", true],
+      ["magE", true],
+      ["magC", false],
+    ]);
   });
 
   it("offers Load, not Swap In, to a Weapon with nothing installed", () => {
@@ -112,6 +150,18 @@ describe("Magazines", () => {
     const twin = ammo("twin", "FMJ", 1, { abbreviation: "FMJ", caliber: "7.62", weight: 0.5 });
     expect(storageComposition(loaded([[fmj, 2], [twin, 1], [fmj, 1]]), text)).toBe("FMJ ×3, FMJ ×1");
     expect(storageComposition({ type: "battery", value: 12 }, text)).toBe("Charge 12");
+  });
+
+  it("keeps definitions apart when their fingerprints collide, in the summary and the comparison", () => {
+    setFingerprintFunction(() => "same");
+    try {
+      expect(storageComposition(loaded([[ap, 1], [fmj, 3]]), text)).toBe("AP ×1, FMJ ×3");
+      const shoot = context().weapons[0]!.attacks[0]!;
+      expect(shoot.comparison!.rows.map((row) => [row.key, row.abbreviation, row.count])).toEqual([["same", "AP", 1], ["same-2", "FMJ", 3]]);
+      expect(shoot.supply!.text).toBe("AP [AP]");
+    } finally {
+      setFingerprintFunction(null);
+    }
   });
 });
 

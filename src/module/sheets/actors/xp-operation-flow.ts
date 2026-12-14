@@ -184,12 +184,16 @@ export async function runXpOperation(actor: Actor, op: XpOperation): Promise<voi
   }
   const { subject, description } = describe(op, tier, named ? named.name.trim() : refundedName(state, op));
   const text = named ? ACQUISITION_TEXT[named.kind] : null;
+  // Faction Training has no standard price: no cost line, and, asked by
+  // name, no subject repeating the title.
+  const factionTraining = named?.kind === "factionTraining";
   const result = await XpOperationDialog.prompt({
     title: localize(text?.title ?? `DOS100.xpOperation.title.${op.direction}`),
-    subject: text && asksName ? localize(text.subject) : subject,
+    subject: text && asksName ? (factionTraining ? "" : localize(text.subject)) : subject,
     detail: text ? "" : description,
     direction: op.direction,
     defaultCost,
+    showDefaultCost: !factionTraining,
     ...(named && asksName ? { name: { value: "", label: localize(text!.nameLabel), nameProblem: (name: string) => nameProblem(state, named.kind, name) } } : {}),
   });
   if (result.action === "cancel") return;
@@ -200,16 +204,18 @@ export async function runXpOperation(actor: Actor, op: XpOperation): Promise<voi
 }
 
 // Purchases one Weapon Training: the dialog offers only the Trainings not
-// yet acquired, filling the chosen one's standard cost (still editable).
+// yet acquired, filling the chosen one's standard cost (still editable),
+// so it states neither the cost nor a subject the title already names.
 export async function runWeaponTrainingPurchase(actor: Actor): Promise<void> {
   const state = operationState(actor);
   const available = unpurchasedWeaponTrainings(state.source.weaponTrainings);
   const result = await XpOperationDialog.prompt({
     title: localize("DOS100.xpOperation.purchaseWeaponTraining"),
-    subject: localize("DOS100.weaponTraining.label"),
+    subject: "",
     detail: "",
     direction: "purchase",
     defaultCost: available[0]?.xpCost ?? 0,
+    showDefaultCost: false,
     choice: {
       label: localize("DOS100.weaponTraining.training"),
       emptyLabel: localize("DOS100.weaponTraining.allAcquired"),

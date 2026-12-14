@@ -245,6 +245,26 @@ export function snapshotsEquivalent(a: AmmunitionSnapshot, b: AmmunitionSnapshot
   return snapshotFingerprint(a) === snapshotFingerprint(b) && canonicalSnapshot(a) === canonicalSnapshot(b);
 }
 
+// Stable keys for distinct definitions: one key per canonical definition,
+// the fingerprint suffixed past a collision, so two non-equivalent
+// definitions never share one however their hashes fall. Keys depend on
+// the order definitions are first seen.
+export function definitionKeyer(): (snapshot: AmmunitionSnapshot) => string {
+  const byCanonical = new Map<string, string>();
+  const used = new Set<string>();
+  return (snapshot) => {
+    const canonical = canonicalSnapshot(snapshot);
+    const known = byCanonical.get(canonical);
+    if (known !== undefined) return known;
+    const base = fingerprintOf(canonical);
+    let key = base;
+    for (let n = 2; used.has(key); n++) key = `${base}-${n}`;
+    used.add(key);
+    byCanonical.set(canonical, key);
+    return key;
+  };
+}
+
 // The id an existing equivalent snapshot is stored under, if any.
 export function findEquivalentSnapshot(
   snapshots: Record<AmmunitionSnapshotId, AmmunitionSnapshot>,

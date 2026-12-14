@@ -1,6 +1,6 @@
 import { type ActionSpecialRules, SPECIAL_RULES, SPECIAL_RULE_IDS, type SpecialRuleId, type SpecialRuleOverride } from "../items/special-rules.js";
 import { type FormulaScope, evaluateFormula } from "./formula.js";
-import type { ResolutionProblem } from "./numeric-override.js";
+import { type ResolutionProblem, tidy } from "./numeric-override.js";
 
 // ── Effective Special Rules ─────────────────────────────────────────────
 //
@@ -15,7 +15,8 @@ import type { ResolutionProblem } from "./numeric-override.js";
 //   - an operand that can't be evaluated makes the rule unresolved, with
 //     the problem kept, rather than substituting 0 or 1. Later Add or
 //     Scale can't resolve it; a later Override with a value, or Disabled,
-//     replaces it.
+//     replaces it. So does an Add or Scale whose result isn't a finite
+//     number.
 // Every step that changed the rule is kept with its source, for the
 // pill's breakdown.
 
@@ -42,7 +43,16 @@ export type SpecialRuleLayer = { source: string; rules: ActionSpecialRules | nul
 
 type State = { value: number | null; unresolved: boolean; steps: SpecialRuleStep[]; problems: ResolutionProblem[] };
 
-const tidy = (value: number) => Math.round(value * 1e9) / 1e9;
+// An Add or Scale result: unresolved, with the problem, when it isn't a
+// finite number.
+function arithmetic(base: State, result: number | null, stepped: SpecialRuleStep, formula: string, problem: ResolutionProblem | null): State {
+  const problems = problem ? [...base.problems, problem] : base.problems;
+  const steps = [...base.steps, stepped];
+  if (result !== null && !Number.isFinite(result)) {
+    return { value: null, unresolved: true, steps, problems: [...problems, { source: stepped.source, formula, error: { kind: "notFinite" } }] };
+  }
+  return { value: result, unresolved: base.unresolved || stepped.operand === null, steps, problems };
+}
 
 function step(state: State | null, override: SpecialRuleOverride, id: SpecialRuleId, source: string, scope: FormulaScope): State | null {
   const numeric = SPECIAL_RULES[id].hasValue;
@@ -69,24 +79,14 @@ function step(state: State | null, override: SpecialRuleOverride, id: SpecialRul
       if (!numeric) return state;
       const { operand, problem } = evaluate(override.formula);
       const unresolvedNow = base.unresolved || operand === null;
-      return {
-        value: unresolvedNow ? null : tidy((base.value ?? 0) + operand!),
-        unresolved: unresolvedNow,
-        steps: [...base.steps, { source, operation: "add", operand }],
-        problems: problem ? [...base.problems, problem] : base.problems,
-      };
+      return arithmetic(base, unresolvedNow ? null : tidy((base.value ?? 0) + operand!), { source, operation: "add", operand }, override.formula, problem);
     }
     case "scale": {
       // Scaling never establishes a rule.
       if (!numeric || state === null) return state;
       const { operand, problem } = evaluate(override.formula);
       const unresolvedNow = state.unresolved || operand === null;
-      return {
-        value: unresolvedNow ? null : state.value === null ? null : tidy(state.value * operand!),
-        unresolved: unresolvedNow,
-        steps: [...state.steps, { source, operation: "scale", operand }],
-        problems: problem ? [...state.problems, problem] : state.problems,
-      };
+      return arithmetic(state, unresolvedNow || state.value === null ? null : tidy(state.value * operand!), { source, operation: "scale", operand }, override.formula, problem);
     }
   }
 }

@@ -21,6 +21,9 @@ export type FittingRow = {
   regionLabel: string;
   // The explicit assignment, or "" for automatic.
   selected: string;
+  // What is stored, valid or not ("" for nothing): what a save expects to
+  // find still there.
+  stored: string;
   // Where automatic matching puts it, when it can.
   automatic: string | null;
   problem: "unmatched" | "ambiguous" | null;
@@ -71,6 +74,7 @@ export function armorFittingContext(
         regionId,
         regionLabel: region.location.label || regionId,
         selected: valid ? explicit! : "",
+        stored: explicit ?? "",
         automatic,
         problem: valid ? null : matches.length === 0 ? "unmatched" : matches.length > 1 ? "ambiguous" : null,
         overlaps: covering.filter((entry) => !(entry.itemId === armor.id && entry.regionId === regionId)).map((entry) => entry.label).join(", "),
@@ -84,23 +88,33 @@ export function armorFittingContext(
   return { sourceItemId, rows };
 }
 
-export type FittingChange = { armorId: string; regionId: string; locationId: string | null };
+// A changed region: what was stored when the dialog opened (`from`, "" for
+// nothing) and the location chosen (null for automatic).
+export type FittingChange = { armorId: string; regionId: string; from: string; locationId: string | null };
 
-// The Actor update for the changes made, against the anatomy the dialog
-// was opened for: null when that anatomy is no longer the current one
-// (stale), so nothing is written for the wrong anatomy. Automatic removes
-// the explicit assignment; everything else in armorAssignments is kept.
+// Per Armor, each changed region: its location, or null to remove the
+// explicit assignment (automatic). One entry per Armor, so any number of
+// its regions change in one write without overwriting each other.
+export type FittingUpdate = Record<string, Record<string, string | null>>;
+
+// The changes made, checked against the fitting as it is now (`current`,
+// built from the live Actor when the dialog returns): null, writing
+// nothing, when the anatomy is no longer the one the dialog opened for, a
+// changed region's Armor or region is gone, its stored assignment changed
+// meanwhile, or the chosen location no longer exists. Everything else in
+// armorAssignments is kept.
 export function armorFittingUpdate(
   openedFor: string,
-  current: string | null,
+  current: FittingContext,
   changes: readonly FittingChange[],
-): { set: Record<string, string>; remove: { armorId: string; regionId: string }[] } | null {
-  if (current !== openedFor) return null;
-  const set: Record<string, string> = {};
-  const remove: { armorId: string; regionId: string }[] = [];
+): FittingUpdate | null {
+  if (current.sourceItemId !== openedFor) return null;
+  const update: FittingUpdate = {};
   for (const change of changes) {
-    if (change.locationId === null) remove.push({ armorId: change.armorId, regionId: change.regionId });
-    else set[`system.armorAssignments.${openedFor}.${change.armorId}.${change.regionId}`] = change.locationId;
+    const row = current.rows.find((r) => r.armorId === change.armorId && r.regionId === change.regionId);
+    if (!row || row.stored !== change.from) return null;
+    if (change.locationId !== null && !row.options.some((option) => option.value === change.locationId)) return null;
+    (update[change.armorId] ??= {})[change.regionId] = change.locationId;
   }
-  return { set, remove };
+  return update;
 }

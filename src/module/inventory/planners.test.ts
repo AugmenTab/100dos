@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { DiscreteStorage, TankStorage } from "../items/storage.js";
 import type { InventoryPlan, PlanResult } from "./plan.js";
 import {
+  expectInstalled,
   installBlocker,
   planDrain,
   planEject,
@@ -264,6 +265,17 @@ describe("installation", () => {
     const v = view({ magazines: [m1, m2], weapons: [internal] });
     expect(installBlocker(v, "w", "m1")).toMatchObject({ ok: false, error: { reason: "internalMagazine" } });
     expect(planEject(v, "w")).toMatchObject({ ok: false, error: { reason: "internalMagazine" } });
+  });
+
+  it("refuses a control planned against a Weapon that now holds a different Magazine than it showed", () => {
+    // Shown with m1 installed; another client installed m2 since.
+    const now = view({ magazines: [m1, m2], weapons: [weapon("w", detachable("m2"))] });
+    expect(expectInstalled(now, "w", "m1")).toMatchObject({ ok: false, error: { reason: "stale" } });
+    // Shown empty: a Load is refused once something is installed, never turned into a Swap.
+    expect(expectInstalled(now, "w", null)).toMatchObject({ ok: false, error: { reason: "stale" } });
+    expect(expectInstalled(view({ magazines: [m1], weapons: [weapon("w", detachable(null))] }), "w", "m1")).toMatchObject({ ok: false, error: { reason: "stale" } });
+    expect(expectInstalled(now, "w", "m2")).toMatchObject({ ok: true });
+    expect(expectInstalled(now, "gone", "m2")).toMatchObject({ ok: false, error: { reason: "notFound" } });
   });
 
   it("ejects leaving the Magazine's contents untouched", () => {

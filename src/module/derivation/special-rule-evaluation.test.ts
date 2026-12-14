@@ -49,6 +49,17 @@ describe("effective Special Rules", () => {
     expect(rule(run({ blast: { mode: "add", formula: "@agi.mod" } }, { blast: { mode: "override", formula: "5" } }), "blast")).toMatchObject({ value: 5, unresolved: false });
   });
 
+  it("leave a sum or product that isn't finite unresolved, with the problem", () => {
+    const big = "9".repeat(300);
+    const scaled = rule(run({ blast: { mode: "override", formula: big } }, { blast: { mode: "scale", formula: big } }), "blast")!;
+    expect(scaled).toMatchObject({ value: null, unresolved: true, problems: [{ source: "L1", formula: big, error: { kind: "notFinite" } }] });
+    // About 1.7e308 each: finite, their sum isn't.
+    const near = `17${"0".repeat(307)}`;
+    expect(rule(run({ blast: { mode: "override", formula: near } }, { blast: { mode: "add", formula: near } }), "blast")).toMatchObject({ value: null, unresolved: true, problems: [{ error: { kind: "notFinite" } }] });
+    // A later Override with a value replaces it, as for any unresolved rule.
+    expect(rule(run({ blast: { mode: "override", formula: big } }, { blast: { mode: "scale", formula: big } }, { blast: { mode: "override", formula: "2" } }), "blast")).toMatchObject({ value: 2, unresolved: false });
+  });
+
   it("ignore arithmetic on boolean rules and unknown rule ids", () => {
     expect(run({ headshot: { mode: "add", formula: "1" } } as ActionSpecialRules)).toEqual([]);
     expect(run({ bogus: { mode: "override" } } as unknown as ActionSpecialRules)).toEqual([]);

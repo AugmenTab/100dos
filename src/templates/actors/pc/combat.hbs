@@ -1,5 +1,5 @@
 <section
-  class="tab{{#if tabs.primary.combat.active}} active{{/if}}"
+  class="tab pc-page-stack{{#if tabs.primary.combat.active}} active{{/if}}"
   data-group="primary"
   data-tab="combat"
   role="tabpanel"
@@ -8,7 +8,10 @@
 >
   {{!-- Everything here is prepared (combat-context.ts): nothing is
        calculated in the template. Expansion is view state of the open
-       sheet, kept through re-renders. --}}
+       sheet, kept through re-renders. A page stack (pc-shell.less): each
+       block keeps its height, spaced by the standard gap, and an expanded
+       Weapon pushes the rest down the page's one scroll. Every table names
+       its group in its own header. --}}
   <section class="simple-stat-table" aria-label="{{localize "DOS100.combat.statistics"}}" data-combat-statistics>
     <div>
       <div>
@@ -47,8 +50,6 @@
   </section>
 
   {{> "systems/100dos/templates/actors/pc/shared/movement.hbs"}}
-
-  <hr />
 
   {{#with combat as |combat|}}
     {{!-- Equipped Weapons: what the preparation counts as in hand. --}}
@@ -145,22 +146,16 @@
     </section>
 
     {{#if combat.naturalAttacks.length}}
-      <hr />
       <section aria-label="{{localize "DOS100.combat.natural.label"}}" data-combat-natural>
-        <h3 class="pc-section-heading">{{localize "DOS100.combat.natural.label"}}</h3>
-        {{> "systems/100dos/templates/actors/pc/combat/attack-table.hbs" rows=combat.naturalAttacks showSource=true}}
+        {{> "systems/100dos/templates/actors/pc/combat/attack-table.hbs" rows=combat.naturalAttacks showSource=true label=(localize "DOS100.combat.natural.label")}}
       </section>
     {{/if}}
 
     {{#if combat.otherAttacks.length}}
-      <hr />
       <section aria-label="{{localize "DOS100.combat.other.label"}}" data-combat-other>
-        <h3 class="pc-section-heading">{{localize "DOS100.combat.other.label"}}</h3>
-        {{> "systems/100dos/templates/actors/pc/combat/attack-table.hbs" rows=combat.otherAttacks showSource=true}}
+        {{> "systems/100dos/templates/actors/pc/combat/attack-table.hbs" rows=combat.otherAttacks showSource=true label=(localize "DOS100.combat.other.label")}}
       </section>
     {{/if}}
-
-    <hr />
 
     {{!-- Damage Resistance: every Body Location in anatomical order, each
          damage type a column. Expanded, a location's Contributions line up
@@ -206,7 +201,7 @@
                 {{#each this.contributions}}
                   <tr data-dr-contribution="{{this.key}}">
                     <td class="dense-table-flexible">
-                      <div class="dense-table-name-inner" style="padding-inline-start: 2rem">
+                      <div class="dense-table-name-inner dense-table-indent">
                         {{#if this.itemId}}<a data-action="editItem" data-item-id="{{this.itemId}}">{{this.label}}</a>{{else}}<span>{{this.label}}</span>{{/if}}
                       </div>
                     </td>
@@ -227,7 +222,6 @@
          and Delay aren't named form fields: each change goes through the
          coordinated shield write, against the value shown. --}}
     {{#if combat.energyShields}}
-      <hr />
       <section aria-label="{{localize "DOS100.energyShield.label"}}" data-combat-shields data-shown-primary="{{combat.energyShields.primaryId}}">
         <div class="dense-table-wrap">
           <table class="dense-table">
@@ -296,8 +290,6 @@
         </div>
       </section>
     {{/if}}
-
-    <hr />
 
     {{!-- Acquired Trainings as pills, like Languages on Basics: removing
          one refunds it through the coordinated XP operation. --}}

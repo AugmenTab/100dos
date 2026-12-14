@@ -1,5 +1,5 @@
 <div class="ability-acquisition">
-  <p class="eyebrow-label">{{subject}}</p>
+  {{#if subject}}<p class="eyebrow-label">{{subject}}</p>{{/if}}
   {{#if detail}}<p>{{detail}}</p>{{/if}}
   {{#if empty}}
     {{!-- Nothing left to choose: say so, and offer only Cancel. --}}
@@ -21,7 +21,7 @@
         <input type="text" id="xp-operation-name" name="name" value="{{name}}" required autofocus />
       </div>
     {{/if}}
-    <p data-default-cost>{{defaultCostLabel}}</p>
+    {{#if defaultCostLabel}}<p data-default-cost>{{defaultCostLabel}}</p>{{/if}}
     <div class="dos100-form-group">
       <label for="xp-operation-amount">{{amountLabel}}</label>
       <input type="number" id="xp-operation-amount" name="amount" value="{{defaultCost}}" min="0" step="1" required />
