@@ -11,6 +11,7 @@
 import { expect, test } from "@playwright/test";
 import { buildFinancesContext, buildXpContext, type LedgerRowFixture } from "./support/ledgers-context.js";
 import { renderPage } from "./support/render.js";
+import { inPcShell, reachable, stackGeometry } from "./support/sheet-shell.js";
 
 function renderXp(overrides: Parameters<typeof buildXpContext>[0] = {}): string {
   return renderPage("actors/pc/record/xp.hbs", buildXpContext(overrides), { wrapperClass: "pc-sheet-body" });
@@ -107,6 +108,51 @@ test("the transaction dialog offers the ledger's types, a description, and a who
   expect(row.x + row.width - (cancel.x + cancel.width)).toBeLessThan(2);
   expect(record.width + cancel.width).toBeLessThan(row.width / 2);
 });
+
+// In the sheet's own Record shell (support/sheet-shell.ts): a long ledger
+// scrolls the Record content, never crushing the summary over it, whose
+// values stay whole and spaced from the ledger by the one standard gap.
+for (const size of [{ width: 800, height: 700 }, { width: 560, height: 420 }]) {
+  test(`at ${size.width}×${size.height}, a short or long XP or Finances ledger keeps its summary whole and its last row reachable`, async ({ page }) => {
+    await page.setViewportSize({ width: size.width + 40, height: size.height + 40 });
+    const rows = (count: number): LedgerRowFixture[] => Array.from({ length: count }, (_, i) => ({ type: "reward", description: `Entry ${i + 1}`, value: i + 1 }));
+    const ledgers = [
+      { tab: "[data-tab='xp']", html: (count: number) => renderXp({ xp: { earned: 1234567, spent: 1000, available: 1233567, tier: 4 }, xpLedger: rows(count) }) },
+      { tab: "[data-tab='finances']", html: (count: number) => renderFinances({ finances: { received: 2500000, spent: 1000, available: 2499000 }, financesLedger: rows(count).map((row) => ({ ...row, type: "income" })) }) },
+    ];
+    for (const { tab, html } of ledgers) {
+      await page.setContent(inPcShell(html(1), size, "record"));
+      const short = await stackGeometry(page, tab);
+      await page.setContent(inPcShell(html(60), size, "record"));
+      const long = await stackGeometry(page, tab);
+
+      for (const geometry of [long, short]) {
+        expect(geometry.blocks.map((block) => block.name)).toEqual(["simple-stat-table", "dense-table-wrap"]);
+        expect(geometry.blocks.filter((block) => block.crushed)).toEqual([]);
+        // One standard gap, not the stack's plus a margin of its own.
+        expect(geometry.gaps[0]).toBeCloseTo(8, 0);
+        for (const overflow of geometry.horizontal) expect(overflow).toBeLessThanOrEqual(1);
+      }
+      // The summary keeps its height however long the ledger.
+      expect(long.blocks[0]!.height).toBeCloseTo(short.blocks[0]!.height, 0);
+      // Every summary value is whole inside it.
+      const summary = (await page.locator(`${tab} .simple-stat-table`).boundingBox())!;
+      for (const value of await page.locator(`${tab} .simple-stat-table > div > div > span`).all()) {
+        const box = (await value.boundingBox())!;
+        expect(box.height).toBeGreaterThan(0);
+        expect(box.y + box.height).toBeLessThanOrEqual(summary.y + summary.height + 1);
+      }
+      // The Record content is the one scroll; nothing nests another.
+      expect(short.scrolling).toEqual([]);
+      expect(long.scrolling).toEqual(["record-tab-content"]);
+      // The navigation stays put, and the last row's control is reachable.
+      const nav = (await page.locator("nav.record-tabs").boundingBox())!;
+      await page.locator(".record-tab-content").evaluate((el) => el.scrollTo(0, el.scrollHeight));
+      expect((await page.locator("nav.record-tabs").boundingBox())!.y).toBeCloseTo(nav.y, 0);
+      expect(await reachable(page, `${tab} tbody tr:last-child button`)).toBe(true);
+    }
+  });
+}
 
 test("XP and Finances ledgers remain usable, without whole-sheet overflow, at representative sheet widths", async ({ page }) => {
   const xpRow: LedgerRowFixture = { type: "reward", description: "Completed Investigation", value: 100 };

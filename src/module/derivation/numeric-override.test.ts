@@ -48,6 +48,24 @@ describe("resolved values", () => {
     expect(applyNumericOverride(resolvedValue(1e300, "Rifle"), { type: "add", value: "1" }, "AP", scope, labels).value).toBe(1e300);
   });
 
+  it("never give a finite result an infinite Contribution", () => {
+    const big = `1${"0".repeat(308)}`;
+    // Set from -1e308 to 1e308: the change can't be represented, so the
+    // replacement is the whole breakdown.
+    const set = applyNumericOverride(resolvedValue(-1e308, "Rifle"), { type: "set", value: big }, "AP", scope, labels);
+    expect(set.value).toBe(1e308);
+    expect(set.contributions).toEqual([{ label: labels.changes.set("AP"), value: 1e308 }]);
+    expect(set.contributions.every((c) => Number.isFinite(c.value))).toBe(true);
+    // An ordinary set still shows its change after what it replaced.
+    expect(applyNumericOverride(resolvedValue(3, "Rifle"), { type: "set", value: "5" }, "AP", scope, labels).contributions).toEqual([
+      { label: "Rifle", value: 3 },
+      { label: labels.changes.set("AP"), value: 2 },
+    ]);
+    // Scaling 1e308 by -1 is finite, but its change isn't: diagnosed.
+    const scaled = applyNumericOverride(resolvedValue(1e308, "Rifle"), { type: "scale", value: "-1" }, "AP", scope, labels);
+    expect(scaled).toMatchObject({ value: null, problems: [{ source: "AP", error: { kind: "notFinite" } }] });
+  });
+
   it("round down and apply a floor as their own Contributions", () => {
     const rounded = floorResolved(resolvedValue(2.5, "x"), labels);
     expect(rounded.value).toBe(2);

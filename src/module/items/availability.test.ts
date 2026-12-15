@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ammo, snap } from "../inventory/test-fixtures.js";
-import { reconstructAmmunition, snapshotAmmunition, snapshotsEquivalent } from "./ammunition-snapshot.js";
-import { NO_FACTION, availabilityOf, factionDisplay, factionKey, hasFaction, sameFaction } from "./availability.js";
+import { canonicalSnapshot, reconstructAmmunition, snapshotAmmunition, snapshotsEquivalent } from "./ammunition-snapshot.js";
+import { NO_FACTION, factionDisplay, factionKey, factionOf, hasFaction, sameFaction } from "./availability.js";
 import { snapshotErrors } from "./storage.js";
 
 describe("Faction identity", () => {
@@ -26,58 +26,67 @@ describe("Faction identity", () => {
   });
 });
 
-describe("availabilityOf", () => {
-  it("reads older data without the fields as the schema defaults", () => {
-    expect(availabilityOf({})).toEqual({ faction: NO_FACTION, civilian: false });
-    expect(availabilityOf(undefined)).toEqual({ faction: "", civilian: false });
-    expect(availabilityOf({ faction: 3, civilian: "yes" })).toEqual({ faction: "", civilian: false });
+describe("factionOf", () => {
+  it("reads older data without the field as no Faction", () => {
+    expect(factionOf({})).toBe(NO_FACTION);
+    expect(factionOf(undefined)).toBe("");
+    expect(factionOf({ faction: 3 })).toBe("");
   });
 
-  it("keeps authored values", () => {
-    expect(availabilityOf({ faction: "UNSC", civilian: true })).toEqual({ faction: "UNSC", civilian: true });
+  it("keeps the authored value", () => {
+    expect(factionOf({ faction: "UNSC" })).toBe("UNSC");
   });
 });
 
-describe("Ammunition snapshots and availability", () => {
+describe("Ammunition snapshots and Faction", () => {
   const stack = ammo("a", "FMJ", 10);
-  const authored = { ...stack, system: { ...stack.system, faction: "UNSC", civilian: true } };
+  const authored = { ...stack, system: { ...stack.system, faction: "UNSC", tags: ["civilian"] } };
 
-  it("are copied into the snapshot", () => {
+  it("is copied into the snapshot, beside the authored Tags", () => {
     const snapshot = snapshotAmmunition(authored);
     expect(snapshot.faction).toBe("UNSC");
-    expect(snapshot.civilian).toBe(true);
+    expect(snapshot.tags).toEqual(["civilian"]);
+    expect(snapshot).not.toHaveProperty("civilian");
   });
 
-  it("survive unloading into a reconstructed stack", () => {
+  it("survives unloading into a reconstructed stack", () => {
     const rebuilt = reconstructAmmunition(snapshotAmmunition(authored), 4);
     expect(rebuilt.system["faction"]).toBe("UNSC");
-    expect(rebuilt.system["civilian"]).toBe(true);
+    expect(rebuilt.system["tags"]).toEqual(["civilian"]);
+    expect(rebuilt.system).not.toHaveProperty("civilian");
   });
 
-  it("keep different Factions or classifications apart", () => {
+  it("keeps different Factions apart, and Tags still distinguish", () => {
     const base = snap(stack);
     expect(snapshotsEquivalent({ ...base, faction: "UNSC" }, { ...base, faction: "Insurrection" })).toBe(false);
-    expect(snapshotsEquivalent({ ...base, civilian: true }, { ...base, civilian: false })).toBe(false);
     expect(snapshotsEquivalent({ ...base, faction: "UNSC" }, { ...base, faction: "" })).toBe(false);
+    expect(snapshotsEquivalent({ ...base, tags: ["civilian"] }, { ...base, tags: [] })).toBe(false);
   });
 
-  it("merge spelling variants of one Faction", () => {
+  it("merges spelling variants of one Faction", () => {
     const base = snap(stack);
     expect(snapshotsEquivalent({ ...base, faction: "UNSC" }, { ...base, faction: " unsc" })).toBe(true);
   });
 
-  it("treat a snapshot stored before availability as no Faction and not civilian", () => {
+  it("treats a snapshot stored before Faction as none", () => {
     const legacy: Partial<ReturnType<typeof snap>> = { ...snap(stack) };
     delete legacy.faction;
-    delete legacy.civilian;
     expect(snapshotsEquivalent(legacy as ReturnType<typeof snap>, snap(stack))).toBe(true);
-    expect(snapshotsEquivalent(legacy as ReturnType<typeof snap>, { ...snap(stack), civilian: true })).toBe(false);
   });
 
-  it("are validated when present", () => {
+  it("ignores a retired civilian flag stored by an earlier build, rather than passing it through", () => {
+    const base = snap(stack);
+    const stored = (civilian: unknown) => ({ ...base, civilian }) as ReturnType<typeof snap>;
+    expect(snapshotsEquivalent(stored(true), stored(false))).toBe(true);
+    expect(snapshotsEquivalent(stored(true), base)).toBe(true);
+    expect(canonicalSnapshot(stored(true))).not.toContain("civilian");
+    expect(reconstructAmmunition(stored(true), 1).system).not.toHaveProperty("civilian");
+    expect(snapshotErrors(stored("no"), "s")).toEqual([]);
+  });
+
+  it("validates Faction when present", () => {
     const base = snap(stack);
     expect(snapshotErrors(base, "s")).toEqual([]);
     expect(snapshotErrors({ ...base, faction: 4 }, "s")).toEqual(["s.faction must be a string"]);
-    expect(snapshotErrors({ ...base, civilian: "no" }, "s")).toEqual(["s.civilian must be a boolean"]);
   });
 });

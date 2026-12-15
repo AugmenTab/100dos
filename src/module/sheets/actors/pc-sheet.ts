@@ -72,7 +72,7 @@ import { ArmorFittingDialog } from "./armor-fitting-dialog.js";
 import { localizeNumber } from "../../handlebars-helpers.js";
 import { displayName } from "../../display-name.js";
 import { runInventoryOperation } from "../../inventory/actor-inventory.js";
-import { type InventoryView, expectInstalled, planDrain, planEject, planRecharge, planSwap, planTopUp, planUnload } from "../../inventory/planners.js";
+import { type InventoryView, planDrain, planForInstalled, planEject, planRecharge, planSwap, planTopUp, planUnload } from "../../inventory/planners.js";
 import type { PlanResult } from "../../inventory/plan.js";
 import { AmmunitionWorkbench } from "../workbench/ammunition-workbench.js";
 import { selectPrimaryEnergyShield } from "../../energy-shield-reconciler.js";
@@ -279,18 +279,18 @@ export class PcActorSheet extends Dos100ActorSheet {
   // Magazine and storage operations: planned against the live inventory
   // when they run, through the same executor (and undo) as the Workbench.
   // Each control carries the Magazine the Weapon showed installed
-  // (data-installed-id, empty for none): if the Weapon now holds another,
-  // the operation is refused as stale and the sheet re-renders, rather
-  // than acting on a Magazine the user didn't see.
+  // (data-installed-id, empty for none): if the Weapon holds another when
+  // it's planned or committed, the operation is refused as stale and the
+  // sheet re-renders, rather than acting on a Magazine the user didn't see
+  // (planForInstalled).
   private async weaponOperation(target: HTMLElement, key: string, planner: (view: InventoryView, weaponId: string, magazineId: string) => PlanResult): Promise<void> {
     const { weaponId, magazineId, installedId } = target.dataset;
     const weapon = weaponId ? this.actor.items.get(weaponId) : undefined;
     if (!weapon || !magazineId || installedId === undefined) return;
     const shown = installedId === "" ? null : installedId;
-    const result = await runInventoryOperation(this.actor, `${game.i18n.localize(key)}: ${displayName(weapon)}`, (view) => {
-      const check = expectInstalled(view, weapon.id, shown);
-      return check.ok ? planner(view, weapon.id, magazineId) : check;
-    });
+    const result = await runInventoryOperation(this.actor, `${game.i18n.localize(key)}: ${displayName(weapon)}`, (view) =>
+      planForInstalled(view, weapon.id, shown, () => planner(view, weapon.id, magazineId)),
+    );
     if (!result.ok && result.error.reason === "stale") void this.render();
   }
 

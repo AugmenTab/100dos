@@ -4,6 +4,7 @@ import type { InventoryPlan, PlanResult } from "./plan.js";
 import {
   expectInstalled,
   installBlocker,
+  planForInstalled,
   planDrain,
   planEject,
   planFill,
@@ -16,6 +17,7 @@ import {
   planUnloadAndDelete,
 } from "./planners.js";
 import { ammo, detachable, loaded, magazine, snap, view, weapon } from "./test-fixtures.js";
+import { executePlan } from "./execute.js";
 
 function ok(result: PlanResult): InventoryPlan {
   if (!result.ok) throw new Error(`expected a plan, got ${result.error.reason}`);
@@ -276,6 +278,34 @@ describe("installation", () => {
     expect(expectInstalled(view({ magazines: [m1], weapons: [weapon("w", detachable(null))] }), "w", "m1")).toMatchObject({ ok: false, error: { reason: "stale" } });
     expect(expectInstalled(now, "w", "m2")).toMatchObject({ ok: true });
     expect(expectInstalled(now, "gone", "m2")).toMatchObject({ ok: false, error: { reason: "notFound" } });
+  });
+
+  it("makes a storage control's plan stale when the Weapon's installation changes before it commits", async () => {
+    const v = view({ ammunition: [ammo("fmj", "Full Metal Jacket", 20)], magazines: [m1, m2], weapons: [weapon("w", detachable("m1"))] });
+    const plan = ok(planForInstalled(v, "w", "m1", () => planUnload(v, "m1")));
+    expect(plan.expectations).toContainEqual({ _id: "w", values: { "system.ammunition": detachable("m1") } });
+    // An installation plan already expects the link; it isn't doubled.
+    const swap = ok(planForInstalled(v, "w", "m1", () => planSwap(v, "w", "m2")));
+    expect(swap.expectations).toEqual(ok(planSwap(v, "w", "m2")).expectations);
+    expect(planForInstalled(v, "w", null, () => planUnload(v, "m1"))).toMatchObject({ ok: false, error: { reason: "stale" } });
+
+    // Planned with m1 installed; a swap to m2 commits first.
+    const docs: Record<string, Record<string, unknown>> = {
+      w: { _id: "w", system: { ammunition: detachable("m2") } },
+      m1: { _id: "m1", system: { storage: m1.system.storage, containerId: null } },
+      fmj: { _id: "fmj", system: { quantity: 20 } },
+    };
+    const before = structuredClone(docs);
+    let writes = 0;
+    const result = await executePlan(plan, { actorId: "a", label: "Unload" }, {
+      lookup: (id) => (docs[id] ? structuredClone(docs[id]) : undefined),
+      apply: async () => void writes++,
+      newId: () => "rec",
+      now: () => 0,
+    });
+    expect(result).toMatchObject({ ok: false, error: { reason: "stale" } });
+    expect(writes).toBe(0);
+    expect(docs).toEqual(before);
   });
 
   it("ejects leaving the Magazine's contents untouched", () => {

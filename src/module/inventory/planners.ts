@@ -535,6 +535,22 @@ export function expectInstalled(view: InventoryView, weaponId: string, shown: st
   return planOk(weapon);
 }
 
+// A Weapon control's whole plan: refused at planning by expectInstalled,
+// and at commit by the Weapon's link expected unchanged. Installation
+// plans already carry that expectation; a storage plan (Top-Up, Unload,
+// Drain, Recharge) covers only the Magazine's storage, so it gains it, and
+// a swap committed while it waits for the executor makes it stale.
+export function planForInstalled(view: InventoryView, weaponId: string, shown: string | null, planner: (weapon: WeaponView) => PlanResult): PlanResult {
+  const check = expectInstalled(view, weaponId, shown);
+  if (!check.ok) return check;
+  const planned = planner(check.value);
+  if (!planned.ok) return planned;
+  const plan = planned.value;
+  const covered = plan.expectations.some((e) => e._id === weaponId && e.values !== undefined && "system.ammunition" in e.values);
+  if (covered) return planned;
+  return planOk({ ...plan, expectations: [...plan.expectations, { _id: weaponId, values: { "system.ammunition": check.value.system.ammunition } }] });
+}
+
 // Every other Weapon must still not hold the Magazine at commit time —
 // guards against a concurrent install of the same Magazine elsewhere.
 function linkExpectations(view: InventoryView, _magazineId: string): Expectation[] {

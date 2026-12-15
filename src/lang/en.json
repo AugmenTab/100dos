@@ -64,9 +64,7 @@
       "intrinsicHint": "The empty Container's own value. Its totals with contents are on the Contents tab.",
       "faction": "Faction",
       "factionNone": "None",
-      "factionHint": "The Faction that makes or issues this, if any. Spelling and capitalization variants name the same Faction.",
-      "civilian": "Civilian",
-      "civilianHint": "An ordinary civilian without military connections can readily acquire this on the civilian market. Unchecked, that isn't presumed: it may still be obtained through military connections, the black market or the campaign. This is availability only, not legality or who may use it."
+      "factionHint": "The Faction that makes or issues this, if any. Spelling and capitalization variants name the same Faction."
     },
     "breakpoints": {
       "label": "Breakpoints",
@@ -2451,7 +2449,6 @@
         "source": "Source",
         "materials": "Materials",
         "properties": "Attack Properties",
-        "identity": "Materials & Properties",
         "charge": "Charge {value}",
         "specialRules": "Special Rules",
         "nextRound": "Next Round",

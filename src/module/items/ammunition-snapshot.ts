@@ -5,7 +5,7 @@ import { normalizeCaliber } from "./caliber.js";
 import { identityKey, identitySet } from "../identity.js";
 import type { Sense } from "../sense.js";
 import type { Defense } from "../defense.js";
-import { availabilityOf, factionKey } from "./availability.js";
+import { factionKey, factionOf } from "./availability.js";
 
 export type AmmunitionSnapshotId = string;
 
@@ -30,17 +30,16 @@ export type AmmunitionSnapshot = Omit<AmmunitionDefinition, "materials" | "attac
   attackProperties?: string[];
   senses?: Sense[];
   defenses?: Defense[];
-  // Absent in a snapshot stored before Phase 17: no Faction, not civilian
+  // Absent in a snapshot stored before Phase 17: no Faction
   // (availability.ts).
   faction?: string;
-  civilian?: boolean;
 };
 
 type AmmunitionSource = {
   name: string;
   img?: string | null;
   system: Pick<AmmunitionData, "identifier" | "description" | "tags" | "changes" | "grants" | "caliber" | "abbreviation" | "attackOverrides"> &
-    Partial<Pick<AmmunitionData, "materials" | "attackProperties" | "senses" | "defenses" | "faction" | "civilian">> & {
+    Partial<Pick<AmmunitionData, "materials" | "attackProperties" | "senses" | "defenses" | "faction">> & {
       weight: { felt: { base: number }; actual: { base: number } };
       price: { base: number };
     };
@@ -68,7 +67,7 @@ export function snapshotAmmunition(item: AmmunitionSource): AmmunitionSnapshot {
     attackProperties: [...(system.attackProperties ?? [])],
     senses: clone(system.senses ?? []),
     defenses: clone(system.defenses ?? []),
-    ...availabilityOf(system),
+    faction: factionOf(system),
     weight: { felt: { base: system.weight.felt.base }, actual: { base: system.weight.actual.base } },
     price: { base: system.price.base },
   };
@@ -109,7 +108,9 @@ export function ammunitionAbbreviation(ammunition: { abbreviation?: string } | u
 // A top-level property this projection doesn't know (a future authored
 // field, such as applied modifications) is kept whole rather than
 // ignored, so adding one can't silently make different ammunition
-// equivalent.
+// equivalent. A retired field is the exception (RETIRED): it describes
+// nothing any more, so a value stored while it existed is dropped rather
+// than passed through, and can't keep otherwise identical rounds apart.
 
 function sortedKeys(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sortedKeys);
@@ -181,12 +182,16 @@ const PROJECTED = new Set([
   "name", "img", "identifier", "description", "tags", "caliber", "abbreviation",
   "attackOverrides", "weight", "price", "changes", "grants",
   "materials", "attackProperties", "senses", "defenses",
-  "faction", "civilian",
+  "faction",
 ]);
+
+// Fields an unmerged pre-alpha build stored in snapshots and that no
+// longer exist: `civilian` (availability is authored as Tags).
+const RETIRED = new Set(["civilian"]);
 
 export function canonicalDefinition(snapshot: AmmunitionSnapshot): Record<string, unknown> {
   const overrides = (snapshot.attackOverrides ?? {}) as Record<string, unknown>;
-  const unknown = Object.fromEntries(Object.entries(snapshot).filter(([key]) => !PROJECTED.has(key)));
+  const unknown = Object.fromEntries(Object.entries(snapshot).filter(([key]) => !PROJECTED.has(key) && !RETIRED.has(key)));
   return sortedKeys({
     ...unknown,
     name: snapshot.name,
@@ -207,10 +212,9 @@ export function canonicalDefinition(snapshot: AmmunitionSnapshot): Record<string
     attackProperties: identitySet(snapshot.attackProperties ?? []),
     senses: projectSenses(snapshot.senses ?? []),
     defenses: projectDefenses(snapshot.defenses ?? []),
-    // An open identity (spelling variants are one Faction) and a flag; a
-    // snapshot from before either existed reads as the defaults.
+    // An open identity (spelling variants are one Faction); a snapshot
+    // from before it existed reads as none.
     faction: factionKey(snapshot.faction),
-    civilian: snapshot.civilian === true,
   }) as Record<string, unknown>;
 }
 
@@ -325,7 +329,7 @@ export function reconstructAmmunition(snapshot: AmmunitionSnapshot, quantity: nu
       attackProperties: [...(snapshot.attackProperties ?? [])],
       senses: clone(snapshot.senses ?? []),
       defenses: clone(snapshot.defenses ?? []),
-      ...availabilityOf(snapshot),
+      faction: factionOf(snapshot),
       weight: { felt: { base: snapshot.weight.felt.base }, actual: { base: snapshot.weight.actual.base } },
       price: { base: snapshot.price.base },
       quantity,

@@ -126,6 +126,7 @@ Hooks.once("init", (): void => {
     "systems/100dos/templates/actors/pc/combat.hbs",
     "systems/100dos/templates/actors/pc/combat/attack-table.hbs",
     "systems/100dos/templates/actors/pc/combat/weapon-detail.hbs",
+    "systems/100dos/templates/actors/pc/combat/loaded-sequence.hbs",
     "systems/100dos/templates/actors/pc/shared/movement.hbs",
     "systems/100dos/templates/actors/dialogs/armor-fitting.hbs",
     "systems/100dos/templates/actors/pc/medical.hbs",

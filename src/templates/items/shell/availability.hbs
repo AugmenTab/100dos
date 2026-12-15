@@ -1,14 +1,8 @@
 {{!-- Shared by every physical Item: an open Faction identity (blank for
-      none) and civilian-market availability. Both are authored
-      definition, kept by copies and Ammunition snapshots. --}}
-<section class="dos100-item-availability" data-availability>
-  <div class="dos100-form-group">
-    <label for="{{sheetId}}-faction">{{localize "DOS100.physical.faction"}}</label>
-    <input type="text" id="{{sheetId}}-faction" name="system.faction" value="{{item.system.faction}}"
-      placeholder="{{localize "DOS100.physical.factionNone"}}" data-tooltip="{{localize "DOS100.physical.factionHint"}}" />
-  </div>
-  <label class="dos100-item-checkbox" data-tooltip="{{localize "DOS100.physical.civilianHint"}}">
-    <input type="checkbox" name="system.civilian" {{#if item.system.civilian}}checked{{/if}} />
-    {{localize "DOS100.physical.civilian"}}
-  </label>
-</section>
+      none). Authored definition, kept by copies and Ammunition
+      snapshots. --}}
+<div class="dos100-form-group" data-faction>
+  <label for="{{sheetId}}-faction">{{localize "DOS100.physical.faction"}}</label>
+  <input type="text" id="{{sheetId}}-faction" name="system.faction" value="{{item.system.faction}}"
+    placeholder="{{localize "DOS100.physical.factionNone"}}" data-tooltip="{{localize "DOS100.physical.factionHint"}}" />
+</div>

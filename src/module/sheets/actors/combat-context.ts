@@ -71,7 +71,7 @@ export type AttackRow = {
   comparison: Comparison | null;
 };
 
-export type ComparisonColumn = "test" | "damage" | "pierce" | "range" | "specialRules" | "identity";
+export type ComparisonColumn = "test" | "damage" | "pierce" | "damageTypes" | "specialDamage" | "range" | "specialRules" | "materials" | "properties";
 
 export type Comparison = {
   columns: { key: ComparisonColumn; labelKey: string }[];
@@ -264,32 +264,48 @@ function pierceFigure(damage: ProjectedDamage | null, text: CombatText): Figure 
   return damage ? figure(damage.pierce, text.format("DOS100.action.damage.pierce"), text) : plain("—");
 }
 
-function identityText(identity: AmmunitionVariant["identity"]): string {
-  return [...identity.materials, ...identity.properties].join(", ");
+function damageTypesText(damage: ProjectedDamage | null, text: CombatText): string {
+  return damage?.types.map((type) => text.format(DAMAGE_TYPES[type])).join(", ") ?? "";
+}
+
+// Special Damage as a figure: "—" when unresolved, nothing when zero.
+function specialDamageFigure(damage: ProjectedDamage | null, text: CombatText): Figure {
+  if (!damage) return plain("—");
+  return figure(damage.specialDamage, text.format("DOS100.action.damage.specialDamageBonus"), text, (value) => (value === 0 ? "—" : signed(text, value)));
 }
 
 const COMPARISON_COLUMNS: { key: ComparisonColumn; labelKey: string }[] = [
   { key: "test", labelKey: "DOS100.combat.attack.test" },
   { key: "damage", labelKey: "DOS100.combat.attack.damage" },
   { key: "pierce", labelKey: "DOS100.combat.attack.pierce" },
+  { key: "damageTypes", labelKey: "DOS100.action.damage.types.label" },
+  { key: "specialDamage", labelKey: "DOS100.action.damage.specialDamageBonus" },
   { key: "range", labelKey: "DOS100.combat.attack.range" },
   { key: "specialRules", labelKey: "DOS100.combat.attack.specialRules" },
-  { key: "identity", labelKey: "DOS100.combat.attack.identity" },
+  { key: "materials", labelKey: "DOS100.combat.attack.materials" },
+  { key: "properties", labelKey: "DOS100.combat.attack.properties" },
 ];
 
 // The loaded definitions side by side, by the same projection as the next
-// round. A figure every definition shares says nothing about the choice,
-// so only those that differ get a column.
+// round, when there are several: one definition has nothing to compare.
+// Every distinct definition keeps its row, even where its figures
+// coincide with another's; a figure every definition shares says nothing
+// about the choice, so only those that differ get a column. Materials and
+// Attack Properties are separate columns, so a Material and a Property of
+// one name never read as the same.
 export function comparison(attack: ProjectedAttack, text: CombatText): Comparison | null {
   const variants = attack.projection.variants;
-  if (variants.length === 0) return null;
+  if (variants.length < 2) return null;
   const cellsOf = (variant: AmmunitionVariant): Record<ComparisonColumn, Figure> => ({
     test: figure(variant.test, attack.name, text),
     damage: damageFigure(variant.damage, text.format("DOS100.combat.attack.damage"), text),
     pierce: pierceFigure(variant.damage, text),
+    damageTypes: plain(damageTypesText(variant.damage, text) || "—"),
+    specialDamage: specialDamageFigure(variant.damage, text),
     range: rangeFigure(variant.range, text.format("DOS100.action.range.label"), text),
     specialRules: plain(variant.specialRules.map((rule) => specialRulePill(rule, text).text).join(", ") || "—"),
-    identity: plain(identityText(variant.identity) || "—"),
+    materials: plain(variant.identity.materials.join(", ") || "—"),
+    properties: plain(variant.identity.properties.join(", ") || "—"),
   });
   const all = variants.map(cellsOf);
   const columns = COMPARISON_COLUMNS.filter(({ key }) => new Set(all.map((cells) => cells[key].text)).size > 1);
@@ -318,7 +334,7 @@ export function attackRow(attack: ProjectedAttack, text: CombatText): AttackRow 
   const { projection } = attack;
   const details: AttackRow["details"] = [];
   if (projection.damage) {
-    const types = projection.damage.types.map((type) => text.format(DAMAGE_TYPES[type])).join(", ");
+    const types = damageTypesText(projection.damage, text);
     if (types) details.push({ labelKey: "DOS100.action.damage.types.label", text: types });
     const special = projection.damage.specialDamage;
     if (special.value === null) details.push({ labelKey: "DOS100.action.damage.specialDamageBonus", text: "—" });

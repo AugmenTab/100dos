@@ -74,9 +74,14 @@ export function applyNumericOverride(
   if (!operand.ok) return withProblem(current, { source, formula: override.value, error: operand.errors });
   const k = operand.value;
   if (override.type === "set") {
-    // A replacement needs no earlier value, so it resolves an unresolved one.
+    // A replacement needs no earlier value, so it resolves an unresolved
+    // one. Its step is the change it made; when that change isn't a finite
+    // number (-1e308 set to 1e308), the replacement is shown as what it
+    // is, the whole value, in place of the breakdown it replaced.
     const delta = current.value === null ? k : tidy(k - current.value);
-    return { value: k, contributions: [...(current.value === null ? [] : current.contributions), { label: labels.changes.set(source), value: delta }], problems: current.problems };
+    const replaced = current.value === null || !Number.isFinite(delta);
+    const set = { label: labels.changes.set(source), value: replaced ? k : delta };
+    return { value: k, contributions: replaced ? [set] : [...current.contributions, set], problems: current.problems };
   }
   if (current.value === null) return current;
   const overflow = { source, formula: override.value, error: { kind: "notFinite" } } as const;
@@ -85,11 +90,15 @@ export function applyNumericOverride(
     if (!Number.isFinite(sum)) return withProblem(current, overflow);
     return { value: sum, contributions: [...current.contributions, { label: source, value: k }], problems: current.problems };
   }
+  // A scale's step is the change it made. A finite result whose change
+  // isn't finite (1e308 scaled by -1) can't be explained by a sum, so it is
+  // diagnosed like an overflowing result.
   const scaled = tidy(current.value * k);
-  if (!Number.isFinite(scaled)) return withProblem(current, overflow);
+  const change = tidy(scaled - current.value);
+  if (!Number.isFinite(scaled) || !Number.isFinite(change)) return withProblem(current, overflow);
   return {
     value: scaled,
-    contributions: [...current.contributions, { label: labels.term("scaled", { source, factor: labels.text.number(k) }), value: tidy(scaled - current.value) }],
+    contributions: [...current.contributions, { label: labels.term("scaled", { source, factor: labels.text.number(k) }), value: change }],
     problems: current.problems,
   };
 }

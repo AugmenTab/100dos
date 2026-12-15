@@ -70,6 +70,27 @@ describe("Weapons", () => {
     expect(shoot.range.text).toBe("20–100 m");
   });
 
+  it("compares Damage Type, Special Damage, Materials and Attack Properties, each in its own category", () => {
+    const incendiary = ammo("inc", "Incendiary", 0, { abbreviation: "I", caliber: "7.62" });
+    Object.assign(incendiary.system, { attackOverrides: { damageTypes: ["slashing"], specialDamage: { type: "add", value: "3" } }, materials: ["Silver"] });
+    const blessed = ammo("blessed", "Blessed", 0, { abbreviation: "B", caliber: "7.62" });
+    Object.assign(blessed.system, { attackProperties: ["Silver"] });
+    const items = actor().map((item) => (item.id === "magA" ? magazine("magA", loaded([[incendiary, 1], [blessed, 2]])) : item));
+    const { columns, rows } = context([], items).weapons[0]!.attacks[0]!.comparison!;
+    expect(columns.map((c) => c.key)).toEqual(["damageTypes", "specialDamage", "materials", "properties"]);
+    expect(rows.map((row) => row.cells.map((cell) => cell.text))).toEqual([
+      ["Slashing", "+3", "Silver", "—"],
+      ["Piercing", "—", "—", "Silver"],
+    ]);
+  });
+
+  it("shows no comparison for a single loaded definition", () => {
+    const items = actor().map((item) => (item.id === "magA" ? magazine("magA", loaded([[fmj, 4]])) : item));
+    const shoot = context([], items).weapons[0]!.attacks[0]!;
+    expect(shoot.comparison).toBeNull();
+    expect(shoot.supply).toMatchObject({ text: "FMJ [FMJ]" });
+  });
+
   it("states every firing mode's parameters, its charge included", () => {
     const modes = [
       { id: "a", firing: { type: "flintlock" }, charge: null },

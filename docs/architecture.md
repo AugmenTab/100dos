@@ -1829,7 +1829,10 @@ Later `add` or `scale` can't revive it; only a `set` replaces it. Nothing
 falls back to 0 or 1. Arithmetic whose result isn't finite (finite
 operands don't guarantee a finite sum or product) is unresolved too, with
 a `notFinite` problem, and `tidy` never rounds a large value into
-Infinity.
+Infinity. No Contribution is ever infinite. A `set` whose change can't be
+represented (-1e308 to 1e308) shows the replacement as the whole
+breakdown. A `scale` whose result is finite but whose change isn't is
+diagnosed `notFinite`.
 
 **Static Attack projection** (`derivation/attack-projection.ts`). Every
 prepared Attack (`attacks.ts`, Phase 12) gains a projection in
@@ -1898,14 +1901,22 @@ unit tests and the browser tier share one fixture
   `runInventoryOperation` and its undo.
 - **Stale controls:** every Magazine and storage control carries the
   Magazine it showed installed (`data-installed-id`, empty for none). The
-  plan first checks `expectInstalled` (`planners.ts`): if the Weapon now
-  holds another, it is refused as `stale` and the sheet re-renders. A Load
-  never becomes a Swap, and an Eject never takes a Magazine the user
-  didn't see installed.
+  plan is made by `planForInstalled` (`planners.ts`). It checks
+  `expectInstalled` first: if the Weapon now holds another, the control is
+  refused as `stale` and the sheet re-renders. A storage plan (Top-Up,
+  Unload, Drain, Recharge) also gains the Weapon's link as a commit
+  expectation; installation plans already carry it. So a swap that commits
+  while the plan waits for the executor makes it stale too. A Load never
+  becomes a Swap, and an Eject never takes a Magazine the user didn't see
+  installed.
 - **The comparison** (`comparison`) sets the loaded definitions side by
-  side. Only figures that differ between them get a column (Test, Damage,
-  Pierce, Range, Special Rules, Materials & Properties). Firing modes show
-  their rate and their charge.
+  side, only when there are several. Every distinct definition keeps its
+  row, even when its figures match another's. Only figures that differ
+  get a column: Test, Damage, Pierce, Damage Type, Special Damage, Range,
+  Special Rules, Materials, Attack Properties. Materials and Attack
+  Properties stay separate columns, so a Material and a Property of one
+  name never read as the same. Firing modes show their rate and their
+  charge.
 - **Expansion state** is a Set on the sheet instance, keyed `weapon:<id>`,
   `unequipped` or `dr:<location>`, so re-renders keep it.
 - **The Movement section** is a shared partial (`shared/movement.hbs`).
@@ -1948,15 +1959,29 @@ region (a location, or `ForcedDeletion`). Several regions of one Armor,
 set and removed together, all land, and every untouched assignment is
 kept.
 
-**Layout.** Combat, Basics and Settings share the `.pc-page-stack` page
-contract (`pc-shell.less`). Blocks are spaced by the standard gap, never
-shrink, and the content container is the page's one vertical scroll, so
-an expanded Weapon pushes later sections down instead of crushing earlier
-ones. Every Combat table names its group in its own header (the shared
-`attack-table.hbs` takes a `label`). Only the Training pill sections have
-headings. An expanded row holds one `.dense-table-detail-region`: left
-aligned, with each table in its own `.dense-table-wrap`, never a table
-nested two deep.
+**Layout.** Combat, Basics, XP, Finances and Settings share the
+`.pc-page-stack` page contract (`pc-shell.less`):
+- blocks are spaced by the standard gap and never shrink;
+- the content container is the page's one vertical scroll (for a Record
+  page, `.record-tab-content`);
+- a stat table carries no spacing of its own.
+
+So an expanded Weapon, or a long ledger, pushes later blocks down instead
+of crushing earlier ones. Every Combat table names its group in its own
+header (the shared `attack-table.hbs` takes a `label`). Only the Training
+pill sections have headings.
+
+An expanded row holds one `.dense-table-detail-region`: left aligned,
+with each table in its own `.dense-table-wrap`, never a table nested two
+deep. An expanded Weapon states each figure once:
+- the comparison appears only when several definitions are loaded;
+- the installed Magazine's row shows its actual loaded sequence
+  (`loaded-sequence.hbs`) in place of a summary of the same rounds;
+- the Workbench is the Weapon row's control, not repeated among the
+  storage controls.
+
+The browser tier tests these pages inside the sheet's own shell
+(`test/browser/support/sheet-shell.ts`), at short window sizes.
 
 **Energy Shields on Combat** reuse the coordinated writes (see "Energy
 Shields"). Each Integrity or Delay field is one `manageEnergyShields`
@@ -1977,9 +2002,14 @@ Stamps are content Items: dropping one acquires the same record by hand
 would, with its cost as the editable default, and embeds nothing.
 Acquiring a Training changes no Test yet.
 
-**Faction and Civilian availability** (`items/availability.ts`) are
-authored on every physical Item. Ammunition snapshots carry them, and
-equivalence compares Faction by normalized identity.
+**Faction** (`items/availability.ts`) is authored on every physical Item,
+an open identity. Ammunition snapshots carry it, and equivalence compares
+it by normalized identity. Anything else about where an object can be
+had, such as civilian markets, is ordinary authored Tags, which snapshots
+already carry and compare. A pre-alpha build briefly stored a `civilian`
+flag in snapshots. `canonicalDefinition` drops it as retired rather than
+passing it through as an unknown field, so it can't keep otherwise
+identical rounds apart. No migration rewrites stored data.
 
 ---
 

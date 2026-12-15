@@ -4,12 +4,14 @@
 // the same .pc-sheet-body / nav / .primary-tab-content structure as pc.hbs,
 // at a fixed window height, so the page's one vertical scroll is real.
 // Clicks, writes and dialogs need Foundry and are e2e.
-import { type Page, expect, test } from "@playwright/test";
-import { combatActor, combatFixture, weapon } from "../../src/module/sheets/actors/combat-test-fixtures.js";
+import { type Locator, type Page, expect, test } from "@playwright/test";
+import { combatActor, combatFixture, fmj, magazine, weapon } from "../../src/module/sheets/actors/combat-test-fixtures.js";
+import { loaded } from "../../src/module/inventory/test-fixtures.js";
 import { buildDashboardContext } from "./support/dashboard-context.js";
 import { formatLang, renderPage } from "./support/render.js";
+import { inPcShell } from "./support/sheet-shell.js";
 
-const PARTIALS = ["actors/pc/shared/movement.hbs", "actors/pc/combat/attack-table.hbs", "actors/pc/combat/weapon-detail.hbs"];
+const PARTIALS = ["actors/pc/shared/movement.hbs", "actors/pc/combat/attack-table.hbs", "actors/pc/combat/weapon-detail.hbs", "actors/pc/combat/loaded-sequence.hbs"];
 const text = { format: formatLang, number: (value: number) => String(value) };
 
 // The fixture with the carbine equipped too: two Weapons to expand.
@@ -25,13 +27,12 @@ function render(expanded: string[] = [], items = combatActor(), shell?: { width:
   });
   const actor = { ...base.actor, system: { ...base.actor.system, size: { value: "normal", contributions: [], reach: { value: 1, contributions: [{ label: "Normal", value: 1 }] } } } };
   const html = renderPage("actors/pc/combat.hbs", { ...base, actor, tabs: { primary: { combat: { active: true } } }, combat }, { partials: PARTIALS, wrapperClass: "pc-sheet-body" });
-  if (!shell) return html;
-  // pc.hbs's structure, at the window's content size: the nav outside the
-  // scroll, the tab inside .primary-tab-content.
-  return html
-    .replace('<div class="pc-sheet-body">', `<div class="pc-sheet-body" style="width: ${shell.width}px; height: ${shell.height}px"><nav class="tabs primary-tabs"><button type="button" class="tab-control active">Combat</button></nav><div class="primary-tab-content">`)
-    .replace("</body>", "</div></body>");
+  return shell ? inPcShell(html, shell) : html;
 }
+
+// A region's child blocks, each by its data- attribute or class.
+const blockNames = (region: Locator) =>
+  region.evaluate((el) => Array.from(el.children).map((child) => child.getAttributeNames().find((n: string) => n.startsWith("data-")) ?? child.className));
 
 test("Combat lays out its sections in order, collapsed, with the statistics strip and the shared Movement selector", async ({ page }) => {
   await page.setContent(render());
@@ -77,7 +78,7 @@ test("every table names its group in its own header; only the Training pill sect
   await expect(page.locator("[data-action='rollAttack']").first()).toHaveClass(/icon-button/);
 });
 
-test("an expanded Weapon is one detail region: figures, Attacks, the loaded sequence beside each definition's figures, then Magazines", async ({ page }) => {
+test("an expanded Weapon is one detail region: figures, Attacks, the mixed definitions compared, then Magazines with what's loaded", async ({ page }) => {
   await page.setContent(render(["weapon:rifle", "unequipped"]));
   const detail = page.locator("[data-weapon-detail='rifle']");
   const region = detail.locator("[data-weapon-region='rifle']");
@@ -87,8 +88,7 @@ test("an expanded Weapon is one detail region: figures, Attacks, the loaded sequ
   await expect(region.locator("[data-weapon-reload]")).toContainText("1 Half Actions");
   // Its blocks, in order, each table in its own wrapper; never a table
   // inside a table inside a table.
-  const blocks = await region.evaluate((el) => [...el.children].map((child) => child.getAttributeNames().find((n) => n.startsWith("data-")) ?? child.className));
-  expect(blocks).toEqual(["data-weapon-meta", "dense-table-wrap", "data-loaded", "dense-table-wrap", "data-weapon-storage"]);
+  expect(await blockNames(region)).toEqual(["data-weapon-meta", "dense-table-wrap", "dense-table-wrap", "data-weapon-storage"]);
   await expect(page.locator("table table table")).toHaveCount(0);
   // Read left to right, whatever the outer table's cell alignment.
   expect(await region.evaluate((el) => getComputedStyle(el).textAlign)).toBe("left");
@@ -104,10 +104,8 @@ test("an expanded Weapon is one detail region: figures, Attacks, the loaded sequ
   await expect(region.locator("tr[data-attack='rifle.rifle-butt'] [data-attack-damage]")).toHaveText("1D5+3");
   await expect(region.locator("tr[data-attack-detail='rifle.rifle-butt'] [data-next-round]")).toHaveCount(0);
 
-  // The actual sequence, then each loaded definition's figures beside it:
-  // AP and FMJ change nothing here, so no figure columns.
-  await expect(region.locator("[data-loaded-sequence] li")).toHaveText(["AP ×1", "FMJ ×3"]);
-  await expect(region.locator("[data-loaded-sequence] li[data-next]")).toHaveText("AP ×1");
+  // Two definitions loaded: each has a row, though AP and FMJ change
+  // nothing here, so there are no figure columns.
   const composition = region.locator("[data-composition='rifle-shoot']");
   await expect(composition.locator("thead th")).toHaveText(["Loaded Ammunition: rangedAttack", "Count"]);
   await expect(composition.locator("tbody tr")).toHaveCount(2);
@@ -118,6 +116,11 @@ test("an expanded Weapon is one detail region: figures, Attacks, the loaded sequ
   await expect(magazines).toHaveCount(4);
   await expect(magazines.nth(0)).toHaveAttribute("data-installed", "");
   await expect(magazines.nth(0).getByRole("button")).toHaveText("Eject");
+  // The installed Magazine shows the actual sequence, once, in its own row.
+  await expect(region.locator("[data-loaded-sequence]")).toHaveCount(1);
+  await expect(magazines.nth(0).locator("[data-loaded-sequence] li")).toHaveText(["AP ×1", "FMJ ×3"]);
+  await expect(magazines.nth(0).locator("[data-loaded-sequence] li[data-next]")).toHaveText("AP ×1");
+  await expect(magazines.nth(1).locator("td").nth(2)).toHaveText("Empty");
   await expect(magazines.nth(1).getByRole("button")).toHaveText("Swap In");
   await expect(magazines.nth(1).getByRole("button")).toHaveAttribute("data-magazine-id", "magB");
   await expect(magazines.nth(1).getByRole("button")).toHaveAttribute("data-weapon-id", "rifle");
@@ -127,7 +130,10 @@ test("an expanded Weapon is one detail region: figures, Attacks, the loaded sequ
   await expect(magazines.nth(2)).toContainText("Stored in Pack");
   await expect(magazines.nth(3)).toContainText("In carbine");
   await expect(magazines.nth(3).getByRole("button")).toBeDisabled();
-  await expect(region.locator("[data-storage-controls] button")).toHaveText(["Top-Up", "Unload", "Ammunition Workbench"]);
+  // The Workbench is the Weapon row's control, not repeated here.
+  await expect(region.locator("[data-storage-controls] button")).toHaveText(["Top-Up", "Unload"]);
+  await expect(detail.locator("[data-action='openWorkbench']")).toHaveCount(0);
+  await expect(page.locator("[data-weapon='rifle'] [data-action='openWorkbench']")).toHaveCount(1);
   await expect(region.locator("[data-storage-controls] button[data-action='topUpMagazine']")).toHaveAttribute("data-installed-id", "magA");
   await expect(region.locator("[data-loose-ammunition]")).toContainText("FMJ ×40");
 
@@ -135,6 +141,19 @@ test("an expanded Weapon is one detail region: figures, Attacks, the loaded sequ
   await expect(page.locator("[data-unequipped-weapon='carbine'] button")).toBeEnabled();
   await expect(page.locator("[data-unequipped-weapon='pistol'] button")).toBeDisabled();
   await expect(page.locator("[data-unequipped-weapons]")).toContainText("Stored in Pack: take it out in the Inventory to equip it.");
+});
+
+test("a Weapon loaded with one definition shows no comparison, and its contents once", async ({ page }) => {
+  const items = combatActor().map((item) => (item.id === "magA" ? magazine("magA", loaded([[fmj, 4]])) : item));
+  await page.setContent(render(["weapon:rifle"], items));
+  const region = page.locator("[data-weapon-region='rifle']");
+  await expect(region.locator("[data-composition]")).toHaveCount(0);
+  await expect(region.locator("[data-next-round]").first()).toContainText("FMJ [FMJ]");
+  await expect(region.locator("[data-loaded-sequence] li")).toHaveText(["FMJ ×4"]);
+  expect(await blockNames(region)).toEqual(["data-weapon-meta", "dense-table-wrap", "data-weapon-storage"]);
+  // The installed Magazine's contents cell is the sequence alone, not a
+  // summary of the same rounds beside it.
+  await expect(region.locator("[data-magazine='magA'] td").nth(2)).toHaveText("FMJ ×4");
 });
 
 test("a Weapon with nothing installed offers Load, its controls expecting nothing installed", async ({ page }) => {
@@ -219,7 +238,7 @@ async function geometry(page: Page): Promise<Geometry> {
     const content = document.querySelector<HTMLElement>(".primary-tab-content")!;
     const tab = document.querySelector<HTMLElement>("[data-tab='combat']")!;
     // A block crushed by the flex column renders shorter than its content.
-    const crushed = [...tab.children].filter((child) => child.getBoundingClientRect().height + 1 < (child as HTMLElement).scrollHeight).map((child) => child.getAttributeNames().find((n) => n.startsWith("data-")) ?? child.tagName);
+    const crushed = Array.from(tab.children).filter((child) => child.getBoundingClientRect().height + 1 < (child as HTMLElement).scrollHeight).map((child) => child.getAttributeNames().find((n) => n.startsWith("data-")) ?? child.tagName);
     const horizontal = [document.querySelector<HTMLElement>(".pc-sheet-body")!, content, tab].map((el) => el.scrollWidth - el.clientWidth);
     return {
       gap: box("[data-movement]").top - box("[data-combat-statistics]").bottom,

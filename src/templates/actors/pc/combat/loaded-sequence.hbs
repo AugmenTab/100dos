@@ -1,0 +1,6 @@
+{{!-- What a Weapon's storage actually holds, in firing order, the first
+     run the next round; bounded, with the rest counted. --}}
+<ol class="dos100-sequence" data-loaded-sequence aria-label="{{localize "DOS100.combat.ammunition.sequence"}}">
+  {{#each storage.sequence}}<li data-tooltip="{{this.name}}"{{#if this.next}} data-next aria-current="true"{{/if}}>{{this.text}}</li>{{/each}}
+  {{#if storage.sequenceOverflow}}<li class="dos100-hint" data-sequence-overflow>{{localize "DOS100.combat.ammunition.sequenceMore" count=storage.sequenceOverflow}}</li>{{/if}}
+</ol>

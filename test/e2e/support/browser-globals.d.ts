@@ -20,7 +20,8 @@ interface E2EItemDocument {
   readonly sheet: { id: string; rendered: boolean; render(force?: boolean): Promise<unknown>; close(): Promise<unknown> };
   getFlag(scope: string, key: string): unknown;
   toObject(): Record<string, unknown>;
-  update(data: Record<string, unknown>): Promise<unknown>;
+  // `render: false` writes without re-rendering open sheets.
+  update(data: Record<string, unknown>, options?: { render?: boolean }): Promise<unknown>;
   delete(): Promise<unknown>;
   // The directory's Delete: a confirmation, then delete().
   deleteDialog(): Promise<unknown>;
@@ -44,6 +45,7 @@ interface E2EActorDocument {
     rendered: boolean;
     render(force?: boolean): Promise<unknown>;
     _onDrop(event: object): unknown;
+    setPosition(position: { left?: number; top?: number; width?: number; height?: number }): unknown;
   };
   readonly statuses: Set<string>;
   readonly prototypeToken: { flags: Record<string, Record<string, unknown> | undefined> };

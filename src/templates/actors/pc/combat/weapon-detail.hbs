@@ -1,13 +1,15 @@
 {{!-- An expanded Weapon, as one detail region of independent blocks
      (never tables nested in tables): its classification and Faction,
      Breakpoints (adjustable: not a named form field, its own handler writes
-     the Weapon) and reload as one line of figures; its Attacks; what is
-     actually loaded, in firing order, beside each loaded definition's
-     figures; then the Magazines and storage operations. Magazine
+     the Weapon) and reload as one line of figures; its Attacks, each with
+     its loaded definitions compared when there are several; then the
+     Magazines, the installed one showing what it actually holds in firing
+     order, and the storage operations. Each figure appears once: the
+     contents aren't repeated as a summary beside the sequence. Magazine
      operations plan against the live inventory when they run (planSwap,
      planEject), and each control names the Magazine it saw installed
      (data-installed-id), so a stale control is refused, never applied to
-     another Magazine. --}}
+     another Magazine. The Workbench is the Weapon row's control. --}}
 <div class="dense-table-detail-region" data-weapon-region="{{weapon.id}}">
   <div class="dense-table-detail-figures" data-weapon-meta>
     {{#if weapon.classification}}
@@ -30,48 +32,38 @@
     {{> "systems/100dos/templates/actors/pc/combat/attack-table.hbs" rows=weapon.attacks}}
   {{/if}}
 
-  {{#if weapon.storage}}
-    {{!-- The actual stored sequence, the first run the next round. --}}
-    {{#if weapon.storage.sequence.length}}
-      <div class="dense-table-detail-figures" data-loaded>
-        <span class="eyebrow-label">{{localize "DOS100.combat.ammunition.sequence"}}</span>
-        <ol class="dos100-sequence" data-loaded-sequence>
-          {{#each weapon.storage.sequence}}<li data-tooltip="{{this.name}}"{{#if this.next}} data-next aria-current="true"{{/if}}>{{this.text}}</li>{{/each}}
-          {{#if weapon.storage.sequenceOverflow}}<li class="dos100-hint" data-sequence-overflow>{{localize "DOS100.combat.ammunition.sequenceMore" count=weapon.storage.sequenceOverflow}}</li>{{/if}}
-        </ol>
+  {{!-- Several loaded definitions, side by side: every definition has a
+       row; only the figures that differ between them get a column
+       (combat-context.ts). One definition has nothing to compare. --}}
+  {{#each weapon.attacks}}
+    {{#if this.comparison}}
+      <div class="dense-table-wrap">
+        <table class="dense-table" data-composition="{{this.actionId}}" aria-label="{{localize "DOS100.combat.ammunition.compositionFor" name=this.name}}">
+          <thead>
+            <tr>
+              <th scope="col" class="dense-table-flexible">{{localize "DOS100.combat.ammunition.compositionFor" name=this.name}}</th>
+              <th scope="col" class="dense-table-value">{{localize "DOS100.combat.ammunition.count"}}</th>
+              {{#each this.comparison.columns}}<th scope="col" data-column="{{this.key}}">{{localize this.labelKey}}</th>{{/each}}
+            </tr>
+          </thead>
+          <tbody>
+            {{#each this.comparison.rows}}
+              <tr data-variant="{{this.abbreviation}}"{{#if this.next}} data-next{{/if}}>
+                <th scope="row" class="dense-table-flexible">{{this.name}} [{{this.abbreviation}}]</th>
+                <td class="dense-table-value">{{localizeNumber this.count}}</td>
+                {{#each this.cells}}
+                  <td>{{#if this.rows.length}}<span data-tooltip-html="{{contributionTooltipHtml this.title this.text this.rows}}">{{this.text}}</span>{{else}}{{this.text}}{{/if}}</td>
+                {{/each}}
+              </tr>
+            {{/each}}
+          </tbody>
+        </table>
       </div>
     {{/if}}
+  {{/each}}
 
-    {{!-- Each loaded definition beside the others: only the figures that
-         differ between them get a column (combat-context.ts). --}}
-    {{#each weapon.attacks}}
-      {{#if this.comparison}}
-        <div class="dense-table-wrap">
-          <table class="dense-table" data-composition="{{this.actionId}}" aria-label="{{localize "DOS100.combat.ammunition.compositionFor" name=this.name}}">
-            <thead>
-              <tr>
-                <th scope="col" class="dense-table-flexible">{{localize "DOS100.combat.ammunition.compositionFor" name=this.name}}</th>
-                <th scope="col" class="dense-table-value">{{localize "DOS100.combat.ammunition.count"}}</th>
-                {{#each this.comparison.columns}}<th scope="col" data-column="{{this.key}}">{{localize this.labelKey}}</th>{{/each}}
-              </tr>
-            </thead>
-            <tbody>
-              {{#each this.comparison.rows}}
-                <tr data-variant="{{this.abbreviation}}"{{#if this.next}} data-next{{/if}}>
-                  <th scope="row" class="dense-table-flexible">{{this.name}} [{{this.abbreviation}}]</th>
-                  <td class="dense-table-value">{{localizeNumber this.count}}</td>
-                  {{#each this.cells}}
-                    <td>{{#if this.rows.length}}<span data-tooltip-html="{{contributionTooltipHtml this.title this.text this.rows}}">{{this.text}}</span>{{else}}{{this.text}}{{/if}}</td>
-                  {{/each}}
-                </tr>
-              {{/each}}
-            </tbody>
-          </table>
-        </div>
-      {{/if}}
-    {{/each}}
-
-    <section aria-label="{{localize "DOS100.combat.ammunition.magazines"}}" data-weapon-storage="{{weapon.storage.type}}">
+  {{#if weapon.storage}}
+    <section class="dense-table-detail-region" aria-label="{{localize "DOS100.combat.ammunition.magazines"}}" data-weapon-storage="{{weapon.storage.type}}">
       {{#if (eq weapon.storage.type "detachable")}}
         <div class="dense-table-wrap">
           <table class="dense-table" data-magazines>
@@ -94,7 +86,13 @@
                     </div>
                   </td>
                   <td class="dense-table-value">{{localizeNumber this.count}} / {{localizeNumber this.capacity}}</td>
-                  <td>{{this.composition}}</td>
+                  <td>
+                    {{#if (and this.installed ../weapon.storage.sequence.length)}}
+                      {{> "systems/100dos/templates/actors/pc/combat/loaded-sequence.hbs" storage=../weapon.storage}}
+                    {{else}}
+                      {{this.composition}}
+                    {{/if}}
+                  </td>
                   <td>
                     <button type="button" data-action="{{this.action}}" data-weapon-id="{{../weapon.id}}" data-magazine-id="{{this.id}}" data-installed-id="{{../weapon.storage.magazineId}}"
                       {{#unless this.control.enabled}}disabled data-tooltip="{{localize this.control.reasonKey detail=this.control.reasonDetail}}"{{/unless}}>{{localize this.labelKey}}</button>
@@ -107,16 +105,22 @@
           </table>
         </div>
       {{else}}
-        <p class="eyebrow-label">{{localize "DOS100.combat.ammunition.internal"}}</p>
+        <div class="dense-table-detail-figures" data-internal-storage>
+          <span class="eyebrow-label">{{localize "DOS100.combat.ammunition.internal"}}</span>
+          {{#if weapon.storage.sequence.length}}
+            {{> "systems/100dos/templates/actors/pc/combat/loaded-sequence.hbs" storage=weapon.storage}}
+          {{/if}}
+        </div>
       {{/if}}
 
-      <div class="dos100-button-row" data-storage-controls>
-        {{#each weapon.storage.controls}}
-          <button type="button" data-action="{{this.action}}" data-weapon-id="{{../weapon.id}}" data-magazine-id="{{../weapon.storage.magazineId}}" data-installed-id="{{../weapon.storage.magazineId}}"
-            {{#unless this.control.enabled}}disabled data-tooltip="{{localize this.control.reasonKey detail=this.control.reasonDetail}}"{{/unless}}>{{localize this.labelKey}}</button>
-        {{/each}}
-        <button type="button" data-action="openWorkbench" data-item-id="{{weapon.id}}">{{localize "DOS100.workbench.open"}}</button>
-      </div>
+      {{#if weapon.storage.controls.length}}
+        <div class="dos100-button-row" data-storage-controls>
+          {{#each weapon.storage.controls}}
+            <button type="button" data-action="{{this.action}}" data-weapon-id="{{../weapon.id}}" data-magazine-id="{{../weapon.storage.magazineId}}" data-installed-id="{{../weapon.storage.magazineId}}"
+              {{#unless this.control.enabled}}disabled data-tooltip="{{localize this.control.reasonKey detail=this.control.reasonDetail}}"{{/unless}}>{{localize this.labelKey}}</button>
+          {{/each}}
+        </div>
+      {{/if}}
 
       {{#unless (eq weapon.storage.storageType "battery")}}
         <p class="dos100-hint" data-loose-ammunition>
