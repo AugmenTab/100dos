@@ -1975,8 +1975,12 @@ An expanded row holds one `.dense-table-detail-region`: left aligned,
 with each table in its own `.dense-table-wrap`, never a table nested two
 deep. An expanded Weapon states each figure once:
 - the comparison appears only when several definitions are loaded;
-- the installed Magazine's row shows its actual loaded sequence
-  (`loaded-sequence.hbs`) in place of a summary of the same rounds;
+- the installed Magazine's row shows its contents. Its actual firing
+  order (`loaded-sequence.hbs`) follows in a full-width row only when it
+  has several runs; one kind of round reads once.
+- a detail region takes its cell's width and asks for none (`width: 0;
+  min-width: 100%`), so a wide comparison scrolls in its own wrap, never
+  widening the Weapons table past the sheet;
 - the Workbench is the Weapon row's control, not repeated among the
   storage controls.
 

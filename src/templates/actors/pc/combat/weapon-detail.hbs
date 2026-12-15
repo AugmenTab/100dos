@@ -3,9 +3,9 @@
      Breakpoints (adjustable: not a named form field, its own handler writes
      the Weapon) and reload as one line of figures; its Attacks, each with
      its loaded definitions compared when there are several; then the
-     Magazines, the installed one showing what it actually holds in firing
-     order, and the storage operations. Each figure appears once: the
-     contents aren't repeated as a summary beside the sequence. Magazine
+     Magazines, the installed one followed by its actual firing order when
+     that order says more than its contents, and the storage operations.
+     One kind of round loaded reads once, as the contents. Magazine
      operations plan against the live inventory when they run (planSwap,
      planEject), and each control names the Magazine it saw installed
      (data-installed-id), so a stale control is refused, never applied to
@@ -86,18 +86,24 @@
                     </div>
                   </td>
                   <td class="dense-table-value">{{localizeNumber this.count}} / {{localizeNumber this.capacity}}</td>
-                  <td>
-                    {{#if (and this.installed ../weapon.storage.sequence.length)}}
-                      {{> "systems/100dos/templates/actors/pc/combat/loaded-sequence.hbs" storage=../weapon.storage}}
-                    {{else}}
-                      {{this.composition}}
-                    {{/if}}
-                  </td>
+                  <td>{{this.composition}}</td>
                   <td>
                     <button type="button" data-action="{{this.action}}" data-weapon-id="{{../weapon.id}}" data-magazine-id="{{this.id}}" data-installed-id="{{../weapon.storage.magazineId}}"
                       {{#unless this.control.enabled}}disabled data-tooltip="{{localize this.control.reasonKey detail=this.control.reasonDetail}}"{{/unless}}>{{localize this.labelKey}}</button>
                   </td>
                 </tr>
+                {{!-- The installed Magazine's firing order, under it, when the
+                     order says more than its contents (several runs). --}}
+                {{#if (and this.installed (gt ../weapon.storage.sequence.length 1))}}
+                  <tr class="dense-table-detail" data-magazine-sequence="{{this.id}}">
+                    <td colspan="4">
+                      <div class="dense-table-detail-figures">
+                        <span class="eyebrow-label">{{localize "DOS100.combat.ammunition.sequence"}}</span>
+                        {{> "systems/100dos/templates/actors/pc/combat/loaded-sequence.hbs" storage=../weapon.storage}}
+                      </div>
+                    </td>
+                  </tr>
+                {{/if}}
               {{else}}
                 <tr><td colspan="4" class="dense-table-empty-state">{{localize "DOS100.combat.ammunition.noCompatible"}}</td></tr>
               {{/each}}

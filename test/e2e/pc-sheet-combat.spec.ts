@@ -81,7 +81,8 @@ test("Magazines swap, eject and load from an expanded Weapon that stays expanded
   // ── Magazines: Swap In, Eject, Load; the Weapon stays expanded ──────
   await tab.locator(`[data-weapon="${ids.rifle}"] [data-action="toggleCombatExpanded"]`).click();
   const detail = tab.locator(`[data-weapon-detail="${ids.rifle}"]`);
-  await expect(detail.locator("[data-loaded-sequence] li")).toHaveText(["FMJ ×10"]);
+  const contents = () => detail.locator(`[data-magazine="${ids.boxA}"] td`).nth(2);
+  await expect(contents()).toHaveText("FMJ ×10");
   await detail.locator(`[data-magazine="${ids.boxB}"] button`).click();
   await expect.poll(async () => (await weaponState(page, actorId, "Rifle")).magazineId).toBe(ids.boxB);
   await expect(detail.locator(`[data-magazine="${ids.boxB}"] button`)).toHaveText("Eject");
@@ -91,7 +92,7 @@ test("Magazines swap, eject and load from an expanded Weapon that stays expanded
   await expect(detail.locator(`[data-magazine="${ids.boxA}"] button`)).toHaveText("Load");
   await detail.locator(`[data-magazine="${ids.boxA}"] button`).click();
   await expect.poll(async () => (await weaponState(page, actorId, "Rifle")).magazineId).toBe(ids.boxA);
-  await expect(detail.locator("[data-loaded-sequence] li")).toHaveText(["FMJ ×10"]);
+  await expect(contents()).toHaveText("FMJ ×10");
 
   // ── A stale control: Box B goes in elsewhere (no re-render here), so
   // the Eject still shown for Box A is refused, not applied to Box B. ──

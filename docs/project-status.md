@@ -278,7 +278,7 @@ complete as a static, read-and-manage page (see docs/architecture.md,
   or Reach, Special Rule pills with each contributing step, the next
   round), a comparison of the loaded definitions' differing figures when
   several are loaded, the compatible Magazines with Eject / Swap In / Load
-  (the installed one showing its actual loaded sequence), and storage
+  (the installed one followed by its firing order when it mixes rounds), and storage
   controls (Top-Up, Unload, Recharge, Drain), as one left-aligned detail
   region; the Workbench opens from the Weapon's row. Unequipped carried
   Weapons are listed compactly with Equip, or why they can't be equipped.
@@ -484,7 +484,7 @@ special rule or opposed test (see §4).
 
 - Vite build, strict TypeScript, ESLint and Prettier.
 - 1059 Vitest unit tests (as of Phase 17).
-- Two Playwright tiers: 181 browser-tier template tests, and 123
+- Two Playwright tiers: 182 browser-tier template tests, and 123
   live-Foundry tests (e2e and player simulations), including a
   second-client race and a Phase 01 world-migration fixture.
 - Three typecheck configs: `typecheck`, `typecheck:e2e` and

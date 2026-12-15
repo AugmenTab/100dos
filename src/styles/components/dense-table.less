@@ -25,13 +25,18 @@
    read left to right whatever the table's own cell alignment. Outside the
    .dense-table block on purpose: a table inside a region is its own
    .dense-table in its own .dense-table-wrap, sized and scrolled on its own,
-   never a cell layout inherited from the row it expands. */
+   never a cell layout inherited from the row it expands.
+   It takes the width its cell is given and asks for none (width 0, at
+   least the full width): a wide table inside scrolls in its own wrap,
+   rather than widening the cell, and with it the outer table, past the
+   sheet, where the outer row's controls would scroll out of sight. */
 .dense-table-detail-region {
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 0.5rem;
-  min-width: 0;
+  width: 0;
+  min-width: 100%;
   text-align: left;
 }
 

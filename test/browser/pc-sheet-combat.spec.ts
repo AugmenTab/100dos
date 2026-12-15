@@ -6,10 +6,10 @@
 // Clicks, writes and dialogs need Foundry and are e2e.
 import { type Locator, type Page, expect, test } from "@playwright/test";
 import { combatActor, combatFixture, fmj, magazine, weapon } from "../../src/module/sheets/actors/combat-test-fixtures.js";
-import { loaded } from "../../src/module/inventory/test-fixtures.js";
+import { ammo, loaded } from "../../src/module/inventory/test-fixtures.js";
 import { buildDashboardContext } from "./support/dashboard-context.js";
 import { formatLang, renderPage } from "./support/render.js";
-import { inPcShell } from "./support/sheet-shell.js";
+import { inPcShell, reachable } from "./support/sheet-shell.js";
 
 const PARTIALS = ["actors/pc/shared/movement.hbs", "actors/pc/combat/attack-table.hbs", "actors/pc/combat/weapon-detail.hbs", "actors/pc/combat/loaded-sequence.hbs"];
 const text = { format: formatLang, number: (value: number) => String(value) };
@@ -112,14 +112,19 @@ test("an expanded Weapon is one detail region: figures, Attacks, the mixed defin
   await expect(composition.locator("tr[data-next]")).toContainText("AP");
   await expect(region.locator("[data-composition='rifle-butt']")).toHaveCount(0);
 
-  const magazines = region.locator("[data-magazines] tbody tr");
+  const magazines = region.locator("[data-magazines] tbody tr[data-magazine]");
   await expect(magazines).toHaveCount(4);
   await expect(magazines.nth(0)).toHaveAttribute("data-installed", "");
   await expect(magazines.nth(0).getByRole("button")).toHaveText("Eject");
-  // The installed Magazine shows the actual sequence, once, in its own row.
+  // The installed Magazine's contents, then its actual firing order in a
+  // full-width row under it, laid out on one line rather than per cell.
+  await expect(magazines.nth(0).locator("td").nth(2)).toHaveText("AP ×1, FMJ ×3");
+  const sequence = region.locator("[data-magazine-sequence='magA']");
   await expect(region.locator("[data-loaded-sequence]")).toHaveCount(1);
-  await expect(magazines.nth(0).locator("[data-loaded-sequence] li")).toHaveText(["AP ×1", "FMJ ×3"]);
-  await expect(magazines.nth(0).locator("[data-loaded-sequence] li[data-next]")).toHaveText("AP ×1");
+  await expect(sequence.locator("[data-loaded-sequence] li")).toHaveText(["AP ×1", "FMJ ×3"]);
+  await expect(sequence.locator("[data-loaded-sequence] li[data-next]")).toHaveText("AP ×1");
+  const runs = await sequence.locator("[data-loaded-sequence] li").evaluateAll((items) => items.map((li) => Math.round(li.getBoundingClientRect().top)));
+  expect(new Set(runs).size).toBe(1);
   await expect(magazines.nth(1).locator("td").nth(2)).toHaveText("Empty");
   await expect(magazines.nth(1).getByRole("button")).toHaveText("Swap In");
   await expect(magazines.nth(1).getByRole("button")).toHaveAttribute("data-magazine-id", "magB");
@@ -149,11 +154,41 @@ test("a Weapon loaded with one definition shows no comparison, and its contents 
   const region = page.locator("[data-weapon-region='rifle']");
   await expect(region.locator("[data-composition]")).toHaveCount(0);
   await expect(region.locator("[data-next-round]").first()).toContainText("FMJ [FMJ]");
-  await expect(region.locator("[data-loaded-sequence] li")).toHaveText(["FMJ ×4"]);
   expect(await blockNames(region)).toEqual(["data-weapon-meta", "dense-table-wrap", "data-weapon-storage"]);
-  // The installed Magazine's contents cell is the sequence alone, not a
-  // summary of the same rounds beside it.
+  // One run: the contents say it all, once; no sequence repeats them.
   await expect(region.locator("[data-magazine='magA'] td").nth(2)).toHaveText("FMJ ×4");
+  await expect(region.locator("[data-loaded-sequence], [data-magazine-sequence]")).toHaveCount(0);
+  await expect(region).not.toContainText("Loaded Sequence");
+});
+
+test("a wide comparison scrolls in its own wrap at a narrow sheet, never pushing the Weapon's controls out of sight", async ({ page }) => {
+  // Two rounds differing in every compared figure: nine columns.
+  const shredder = ammo("shred", "Shredder", 0, { abbreviation: "SH", caliber: "7.62" });
+  Object.assign(shredder.system, {
+    attackOverrides: { toHit: { type: "add", value: "-5" }, dice: { count: { type: "add", value: "1" } }, pierce: { type: "add", value: "4" }, damageTypes: ["slashing"], specialDamage: { type: "add", value: "2" }, range: { max: { type: "add", value: "50" } }, specialRules: { blast: { mode: "override", formula: "2" } } },
+    materials: ["Silver"],
+    attackProperties: ["Serrated"],
+  });
+  const items = combatActor().map((item) => (item.id === "magA" ? magazine("magA", loaded([[shredder, 2], [fmj, 2]])) : item));
+  const size = { width: 560, height: 420 };
+  await page.setViewportSize({ width: size.width + 40, height: size.height + 40 });
+  await page.setContent(render(["weapon:rifle"], items, size));
+  const composition = page.locator("[data-composition='rifle-shoot']");
+  await expect(composition.locator("thead th[data-column]")).toHaveCount(9);
+  // The comparison may scroll sideways in its own wrap; the Weapons table
+  // around it doesn't.
+  const overflow = (selector: string) => page.locator(selector).first().evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(await overflow("[data-combat-weapons] > .dense-table-wrap")).toBeLessThanOrEqual(1);
+  expect(await overflow("[data-weapon-region='rifle'] > .dense-table-wrap:has([data-composition])")).toBeGreaterThan(0);
+  // The Weapon row's controls and the installed Magazine's Eject stay
+  // within the sheet, where a click lands on them.
+  for (const control of ["[data-weapon='rifle'] [data-action='unequipWeapon']", "[data-magazine='magA'] button"]) {
+    await page.locator(control).scrollIntoViewIfNeeded();
+    const box = (await page.locator(control).boundingBox())!;
+    const content = (await page.locator(".primary-tab-content").boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(content.x + content.width + 1);
+    expect(await reachable(page, control)).toBe(true);
+  }
 });
 
 test("a Weapon with nothing installed offers Load, its controls expecting nothing installed", async ({ page }) => {
