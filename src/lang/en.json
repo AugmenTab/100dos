@@ -2406,6 +2406,11 @@
         "duplicate": "This character already has {name} Faction Training."
       }
     },
+    "specialRule": {
+      "withValue": "{name} ({value})",
+      "enabled": "+ {name}",
+      "removed": "− {name}"
+    },
     "combat": {
       "statistics": "Combat Statistics",
       "reach": "Reach",

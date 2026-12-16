@@ -9,7 +9,9 @@ import { combatActor, combatFixture, fmj, magazine, weapon } from "../../src/mod
 import { ammo, loaded } from "../../src/module/inventory/test-fixtures.js";
 import { buildDashboardContext } from "./support/dashboard-context.js";
 import { formatLang, renderPage } from "./support/render.js";
-import { inPcShell, reachable } from "./support/sheet-shell.js";
+import { expectCentredPills, inPcShell, reachable } from "./support/sheet-shell.js";
+import { type WeaponTrainings, acquiredWeaponTrainings } from "../../src/module/weapon-training.js";
+import { type FactionTrainings, sortedFactionTrainings } from "../../src/module/faction-training.js";
 
 const PARTIALS = ["actors/pc/shared/movement.hbs", "actors/pc/combat/attack-table.hbs", "actors/pc/combat/weapon-detail.hbs", "actors/pc/combat/loaded-sequence.hbs"];
 const text = { format: formatLang, number: (value: number) => String(value) };
@@ -17,8 +19,13 @@ const text = { format: formatLang, number: (value: number) => String(value) };
 // The fixture with the carbine equipped too: two Weapons to expand.
 const twoWeapons = () => combatActor().map((item) => (item.id === "carbine" ? weapon("carbine", { equipped: true, magazineId: "magC" }) : item));
 
-function render(expanded: string[] = [], items = combatActor(), shell?: { width: number; height: number }) {
-  const { context: combat } = combatFixture(text, expanded, items);
+type Trainings = { weapon: WeaponTrainings; faction: FactionTrainings };
+
+function render(expanded: string[] = [], items = combatActor(), shell?: { width: number; height: number }, trainings?: Trainings) {
+  const { context: fixture } = combatFixture(text, expanded, items);
+  const combat = trainings
+    ? { ...fixture, weaponTrainings: acquiredWeaponTrainings(trainings.weapon), factionTrainings: sortedFactionTrainings(trainings.faction) }
+    : fixture;
   const base = buildDashboardContext({
     movementModeOptions: [
       { value: "land", label: "Land" },
@@ -236,6 +243,31 @@ test("Natural and Other Attacks name their source; Damage Resistance expands int
   await expect(page.getByRole("button", { name: "Refund Melee" })).toHaveAttribute("data-training-id", "melee");
   await expect(page.locator("[data-combat-faction-training] li")).toHaveText(["UNSC"]);
 });
+
+for (const size of [{ width: 800, height: 700 }, { width: 400, height: 700 }]) {
+  test(`at ${size.width} wide, short and long Training pills wrap, each a line tall with its label and Refund control centred`, async ({ page }) => {
+    const trainings: Trainings = {
+      weapon: { basic: { xpCost: 0 }, infantry: { xpCost: 150 }, longRange: { xpCost: 150 }, ordnance: { xpCost: 150 }, melee: { xpCost: 150 } },
+      faction: {
+        unsc: { name: "UNSC", xpCost: 50 },
+        oni: { name: "Office of Naval Intelligence Section Three Special Projects Division", xpCost: 50 },
+        cov: { name: "Covenant", xpCost: 50 },
+      },
+    };
+    await page.setContent(render([], combatActor(), size, trainings));
+    for (const key of ["weapon", "faction"]) {
+      const tops = await expectCentredPills(page.locator(`[data-combat-${key}-training] ul`));
+      // The long Faction name takes a row of its own at the narrow width:
+      // the list wraps rather than overflowing.
+      if (size.width === 400 && key === "faction") expect(new Set(tops).size).toBeGreaterThan(1);
+    }
+    await expect(page.locator("[data-combat-weapon-training] li")).toHaveText(["Basic", "Infantry", "Long Range", "Ordnance", "Melee"]);
+    const oni = page.getByRole("button", { name: "Refund Office of Naval Intelligence Section Three Special Projects Division" });
+    await expect(oni).toHaveAttribute("data-training-key", "oni");
+    await expect(page.locator("[data-faction-training='oni']")).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Refund Long Range" })).toHaveAttribute("data-training-id", "longRange");
+  });
+}
 
 test("Armor Fitting lists each region with Automatic or an explicit location, and says why a region is unmatched, ambiguous or overlapping", async ({ page }) => {
   const options = [{ value: "", label: "Automatic" }, { value: "head", label: "Head" }, { value: "torso", label: "Torso" }];

@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import { type Locator, type Page, expect } from "@playwright/test";
 
 // pc.hbs's own structure around a page renderPage drew (with
 // wrapperClass "pc-sheet-body"), at a window's content size, so the
@@ -54,6 +54,51 @@ export async function stackGeometry(page: Page, tab: string): Promise<StackGeome
       horizontal,
     };
   });
+}
+
+// Removable pills (shared/removable-pill.hbs) in one list: each pill's
+// label and Remove control centred on the pill, the control inside it and
+// no taller than the label's line, so a one-line pill is a line tall (plus
+// its border) like a pill without a control; a long label wraps inside its
+// pill, the control still centred. The list wraps without overflowing.
+// Returns the pills' row tops, for a caller to check the wrapping.
+export async function expectCentredPills(list: Locator): Promise<number[]> {
+  const pills = await list.evaluate((ul) => Array.from(ul.children).map((li) => {
+    const mid = (r: DOMRect) => r.top + r.height / 2;
+    const box = li.getBoundingClientRect();
+    const label = li.querySelector(":scope > span")!;
+    const control = li.querySelector(":scope > button")!.getBoundingClientRect();
+    const text = label.getBoundingClientRect();
+    // The label's line: its computed line-height, or, where that is
+    // "normal" (no Foundry base styles), its text's own line box.
+    const range = document.createRange();
+    range.selectNodeContents(label);
+    const computed = parseFloat(getComputedStyle(label).lineHeight);
+    const line = Number.isNaN(computed) ? range.getClientRects()[0]!.height : computed;
+    const border = parseFloat(getComputedStyle(li).borderTopWidth) + parseFloat(getComputedStyle(li).borderBottomWidth);
+    return {
+      label: label.textContent!.trim(),
+      lines: Math.round(text.height / line),
+      height: box.height - border,
+      line,
+      labelOffset: mid(text) - mid(box),
+      controlOffset: mid(control) - mid(box),
+      controlHeight: control.height,
+      inside: control.left >= box.left && control.right <= box.right && control.top >= box.top && control.bottom <= box.bottom,
+      top: Math.round(box.top),
+      overflow: ul.scrollWidth - ul.clientWidth,
+    };
+  }));
+  expect(pills.length).toBeGreaterThan(0);
+  for (const pill of pills) {
+    expect.soft(Math.abs(pill.labelOffset), `${pill.label}: label centred`).toBeLessThanOrEqual(0.5);
+    expect.soft(Math.abs(pill.controlOffset), `${pill.label}: control centred`).toBeLessThanOrEqual(0.5);
+    expect.soft(pill.inside, `${pill.label}: control inside the pill`).toBe(true);
+    expect.soft(pill.controlHeight, `${pill.label}: control within the label's line`).toBeLessThanOrEqual(pill.line + 0.5);
+    expect.soft(pill.height, `${pill.label}: ${pill.lines} line(s) tall`).toBeCloseTo(pill.lines * pill.line, 0);
+    expect.soft(pill.overflow, "the list doesn't overflow").toBeLessThanOrEqual(0);
+  }
+  return pills.map((pill) => pill.top);
 }
 
 // Whether a control is on screen and uncovered, where a click would land.

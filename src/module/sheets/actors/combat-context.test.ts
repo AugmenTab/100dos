@@ -80,8 +80,26 @@ describe("Weapons", () => {
     expect(columns.map((c) => c.key)).toEqual(["damageTypes", "specialDamage", "materials", "properties"]);
     expect(rows.map((row) => row.cells.map((cell) => cell.text))).toEqual([
       ["Slashing", "+3", "Silver", "—"],
-      ["Piercing", "—", "—", "Silver"],
+      ["Piercing", "0", "—", "Silver"],
     ]);
+  });
+
+  it("keeps a valid zero Special Damage apart from one that can't be resolved", () => {
+    const broken = ammo("broken", "Broken", 0, { abbreviation: "X", caliber: "7.62" });
+    Object.assign(broken.system, { attackOverrides: { specialDamage: { type: "add", value: "@nothing.here" } } });
+    const items = actor().map((item) => (item.id === "magA" ? magazine("magA", loaded([[broken, 1], [fmj, 2]])) : item));
+    const { columns, rows } = context([], items).weapons[0]!.attacks[0]!.comparison!;
+    expect(columns.map((c) => c.key)).toEqual(["specialDamage"]);
+    expect(rows.map((row) => [row.abbreviation, row.cells[0]!.text, row.cells[0]!.unavailable])).toEqual([["X", "—", true], ["FMJ", "0", false]]);
+  });
+
+  it("reads Special Rules in the comparison as everywhere: Name (value)", () => {
+    const incendiary = ammo("inc", "Incendiary", 0, { abbreviation: "I", caliber: "7.62" });
+    Object.assign(incendiary.system, { attackOverrides: { specialRules: { flame: { mode: "override", formula: "3" }, kill: { mode: "override", formula: "0" } } } });
+    const items = actor().map((item) => (item.id === "magA" ? magazine("magA", loaded([[incendiary, 1], [fmj, 2]])) : item));
+    const { columns, rows } = context([], items).weapons[0]!.attacks[0]!.comparison!;
+    const rules = columns.findIndex((c) => c.key === "specialRules");
+    expect(rows.map((row) => row.cells[rules]!.text)).toEqual(["Flame (3), Headshot, Kill (0)", "Headshot"]);
   });
 
   it("shows no comparison for a single loaded definition", () => {
@@ -105,9 +123,13 @@ describe("Weapons", () => {
 describe("Special Rule pills", () => {
   it("show the effective value, each contributing step, and an unresolved rule as such", () => {
     const flame = specialRulePill({ id: "flame", nameKey: "DOS100.action.specialRules.flame", hasValue: true, value: 3, unresolved: false, problems: [], steps: [{ source: "Attack", operation: "set", operand: 2 }, { source: "Incendiary", operation: "add", operand: 1 }] }, text);
-    expect(flame).toMatchObject({ text: "Flame 3", rows: [{ label: "Attack", value: "2" }, { label: "Incendiary", value: "+1" }, { label: "Total", value: "3" }] });
+    expect(flame).toMatchObject({ text: "Flame (3)", rows: [{ label: "Attack", value: "2" }, { label: "Incendiary", value: "+1" }, { label: "Total", value: "3" }] });
+    // Zero is a value like any other.
+    expect(specialRulePill({ id: "kill", nameKey: "DOS100.action.specialRules.kill", hasValue: true, value: 0, unresolved: false, problems: [], steps: [{ source: "Attack", operation: "set", operand: 0 }] }, text).text).toBe("Kill (0)");
+    // A rule without a value is its name.
+    expect(specialRulePill({ id: "headshot", nameKey: "DOS100.action.specialRules.headshot", hasValue: false, value: null, unresolved: false, problems: [], steps: [{ source: "Attack", operation: "enable", operand: null }] }, text).text).toBe("Headshot");
     const blast = specialRulePill({ id: "blast", nameKey: "DOS100.action.specialRules.blast", hasValue: true, value: null, unresolved: true, steps: [{ source: "Attack", operation: "set", operand: 4 }, { source: "AP", operation: "scale", operand: null }], problems: [{ source: "AP", formula: "@agi.mod", error: { kind: "unavailableReference", reference: "@agi.mod" } }] }, text);
-    expect(blast.text).toBe("Blast ?");
+    expect(blast).toMatchObject({ text: "Blast (?)", unresolved: true });
     expect(blast.rows.at(-1)).toEqual({ label: "AP", value: "Can't be evaluated: @agi.mod" });
     // Enabled without a value: no number, never 0.
     expect(specialRulePill({ id: "stun", nameKey: "DOS100.action.specialRules.stun", hasValue: true, value: null, unresolved: false, problems: [], steps: [{ source: "Attack", operation: "enable", operand: null }] }, text).text).toBe("Stun");

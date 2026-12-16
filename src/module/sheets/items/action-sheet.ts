@@ -1,6 +1,7 @@
 import { type Dos100Item } from "../../documents/item.js";
 import { ACTION_TYPES, ATTACK_ACTION_TYPES, ATTACK_CHARACTERISTIC_DEFAULTS, ACTIVATION_TYPES, COST_HIDDEN_TYPES, DAMAGE_DICE, DAMAGE_TYPE_TAGS, DURATION_TYPES, DURATION_VALUE_TYPES, FIRING_ACTION_TYPES, HELD_TYPES, RANGE_TYPES, RANGE_VALUE_TYPES, SPECIAL_RULES, USAGE_PERIODS, availableRangeTypes, changeFiringType, isFiringTypeId, normalizeFiring, ordinaryOutcomeProbability, type ActionAttack, type ActionDamage, type ActionData, type ActionDurationType, type ActionOutcome, type ActionRangeType, type ActionSpecialRules, type ActionType, type Actions, type ActivationType, type DamageDie, type FiringMode, type FiringModes, type ItemRef, type OpposedTestOption, type SpecialRuleId, type SpecialRuleOverride, type WeaponRange } from "../../items/action.js";
 import { type SkillData } from "../../items/skill.js";
+import { authoredSpecialRuleText } from "../../items/special-rules.js";
 import { CHARACTERISTIC_IDS } from "../../characteristic.js";
 import { buildActionUpdates, buildOpposedTestRows, deleteOpposedTestOption, firingModeRows, inheritedRangeLabel, outcomeRows, rangeFormData, reorderOpposedTestOptions } from "./action-updates.js";
 import { OverrideEditorDialog } from "./override-editor-dialog.js";
@@ -167,19 +168,12 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
 
     const specialRulesMap: ActionSpecialRules = action.specialRules ?? {};
     const specialRulePills = (Object.entries(specialRulesMap) as [SpecialRuleId, SpecialRuleOverride][]).map(([id, override]) => {
-      const entry = SPECIAL_RULES[id];
-      const displayName = game.i18n.localize(entry?.name ?? id);
-      if (override.mode === "disabled") {
-        return { label: `- ${displayName}`, variant: "destructive", tooltip: null as string | null };
-      }
-      const formula = "formula" in override ? override.formula : undefined;
-      if (entry?.hasValue === true && formula !== undefined && formula !== "") {
-        const tooltip = formula.length > 12 ? formula : null;
-        const display = formula.length > 12 ? `${formula.slice(0, 12)}…` : formula;
-        const operator = override.mode === "add" ? "+" : override.mode === "scale" ? "×" : "";
-        return { label: `+ ${displayName} (${operator}${display})`, variant: "neutral", tooltip };
-      }
-      return { label: `+ ${displayName}`, variant: "neutral", tooltip: null as string | null };
+      const displayName = game.i18n.localize(SPECIAL_RULES[id]?.name ?? id);
+      // The shared reading (special-rules.ts), a long formula shortened
+      // with the whole of it in the tooltip.
+      const formula = "formula" in override ? override.formula ?? "" : "";
+      const label = authoredSpecialRuleText((key, data) => game.i18n.format(key, data), displayName, override, (f) => (f.length > 12 ? `${f.slice(0, 12)}…` : f));
+      return { label, variant: override.mode === "disabled" ? "destructive" : "neutral", tooltip: formula.length > 12 ? formula : null };
     });
 
     const canCreateEffect = opposedTestRows.length > 0 && targetFailureEffect === null;
@@ -272,7 +266,7 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
             [field]: next,
           },
         };
-    await this.#item.update(update, { render: false });
+    await this.#write(update);
     await this.render();
   }
 
@@ -440,7 +434,7 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
         );
         dragIndex = null;
         this.#saveScrollTop();
-        void this.#item.update({ [`system.actions.items.${this.#actionId}.opposedTest.options`]: reordered }, { render: false }).then(() => this.render());
+        void this.#write({ [`system.actions.items.${this.#actionId}.opposedTest.options`]: reordered }).then(() => this.render());
       });
     }
 
@@ -488,8 +482,7 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
 
   override async close(options?: Record<string, unknown>): Promise<this> {
     if (this.#updateHookId !== undefined) Hooks.off("updateItem", this.#updateHookId);
-    this.#item.sheet?.render();
-    this.#item.actor?.sheet?.render();
+    this.#refreshDependents();
     return super.close(options);
   }
 
@@ -532,10 +525,7 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       characteristics: [...sys.characteristics],
     };
     this.#saveScrollTop();
-    await this.#item.update(
-      { [`system.actions.items.${this.#actionId}.opposedTest.options`]: [...options, newOption] },
-      { render: false },
-    );
+    await this.#write({ [`system.actions.items.${this.#actionId}.opposedTest.options`]: [...options, newOption] });
     await this.render();
   }
 
@@ -545,10 +535,7 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
     if ((action.opposedTest?.options ?? []).length === 0) return;
     const ref: ItemRef = { uuid: dropped.uuid, name: dropped.name, img: dropped.img };
     this.#saveScrollTop();
-    await this.#item.update(
-      { [`system.actions.items.${this.#actionId}.opposedTest.targetFailureEffect`]: ref },
-      { render: false },
-    );
+    await this.#write({ [`system.actions.items.${this.#actionId}.opposedTest.targetFailureEffect`]: ref });
     await this.render();
   }
 
@@ -556,7 +543,7 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
     const system = this.#item.system as { actions: Actions };
     const notes = system.actions.items[this.#actionId].notes?.effectNotes ?? [];
     this.#saveScrollTop();
-    await this.#item.update({ [`system.actions.items.${this.#actionId}.notes.effectNotes`]: [...notes, ""] }, { render: false });
+    await this.#write({ [`system.actions.items.${this.#actionId}.notes.effectNotes`]: [...notes, ""] });
     await this.render();
   }
 
@@ -565,7 +552,7 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
     const notes = system.actions.items[this.#actionId].notes?.effectNotes ?? [];
     const index = Number(target.dataset.identifier);
     this.#saveScrollTop();
-    await this.#item.update({ [`system.actions.items.${this.#actionId}.notes.effectNotes`]: notes.filter((_: string, i: number) => i !== index) }, { render: false });
+    await this.#write({ [`system.actions.items.${this.#actionId}.notes.effectNotes`]: notes.filter((_: string, i: number) => i !== index) });
     await this.render();
   }
 
@@ -573,7 +560,7 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
     const system = this.#item.system as { actions: Actions };
     const notes = system.actions.items[this.#actionId].notes?.footnotes ?? [];
     this.#saveScrollTop();
-    await this.#item.update({ [`system.actions.items.${this.#actionId}.notes.footnotes`]: [...notes, ""] }, { render: false });
+    await this.#write({ [`system.actions.items.${this.#actionId}.notes.footnotes`]: [...notes, ""] });
     await this.render();
   }
 
@@ -582,7 +569,7 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
     const notes = system.actions.items[this.#actionId].notes?.footnotes ?? [];
     const index = Number(target.dataset.identifier);
     this.#saveScrollTop();
-    await this.#item.update({ [`system.actions.items.${this.#actionId}.notes.footnotes`]: notes.filter((_: string, i: number) => i !== index) }, { render: false });
+    await this.#write({ [`system.actions.items.${this.#actionId}.notes.footnotes`]: notes.filter((_: string, i: number) => i !== index) });
     await this.render();
   }
 
@@ -593,7 +580,7 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       current,
       callback: (path: string) => {
         this.#saveScrollTop();
-        void this.#item.update({ [`system.actions.items.${this.#actionId}.img`]: path }, { render: false }).then(() => this.render());
+        void this.#write({ [`system.actions.items.${this.#actionId}.img`]: path }).then(() => this.render());
       },
     });
     void fp.browse();
@@ -638,7 +625,7 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       index,
     );
     this.#saveScrollTop();
-    await this.#item.update({ [`system.actions.items.${this.#actionId}.opposedTest.options`]: updated }, { render: false });
+    await this.#write({ [`system.actions.items.${this.#actionId}.opposedTest.options`]: updated });
     await this.render();
   }
 
@@ -654,7 +641,7 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
     if (created === undefined) return;
     const ref: ItemRef = { uuid: created.uuid, name: created.name, img: created.img };
     this.#saveScrollTop();
-    await this.#item.update({ [`system.actions.items.${this.#actionId}.opposedTest.targetFailureEffect`]: ref }, { render: false });
+    await this.#write({ [`system.actions.items.${this.#actionId}.opposedTest.targetFailureEffect`]: ref });
     await this.render();
     created.sheet?.render(true);
   }
@@ -670,7 +657,7 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
 
   protected async _onDeleteOpposedTestEffect(_event: PointerEvent, _target: HTMLElement): Promise<void> {
     this.#saveScrollTop();
-    await this.#item.update({ [`system.actions.items.${this.#actionId}.opposedTest.targetFailureEffect`]: null }, { render: false });
+    await this.#write({ [`system.actions.items.${this.#actionId}.opposedTest.targetFailureEffect`]: null });
     await this.render();
   }
 
@@ -680,12 +667,11 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
     formData: { object: Record<string, unknown> },
   ): Promise<void> {
     const typeBefore = this.#action.type;
-    await this.#item.update(
+    await this.#write(
       buildActionUpdates(this.#actionId, formData.object, {
         onWeapon: this.#item.type === "weapon",
         replace: (value) => foundry.data.operators.ForcedReplacement.create(value),
       }),
-      { render: false },
     );
     // Field edits don't re-render (focus stays where the user is typing),
     // but the Action type decides which sections, range options and
@@ -704,7 +690,7 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
 
   async #writeFiringModes(modes: FiringModes): Promise<void> {
     this.#saveScrollTop();
-    await this.#item.update({ [`system.actions.items.${this.#actionId}.attack.firingModes`]: modes }, { render: false });
+    await this.#write({ [`system.actions.items.${this.#actionId}.attack.firingModes`]: modes });
     await this.render();
   }
 
@@ -750,7 +736,7 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       return false;
     }
     this.#saveScrollTop();
-    await this.#item.update({ [`system.actions.items.${this.#actionId}.outcomes`]: outcomes }, { render: false });
+    await this.#write({ [`system.actions.items.${this.#actionId}.outcomes`]: outcomes });
     await this.render();
     return true;
   }
@@ -806,6 +792,22 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
   protected async _onDeleteOutcome(_event: PointerEvent, target: HTMLElement): Promise<void> {
     const id = target.dataset.identifier;
     await this.#writeOutcomes((this.#action.outcomes ?? []).filter((o) => o.id !== id));
+  }
+
+  // Every edit this editor makes is written without Foundry's own render,
+  // so the editor keeps the user's focus and scroll; it re-renders itself
+  // only where its sections change. The views that project the Action (the
+  // owning Item's sheet, and its Actor's sheet: Combat's Attack rows,
+  // pinned quick use) refresh here instead, keeping their own view state.
+  async #write(update: Record<string, unknown>): Promise<void> {
+    await this.#item.update(update, { render: false });
+    this.#refreshDependents();
+  }
+
+  // Without force, render() leaves a closed sheet closed.
+  #refreshDependents(): void {
+    void this.#item.sheet?.render();
+    void this.#item.actor?.sheet?.render();
   }
 
   #saveScrollTop(): void {

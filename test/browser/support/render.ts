@@ -1,6 +1,6 @@
 import Handlebars from "handlebars";
 import "./foundry-stubs.js";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { registerHandlebarsHelpers } from "../../../src/module/handlebars-helpers.js";
 
@@ -158,6 +158,9 @@ export type RenderOptions = {
  * this tier, and the harness must never grow to reimplement one.
  */
 export function renderPage(templateRelativePath: string, context: Record<string, unknown>, options: RenderOptions = {}): string {
+  // Shared components (templates/shared/) are used across sheets, as the
+  // system preloads them for every one: always registered.
+  for (const file of readdirSync(join(templatesDir, "shared"))) registerPartial(`shared/${file}`);
   for (const partial of options.partials ?? []) registerPartial(partial);
   const template = compileTemplate(templateRelativePath);
   const rendered = template(context);

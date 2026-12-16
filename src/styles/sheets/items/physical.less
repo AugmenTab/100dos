@@ -58,6 +58,21 @@
     font-variant-numeric: tabular-nums;
   }
 
+  // A removable pill (removable-pill.hbs): the shared icon button is a
+  // 1.25rem square with a 1rem glyph, taller than the pill's 12px label,
+  // so the control set the pill's height and its glyph outweighed the
+  // label. Here it takes the label's line and font size instead: every
+  // pill is one line tall, with or without a control, and the glyph sits
+  // on the label's centre line.
+  > li > .icon-button {
+    width: 1lh;
+    height: 1lh;
+
+    i {
+      font-size: 1em;
+    }
+  }
+
   > li.dos100-hint {
     border: none;
     padding: 0;

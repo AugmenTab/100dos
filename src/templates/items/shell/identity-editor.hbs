@@ -13,10 +13,9 @@
     {{else}}
       <ul class="dos100-sequence" aria-labelledby="{{sheetId}}-{{editor.field}}-label">
         {{#each editor.values}}
-          <li>
-            {{this}}
-            <button type="button" class="icon-button" data-action="removeIdentity" data-identity-field="{{../editor.field}}" data-identity-value="{{this}}" aria-label="{{localize "DOS100.identity.remove" name=this}}"><i class="fa-solid fa-xmark" inert></i></button>
-          </li>
+          {{> "systems/100dos/templates/shared/removable-pill.hbs" label=this action="removeIdentity"
+            removeLabel=(localize "DOS100.identity.remove" name=this)
+            control="identity-value" controlValue=this field=../editor.field}}
         {{else}}
           <li class="dos100-hint">{{localize "DOS100.identity.none"}}</li>
         {{/each}}

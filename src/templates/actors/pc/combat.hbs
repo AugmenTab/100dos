@@ -304,11 +304,9 @@
       {{#if combat.weaponTrainings.length}}
         <ul class="dos100-sequence">
           {{#each combat.weaponTrainings}}
-            <li data-weapon-training="{{this.id}}">
-              {{localize this.labelKey}}
-              <button type="button" class="icon-button" data-action="refundWeaponTraining" data-training-id="{{this.id}}"
-                aria-label="{{localize "DOS100.weaponTraining.remove" name=(localize this.labelKey)}}"><i class="fa-solid fa-xmark" inert></i></button>
-            </li>
+            {{> "systems/100dos/templates/shared/removable-pill.hbs" label=(localize this.labelKey) action="refundWeaponTraining"
+              removeLabel=(localize "DOS100.weaponTraining.remove" name=(localize this.labelKey))
+              pill="weapon-training" pillValue=this.id control="training-id" controlValue=this.id}}
           {{/each}}
         </ul>
       {{else}}
@@ -326,11 +324,9 @@
       {{#if combat.factionTrainings.length}}
         <ul class="dos100-sequence">
           {{#each combat.factionTrainings}}
-            <li data-faction-training="{{this.key}}">
-              {{this.name}}
-              <button type="button" class="icon-button" data-action="refundFactionTraining" data-training-key="{{this.key}}"
-                aria-label="{{localize "DOS100.factionTraining.remove" name=this.name}}"><i class="fa-solid fa-xmark" inert></i></button>
-            </li>
+            {{> "systems/100dos/templates/shared/removable-pill.hbs" label=this.name action="refundFactionTraining"
+              removeLabel=(localize "DOS100.factionTraining.remove" name=this.name)
+              pill="faction-training" pillValue=this.key control="training-key" controlValue=this.key}}
           {{/each}}
         </ul>
       {{else}}

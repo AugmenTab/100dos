@@ -1,0 +1,13 @@
+{{!-- One removable pill in a .dos100-sequence (Languages, Weapon and
+     Faction Training, an Item's identities): its label and a Remove control
+     sized to the label's line (physical.less), so it reads as one line,
+     centred, as tall as a pill without a control. Parameters: label;
+     action (the control's data-action); removeLabel (its accessible name);
+     pill / pillValue, the pill's own data attribute (without "data-",
+     optional); control / controlValue, the control's; field, an identity
+     editor's data-identity-field (optional). --}}
+<li{{#if pill}} data-{{pill}}="{{pillValue}}"{{/if}}>
+  <span>{{label}}</span>
+  <button type="button" class="icon-button" data-action="{{action}}" data-{{control}}="{{controlValue}}"{{#if field}} data-identity-field="{{field}}"{{/if}}
+    aria-label="{{removeLabel}}"><i class="fa-solid fa-xmark" inert></i></button>
+</li>

@@ -8,6 +8,7 @@ import { BREAKPOINT_CONDITIONS, type Breakpoints, breakpointCondition } from "..
 import { calibersMatch } from "../../items/caliber.js";
 import { effectiveCarried, immediateContainer } from "../../items/containment.js";
 import { DAMAGE_DICE, DAMAGE_TYPES } from "../../items/damage.js";
+import { specialRuleText } from "../../items/special-rules.js";
 import { factionDisplay, hasFaction } from "../../items/availability.js";
 import { type AmmunitionStorage, isDiscreteStorage, sequenceTotals, storedCount, describeSequence } from "../../items/storage.js";
 import { type WeaponAmmunition, installedMagazineId, magazineIncompatibility, weaponHolding } from "../../items/weapon-ammunition.js";
@@ -236,8 +237,8 @@ export function specialRulePill(rule: EffectiveSpecialRule, text: CombatText): S
   });
   for (const problem of rule.problems) rows.push({ label: problem.source, value: text.format("DOS100.combat.unresolved", { formula: problem.formula }) });
   if (rule.hasValue && rule.value !== null) rows.push({ label: text.format("DOS100.combat.total"), value: text.number(rule.value) });
-  const value = rule.unresolved ? " ?" : rule.hasValue && rule.value !== null ? ` ${text.number(rule.value)}` : "";
-  return { id: rule.id, text: `${name}${value}`, unresolved: rule.unresolved, rows };
+  const value = rule.unresolved ? "?" : rule.hasValue && rule.value !== null ? text.number(rule.value) : null;
+  return { id: rule.id, text: specialRuleText(text.format, name, value), unresolved: rule.unresolved, rows };
 }
 
 function supplyText(attack: ProjectedAttack, text: CombatText): { text: string; ready: boolean } | null {
@@ -268,10 +269,11 @@ function damageTypesText(damage: ProjectedDamage | null, text: CombatText): stri
   return damage?.types.map((type) => text.format(DAMAGE_TYPES[type])).join(", ") ?? "";
 }
 
-// Special Damage as a figure: "—" when unresolved, nothing when zero.
+// Special Damage as a figure: a real 0 reads as 0, and "—" is kept for
+// unavailable, so a valid zero and an unresolved formula stay apart.
 function specialDamageFigure(damage: ProjectedDamage | null, text: CombatText): Figure {
   if (!damage) return plain("—");
-  return figure(damage.specialDamage, text.format("DOS100.action.damage.specialDamageBonus"), text, (value) => (value === 0 ? "—" : signed(text, value)));
+  return figure(damage.specialDamage, text.format("DOS100.action.damage.specialDamageBonus"), text, (value) => (value === 0 ? text.number(0) : signed(text, value)));
 }
 
 const COMPARISON_COLUMNS: { key: ComparisonColumn; labelKey: string }[] = [

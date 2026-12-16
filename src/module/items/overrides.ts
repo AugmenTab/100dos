@@ -1,5 +1,5 @@
 import { DAMAGE_DICE, DAMAGE_TYPE_TAGS, type DamageDie, type DamageType, isDamageDie, isDamageType } from "./damage.js";
-import { type ActionSpecialRules, SPECIAL_RULES, type SpecialRuleId, type SpecialRuleOverride, specialRulesErrors } from "./special-rules.js";
+import { type ActionSpecialRules, SPECIAL_RULES, type SpecialRuleId, type SpecialRuleOverride, authoredSpecialRuleText, specialRulesErrors } from "./special-rules.js";
 
 // Typed Overrides: contributions to a property that some other source
 // (Ammunition, a Magazine, a probabilistic Action outcome, later an Item
@@ -222,18 +222,9 @@ function numericSummary(label: string, override: NumericOverride): string {
   }
 }
 
-function specialRuleSummary(name: string, override: SpecialRuleOverride): string {
-  switch (override.mode) {
-    case "disabled":
-      return `− ${name}`;
-    case "override":
-      return override.formula ? `${name} (=${override.formula})` : `+ ${name}`;
-    case "add":
-      return `${name} (+${override.formula})`;
-    case "scale":
-      return `${name} (×${override.formula})`;
-  }
-}
+// A localized pattern's {tokens} filled, for callers that pass only a
+// localize function.
+const fill = (pattern: string, data: Record<string, string>): string => pattern.replace(/\{(\w+)\}/g, (token, key: string) => data[key] ?? token);
 
 // One short, readable line per override, in editor order, for pills and
 // summaries. Labels are localized through the given function.
@@ -249,7 +240,7 @@ export function summarizeOverrides(overrides: AttackOverrides | null | undefined
     lines.push(`${localize("DOS100.overrides.target.damageTypes")} = ${overrides.damageTypes.map((t) => DAMAGE_TYPE_TAGS[t]).join(" ")}`);
   }
   for (const [id, override] of Object.entries(overrides.specialRules ?? {}) as [SpecialRuleId, SpecialRuleOverride][]) {
-    lines.push(specialRuleSummary(localize(SPECIAL_RULES[id]?.name ?? id), override));
+    lines.push(authoredSpecialRuleText((key, data) => fill(localize(key), data), localize(SPECIAL_RULES[id]?.name ?? id), override));
   }
   return lines;
 }

@@ -1915,8 +1915,26 @@ unit tests and the browser tier share one fixture
   get a column: Test, Damage, Pierce, Damage Type, Special Damage, Range,
   Special Rules, Materials, Attack Properties. Materials and Attack
   Properties stay separate columns, so a Material and a Property of one
-  name never read as the same. Firing modes show their rate and their
-  charge.
+  name never read as the same. A valid zero Special Damage reads 0; "—"
+  is kept for unavailable, so the two stay distinct. Firing modes show
+  their rate and their charge.
+- **Special Rules read one way everywhere** (`specialRuleText` and
+  `authoredSpecialRuleText` in `special-rules.ts`, localized as
+  `DOS100.specialRule.*`). This covers Combat, the comparison, the Action
+  editor, and the Ammunition, Magazine and outcome summaries.
+  - A resolved value is `Name (X)`, zero included: `Kill (0)`.
+  - An unresolved value is `Name (?)`, with its tooltip.
+  - A rule without a value is its name alone.
+  - An authored override keeps its operation in the parentheses:
+    `(=X)`, `(+X)` (a negative addend keeps its own sign) or `(×X)`.
+    Enabling reads `+ Name` and removing reads `− Name`, so a modifier
+    never reads as a resolved value.
+- **The Action editor refreshes the views it changes.** It writes every
+  edit with `render: false` (`#write`), so the editor keeps the user's
+  focus and scroll. Without a refresh, an open Combat tab kept showing the
+  old Attack name after a rename. `#write` now re-renders the owning
+  Item's sheet and its Actor's sheet (never the editor). Those keep their
+  own view state: expansion, scroll and tabs.
 - **Expansion state** is a Set on the sheet instance, keyed `weapon:<id>`,
   `unequipped` or `dr:<location>`, so re-renders keep it.
 - **The Movement section** is a shared partial (`shared/movement.hbs`).
@@ -1971,6 +1989,15 @@ of crushing earlier ones. Every Combat table names its group in its own
 header (the shared `attack-table.hbs` takes a `label`). Only the Training
 pill sections have headings.
 
+**Removable pills** (Languages, Weapon and Faction Training, an Item's
+identities) are one shared partial, `shared/removable-pill.hbs`. It holds
+the label in its own element and a Remove control. In `.dos100-sequence`
+(`physical.less`) that control takes the label's line and font size
+rather than the shared icon button's 1.25rem square. So every pill is one
+line tall, with or without a control, with label and glyph on its centre
+line. A label too long for the line wraps inside its pill. Partials under
+`templates/shared/` are registered for every browser-tier render.
+
 An expanded row holds one `.dense-table-detail-region`: left aligned,
 with each table in its own `.dense-table-wrap`, never a table nested two
 deep. An expanded Weapon states each figure once:
@@ -1985,7 +2012,8 @@ deep. An expanded Weapon states each figure once:
   storage controls.
 
 The browser tier tests these pages inside the sheet's own shell
-(`test/browser/support/sheet-shell.ts`), at short window sizes.
+(`test/browser/support/sheet-shell.ts`), at short window sizes, and the
+pills' geometry with `expectCentredPills`.
 
 **Energy Shields on Combat** reuse the coordinated writes (see "Energy
 Shields"). Each Integrity or Delay field is one `manageEnergyShields`

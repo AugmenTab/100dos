@@ -162,16 +162,9 @@
     {{#if basics.languages.length}}
       <ul class="dos100-sequence">
         {{#each basics.languages}}
-          <li data-language-key="{{this.key}}">
-            {{this.name}}
-            <button
-              type="button"
-              class="icon-button"
-              data-action="removeLanguage"
-              data-language-key="{{this.key}}"
-              aria-label="{{localize "DOS100.languages.remove" name=this.name}}"
-            ><i class="fa-solid fa-xmark" inert></i></button>
-          </li>
+          {{> "systems/100dos/templates/shared/removable-pill.hbs" label=this.name action="removeLanguage"
+            removeLabel=(localize "DOS100.languages.remove" name=this.name)
+            pill="language-key" pillValue=this.key control="language-key" controlValue=this.key}}
         {{/each}}
       </ul>
     {{else}}

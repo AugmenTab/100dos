@@ -1,6 +1,7 @@
 import { type Locator, type Page } from "@playwright/test";
 import { expect, test } from "./support/diagnostics.js";
 import { resetFixtures } from "./support/fixtures.js";
+import { openItemSheet } from "./support/item-sheet.js";
 import { openPcSheet } from "./support/pc-sheet.js";
 
 // The Combat tab in a live world: Magazine operations and equipping write
@@ -15,6 +16,13 @@ const SWIM = { half: { formula: "" }, full: { formula: "" }, charge: { formula: 
 const BODY = {
   head: { type: "head", label: "Head", placement: "none", order: 0 },
   torso: { type: "torso", label: "Torso", placement: "none", order: 0 },
+};
+
+// The fields every Action created through the sheet has (as in
+// item-sheet-action.spec.ts).
+const ACTION_STUB = {
+  activation: { type: "full", cost: null },
+  uses: { per: "unlimited", value: 0, max: 0, formula: "", itemCost: { value: 0, formula: "", perAttack: false }, actionCost: { value: 1, formula: "", perAttack: false } },
 };
 
 type Stored = { magazineId: string | null; equipped: boolean };
@@ -38,15 +46,21 @@ async function answer(dialog: Locator, action: string): Promise<void> {
 
 test("Magazines swap, eject and load from an expanded Weapon that stays expanded; equipping, Movement Mode and Armor Fitting write through", async ({ foundryPage: page, fixtureLane }) => {
   const { actorId } = await resetFixtures(page, fixtureLane);
-  const ids = await page.evaluate(async ({ actorId, physical, body }) => {
+  const ids = await page.evaluate(async ({ actorId, physical, body, stub }) => {
     const actor = game.actors.get(actorId)!;
     const lineup = Object.fromEntries(["str", "tou", "agi", "wfr", "wfm", "int", "per", "crg", "cha", "ldr"].map((id) => [id, 40]));
-    const rifle = (name: string, equipped: boolean) => ({ name, type: "weapon", system: { ...physical, equipped, ammunition: { type: "detachable", families: ["stanag"], caliber: "9mm", magazineId: null } } });
+    const rifle = (name: string, equipped: boolean, actions: Record<string, unknown> = {}) => ({ name, type: "weapon", system: { ...physical, equipped, ammunition: { type: "detachable", families: ["stanag"], caliber: "9mm", magazineId: null }, actions: { items: actions } } });
+    const burst = {
+      id: "burst00000000000", name: "Burst", type: "rangedAttack", ...stub,
+      range: { type: "weapon" },
+      attack: { name: "", held: "default", characteristic: "wfr", bonus: "", critical: { success: 5, failure: 98 } },
+      damage: { dice: { count: "2", die: "d10" }, base: "8", pierce: "6", types: ["piercing"], specialDamageBonus: "" },
+    };
     const box = (name: string) => ({ name, type: "magazine", system: { ...physical, family: "STANAG", caliber: "9mm", capacity: 10 } });
     await actor.createEmbeddedDocuments("Item", [
       { name: "Human", type: "race", system: { active: true, baseCharacteristics: lineup, baseSize: "normal", bodyLocations: body } },
       { name: "Elite", type: "race", system: { active: false, baseCharacteristics: lineup, baseSize: "normal", bodyLocations: body } },
-      rifle("Rifle", true),
+      rifle("Rifle", true, { [burst.id]: burst }),
       rifle("Carbine", false),
       box("Box A"),
       box("Box B"),
@@ -71,8 +85,8 @@ test("Magazines swap, eject and load from an expanded Weapon that stays expanded
     await actor.items.get(id("Rifle"))!.update({ "system.ammunition.magazineId": id("Box A") });
     // An assignment made for the other anatomy, which no save here touches.
     await actor.update({ [`system.armorAssignments.${id("Elite")}.${id("Plate")}.chest`]: "head" });
-    return { human: id("Human"), elite: id("Elite"), rifle: id("Rifle"), boxA: id("Box A"), boxB: id("Box B"), plate: id("Plate") };
-  }, { actorId, physical, body: BODY });
+    return { human: id("Human"), elite: id("Elite"), rifle: id("Rifle"), boxA: id("Box A"), boxB: id("Box B"), plate: id("Plate"), burst: burst.id };
+  }, { actorId, physical, body: BODY, stub: ACTION_STUB });
 
   const sheet = page.locator(`#${await openPcSheet(page, actorId)}`);
   await openTab(sheet, "combat");
@@ -108,6 +122,56 @@ test("Magazines swap, eject and load from an expanded Weapon that stays expanded
   await detail.locator(`[data-magazine="${ids.boxA}"] button`).click();
   await expect.poll(async () => (await weaponState(page, actorId, "Rifle")).magazineId).toBe(ids.boxA);
 
+  // ── Renaming the Attack with its editor open: each commit reaches the
+  // stored Action, the prepared Attack and the Combat row without closing
+  // the editor, which keeps the user's focus; the Weapon stays expanded
+  // and Combat keeps its scroll. A blank override falls back to the
+  // Action's name, which then follows the Action. ──
+  const attackName = tab.locator(`[data-attack="${ids.rifle}.${ids.burst}"] th`);
+  await expect(attackName).toHaveText("Burst");
+  const weaponSheet = page.locator(`#${await openItemSheet(page, actorId, ids.rifle)}`);
+  await weaponSheet.locator('[role="tab"][data-group="primary"][data-tab="details"]').click();
+  await weaponSheet.locator(`button[data-action="editAction"][data-identifier="${ids.burst}"]`).click();
+  const editor = page.locator(".action-sheet");
+  await editor.locator('[role="tab"][data-group="primary"][data-tab="action"]').click();
+  await page.evaluate((actorId) => game.actors.get(actorId)!.sheet.setPosition({ width: 800, height: 480 }), actorId);
+  const content = sheet.locator(".primary-tab-content");
+  await content.evaluate((el) => el.scrollTo(0, 120));
+  const scrolled = await content.evaluate((el) => el.scrollTop);
+  expect(scrolled).toBeGreaterThan(0);
+  const names = () => page.evaluate(({ actorId, rifle, burst }) => {
+    const actor = game.actors.get(actorId)!;
+    const action = (actor.items.get(rifle)!.system as unknown as { actions: { items: Record<string, { name: string; attack?: { name: string } }> } }).actions.items[burst]!;
+    const prepared = (actor as unknown as { derivation: { attacks: { itemId: string; actionId: string; name: string }[] } }).derivation.attacks.find((a) => a.itemId === rifle && a.actionId === burst)!;
+    return { action: action.name, attack: action.attack?.name ?? "", prepared: prepared.name };
+  }, { actorId, rifle: ids.rifle, burst: ids.burst });
+  const commit = async (field: string, value: string) => {
+    await editor.locator(`input[name="${field}"]`).fill(value);
+    await editor.locator(`input[name="${field}"]`).press("Tab");
+  };
+  await commit("attack.name", "Volley");
+  await expect.poll(names).toEqual({ action: "Burst", attack: "Volley", prepared: "Volley" });
+  await expect(attackName).toHaveText("Volley");
+  await expect(editor).toBeVisible();
+  // Tab moved focus within the editor; no re-render took it away.
+  await expect(editor.locator(":focus")).toHaveCount(1);
+  await expect(detail).toBeVisible();
+  expect(await content.evaluate((el) => el.scrollTop)).toBeCloseTo(scrolled, 0);
+  await commit("attack.name", "");
+  await expect.poll(names).toEqual({ action: "Burst", attack: "", prepared: "Burst" });
+  await expect(attackName).toHaveText("Burst");
+  await commit("name", "Spray");
+  await expect.poll(names).toEqual({ action: "Spray", attack: "", prepared: "Spray" });
+  await expect(attackName).toHaveText("Spray");
+  await expect(weaponSheet.locator(`[data-identifier="${ids.burst}"]`).first()).toBeVisible();
+  await expect(detail).toBeVisible();
+  await page.evaluate(async (rifle) => {
+    for (const app of [...foundry.applications.instances.values()]) {
+      if (app.element?.classList.contains("action-sheet") || (app as unknown as { document?: { id: string } }).document?.id === rifle) await app.close();
+    }
+  }, ids.rifle);
+  await page.evaluate((actorId) => game.actors.get(actorId)!.sheet.setPosition({ width: 800, height: 800 }), actorId);
+
   // ── Equipping from the compact list ────────────────────────────────
   await tab.locator('[data-action="toggleCombatExpanded"][data-expand-key="unequipped"]').click();
   await tab.getByRole("button", { name: "Equip Carbine" }).click();
@@ -130,7 +194,6 @@ test("Magazines swap, eject and load from an expanded Weapon that stays expanded
   expect(after.statistics).toBeCloseTo(before.statistics, 0);
   expect(after.movement).toBeCloseTo(before.movement, 0);
   expect(after.gap).toBeCloseTo(8, 0);
-  const content = sheet.locator(".primary-tab-content");
   expect(await content.evaluate((el) => [el.scrollHeight > el.clientHeight, el.scrollWidth - el.clientWidth])).toEqual([true, 0]);
   await content.evaluate((el) => el.scrollTo(0, el.scrollHeight));
   await expect(sheet.locator("nav.primary-tabs")).toBeInViewport();
@@ -238,6 +301,11 @@ test("Weapon and Faction Training are purchased and refunded from Combat, and a 
   await answer(dialog, "confirm");
   await expect.poll(async () => (await trainings()).weapon).toEqual({ melee: { xpCost: 120 } });
   await expect(tab.locator("[data-combat-weapon-training] li")).toHaveText(["Melee"]);
+  // Refunded from its pill's control, what was paid.
+  await tab.getByRole("button", { name: "Refund Melee" }).click();
+  await answer(dialog, "confirm");
+  await expect.poll(async () => (await trainings()).weapon).toEqual({});
+  await expect(tab.locator("[data-combat-weapon-training] li")).toHaveCount(0);
 
   // Faction Training by hand, then refunded.
   await tab.getByRole("button", { name: "Purchase Faction Training" }).click();
@@ -260,6 +328,6 @@ test("Weapon and Faction Training are purchased and refunded from Combat, and a 
   await answer(dialog, "confirm");
   await expect.poll(async () => (await trainings()).faction.map((t) => t.xpCost)).toEqual([75]);
   expect(await page.evaluate((actorId) => game.actors.get(actorId)!.items.filter((i) => i.type === "factionTraining").length, actorId)).toBe(0);
-  // Purchase, purchase, refund, Stamp.
-  expect((await trainings()).ledger).toBe(4);
+  // Purchase, refund, purchase, refund, Stamp.
+  expect((await trainings()).ledger).toBe(5);
 });

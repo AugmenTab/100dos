@@ -3,6 +3,7 @@
 // the controls start, and the selection writes, need Foundry and are e2e.
 import { expect, test } from "@playwright/test";
 import { renderPage } from "./support/render.js";
+import { expectCentredPills, inPcShell } from "./support/sheet-shell.js";
 import { type PcSystem } from "../../src/module/actors/pc.js";
 import { CHARACTERISTIC_IDS } from "../../src/module/characteristic.js";
 import { formatLang } from "./support/render.js";
@@ -171,11 +172,22 @@ test("Size is read-only and Languages are pills under a count / limit header wit
   await expect(languages.locator("li")).toHaveText(["English", "Sangheili"]);
   await expect(languages.getByRole("button", { name: "Remove English" })).toHaveAttribute("data-language-key", "b");
   // A pill centres its name and its Remove control on one line.
-  const pill = (await languages.locator("li").first().boundingBox())!;
-  const remove = (await languages.getByRole("button", { name: "Remove English" }).boundingBox())!;
-  expect(Math.abs(remove.y + remove.height / 2 - (pill.y + pill.height / 2))).toBeLessThan(1);
-  expect(await languages.locator("li").first().evaluate((el) => getComputedStyle(el).alignItems)).toBe("center");
+  await expectCentredPills(languages.locator("ul"));
   await expect(languages.locator(".fa-triangle-exclamation")).toHaveCount(0);
+
+  // Long names in a narrow sheet: the pills wrap, a name longer than the
+  // line wraps inside its pill, and every control stays centred.
+  const many = system();
+  many.languages = {
+    a: { name: "English", xpCost: 0 },
+    b: { name: "Old High Forerunner Liturgical Dialect of the Ecumene", xpCost: 300 },
+    c: { name: "Sangheili", xpCost: 150 },
+    d: { name: "Jiralhanae", xpCost: 150 },
+  } as PcSystem["languages"];
+  await page.setContent(inPcShell(render(many), { width: 320, height: 700 }, "record"));
+  const tops = await expectCentredPills(page.locator("[data-basics-languages] ul"));
+  expect(new Set(tops).size).toBeGreaterThan(1);
+  await expect(page.getByRole("button", { name: "Remove Old High Forerunner Liturgical Dialect of the Ecumene" })).toHaveAttribute("data-language-key", "b");
 
   const over = system();
   over.language = { value: 2, max: 1, contributions: [] };
