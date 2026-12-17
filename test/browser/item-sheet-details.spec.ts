@@ -4,6 +4,7 @@
 import { expect, test } from "@playwright/test";
 import { buildAbilityContext } from "./support/ability-context.js";
 import { renderPage } from "./support/render.js";
+import { expectCanonicalPills } from "./support/sheet-shell.js";
 
 const ITEM_SHELL_PARTIALS = [
   "items/item-header.hbs",
@@ -150,10 +151,12 @@ test("Advanced section renders Tags chips and Identifier input", async ({ page }
   const advanced = page.locator(".dos100-item-advanced");
   await expect(advanced).toBeVisible();
 
-  const chips = advanced.locator(".dos100-item-tag");
+  const chips = advanced.locator("[data-item-tags] .dos100-pill");
   await expect(chips).toHaveCount(2);
   await expect(chips.nth(0)).toHaveText("combat");
   await expect(chips.nth(1)).toHaveText("mythic");
+  // Tags are the shared pill.
+  await expectCanonicalPills(advanced.locator("[data-item-tags]"));
 
   const identifierInput = advanced.locator('input[name="system.identifier"]');
   await expect(identifierInput).toHaveValue("rage");

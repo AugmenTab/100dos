@@ -160,11 +160,11 @@
       </span>
     </h3>
     {{#if basics.languages.length}}
-      <ul class="dos100-sequence">
+      <ul class="dos100-pills">
         {{#each basics.languages}}
-          {{> "systems/100dos/templates/shared/removable-pill.hbs" label=this.name action="removeLanguage"
+          {{> "systems/100dos/templates/shared/pill.hbs" label=this.name remove="removeLanguage"
             removeLabel=(localize "DOS100.languages.remove" name=this.name)
-            pill="language-key" pillValue=this.key control="language-key" controlValue=this.key}}
+            attr="language-key" attrValue=this.key control="language-key" controlValue=this.key}}
         {{/each}}
       </ul>
     {{else}}
@@ -192,17 +192,19 @@
       {{/if}}
     </h3>
     {{#if basicsSenses.pills.length}}
-      <ul class="dos100-sequence">
+      <ul class="dos100-pills">
         {{#each basicsSenses.pills}}
+          {{!-- The shared pill (shared/pill.hbs) written out: it also
+               carries the Sense's activation and an eye icon. --}}
           <li
+            class="dos100-pill{{#unless this.effective}} depleted{{/unless}}"
+            data-pill="neutral"
             data-sense="{{this.key}}"
             data-activation="{{this.activation}}"
             data-effective="{{this.effective}}"
-            {{#unless this.effective}}class="depleted"{{/unless}}
             data-tooltip-html="{{this.tooltipHtml}}"
           >
-            {{#if (eq this.activation "selectable")}}<i class="fa-solid fa-eye" aria-label="{{localize "DOS100.sense.basics.selectable"}}"></i>{{/if}}
-            {{this.name}}{{#if this.rangeLabel}} · {{this.rangeLabel}}{{/if}}
+            <span>{{#if (eq this.activation "selectable")}}<i class="fa-solid fa-eye" aria-label="{{localize "DOS100.sense.basics.selectable"}}"></i> {{/if}}{{this.name}}{{#if this.rangeLabel}} · {{this.rangeLabel}}{{/if}}</span>
           </li>
         {{/each}}
       </ul>
@@ -219,9 +221,9 @@
     <h3 class="pc-section-heading">{{localize "DOS100.defense.label"}}</h3>
     {{#each basicsDefenses}}
       <p class="eyebrow-label" id="{{../sheetId}}-defenses-{{this.key}}">{{this.label}}</p>
-      <ul class="dos100-sequence" data-defense-section="{{this.key}}" aria-labelledby="{{../sheetId}}-defenses-{{this.key}}">
+      <ul class="dos100-pills" data-defense-section="{{this.key}}" aria-labelledby="{{../sheetId}}-defenses-{{this.key}}">
         {{#each this.pills}}
-          <li data-defense="{{this.key}}" data-tooltip-html="{{this.tooltipHtml}}">{{this.label}}</li>
+          {{> "systems/100dos/templates/shared/pill.hbs" label=this.label attr="defense" attrValue=this.key tooltipHtml=this.tooltipHtml}}
         {{/each}}
       </ul>
     {{else}}

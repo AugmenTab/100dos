@@ -1,35 +1,3 @@
-<div class="tags-editor">
-  <ul>
-    {{#each tags}}
-      <li data-index="{{@index}}" draggable="true">
-        <i class="fa-solid fa-grip-lines" aria-hidden="true"></i>
-        <input
-          type="text"
-          data-index="{{@index}}"
-          value="{{this}}"
-          aria-label="{{localize "DOS100.item.tagsEditor.tagLabel"}}"
-        />
-        <button
-          type="button"
-          class="icon-button"
-          data-action="deleteTag"
-          data-index="{{@index}}"
-          aria-label="{{localize "DOS100.item.tagsEditor.delete"}}"
-        ><i class="fa-solid fa-trash" inert></i></button>
-      </li>
-    {{else}}
-      <li class="empty-state">{{localize "DOS100.item.tagsEditor.empty"}}</li>
-    {{/each}}
-  </ul>
-  <footer>
-    <button
-      type="button"
-      data-action="addTag"
-      aria-label="{{localize "DOS100.item.tagsEditor.add"}}"
-    >+ {{localize "DOS100.item.tagsEditor.add"}}</button>
-    <div>
-      <button type="button" data-action="saveAndClose">{{localize "DOS100.item.tagsEditor.save"}}</button>
-      <button type="button" data-action="cancelDialog">{{localize "DOS100.item.tagsEditor.cancel"}}</button>
-    </div>
-  </footer>
-</div>
+{{> "systems/100dos/templates/shared/list-editor.hbs" rows=tags orderable=true
+  rowLabel=(localize "DOS100.item.tagsEditor.tagLabel") deleteLabel=(localize "DOS100.item.tagsEditor.delete")
+  addLabel=(localize "DOS100.item.tagsEditor.add") emptyText=(localize "DOS100.item.tagsEditor.empty")}}

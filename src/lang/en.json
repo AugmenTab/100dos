@@ -621,8 +621,6 @@
         "title": "Edit Tags",
         "add": "Add Tag",
         "delete": "Delete Tag",
-        "save": "Save",
-        "cancel": "Cancel",
         "empty": "No tags yet.",
         "tagLabel": "Tag"
       },
@@ -2138,8 +2136,9 @@
       "none": "None",
       "addNamed": "Add to {name}",
       "remove": "Remove {name}",
-      "own": "Author this attack's own {name}",
-      "inherit": "Inherit {name} again",
+      "edit": "Edit {name}",
+      "inheritNamed": "Inherit {name}",
+      "changed": "{name} changed while it was being edited; nothing was saved. Reopen it to edit the current set.",
       "inherited": "Inherited: {values}",
       "noneInherited": "None inherited",
       "fromAmmunition": "From the round fired"

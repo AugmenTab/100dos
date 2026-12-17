@@ -252,6 +252,7 @@ declare const ui: {
 interface E2EApplication {
   readonly element: HTMLElement | null;
   setPosition(position: { width?: number; height?: number; left?: number; top?: number }): void;
+  render(force?: boolean): Promise<unknown>;
   close(): Promise<unknown>;
 }
 

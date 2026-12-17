@@ -197,19 +197,6 @@
   gap: 0.25rem;
 }
 
-.dos100-item-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-}
-
-.dos100-item-tag {
-  border: 1px solid var(--color-border-light-2, currentColor);
-  border-radius: 999px;
-  padding: 0.0625rem 0.5rem;
-  font-size: var(--font-size-11, 0.7rem);
-}
-
 .dos100-item-content {
   display: flex;
   flex-direction: column;
@@ -325,14 +312,16 @@
   white-space: nowrap;
 }
 
-.dos100-form-group:has(.dos100-item-tags) {
+// A summary of pills beside its Edit control (Tags, identity sets): the
+// pills take the row, wrapping, and the control stays at its top.
+.dos100-form-group:has(> div > .dos100-pills) {
   align-items: flex-start;
 
   > div {
     align-items: flex-start;
   }
 
-  .dos100-item-tags {
+  .dos100-pills {
     flex: 1 1 auto;
   }
 }
@@ -523,12 +512,14 @@
   }
 }
 
-.tags-editor-dialog {
+// The shared draft-list editor (templates/shared/list-editor.hbs): Tags,
+// and an Item's or Action's identity sets.
+.dos100-list-editor-dialog {
   .window-content {
     padding: 0.75rem;
   }
 
-  .tags-editor {
+  .dos100-list-editor {
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
@@ -693,36 +684,10 @@ input[type="range"].dos100-slider--fill-right {
   );
 }
 
-.dos100-special-rules-section {
-  > h4 {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-
-  > ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.25rem;
-  }
-}
-
-.dos100-special-rules-section > ul > li {
-  margin-bottom: 4px;
-  border-radius: 999px;
-  padding: 0.0625rem 0.5rem;
-  font-size: var(--font-size-11, 0.7rem);
-  line-height: 1;
-  border: 1px solid currentColor;
-  white-space: nowrap;
-
-  &[data-pill="destructive"] {
-    color: var(--color-level-error, #c00);
-  }
+.dos100-special-rules-section > h4 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .special-rules-dialog {

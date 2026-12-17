@@ -56,10 +56,68 @@ export async function stackGeometry(page: Page, tab: string): Promise<StackGeome
   });
 }
 
-// Removable pills (shared/removable-pill.hbs) in one list: each pill's
+// Every pill in a list is the one shared pill (shared/pill.hbs,
+// components/pill.less), after the Action editor's Special Rules: the
+// shared structure (li.dos100-pill with a variant, its label in a span) and
+// the computed shape: fully rounded, 11px, centred text, wrapping, its
+// outline in its own colour, and a one-line pill exactly a line tall plus
+// padding and border.
+export async function expectCanonicalPills(list: Locator): Promise<void> {
+  await expect(list).toHaveClass(/(^|\s)dos100-pills(\s|$)/);
+  const pills = await list.evaluate((ul) => {
+    // The 11px token as this page resolves it (Foundry's own value live;
+    // the system's 0.7rem fallback without Foundry's styles).
+    const probe = document.createElement("span");
+    probe.style.fontSize = "var(--font-size-11, 0.7rem)";
+    ul.append(probe);
+    const token = getComputedStyle(probe).fontSize;
+    probe.remove();
+    return Array.from(ul.children).map((li) => {
+    const s = getComputedStyle(li);
+    const label = li.querySelector(":scope > span");
+    const lines = label ? Math.round(label.getBoundingClientRect().height / parseFloat(getComputedStyle(label).lineHeight)) : 0;
+    return {
+      text: li.textContent!.trim(),
+      pill: li.classList.contains("dos100-pill"),
+      variant: li.getAttribute("data-pill"),
+      label: label !== null,
+      radius: parseFloat(s.borderTopLeftRadius),
+      fontSize: s.fontSize,
+      token,
+      lineHeight: parseFloat(s.lineHeight),
+      fontPx: parseFloat(s.fontSize),
+      textAlign: s.textAlign,
+      whiteSpace: s.whiteSpace,
+      borderStyle: s.borderTopStyle,
+      borderWidth: parseFloat(s.borderTopWidth),
+      borderMatchesText: s.borderTopColor === s.color,
+      padding: parseFloat(s.paddingTop) + parseFloat(s.paddingBottom),
+      height: li.getBoundingClientRect().height,
+      lines,
+    };
+    });
+  });
+  expect(pills.length).toBeGreaterThan(0);
+  for (const pill of pills) {
+    expect.soft(pill.pill, `${pill.text}: li.dos100-pill`).toBe(true);
+    expect.soft(["neutral", "destructive"], `${pill.text}: a variant`).toContain(pill.variant);
+    expect.soft(pill.label, `${pill.text}: label in a span`).toBe(true);
+    expect.soft(pill.radius, `${pill.text}: fully rounded`).toBeGreaterThanOrEqual(999);
+    expect.soft(pill.fontSize, `${pill.text}: the 11px token`).toBe(pill.token);
+    expect.soft(pill.lineHeight, `${pill.text}: line-height 1.2`).toBeCloseTo(pill.fontPx * 1.2, 1);
+    expect.soft(pill.textAlign, `${pill.text}: centred`).toBe("center");
+    expect.soft(pill.whiteSpace, `${pill.text}: wraps`).toBe("normal");
+    expect.soft(pill.borderStyle, `${pill.text}: outlined`).toBe("solid");
+    expect.soft(pill.borderWidth, `${pill.text}: 1px outline`).toBe(1);
+    expect.soft(pill.borderMatchesText, `${pill.text}: outline in its own colour`).toBe(true);
+    expect.soft(pill.height, `${pill.text}: ${pill.lines} line(s) tall`).toBeCloseTo(pill.lines * pill.lineHeight + pill.padding + 2 * pill.borderWidth, 0);
+  }
+}
+
+// Removable pills (shared/pill.hbs with a Remove control) in one list: each pill's
 // label and Remove control centred on the pill, the control inside it and
 // no taller than the label's line, so a one-line pill is a line tall (plus
-// its border) like a pill without a control; a long label wraps inside its
+// its padding and border) like a pill without a control; a long label wraps inside its
 // pill, the control still centred. The list wraps without overflowing.
 // Returns the pills' row tops, for a caller to check the wrapping.
 export async function expectCentredPills(list: Locator): Promise<number[]> {
@@ -75,11 +133,12 @@ export async function expectCentredPills(list: Locator): Promise<number[]> {
     range.selectNodeContents(label);
     const computed = parseFloat(getComputedStyle(label).lineHeight);
     const line = Number.isNaN(computed) ? range.getClientRects()[0]!.height : computed;
-    const border = parseFloat(getComputedStyle(li).borderTopWidth) + parseFloat(getComputedStyle(li).borderBottomWidth);
+    const s = getComputedStyle(li);
+    const frame = parseFloat(s.borderTopWidth) + parseFloat(s.borderBottomWidth) + parseFloat(s.paddingTop) + parseFloat(s.paddingBottom);
     return {
       label: label.textContent!.trim(),
       lines: Math.round(text.height / line),
-      height: box.height - border,
+      height: box.height - frame,
       line,
       labelOffset: mid(text) - mid(box),
       controlOffset: mid(control) - mid(box),

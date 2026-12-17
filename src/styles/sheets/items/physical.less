@@ -7,17 +7,6 @@
   color: var(--color-text-subtle, #777);
 }
 
-.dos100-pill {
-  display: inline-block;
-  margin: 0 0.25rem 0.25rem 0;
-  border: 1px solid currentColor;
-  border-radius: 999px;
-  padding: 0.0625rem 0.5rem;
-  font-size: var(--font-size-11, 0.7rem);
-  line-height: 1.2;
-  white-space: nowrap;
-}
-
 .dos100-button-row {
   display: flex;
   flex-wrap: wrap;
@@ -30,7 +19,9 @@
   }
 }
 
-/* A compact, wrapping run-length list: "F ×2 · T ×1 · …". */
+/* A compact, wrapping list of small boxed entries: run-length sequences
+   ("F ×2 · T ×1 · …") and diagnostic details. Not pills: labels in a
+   rounded outline are .dos100-pills (components/pill.less). */
 .dos100-sequence {
   display: flex;
   flex-wrap: wrap;
@@ -42,10 +33,9 @@
   list-style: none;
 
   // Foundry core gives `ol li` a bottom margin except on the last child;
-  // in a stretched flex line that left the last pill taller. The gap
-  // spaces the pills instead.
-  // A pill centres what it holds (a name beside its Remove control, an
-  // icon beside its label) on one line.
+  // in a stretched flex line that left the last entry taller. The gap
+  // spaces the entries instead. An entry centres what it holds (a label
+  // beside its control) on one line.
   > li {
     display: flex;
     align-items: center;
@@ -58,12 +48,8 @@
     font-variant-numeric: tabular-nums;
   }
 
-  // A removable pill (removable-pill.hbs): the shared icon button is a
-  // 1.25rem square with a 1rem glyph, taller than the pill's 12px label,
-  // so the control set the pill's height and its glyph outweighed the
-  // label. Here it takes the label's line and font size instead: every
-  // pill is one line tall, with or without a control, and the glyph sits
-  // on the label's centre line.
+  // A control in an entry (a diagnostic's Open) takes the label's line
+  // and font size, as a pill's Remove does.
   > li > .icon-button {
     width: 1lh;
     height: 1lh;

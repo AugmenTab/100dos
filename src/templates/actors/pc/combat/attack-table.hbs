@@ -57,9 +57,10 @@
                   </div>
                 {{/if}}
                 {{#if this.specialRules.length}}
-                  <ul class="dos100-sequence" aria-label="{{localize "DOS100.combat.attack.specialRules"}}" data-special-rules>
+                  <ul class="dos100-pills" aria-label="{{localize "DOS100.combat.attack.specialRules"}}" data-special-rules>
                     {{#each this.specialRules}}
-                      <li data-special-rule="{{this.id}}" data-tooltip-html="{{contributionTooltipHtml this.text "" this.rows}}">{{this.text}}</li>
+                      {{> "systems/100dos/templates/shared/pill.hbs" label=this.text attr="special-rule" attrValue=this.id
+                        tooltipHtml=(contributionTooltipHtml this.text "" this.rows)}}
                     {{/each}}
                   </ul>
                 {{/if}}

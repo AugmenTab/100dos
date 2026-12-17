@@ -1,12 +1,14 @@
 // Browser-tier coverage for Defense and identity authoring: an Item's
 // Defenses table (from the real defenseRows), the Defense Builder's form,
-// and the identity pill editor in its own and inherited states. Saving,
-// reshaping and the inherit/own round trip need Foundry and are e2e.
+// and the identity sets: their read-only summaries and their dialog's draft
+// list. Saving, reshaping and the inherit/own round trip need Foundry and
+// are e2e.
 import { expect, test } from "@playwright/test";
 import { formatLang, renderPage } from "./support/render.js";
 import { blankDefense } from "../../src/module/defense.js";
 import { defenseRows } from "../../src/module/sheets/items/defense-context.js";
-import { identityEditor } from "../../src/module/sheets/identity-editor.js";
+import { identitySummary } from "../../src/module/sheets/identity-editor.js";
+import { expectCanonicalPills } from "./support/sheet-shell.js";
 
 const localize = (key: string) => formatLang(key);
 
@@ -80,25 +82,51 @@ test("a descriptive Defense has no operation, and a target without criteria has 
   await expect(page.locator('[name="operationKind"], [name="operand"], [data-defense-criteria]')).toHaveCount(0);
 });
 
-test("the identity editor lists pills with Remove, adds through an unnamed input, and an inheriting Action shows what it inherits", async ({ page }) => {
-  const own = identityEditor("materials", "Materials", ["Silver", "Cold Iron"]);
-  await page.setContent(renderPage("items/shell/identity-editor.hbs", { sheetId: "s", editor: own }));
+test("an identity set is a read-only summary in the shared pills with one Edit control, and no inline editing", async ({ page }) => {
+  await page.setContent(renderPage("items/shell/identity-editor.hbs", { sheetId: "s", editor: identitySummary("materials", "Materials", ["Silver", "Cold Iron of a Rather Long Name Indeed"]) }));
   const editor = page.locator('[data-identity-editor="materials"]');
-  await expect(editor.locator("li")).toHaveText(["Silver", "Cold Iron"]);
-  await expect(editor.getByRole("button", { name: "Remove Cold Iron" })).toHaveAttribute("data-identity-value", "Cold Iron");
-  await expect(editor.locator("input")).not.toHaveAttribute("name");
-  await expect(editor.getByRole("button", { name: "Add to Materials" })).toHaveAttribute("data-action", "addIdentity");
-  await expect(editor.locator('[data-action="inheritIdentities"]')).toHaveCount(0);
+  await expect(editor.locator("li")).toHaveText(["Silver", "Cold Iron of a Rather Long Name Indeed"]);
+  await expect(editor.getByRole("list", { name: "Materials" })).toHaveCount(1);
+  await expectCanonicalPills(editor.locator("ul"));
+  await expect(editor.locator("button")).toHaveCount(1);
+  await expect(editor.getByRole("button", { name: "Edit Materials" })).toHaveAttribute("data-action", "editIdentities");
+  await expect(editor.locator("input, datalist, li button")).toHaveCount(0);
 
-  await page.setContent(renderPage("items/shell/identity-editor.hbs", { sheetId: "s", editor: identityEditor("conditions", "Conditions", [], { suggestions: ["Deafened", "Bleeding Out"] }) }));
-  await expect(page.locator("li.dos100-hint")).toHaveText("None");
-  await expect(page.locator("datalist option")).toHaveCount(2);
+  // A narrow sheet: the long one wraps inside its pill, still the shared shape.
+  await page.setViewportSize({ width: 260, height: 600 });
+  await expectCanonicalPills(editor.locator("ul"));
+  expect(await editor.locator("li").nth(1).evaluate((li) => li.getBoundingClientRect().height)).toBeGreaterThan(await editor.locator("li").nth(0).evaluate((li) => li.getBoundingClientRect().height));
 
-  const inherited = identityEditor("materials", "Materials", [], { inheritable: true, own: false, inheritedText: "Inherited: Silver" });
-  await page.setContent(renderPage("items/shell/identity-editor.hbs", { sheetId: "s", editor: inherited }));
-  await expect(page.locator(".dos100-hint")).toHaveText("Inherited: Silver");
-  await expect(page.getByRole("button", { name: "Author this attack's own Materials" })).toHaveAttribute("data-action", "ownIdentities");
-  await expect(page.locator("input")).toHaveCount(0);
-  await page.setContent(renderPage("items/shell/identity-editor.hbs", { sheetId: "s", editor: { ...inherited, own: true } }));
-  await expect(page.getByRole("button", { name: "Inherit Materials again" })).toHaveAttribute("data-action", "inheritIdentities");
+  await page.setContent(renderPage("items/shell/identity-editor.hbs", { sheetId: "s", editor: identitySummary("conditions", "Conditions", [], { suggestions: ["Deafened"] }) }));
+  await expect(page.locator("[data-identity-none]")).toHaveText("None");
+  await expect(page.locator("datalist, input")).toHaveCount(0);
+});
+
+test("the identity set's dialog edits a draft list without grips, offers suggestions, and for an Action an Inherit choice", async ({ page }) => {
+  const dialog = (extra: Record<string, unknown>) => renderPage("shared/list-editor.hbs", {
+    rows: ["Silver"], orderable: false, rowLabel: "Materials", deleteLabel: "Remove Materials", addLabel: "Add to Materials", emptyText: "None",
+    suggestions: [], suggestionsId: "d-suggestions", inheritLabel: null, inheriting: false, inactiveText: null, ...extra,
+  });
+  await page.setContent(dialog({ suggestions: ["Deafened", "Bleeding Out"] }));
+  await expect(page.locator("li[data-index] input")).toHaveValue("Silver");
+  await expect(page.locator("li[data-index] input")).toHaveAttribute("list", "d-suggestions");
+  await expect(page.locator("#d-suggestions option")).toHaveCount(2);
+  await expect(page.locator("[draggable], .fa-grip-lines")).toHaveCount(0);
+  await expect(page.locator("[data-list-inherit]")).toHaveCount(0);
+  await expect(page.locator('[data-action="addRow"]')).toHaveText("+ Add to Materials");
+  await expect(page.locator('[data-action="saveAndClose"]')).toHaveText("Save");
+  await expect(page.locator('[data-action="cancelDialog"]')).toHaveText("Cancel");
+
+  // An Action's set, inherited: the rows give way to what it inherits.
+  await page.setContent(dialog({ inheritLabel: "Inherit Materials", inheriting: true, inactiveText: "Inherited: Silver" }));
+  await expect(page.getByLabel("Inherit Materials")).toBeChecked();
+  await expect(page.locator("[data-list-inactive]")).toHaveText("Inherited: Silver");
+  await expect(page.locator('li[data-index], [data-action="addRow"]')).toHaveCount(0);
+  await page.setContent(dialog({ inheritLabel: "Inherit Materials", rows: [] }));
+  await expect(page.getByLabel("Inherit Materials")).not.toBeChecked();
+  await expect(page.locator("li.empty-state")).toHaveText("None");
+
+  // Tags keep their order: the same editor, with grips.
+  await page.setContent(dialog({ orderable: true, rows: ["a", "b"] }));
+  await expect(page.locator("li[draggable] .fa-grip-lines")).toHaveCount(2);
 });

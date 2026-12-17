@@ -49,16 +49,38 @@ test("sidebar checkboxes are ordered Active, Pinned, Combat Tab and bind to thei
   }
 });
 
-test("sidebar Tags render from system.tags", async ({ foundryPage: page, fixtureLane }) => {
+test("sidebar Tags render from system.tags, and the Tags dialog edits a draft that Save writes once and Cancel discards", async ({ foundryPage: page, fixtureLane }) => {
   const { actorId, itemId } = await resetTraitFixtures(page, fixtureLane);
   await updateItem(page, actorId, itemId, { "system.tags": ["sensory", "innate"] });
   const sheetId = await openItemSheet(page, actorId, itemId);
   const sheet = page.locator(`#${sheetId}`);
 
-  const chips = sheet.locator(".dos100-item-sidebar .dos100-item-tag");
+  const chips = sheet.locator(".dos100-item-sidebar [data-item-tags] .dos100-pill");
   await expect(chips).toHaveCount(2);
   await expect(chips.nth(0)).toHaveText("sensory");
   await expect(chips.nth(1)).toHaveText("innate");
+
+  // The shared list editor: rows in order with grips; Enter adds a row.
+  const tags = () => page.evaluate(({ actorId, itemId }) => [...(game.actors.get(actorId)!.items.get(itemId)!.system["tags"] as string[])], { actorId, itemId });
+  await openTab(sheet, "details");
+  const dialog = page.locator(".application.dos100-list-editor-dialog");
+  const rows = dialog.locator("li[data-index] input");
+  await sheet.locator('[data-action="editTags"]').click();
+  await expect.poll(() => rows.evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value))).toEqual(["sensory", "innate"]);
+  await expect(dialog.locator("li[draggable] .fa-grip-lines")).toHaveCount(2);
+  await rows.last().press("Enter");
+  await rows.last().fill("discarded");
+  await dialog.locator('[data-action="cancelDialog"]').click();
+  await expect(dialog).toHaveCount(0);
+  expect(await tags()).toEqual(["sensory", "innate"]);
+  await sheet.locator('[data-action="editTags"]').click();
+  await dialog.locator('[data-action="deleteRow"][data-index="0"]').click();
+  await dialog.locator('[data-action="addRow"]').click();
+  await rows.last().fill("psychic");
+  await dialog.locator('[data-action="saveAndClose"]').click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(tags).toEqual(["innate", "psychic"]);
+  await expect(chips).toHaveText(["innate", "psychic"]);
 });
 
 test("Description reuses the shared rich-text template bound to system.description; Details tab renders shared Actions, uses, notes, and Advanced sections", async ({

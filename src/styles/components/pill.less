@@ -1,0 +1,68 @@
+/* The one pill (templates/shared/pill.hbs), after the Action editor's
+   Special Rules: a short label in a fully rounded outline, 11px, in a
+   wrapping ul.dos100-pills. Every true pill uses it: Special Rules (the
+   Action editor's and Combat's), overrides summaries, Languages, Weapon
+   and Faction Training, Tags, identity sets, Senses and Defenses.
+   Run-length sequences ("F ×2 · T ×1") are not pills: .dos100-sequence.
+
+   Variants: data-pill="neutral" (the default) and "destructive" (a
+   disabled rule). A pill's own state class (.depleted) dims it as
+   anywhere else.
+
+   A long label wraps inside its pill (never past the list), centred,
+   and the pill grows a line at a time: line-height 1.2 rather than the
+   original 1, so wrapped lines don't touch. An optional Remove control
+   takes the label's line and font size, so a pill with one is exactly
+   as tall as one without, its glyph on the label's centre line. */
+.dos100-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  // Foundry core gives list items a bottom margin; the gap spaces pills.
+  > li {
+    margin: 0;
+  }
+}
+
+.dos100-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  box-sizing: border-box;
+  max-width: 100%;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  padding: 0.0625rem 0.5rem;
+  font-size: var(--font-size-11, 0.7rem);
+  line-height: 1.2;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+
+  &[data-pill="destructive"] {
+    color: var(--color-level-error, #c00);
+  }
+
+  > span {
+    min-width: 0;
+  }
+
+  > .icon-button {
+    flex: 0 0 auto;
+    width: 1lh;
+    height: 1lh;
+    min-height: 0;
+    padding: 0;
+
+    i {
+      font-size: 1em;
+    }
+  }
+}

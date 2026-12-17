@@ -1660,9 +1660,24 @@ authored names, compared by one normalization: Unicode NFKC, camelCase
 split, separators and spacing collapsed, case ignored. So "Cold Iron",
 "cold-iron" and "coldIron" are one identity, and a Status id
 ("bleedingOut") is the identity "Bleeding Out". Collections are sets:
-order and repeats never matter. Display keeps the authored text. Sheets
-edit them with one pill editor (`identity-editor.hbs`), outside the form
-data.
+order and repeats never matter. Display keeps the authored text.
+
+**Editing a set** follows the collection-editor pattern Tags use. The
+sheet shows a read-only summary in the shared pills, with one Edit control
+(`identity-editor.hbs`, `identitySummary` in `identity-editor.ts`). The
+control opens `IdentitySetDialog` (`identity-set-dialog.ts`), one more use
+of the shared draft-list editor (`ListEditorDialog`,
+`shared/list-editor.hbs`; Tags are the other, ordered, with grips).
+- The draft is rows, added and deleted, with the set's suggestions
+  offered while typing.
+- Save writes the set once, normalized (`normalizeIdentities`). Cancel,
+  the window's close or Escape writes nothing.
+- An Action's set has an Inherit checkbox. Opening the dialog and
+  cancelling never take ownership. Unticking Inherit and saving an empty
+  draft stores `[]` (explicitly none); ticking it stores `null`.
+- The caller compares the stored set with what it held when the dialog
+  opened (`sameStoredSet`). If another client changed it meanwhile, the
+  sheet warns and writes nothing.
 
 **Where they are authored.** Weapons and Ammunition carry `materials` and
 `attackProperties`; an Action's attack may carry its own (`materials`,
@@ -1888,27 +1903,51 @@ unit tests and the browser tier share one fixture
 - **Weapons:** the main list is equipped Weapons that contribute. The
   unequipped list is the carried rest, with the reason when one can't be
   equipped (stored in a Container, or an inactive granting parent).
-- **Magazines:** the installed one first (Eject), then every candidate.
-  A candidate is decided by family and Caliber alone
+- **Magazines:** the installed one first, then every candidate. A
+  candidate is decided by family and Caliber alone
   (`magazineIncompatibility`), whatever its installation; one locked in
   an internal-storage Weapon never is. The planners then decide each
   control, so one installed elsewhere is listed disabled with its holder.
-  A Weapon with nothing installed offers Load, otherwise Swap In; both are
-  one `planSwap`, never an eject and an install submitted separately.
-- **Storage controls:** discrete storage gets Top-Up and Unload, a Battery
-  Recharge, a Tank Drain. Refill and Fill stay in the Workbench. Every
+- **Each Magazine row is that Magazine's.** Installation and contents
+  are separate operations, both on the row:
+  - its installation in the displayed Weapon: Eject, Swap or Install
+    (the Workbench's own words). Swap is one `planSwap`, never an eject
+    and an install submitted separately;
+  - its contents: discrete storage Top-Up and Unload, a Battery Recharge
+    and Drain, a Tank Drain. Refill and Fill stay in the Workbench;
+  - its own Workbench.
+
+  A spare is managed whatever the Weapon holds, installed or empty. An
+  internal Magazine has no row; its content controls sit under it. Every
   control is planned against the live inventory when it runs, through
   `runInventoryOperation` and its undo.
-- **Stale controls:** every Magazine and storage control carries the
-  Magazine it showed installed (`data-installed-id`, empty for none). The
-  plan is made by `planForInstalled` (`planners.ts`). It checks
-  `expectInstalled` first: if the Weapon now holds another, the control is
-  refused as `stale` and the sheet re-renders. A storage plan (Top-Up,
-  Unload, Drain, Recharge) also gains the Weapon's link as a commit
-  expectation; installation plans already carry it. So a swap that commits
-  while the plan waits for the executor makes it stale too. A Load never
-  becomes a Swap, and an Eject never takes a Magazine the user didn't see
-  installed.
+- **Which contents can change** is decided in the planners
+  (`contentsBlocker`), so Combat, the Magazine sheet and the Workbench
+  refuse alike:
+  - a detachable Magazine's discrete rounds change only while it is a
+    spare. Installed, here or in another Weapon, every content planner
+    refuses it as `contentsInstalled`, naming the holder; the controls
+    say so;
+  - a Battery or Tank is managed in place, installed or not (recharge,
+    fill, drain);
+  - internal storage is always manageable;
+  - Unload & Delete still unloads an installed Magazine: it is cleanup,
+    not a content edit.
+- **Stale controls:**
+  - An installation control carries the Magazine it showed installed
+    (`data-installed-id`, empty for none). `planForInstalled`
+    (`planners.ts`) checks `expectInstalled` first: if the Weapon now
+    holds another, the control is refused as `stale` and the sheet
+    re-renders. Installation plans carry the Weapon's link as a commit
+    expectation, so a swap that commits while the plan waits for the
+    executor makes it stale too. An Install never becomes a Swap, and an
+    Eject never takes a Magazine the user didn't see installed.
+  - A content control carries only its Magazine. A spare's plan expects
+    it still a spare when it commits (`unheld`: no detachable Weapon's
+    link names it, checked over every Item; `commitPlan` supplies them,
+    and without them the check fails closed). So a concurrent
+    installation of that Magazine fails safely, and a change to some
+    Weapon's link never retargets it.
 - **The comparison** (`comparison`) sets the loaded definitions side by
   side, only when there are several. Every distinct definition keeps its
   row, even when its figures match another's. Only figures that differ
@@ -1930,11 +1969,26 @@ unit tests and the browser tier share one fixture
     Enabling reads `+ Name` and removing reads `− Name`, so a modifier
     never reads as a resolved value.
 - **The Action editor refreshes the views it changes.** It writes every
-  edit with `render: false` (`#write`), so the editor keeps the user's
-  focus and scroll. Without a refresh, an open Combat tab kept showing the
-  old Attack name after a rename. `#write` now re-renders the owning
-  Item's sheet and its Actor's sheet (never the editor). Those keep their
-  own view state: expansion, scroll and tabs.
+  edit with `render: false` (`#write`) and re-renders itself only where
+  its sections change. Without a refresh, an open Combat tab kept showing
+  the old Attack name after a rename. `#write` now re-renders the owning
+  Item's sheet and its Actor's sheet. Those keep their own view state:
+  expansion, scroll and tabs.
+- **Every sheet's view is kept by Foundry's own part sync.** Each render
+  reads the `PARTS[*].scrollable` panels' scroll and the focused field
+  from the prior content, and restores them into the new content. That
+  holds whoever asks for the render: an edit, a dialog's save, a
+  dependent refresh, another client's update. Nothing caches a position:
+  a cached one can only be older than the view it would overwrite, and
+  the Action editor's old cached restore snapped to it.
+  - The content must have its final shape when the view is restored. The
+    Action editor hides the fields its choices don't use (`#syncFields`).
+    It does so in `_preSyncPartState`, on the new content before the
+    swap, as well as on change. Hiding them in `_onRender`, after the
+    restore, shifted the content under the restored position.
+  - Content that got shorter clamps the position to its new end.
+  - Choosing another tab of the Action editor starts it at its top
+    (`changeTab`); the tabs share one scrolling panel.
 - **Expansion state** is a Set on the sheet instance, keyed `weapon:<id>`,
   `unequipped` or `dr:<location>`, so re-renders keep it.
 - **The Movement section** is a shared partial (`shared/movement.hbs`).
@@ -1989,14 +2043,28 @@ of crushing earlier ones. Every Combat table names its group in its own
 header (the shared `attack-table.hbs` takes a `label`). Only the Training
 pill sections have headings.
 
-**Removable pills** (Languages, Weapon and Faction Training, an Item's
-identities) are one shared partial, `shared/removable-pill.hbs`. It holds
-the label in its own element and a Remove control. In `.dos100-sequence`
-(`physical.less`) that control takes the label's line and font size
-rather than the shared icon button's 1.25rem square. So every pill is one
-line tall, with or without a control, with label and glyph on its centre
-line. A label too long for the line wraps inside its pill. Partials under
-`templates/shared/` are registered for every browser-tier render.
+**Pills** are one primitive: `shared/pill.hbs` in a `ul.dos100-pills`,
+styled by `components/pill.less`. Its design is the Action editor's
+Special Rules pill: fully rounded, 11px, outlined in its own colour.
+- Every true pill uses it: Special Rules (the Action editor's and
+  Combat's), overrides and outcome summaries, Languages, Weapon and
+  Faction Training, Tags, identity summaries, Senses and Defenses.
+- Variants are `data-pill="neutral"` (the default) and `"destructive"` (a
+  disabled rule). A state class (`.depleted`) dims it as anywhere else.
+  It takes a plain or HTML tooltip and its own data attribute.
+- An optional Remove control takes the label's line and font size rather
+  than the shared icon button's 1.25rem square. So a pill is as tall with
+  a control as without, with label and glyph on its centre line.
+- A label too long for the line wraps inside its pill, centred, a line
+  at a time (line-height 1.2 rather than the original 1, so wrapped lines
+  don't touch).
+- A Sense pill also carries its activation and an eye icon, so it is
+  written out with the same classes and structure.
+- Run-length sequences ("F ×2 · T ×1") and diagnostic details are not
+  pills: they stay `.dos100-sequence` boxes.
+
+Partials under `templates/shared/` are registered for every browser-tier
+render.
 
 An expanded row holds one `.dense-table-detail-region`: left aligned,
 with each table in its own `.dense-table-wrap`, never a table nested two
@@ -2008,8 +2076,7 @@ deep. An expanded Weapon states each figure once:
 - a detail region takes its cell's width and asks for none (`width: 0;
   min-width: 100%`), so a wide comparison scrolls in its own wrap, never
   widening the Weapons table past the sheet;
-- the Workbench is the Weapon row's control, not repeated among the
-  storage controls.
+- each Magazine row opens that Magazine's Workbench.
 
 The browser tier tests these pages inside the sheet's own shell
 (`test/browser/support/sheet-shell.ts`), at short window sizes, and the

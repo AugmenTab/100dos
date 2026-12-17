@@ -1,11 +1,12 @@
 // Materials, Attack Properties, condition identities and Defenses in a
-// live world: authored through the Item sheets' pill editors, an Action's
-// own Materials (authored, then inherited again), and the Defense Builder
+// live world: authored through each set's dialog (save, cancel, close,
+// clear, a concurrent change; an Action's inheritance both ways), keeping
+// the sheet's scroll at every offset, and the Defense Builder
 // (reshaping as the target changes); the Defense shown on Basics, and
 // withdrawn when its Item stops contributing, leaving the Actor's own data
 // alone. Rendering is browser-tier (item-sheet-defenses.spec.ts,
 // pc-sheet-basics.spec.ts).
-import { type Page } from "@playwright/test";
+import { type Locator, type Page } from "@playwright/test";
 import { expect, test } from "./support/diagnostics.js";
 import { resetFixtures } from "./support/fixtures.js";
 import { openItemSheet, openTab } from "./support/item-sheet.js";
@@ -33,48 +34,167 @@ test("identities and Defenses are authored on Items, shown on Basics, and withdr
     return { weapon: actor.items.getName("[E2E] Sabre")!.id, effect: actor.items.getName("[E2E] Venom")!.id, trait: actor.items.getName("[E2E] Lycanthropy")!.id };
   }, { actorId, actionId, stub: ACTION_STUB });
 
-  // A Weapon's Materials: added by Enter and by the Add control, a repeat refused, one removed.
-  const weaponSheet = page.locator(`#${await openItemSheet(page, actorId, ids.weapon)}`);
-  await openTab(weaponSheet, "details");
-  const materials = weaponSheet.locator('[data-identity-editor="materials"]');
-  await materials.locator("input").fill("Silver");
-  await materials.locator("input").press("Enter");
-  await expect(materials.locator("li")).toHaveText(["Silver"]);
-  await materials.locator("input").fill(" cold-iron ");
-  await materials.getByRole("button", { name: "Add to Materials" }).click();
-  await materials.locator("input").fill("SILVER");
-  await materials.getByRole("button", { name: "Add to Materials" }).click();
-  await expect(materials.locator("li")).toHaveText(["Silver", "cold-iron"]);
-  await materials.getByRole("button", { name: "Remove cold-iron" }).click();
-  await expect.poll(async () => (await systemOf(page, actorId, ids.weapon))["materials"]).toEqual(["Silver"]);
+  // Each identity set is a summary with one Edit control; its dialog
+  // edits a draft that Save writes once, normalized, and Cancel or the
+  // window's close writes nothing. Every step runs with the sheet
+  // scrolled away from the top, and the sheet keeps that view.
+  const dialog = page.locator(".application.dos100-list-editor-dialog");
+  const rows = dialog.locator("li[data-index] input");
+  const panelsOf = (sheet: Locator, selector: string) => sheet.locator(selector);
+  const at = async (panels: Locator, offset: number): Promise<number> => {
+    await panels.evaluate((el, offset) => { el.scrollTop = Math.min(offset, el.scrollHeight - el.clientHeight); }, offset);
+    return panels.evaluate((el) => el.scrollTop);
+  };
+  const top = (panels: Locator) => panels.evaluate((el) => el.scrollTop);
+  // Opens a set's dialog without scrolling the sheet: the click is the
+  // control's own, wherever the view is.
+  const edit = async (editor: Locator) => {
+    await expect(dialog).toHaveCount(0);
+    await editor.locator('[data-action="editIdentities"]').evaluate((button: HTMLElement) => button.click());
+    await expect(dialog).toBeVisible();
+  };
+  const save = async () => {
+    await dialog.locator('[data-action="saveAndClose"]').click();
+    await expect(dialog).toHaveCount(0);
+  };
 
-  // The Action inherits the Weapon's until it authors its own, and can inherit again.
+  // A Weapon's Materials: typed with a repeat and a blank, saved as one
+  // normalized set; a Cancel and a window close change nothing.
+  const weaponSheet = page.locator(`#${await openItemSheet(page, actorId, ids.weapon)}`);
+  await page.evaluate((id) => foundry.applications.instances.get(id)!.setPosition({ height: 360 }), (await weaponSheet.getAttribute("id"))!);
+  await openTab(weaponSheet, "details");
+  const weaponPanels = panelsOf(weaponSheet, ".dos100-item-tab-panels");
+  const materials = weaponSheet.locator('[data-identity-editor="materials"]');
+  await expect(materials.locator("[data-identity-none]")).toHaveText("None");
+  await expect(materials.locator("input, li button")).toHaveCount(0);
+  for (const offset of [40, 90]) {
+    const view = await at(weaponPanels, offset);
+    await edit(materials);
+    await dialog.locator('[data-action="addRow"]').click();
+    await rows.last().fill(offset === 40 ? "Discarded" : "Also discarded");
+    if (offset === 40) await dialog.locator('[data-action="cancelDialog"]').click();
+    else await dialog.locator('.window-header [data-action="close"]').click();
+    await expect(dialog).toHaveCount(0);
+    expect((await systemOf(page, actorId, ids.weapon))["materials"]).toEqual([]);
+    expect(await top(weaponPanels), `cancel at ${offset}`).toBe(view);
+  }
+  let view = await at(weaponPanels, 60);
+  await edit(materials);
+  await dialog.locator('[data-action="addRow"]').click();
+  await rows.last().fill(" Silver ");
+  await rows.last().press("Enter");
+  await rows.last().fill("cold-iron");
+  await dialog.locator('[data-action="addRow"]').click();
+  await rows.last().fill("SILVER");
+  await dialog.locator('[data-action="addRow"]').click();
+  // Nothing is written while the draft is open.
+  expect((await systemOf(page, actorId, ids.weapon))["materials"]).toEqual([]);
+  await save();
+  await expect.poll(async () => (await systemOf(page, actorId, ids.weapon))["materials"]).toEqual(["Silver", "cold-iron"]);
+  await expect(materials.locator("li.dos100-pill")).toHaveText(["Silver", "cold-iron"]);
+  expect(await top(weaponPanels), "save").toBe(view);
+  // Removing one: the draft holds what's stored.
+  view = await at(weaponPanels, 30);
+  await edit(materials);
+  await expect.poll(() => rows.evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value))).toEqual(["Silver", "cold-iron"]);
+  await dialog.locator('[data-action="deleteRow"][data-index="1"]').click();
+  await save();
+  await expect.poll(async () => (await systemOf(page, actorId, ids.weapon))["materials"]).toEqual(["Silver"]);
+  expect(await top(weaponPanels), "remove").toBe(view);
+  // A set changed meanwhile (another client) isn't overwritten.
+  await edit(materials);
+  await dialog.locator('[data-action="addRow"]').click();
+  await rows.last().fill("Stale");
+  await page.evaluate(async ({ actorId, weapon }) => {
+    await game.actors.get(actorId)!.items.get(weapon)!.update({ "system.materials": ["Silver", "Gold"] });
+  }, { actorId, weapon: ids.weapon });
+  await save();
+  await expect(page.locator("#notifications")).toContainText("Materials changed while it was being edited");
+  expect((await systemOf(page, actorId, ids.weapon))["materials"]).toEqual(["Silver", "Gold"]);
+  await page.evaluate(async ({ actorId, weapon }) => {
+    await game.actors.get(actorId)!.items.get(weapon)!.update({ "system.materials": ["Silver"] });
+  }, { actorId, weapon: ids.weapon });
+
+  // The Action inherits the Weapon's until it authors its own: opening
+  // and cancelling keep it inherited; unticking Inherit and saving an
+  // empty draft makes it explicitly none; its own set saves; Inherit
+  // again goes back to null.
   await weaponSheet.locator(`button[data-action="editAction"][data-identifier="${actionId}"]`).click();
   const actionSheet = page.locator(".action-sheet");
+  await page.evaluate((id) => foundry.applications.instances.get(id)!.setPosition({ height: 320 }), (await actionSheet.getAttribute("id"))!);
   await actionSheet.locator('[role="tab"][data-group="primary"][data-tab="action"]').click();
+  const actionPanels = panelsOf(actionSheet, ".dos100-action-tab-panels");
   const own = actionSheet.locator('[data-identity-editor="materials"]');
-  await expect(own.locator(".dos100-hint")).toHaveText("Inherited: Silver");
-  await own.getByRole("button", { name: "Author this attack's own Materials" }).click();
-  await own.locator("input").fill("Bone");
-  await own.locator("input").press("Enter");
-  await expect(own.locator("li")).toHaveText(["Bone"]);
   const attack = async () => ((await systemOf(page, actorId, ids.weapon))["actions"] as { items: Record<string, { attack?: { materials?: string[] | null } }> }).items[actionId]!.attack;
+  await expect(own.locator("[data-identity-inherited]")).toHaveText("Inherited: Silver");
+  await expect(own.locator("input, li button")).toHaveCount(0);
+
+  view = await at(actionPanels, 180);
+  await edit(own);
+  await expect(dialog.getByLabel("Inherit Materials")).toBeChecked();
+  await expect(dialog.locator("[data-list-inactive]")).toHaveText("Inherited: Silver");
+  await dialog.locator('[data-action="cancelDialog"]').click();
+  await expect(dialog).toHaveCount(0);
+  expect((await attack())?.materials ?? null).toBeNull();
+  expect(await top(actionPanels), "action cancel").toBe(view);
+
+  view = await at(actionPanels, 240);
+  await edit(own);
+  await dialog.getByLabel("Inherit Materials").uncheck();
+  await expect(dialog.locator("li.empty-state")).toHaveText("None");
+  await save();
+  await expect.poll(async () => (await attack())?.materials).toEqual([]);
+  await expect(own.locator("[data-identity-none]")).toHaveText("None");
+  expect(await top(actionPanels), "action explicitly none").toBe(view);
+
+  view = await at(actionPanels, 120);
+  await edit(own);
+  await expect(dialog.getByLabel("Inherit Materials")).not.toBeChecked();
+  await dialog.locator('[data-action="addRow"]').click();
+  await rows.last().fill("Bone");
+  await save();
   await expect.poll(async () => (await attack())?.materials).toEqual(["Bone"]);
-  await own.getByRole("button", { name: "Inherit Materials again" }).click();
+  await expect(own.locator("li.dos100-pill")).toHaveText(["Bone"]);
+  expect(await top(actionPanels), "action own").toBe(view);
+
+  view = await at(actionPanels, 200);
+  await edit(own);
+  await dialog.getByLabel("Inherit Materials").check();
+  await save();
   await expect.poll(async () => (await attack())?.materials).toBeNull();
-  await expect(own.locator(".dos100-hint")).toHaveText("Inherited: Silver");
+  await expect(own.locator("[data-identity-inherited]")).toHaveText("Inherited: Silver");
+  expect(await top(actionPanels), "action inherit").toBe(view);
   await page.evaluate(async () => {
     for (const app of [...foundry.applications.instances.values()]) if (app.element?.classList.contains("action-sheet")) await app.close();
   });
 
-  // An Effect's condition identity, suggested from the Statuses.
+  // An Effect's condition identities, suggested from the Statuses; saved,
+  // then cleared.
   const effectSheet = page.locator(`#${await openItemSheet(page, actorId, ids.effect)}`);
+  await page.evaluate((id) => foundry.applications.instances.get(id)!.setPosition({ height: 320 }), (await effectSheet.getAttribute("id"))!);
   await openTab(effectSheet, "details");
+  const effectPanels = panelsOf(effectSheet, ".dos100-item-tab-panels");
   const conditions = effectSheet.locator('[data-identity-editor="conditions"]');
-  await expect(conditions.locator("datalist option").first()).toHaveAttribute("value", "Asleep");
-  await conditions.locator("input").fill("Poison");
-  await conditions.locator("input").press("Enter");
+  view = await at(effectPanels, 50);
+  await edit(conditions);
+  await expect(dialog.locator("datalist option").first()).toHaveAttribute("value", "Asleep");
+  await dialog.locator('[data-action="addRow"]').click();
+  await rows.last().fill("Poison");
+  await save();
   await expect.poll(async () => (await systemOf(page, actorId, ids.effect))["conditions"]).toEqual(["Poison"]);
+  expect(await top(effectPanels), "condition save").toBe(view);
+  view = await at(effectPanels, 80);
+  await edit(conditions);
+  await dialog.locator('[data-action="deleteRow"][data-index="0"]').click();
+  await save();
+  await expect.poll(async () => (await systemOf(page, actorId, ids.effect))["conditions"]).toEqual([]);
+  expect(await top(effectPanels), "condition clear").toBe(view);
+  await expect(conditions.locator("[data-identity-none]")).toHaveText("None");
+  await page.evaluate(async (id) => foundry.applications.instances.get(id)?.close(), (await effectSheet.getAttribute("id"))!);
+  // The Effect keeps Poison for the Defense below.
+  await page.evaluate(async ({ actorId, effect }) => {
+    await game.actors.get(actorId)!.items.get(effect)!.update({ "system.conditions": ["Poison"] });
+  }, { actorId, effect: ids.effect });
 
   // A Defense in the Builder: reshaped by its target, then a criterion added.
   const traitSheet = page.locator(`#${await openItemSheet(page, actorId, ids.trait)}`);

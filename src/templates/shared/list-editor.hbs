@@ -1,0 +1,37 @@
+{{!-- An open-ended list edited as a draft (list-editor-dialog.ts): one text
+     row per entry, rows added and deleted, then Save or Cancel. Parameters:
+     rows; orderable (each row has a grip and drags); rowLabel, deleteLabel,
+     addLabel, emptyText; suggestions and suggestionsId (offered while
+     typing); inheritLabel / inheriting (an Inherit checkbox, as an Action's
+     identity sets have); inactiveText (instead of the rows and Add, while
+     inheriting). --}}
+<div class="dos100-list-editor">
+  {{#if inheritLabel}}
+    <label class="checkbox"><input type="checkbox" data-list-inherit{{#if inheriting}} checked{{/if}} /> {{inheritLabel}}</label>
+  {{/if}}
+  {{#if inactiveText}}
+    <p class="dos100-hint" data-list-inactive>{{inactiveText}}</p>
+  {{else}}
+    <ul data-list-rows>
+      {{#each rows}}
+        <li data-index="{{@index}}"{{#if ../orderable}} draggable="true"{{/if}}>
+          {{#if ../orderable}}<i class="fa-solid fa-grip-lines" aria-hidden="true"></i>{{/if}}
+          <input type="text" data-index="{{@index}}" value="{{this}}" aria-label="{{../rowLabel}}"{{#if ../suggestions.length}} list="{{../suggestionsId}}"{{/if}} />
+          <button type="button" class="icon-button" data-action="deleteRow" data-index="{{@index}}" aria-label="{{../deleteLabel}}"><i class="fa-solid fa-trash" inert></i></button>
+        </li>
+      {{else}}
+        <li class="empty-state">{{emptyText}}</li>
+      {{/each}}
+    </ul>
+    {{#if suggestions.length}}
+      <datalist id="{{suggestionsId}}">{{#each suggestions}}<option value="{{this}}"></option>{{/each}}</datalist>
+    {{/if}}
+  {{/if}}
+  <footer>
+    {{#unless inactiveText}}<button type="button" data-action="addRow">+ {{addLabel}}</button>{{/unless}}
+    <div>
+      <button type="button" data-action="saveAndClose">{{localize "DOS100.foundation.save"}}</button>
+      <button type="button" data-action="cancelDialog">{{localize "DOS100.foundation.cancel"}}</button>
+    </div>
+  </footer>
+</div>

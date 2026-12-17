@@ -313,7 +313,7 @@
 
         {{!-- What this attack is made of: inherited (attack-identity.ts)
               until the Action authors its own. --}}
-        {{#each identityEditors}}
+        {{#each identitySummaries}}
           {{> "systems/100dos/templates/items/shell/identity-editor.hbs" editor=this sheetId=../sheetId}}
         {{/each}}
 
@@ -434,9 +434,9 @@
         </h4>
 
         {{#if specialRulePills.length}}
-          <ul>
+          <ul class="dos100-pills">
             {{#each specialRulePills}}
-              <li data-pill="{{variant}}" {{#if tooltip}}title="{{tooltip}}"{{/if}}>{{label}}</li>
+              {{> "systems/100dos/templates/shared/pill.hbs" label=label variant=variant tooltip=tooltip}}
             {{/each}}
           </ul>
         {{/if}}
@@ -477,7 +477,9 @@
                     <input type="number" data-outcome-probability value="{{this.probability}}" min="0" max="100" step="any" aria-label="{{localize "DOS100.action.outcomes.probability"}}" />
                   </td>
                   <td class="dense-table-flexible">
-                    {{#each this.summary}}<span class="dos100-pill" data-pill="neutral">{{this}}</span> {{else}}—{{/each}}
+                    {{#if this.summary.length}}
+                      <ul class="dos100-pills">{{#each this.summary}}{{> "systems/100dos/templates/shared/pill.hbs" label=this}}{{/each}}</ul>
+                    {{else}}—{{/if}}
                   </td>
                   <td>
                     <button type="button" class="icon-button" data-action="editOutcome" data-identifier="{{this.id}}" aria-label="{{localize "DOS100.action.outcomes.edit"}}"><i class="fa-solid fa-pen-to-square" inert></i></button>

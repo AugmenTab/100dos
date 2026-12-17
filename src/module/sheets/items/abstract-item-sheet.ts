@@ -30,7 +30,8 @@ import { senseRows } from "./sense-context.js";
 import { defensesOf, removeDefense, upsertDefense } from "../../defense.js";
 import { DefenseBuilderDialog } from "./defense-builder-dialog.js";
 import { defenseRows } from "./defense-context.js";
-import { bindIdentityEditors, editedIdentities, identityEditor } from "../identity-editor.js";
+import { identitySummary, sameStoredSet } from "../identity-editor.js";
+import { IdentitySetDialog } from "../identity-set-dialog.js";
 import { STATUS_IDS } from "../../status.js";
 
 // The open identity sets each type authors on its sheet.
@@ -85,8 +86,7 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
       addSense: AbstractItemSheet.prototype._onAddSense,
       editSense: AbstractItemSheet.prototype._onEditSense,
       deleteSense: AbstractItemSheet.prototype._onDeleteSense,
-      addIdentity: AbstractItemSheet.prototype._onEditIdentities,
-      removeIdentity: AbstractItemSheet.prototype._onEditIdentities,
+      editIdentities: AbstractItemSheet.prototype._onEditIdentities,
       addDefense: AbstractItemSheet.prototype._onAddDefense,
       editDefense: AbstractItemSheet.prototype._onEditDefense,
       deleteDefense: AbstractItemSheet.prototype._onDeleteDefense,
@@ -236,20 +236,32 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
       senses: senseRows(sensesOf(item.system), localize),
       carriesDefenses: "defenses" in (item.system as object),
       defenses: defenseRows(defensesOf(item.system), localize),
-      identityEditors: (ITEM_IDENTITY_FIELDS[item.type] ?? []).map(({ field, label }) =>
-        identityEditor(field, localize(label), (item.system as Record<string, string[] | undefined>)[field] ?? [], field === "conditions" ? { suggestions: STATUS_IDS.map((id) => localize(`DOS100.status.${id}`)) } : {}),
-      ),
+      identitySummaries: (ITEM_IDENTITY_FIELDS[item.type] ?? []).map(({ field, label }) => this.#identitySummary(field, label)),
     };
   }
 
-  // Adds or removes one identity of the Item's own sets (Materials,
-  // Attack Properties, conditions).
+  #identitySummary(field: string, label: string) {
+    const localize = (key: string) => game.i18n.localize(key);
+    const values = (this.item.system as Record<string, string[] | undefined>)[field] ?? [];
+    return identitySummary(field, localize(label), values, field === "conditions" ? { suggestions: STATUS_IDS.map((id) => localize(`DOS100.status.${id}`)) } : {});
+  }
+
+  // Edits one of the Item's own identity sets (Materials, Attack
+  // Properties, conditions) in its dialog: Save writes the normalized set
+  // once; Cancel writes nothing; a set changed meanwhile isn't overwritten.
   protected async _onEditIdentities(_event: PointerEvent, target: HTMLElement): Promise<void> {
     const field = target.dataset.identityField ?? "";
-    if (!(ITEM_IDENTITY_FIELDS[this.item.type] ?? []).some((f) => f.field === field)) return;
-    const current = (this.item.system as Record<string, string[] | undefined>)[field] ?? [];
-    const next = editedIdentities(this.element, target, current);
-    if (next) await this.item.update({ [`system.${field}`]: next });
+    const spec = (ITEM_IDENTITY_FIELDS[this.item.type] ?? []).find((f) => f.field === field);
+    if (!spec) return;
+    const stored = () => (this.item.system as Record<string, string[] | undefined>)[field];
+    const opened = stored();
+    const next = await IdentitySetDialog.prompt(this.#identitySummary(field, spec.label));
+    if (next === undefined || next === null) return;
+    if (!sameStoredSet(opened, stored())) {
+      ui.notifications?.warn(game.i18n.format("DOS100.identity.changed", { name: game.i18n.localize(spec.label) }));
+      return;
+    }
+    await this.item.update({ [`system.${field}`]: next });
   }
 
   // Adds or edits one Defense as a whole through the Defense Builder.
@@ -531,7 +543,6 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
 
   override _onRender(context: Record<string, unknown>, options: Record<string, unknown>): void {
     super._onRender(context, options);
-    bindIdentityEditors(this.element);
     for (const select of Array.from(this.element.querySelectorAll<HTMLSelectElement>("select[data-shared-uses-per]"))) {
       select.addEventListener("change", (event) => {
         event.stopImmediatePropagation();

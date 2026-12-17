@@ -221,7 +221,10 @@ Languages", "Senses", "Open identities and Defenses"):
   compare-and-set plans on the executor.
 - **Materials and Attack Properties** on Weapons, Ammunition and attacks
   (an attack's own overriding what it inherits); condition identities on
-  Effects; ammunition equivalence respects all of them.
+  Effects; ammunition equivalence respects all of them. Each set reads as
+  pills with one Edit control. Its dialog edits a draft and saves it
+  once; an attack's set can inherit again from the same dialog (Phase 17
+  review).
 - **Defenses** are authored on any Item in the Defense Builder and shown
   on Basics, withdrawn with their Item. Like attack identities, they are
   prepared contracts: nothing applies them until Combat. Matching includes
@@ -277,14 +280,19 @@ complete as a static, read-and-manage page (see docs/architecture.md,
   Attack with its static projection (Test, damage, Pierce, Optimal Range
   or Reach, Special Rule pills reading `Name (X)` with each contributing
   step, the next round), a comparison of the loaded definitions' differing figures when
-  several are loaded, the compatible Magazines with Eject / Swap In / Load
-  (the installed one followed by its firing order when it mixes rounds), and storage
-  controls (Top-Up, Unload, Recharge, Drain), as one left-aligned detail
-  region; the Workbench opens from the Weapon's row. Unequipped carried
-  Weapons are listed compactly with Equip, or why they can't be equipped.
-  Magazine and storage controls use the inventory executor and its undo,
-  and a control whose Weapon holds a different Magazine than it showed,
-  when planned or committed, is refused.
+  several are loaded, and the compatible Magazines (the installed one
+  followed by its firing order when it mixes rounds), as one left-aligned
+  detail region. Each Magazine row is that Magazine's: its installation
+  (Eject / Swap / Install), its own contents (Top-Up, Unload; Recharge,
+  Drain) and its Workbench, so a spare is managed whatever the Weapon
+  holds. A detachable Magazine's rounds change only while it's a spare,
+  on Combat, its sheet and the Workbench alike; Batteries and Tanks are
+  managed in place, internal storage always. Unequipped carried Weapons
+  are listed compactly with Equip, or why they can't be equipped. Every
+  control uses the inventory executor and its undo. An installation
+  control whose Weapon holds a different Magazine than it showed is
+  refused, and so is a spare's content control once that Magazine has
+  been installed.
 - **Natural and Other Attacks** from usable non-Weapon Items, naming their
   source.
 - **Damage Resistance** by location with B, P and S columns, each
@@ -297,6 +305,12 @@ complete as a static, read-and-manage page (see docs/architecture.md,
 - **Energy Shields** with each source's role, Integrity and Delay editing,
   Use as primary, Refresh and Manage, through the coordinated shield
   writes.
+- **One pill design** everywhere a label reads as a pill (Special Rules,
+  overrides summaries, Languages, Training, Tags, identities, Senses,
+  Defenses), after the Action editor's Special Rules pill.
+- **The Action editor keeps its scroll** and focus through every render
+  (its own edits, dialog saves, other clients' updates), starts a newly
+  chosen tab at its top, and clamps when its content gets shorter.
 - **Weapon and Faction Training** as pills with purchase and refund
   through the coordinated XP operation; Language and Faction Training
   Stamps acquire the same records by drag-and-drop.

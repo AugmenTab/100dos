@@ -9,7 +9,7 @@ import { combatActor, combatFixture, fmj, magazine, weapon } from "../../src/mod
 import { ammo, loaded } from "../../src/module/inventory/test-fixtures.js";
 import { buildDashboardContext } from "./support/dashboard-context.js";
 import { formatLang, renderPage } from "./support/render.js";
-import { expectCentredPills, inPcShell, reachable } from "./support/sheet-shell.js";
+import { expectCanonicalPills, expectCentredPills, inPcShell, reachable } from "./support/sheet-shell.js";
 import { type WeaponTrainings, acquiredWeaponTrainings } from "../../src/module/weapon-training.js";
 import { type FactionTrainings, sortedFactionTrainings } from "../../src/module/faction-training.js";
 
@@ -105,6 +105,8 @@ test("an expanded Weapon is one detail region: figures, Attacks, the mixed defin
   await expect(shoot.locator("[data-attack-range]")).toHaveText("20–80 m");
   const shootDetail = region.locator("tr[data-attack-detail='rifle.rifle-shoot']");
   await expect(shootDetail.locator("[data-special-rule]")).toHaveText(["Headshot"]);
+  await expect(shootDetail.locator("[data-special-rule]")).toHaveAttribute("data-tooltip-html", /Headshot/);
+  await expectCanonicalPills(shootDetail.locator("[data-special-rules]"));
   await expect(shootDetail.locator("[data-next-round]")).toContainText("AP [AP]");
   await expect(shootDetail.locator("table")).toHaveCount(0);
   // The Butt Strike takes nothing from the ammunition.
@@ -286,6 +288,7 @@ for (const size of [{ width: 800, height: 700 }, { width: 400, height: 700 }]) {
     };
     await page.setContent(render([], combatActor(), size, trainings));
     for (const key of ["weapon", "faction"]) {
+      await expectCanonicalPills(page.locator(`[data-combat-${key}-training] ul`));
       const tops = await expectCentredPills(page.locator(`[data-combat-${key}-training] ul`));
       // The long Faction name takes a row of its own at the narrow width:
       // the list wraps rather than overflowing.

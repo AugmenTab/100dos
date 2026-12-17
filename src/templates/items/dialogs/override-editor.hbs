@@ -47,8 +47,12 @@
       <tr>
         <td class="dense-table-flexible">{{localize "DOS100.action.specialRules.label"}}</td>
         <td colspan="2">
-          {{#each editor.specialRulesSummary}}<span class="dos100-pill" data-pill="neutral">{{this}}</span> {{/each}}
-          <button type="button" class="icon-button" data-action="editOverrideSpecialRules" aria-label="{{localize "DOS100.action.specialRules.edit"}}"><i class="fa-solid fa-pen-to-square" inert></i></button>
+          <div class="dense-table-name-inner">
+            {{#if editor.specialRulesSummary.length}}
+              <ul class="dos100-pills">{{#each editor.specialRulesSummary}}{{> "systems/100dos/templates/shared/pill.hbs" label=this}}{{/each}}</ul>
+            {{/if}}
+            <button type="button" class="icon-button" data-action="editOverrideSpecialRules" aria-label="{{localize "DOS100.action.specialRules.edit"}}"><i class="fa-solid fa-pen-to-square" inert></i></button>
+          </div>
         </td>
       </tr>
     </tbody>
