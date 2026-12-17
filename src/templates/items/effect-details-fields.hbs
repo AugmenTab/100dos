@@ -107,7 +107,7 @@
     <div class="dos100-form-group">
       <label for="{{sheetId}}-medical-location">{{localize "DOS100.effect.medical.location.label"}}</label>
       <div>
-        <select id="{{sheetId}}-medical-location" data-medical-location
+        <select id="{{sheetId}}-medical-location" data-medical-location data-shown="{{medicalLocation.value}}"
           {{#unless medicalLocation.owned}}aria-describedby="{{sheetId}}-medical-location-hint"{{/unless}}>
           {{#each medicalLocation.choices}}
             <option value="{{this.value}}" {{#if (eq this.value ../medicalLocation.value)}}selected{{/if}}>{{this.label}}</option>

@@ -293,3 +293,124 @@ test("a second client sees and keeps Medical edits, and without ownership can't 
     await page.evaluate(async (actorId) => { await game.actors.get(actorId)?.delete(); }, actorId);
   }
 });
+
+test("existing worlds and open windows: legacy control Statuses join their controls, stale grant and location edits are refused, a copied injury leaves its location", async ({ foundryPage: page, fixtureLane, browser }) => {
+  const ids = await setUp(page, fixtureLane, true);
+  const { actorId } = ids;
+  const errors = collectPageErrors(page);
+  const notifications = page.locator("#notifications");
+  const statusState = (target: Page) => target.evaluate((actorId) => {
+    const actor = game.actors.get(actorId)!;
+    const medical = (actor.system as unknown as { medical: { consciousness: { state: string }; respiration: { state: string } } }).medical;
+    const sources: Record<string, string[]> = {};
+    for (const [id, list] of actor.statusSources()) sources[id] = list.map((source) => (source.kind === "item" ? `item:${source.label}` : source.kind));
+    const own: string[] = [];
+    for (const effect of actor.effects) if (!effect.flags["100dos"]?.["statusTracker"]) own.push(effect.name);
+    return { consciousness: medical.consciousness.state, respiration: medical.respiration.state, statuses: [...actor.statuses].sort(), sources, own: own.sort() };
+  }, actorId);
+
+  // 1. A world from before the controls: a manual Unconscious effect made
+  // by core's toggle, an unrelated Blinded one, and an Item granting
+  // Unconscious too. Loading hands Unconscious to its control.
+  await page.evaluate(async (actorId) => {
+    const actor = game.actors.get(actorId)!;
+    await actor.createEmbeddedDocuments("Item", [{ name: "Sedative", type: "effect", system: { active: true, statuses: ["unconscious"], duration: { kind: "treatment" } } }]);
+    await actor.createEmbeddedDocuments("ActiveEffect", [
+      { name: "Unconscious", img: "icons/svg/unconscious.svg", statuses: ["unconscious"] },
+      { name: "Blinded", img: "icons/svg/blind.svg", statuses: ["blinded"] },
+    ]);
+  }, actorId);
+  await expect.poll(async () => (await statusState(page)).sources["unconscious"]).toEqual(["manual", "item:Sedative"]);
+  await page.evaluate(() => game.dos100.medical.reconcileWorldLegacyStatuses());
+  expect(await statusState(page)).toMatchObject({ consciousness: "unconscious", sources: { blinded: ["manual"], unconscious: ["control", "item:Sedative"] }, own: ["Blinded"] });
+
+  // 2. First use: one arriving later is taken over when the sheet opens.
+  await page.evaluate(async (actorId) => {
+    await game.actors.get(actorId)!.createEmbeddedDocuments("ActiveEffect", [{ name: "Choking", img: "icons/svg/hazard.svg", statuses: ["choking"] }]);
+  }, actorId);
+  const { tab } = await openMedical(page, actorId);
+  await expect.poll(async () => (await statusState(page)).respiration).toBe("choking");
+  expect((await statusState(page)).own).toEqual(["Blinded"]);
+
+  // 3. Cleared from Medical: the control rests, the Item keeps the Status,
+  // and no old effect lingers to hold it on.
+  const consciousness = tab.locator('select[data-medical-control="consciousness"]');
+  await expect(consciousness).toHaveValue("unconscious");
+  await consciousness.selectOption("conscious");
+  await expect.poll(async () => (await statusState(page)).consciousness).toBe("conscious");
+  const settled = { consciousness: "conscious", respiration: "choking", statuses: ["blinded", "choking", "unconscious"], sources: { blinded: ["manual"], choking: ["control"], unconscious: ["item:Sedative"] }, own: ["Blinded"] };
+  expect(await statusState(page)).toEqual(settled);
+
+  // 4. A fresh client loads the same.
+  const player = await openPlayerClient(browser, fixtureLane);
+  try {
+    expect(await statusState(player.page)).toEqual(settled);
+  } finally {
+    await player.close();
+  }
+
+  // 5. The location selector of an Effect sheet left open while the Actor
+  // changed anatomy to one reusing every location id: the former limb is
+  // refused; the new source's own limb is written.
+  const twin = await page.evaluate(async ({ actorId, body, lineup, fever }) => {
+    const actor = game.actors.get(actorId)!;
+    const [race] = await actor.createEmbeddedDocuments("Item", [{ name: "Twin", type: "race", system: { active: false, baseCharacteristics: lineup, baseMythicCharacteristics: { str: null, tou: null, agi: null }, baseSize: "normal", bodyLocations: body } }]);
+    await actor.items.get(fever)!.sheet.render(true);
+    return race!.id;
+  }, { actorId, body: CENTAUR, lineup: LINEUP, fever: ids.fever });
+  const fever = await itemSheet(page, actorId, "Fever");
+  await fever.locator('[data-tab="details"]').first().click();
+  const location = fever.getByLabel("Location");
+  await expect(location.locator(`option[value="location:${ids.race1}:hl"]`)).toHaveCount(1);
+  await page.evaluate(async ({ actorId, twin }) => game.actors.get(actorId)!.items.get(twin)!.update({ "system.active": true }), { actorId, twin });
+  const feverLocation = () => page.evaluate(({ actorId, fever }) => JSON.parse(JSON.stringify((game.actors.get(actorId)!.items.get(fever)!.toObject().system as { medical: { location: object } }).medical.location)) as object, { actorId, fever: ids.fever });
+  await location.selectOption(`location:${ids.race1}:hl`);
+  await expect(notifications).toContainText("no longer part of the character's anatomy");
+  expect(await feverLocation()).toEqual({ scope: "wholeBody", sourceItemId: null, locationId: null });
+  await expect(location.locator(`option[value="location:${twin}:hl"]`)).toHaveCount(1);
+  await location.selectOption(`location:${twin}:hl`);
+  await expect.poll(feverLocation).toEqual({ scope: "location", sourceItemId: twin, locationId: "hl" });
+
+  // 6. The Status picker saved after another window changed the grants is
+  // refused, keeping that window's grant; one saved after the Effect was
+  // deleted writes nothing.
+  const grants = () => page.evaluate(({ actorId, fever }) => [...(game.actors.get(actorId)!.items.get(fever)?.toObject().system as { statuses: string[] } | undefined)?.statuses ?? []], { actorId, fever: ids.fever });
+  const dialog = page.locator(".application.choice-set-dialog");
+  await fever.locator('[data-action="editGrantedStatuses"]').click();
+  await page.evaluate(async ({ actorId, fever }) => game.actors.get(actorId)!.items.get(fever)!.update({ "system.statuses": ["stunned", "deafened"] }), { actorId, fever: ids.fever });
+  await dialog.getByLabel("Blinded").check();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(notifications).toContainText("Fever's granted Statuses changed while the picker was open");
+  expect(await grants()).toEqual(["stunned", "deafened"]);
+  await expect(dialog).toHaveCount(0);
+  await fever.locator('[data-action="editGrantedStatuses"]').click();
+  await dialog.getByLabel("Blinded").check();
+  await page.evaluate(async ({ actorId, fever }) => game.actors.get(actorId)!.items.get(fever)!.delete(), { actorId, fever: ids.fever });
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(notifications).toContainText("Fever was deleted while the picker was open");
+  await expect(dialog).toHaveCount(0);
+
+  // 7. A duplicate of the Actor keeps its injuries' locations (the same
+  // anatomy keys, intentionally); an injury dropped on it from the
+  // original leaves its specific location behind and says so.
+  const copied = await page.evaluate(async ({ actorId, burn }) => {
+    const source = game.actors.get(actorId)!;
+    const copy = (await Actor.create({ ...source.toObject(), _id: undefined, name: "[E2E] Medical Copy" }))!;
+    const dropped = await copy.sheet._onDropItem(new DragEvent("drop"), source.items.get(burn)!);
+    const location = (item: { toObject(): Record<string, unknown> } | undefined) => JSON.parse(JSON.stringify((item!.toObject()["system"] as { medical: { location: object } }).medical.location)) as object;
+    return { copyId: copy.id, duplicated: location(copy.items.get(burn)), dropped: location(dropped ?? undefined), original: location(source.items.get(burn)), burns: copy.items.filter((item) => item.name === "Burn").length };
+  }, { actorId, burn: ids.burn });
+  try {
+    expect(copied.duplicated).toEqual({ scope: "location", sourceItemId: ids.race1, locationId: "leftArm" });
+    expect(copied.original).toEqual(copied.duplicated);
+    expect(copied.dropped).toEqual({ scope: "none", sourceItemId: null, locationId: null });
+    expect(copied.burns).toBe(2);
+    await expect(notifications).toContainText("Burn came from another character, so its Body Location was cleared");
+    expect(errors).toEqual([]);
+  } finally {
+    await page.evaluate(async ({ actorId, copyId }) => {
+      await game.actors.get(copyId)?.delete();
+      await game.actors.get(actorId)?.delete();
+    }, { actorId, copyId: copied.copyId });
+  }
+});

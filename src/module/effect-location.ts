@@ -71,3 +71,33 @@ export function locationFromChoice(value: string): EffectLocation | null {
   const match = /^location:([^:]+):([^:]+)$/.exec(value);
   return match ? { scope: "location", sourceItemId: match[1]!, locationId: match[2]! } : null;
 }
+
+// An Effect copied from one Actor to another. Its specific location's keys
+// are only unique on its first Actor: on another (a duplicate whose anatomy
+// was since edited, say) the same keys could name a different limb, and
+// the link would bind there without anyone choosing it. The copy's
+// specific link is cleared, to be chosen again on the new Actor; None and
+// Whole Body copy as they are. Returns whether the link was cleared.
+export function clearCopiedLocation(data: { type?: unknown; system?: unknown }): boolean {
+  if (data.type !== "effect") return false;
+  const medical = (data.system as { medical?: { location?: { scope?: unknown } } } | undefined)?.medical;
+  if (medical?.location?.scope !== "location") return false;
+  medical.location = { scope: "none", sourceItemId: null, locationId: null } as EffectLocation;
+  return true;
+}
+
+// A location chosen on an Effect sheet that may have been open a while:
+// written only when the link shown is still the one stored, and the choice
+// is None, Whole Body or a location of the Actor's current anatomy (both
+// keys, so the same location id on another source is no match). A stored
+// unavailable link is kept until something else is chosen.
+export type LocationWrite = { ok: true; location: EffectLocation } | { ok: false; reason: "invalid" | "stale" | "unavailable" | "unchanged" };
+
+export function planLocationWrite(choice: string, shown: string, stored: EffectLocation, options: readonly LocationOption[]): LocationWrite {
+  const location = locationFromChoice(choice);
+  if (!location) return { ok: false, reason: "invalid" };
+  if (locationChoiceValue(stored) !== shown) return { ok: false, reason: "stale" };
+  if (choice === shown) return { ok: false, reason: "unchanged" };
+  if (location.scope === "location" && resolveEffectLocation(location, options).kind !== "location") return { ok: false, reason: "unavailable" };
+  return { ok: true, location };
+}

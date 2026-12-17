@@ -52,6 +52,7 @@ import { TemplateDataModel } from "./items/template.js";
 import { RaceDataModel } from "./items/race.js";
 import { SoldierTypeDataModel } from "./items/soldier-type.js";
 import { registerStatusEffects } from "./status.js";
+import { reconcileLegacyControlStatuses, reconcileWorldLegacyControlStatuses } from "./actor-statuses.js";
 import { inventoryView } from "./inventory/actor-inventory.js";
 import { setCommitBarrier } from "./inventory/commit.js";
 import {
@@ -103,6 +104,12 @@ interface Dos100System {
   senses: {
     // Seams for reproducing concurrency under test; not for play.
     testing: { setSubmitObserver: typeof setSenseSubmitObserver };
+  };
+  // Pre-Phase 18 manual control Statuses joining their controls: one
+  // Actor, or the whole world as the designated GM does on load.
+  medical: {
+    reconcileLegacyStatuses: typeof reconcileLegacyControlStatuses;
+    reconcileWorldLegacyStatuses: typeof reconcileWorldLegacyControlStatuses;
   };
 }
 
@@ -369,6 +376,10 @@ Hooks.once("init", (): void => {
     senses: {
       testing: { setSubmitObserver: setSenseSubmitObserver },
     },
+    medical: {
+      reconcileLegacyStatuses: reconcileLegacyControlStatuses,
+      reconcileWorldLegacyStatuses: reconcileWorldLegacyControlStatuses,
+    },
   };
 });
 
@@ -379,6 +390,9 @@ Hooks.once("setup", (): void => {
 
 Hooks.once("ready", (): void => {
   debug("Ready");
+  // A world from before Phase 18: its manual Bleeding Out, Unconscious and
+  // Choking effects join their Medical controls, once, by one client.
+  if (game.users.activeGM?.id === game.user?.id) void reconcileWorldLegacyControlStatuses();
 });
 
 // Recharge per-encounter Action uses at both combat start and combat end,

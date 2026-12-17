@@ -1008,7 +1008,11 @@
         "label": "Grants Statuses",
         "none": "None",
         "edit": "Edit granted Statuses",
-        "dialogTitle": "Granted Statuses"
+        "dialogTitle": "Granted Statuses",
+        "errors": {
+          "stale": "{name}'s granted Statuses changed while the picker was open; nothing was saved. Open it again to see the current set.",
+          "deleted": "{name} was deleted while the picker was open; nothing was saved."
+        }
       },
       "medical": {
         "label": "Medical",
@@ -1021,7 +1025,12 @@
           "wholeBody": "Whole Body",
           "unavailable": "{name} (unavailable)",
           "unbound": "Bound on an Actor's copy",
-          "unboundHint": "A specific Body Location is chosen on the Effect owned by an Actor."
+          "unboundHint": "A specific Body Location is chosen on the Effect owned by an Actor.",
+          "cleared": "{name} came from another character, so its Body Location was cleared. Choose its location on this character.",
+          "errors": {
+            "stale": "{name}'s Body Location changed since the sheet showed it; nothing was saved. Check the current location and try again.",
+            "unavailable": "That Body Location is no longer part of the character's anatomy; nothing was saved. Choose from the current list."
+          }
         }
       }
     },

@@ -7,7 +7,7 @@ import { type ActorCollection, type CollectableItem, collectActorItems } from ".
 import type { Diagnostics } from "../derivation/diagnostics.js";
 import { type StatusId, isStatusId } from "../status.js";
 import type { StatusSource } from "../status-grants.js";
-import { ensureControlTrackers, setMedicalState, statusSources, toggleStatus } from "../actor-statuses.js";
+import { ensureControlTrackers, reconcileLegacyControlStatuses, setMedicalState, statusSources, toggleStatus } from "../actor-statuses.js";
 
 export class Dos100Actor extends Actor {
   // The latest preparation's full result: indexes, resolved physical
@@ -92,7 +92,8 @@ export class Dos100Actor extends Actor {
     super._onCreate(data, options, userId);
     if (game.user?.id !== userId) return;
     reconcileCreatedActor(this);
-    if (this.type === "pc") void ensureControlTrackers(this);
+    // An Actor imported from before Phase 18 may hold a manual control Status.
+    if (this.type === "pc") void ensureControlTrackers(this).then(() => reconcileLegacyControlStatuses(this));
   }
 
   override prepareDerivedData(): void {

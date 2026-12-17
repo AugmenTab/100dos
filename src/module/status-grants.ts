@@ -117,6 +117,46 @@ export function controlTransition(status: ControlStatusId, enable: boolean, medi
   }
 }
 
+// ── Pre-Phase 18 manual control Statuses ────────────────────────────────
+//
+// Before the controls, Bleeding Out, Unconscious and Choking were ordinary
+// Statuses: core's toggle made a native single-Status effect for each. A
+// world from then can still hold them. Each enabled one is taken over by
+// its control: the control enters the Status's state (unless it already
+// supplies it, so Comatose and a recorded time stay) and the effect goes.
+// Disabled ones, effects carrying other Statuses too, trackers and Item
+// grants are left as they are.
+
+export type LegacyEffect = { id: string; disabled: boolean; statuses: readonly string[]; tracker: boolean };
+
+export type LegacyReconcilePlan = {
+  states: { control: (typeof CONTROL_STATUSES)[ControlStatusId]; state: string }[];
+  deletions: string[];
+};
+
+export function legacyControlStatus(effect: LegacyEffect): ControlStatusId | null {
+  if (effect.tracker || effect.disabled || effect.statuses.length !== 1) return null;
+  const [status] = effect.statuses;
+  return status !== undefined && isControlStatus(status) ? status : null;
+}
+
+export function planLegacyReconcile(effects: readonly LegacyEffect[], medical: MedicalSource): LegacyReconcilePlan | null {
+  const deletions: string[] = [];
+  const statuses = new Set<ControlStatusId>();
+  for (const effect of effects) {
+    const status = legacyControlStatus(effect);
+    if (!status) continue;
+    deletions.push(effect.id);
+    statuses.add(status);
+  }
+  if (!deletions.length) return null;
+  const states = [...statuses].flatMap((status) => {
+    const transition = controlTransition(status, true, medical);
+    return transition ? [transition] : [];
+  });
+  return { states, deletions };
+}
+
 // A control's own remaining reading: the recorded unconsciousness time
 // (unknown when none is recorded), or the Turns of breath left. Bleedout
 // has no time of its own.
@@ -184,6 +224,23 @@ export function planClear(sources: readonly StatusSource[]): ClearPlan {
     manual: sources.filter((source) => source.kind !== "item"),
     remainingItems: sources.flatMap((source) => (source.kind === "item" ? [source.label] : [])),
   };
+}
+
+// The Statuses an Effect grants, as saved from a picker opened a while
+// ago: written only if the stored set is still the one the picker opened
+// with (another window's grant is never silently replaced), and the Item
+// still exists. Stored ids this build doesn't register are kept.
+export type GrantWrite = { ok: true; statuses: string[] } | { ok: false; reason: "deleted" | "stale" | "unchanged" };
+
+const setKey = (values: readonly string[]) => [...new Set(values)].sort().join("\u0000");
+const sameSet = (a: readonly string[], b: readonly string[]) => setKey(a) === setKey(b);
+
+export function planGrantWrite(opened: readonly string[], live: readonly string[] | null, checked: readonly string[]): GrantWrite {
+  if (live === null) return { ok: false, reason: "deleted" };
+  if (!sameSet(opened, live)) return { ok: false, reason: "stale" };
+  const statuses = [...checked.filter(isStatusId), ...live.filter((id) => !isStatusId(id))];
+  if (sameSet(statuses, live)) return { ok: false, reason: "unchanged" };
+  return { ok: true, statuses };
 }
 
 export function statusIdsOf(values: Iterable<unknown>): StatusId[] {

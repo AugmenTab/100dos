@@ -30,6 +30,7 @@ interface E2EItemDocument {
 
 interface E2EActiveEffectDocument {
   readonly id: string;
+  readonly name: string;
   readonly statuses: Set<string>;
   readonly disabled: boolean;
   readonly flags: Record<string, Record<string, unknown> | undefined>;
@@ -56,6 +57,8 @@ interface E2EActorDocument {
     rendered: boolean;
     render(force?: boolean): Promise<unknown>;
     _onDrop(event: object): unknown;
+    // The drop of an Item already resolved from its drag data.
+    _onDropItem(event: object, item: E2EItemDocument): Promise<E2EItemDocument | null>;
     setPosition(position: { left?: number; top?: number; width?: number; height?: number }): unknown;
   };
   readonly statuses: Set<string>;
@@ -83,6 +86,10 @@ interface E2EActorDocument {
     type: "Item",
     data: object[],
   ): Promise<E2EItemDocument[]>;
+  createEmbeddedDocuments(
+    type: "ActiveEffect",
+    data: object[],
+  ): Promise<E2EActiveEffectDocument[]>;
   deleteEmbeddedDocuments(
     type: "Item",
     ids: string[],
@@ -210,7 +217,15 @@ declare const CompendiumCollection: {
 declare const game: {
   ready: boolean;
   system: { id: string };
-  dos100: { inventory: E2EInventoryApi; containers: E2EContainersApi; energyShields: E2EEnergyShieldsApi; xp: E2EXpApi; senses: E2ESensesApi };
+  dos100: {
+    inventory: E2EInventoryApi;
+    containers: E2EContainersApi;
+    energyShields: E2EEnergyShieldsApi;
+    xp: E2EXpApi;
+    senses: E2ESensesApi;
+    // Pre-Phase 18 manual control Statuses joining their controls.
+    medical: { reconcileLegacyStatuses(actor: E2EActorDocument): Promise<boolean>; reconcileWorldLegacyStatuses(): Promise<number> };
+  };
   packs: { get(id: string): E2ECompendium | undefined };
   settings: { get(scope: string, key: string): unknown; set(scope: string, key: string, value: unknown): Promise<unknown> };
   user?: { id: string; isGM: boolean; name: string };

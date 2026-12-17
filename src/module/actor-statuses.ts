@@ -15,6 +15,7 @@ import {
   itemTrackerData,
   nativeRemaining,
   planClear,
+  planLegacyReconcile,
   trackerFlag,
 } from "./status-grants.js";
 
@@ -59,10 +60,61 @@ export function statusSources(actor: Actor): Map<StatusId, StatusSource[]> {
   return groupStatusSources(entries);
 }
 
+// Hands a pre-Phase 18 manual Bleeding Out, Unconscious or Choking effect
+// to its control (planLegacyReconcile): the control's state, with its
+// episode rules and tracker, is written before the old effect is deleted,
+// so the Status never drops in between. Run for every PC when the world
+// loads (by the designated GM), and by an owner on first use: opening the
+// sheet, or recording a control. Returns whether anything was written.
+export async function reconcileLegacyControlStatuses(actor: Actor): Promise<boolean> {
+  if (actor.type !== "pc" || !actor.isOwner) return false;
+  const effects = Array.from(actor.effects).map((effect) => ({ id: effect.id, disabled: effect.disabled, statuses: [...effect.statuses], tracker: trackerFlag(effect, systemId()) !== null }));
+  const system = actor.system as PcSystem;
+  const plan = planLegacyReconcile(effects, system.medical);
+  if (!plan) return false;
+  let medical: MedicalSource = system.medical;
+  const update: Record<string, unknown> = {};
+  for (const { control, state } of plan.states) {
+    const changes = medicalStateUpdate(medical, control, state, system.medical.statistics?.breathCapacity?.value ?? null);
+    if (!changes) continue;
+    medical = { ...medical, [control]: { ...medical[control], state } } as MedicalSource;
+    for (const [path, value] of Object.entries(changes)) update[`system.medical.${path}`] = value;
+  }
+  await ensureControlTrackers(actor, medical);
+  if (Object.keys(update).length) await actor.update(update);
+  // Another client reconciling at the same moment may have deleted some.
+  const present = plan.deletions.filter((id) => actor.effects.get(id));
+  if (present.length) {
+    try {
+      await actor.deleteEmbeddedDocuments("ActiveEffect", present);
+    } catch (error) {
+      if (plan.deletions.some((id) => actor.effects.get(id))) throw error;
+    }
+  }
+  return true;
+}
+
+// The world's PCs and the unlinked tokens of every Scene (a synthetic
+// Actor holds its own effects), reconciled once when the world loads.
+export async function reconcileWorldLegacyControlStatuses(): Promise<number> {
+  const actors: Actor[] = [...game.actors];
+  for (const scene of game.scenes ?? []) {
+    for (const token of scene.tokens) {
+      if (!token.actorLink && token.actor) actors.push(token.actor);
+    }
+  }
+  let reconciled = 0;
+  for (const actor of actors) {
+    if (await reconcileLegacyControlStatuses(actor)) reconciled += 1;
+  }
+  return reconciled;
+}
+
 // Records a new state on one Medical control, with its episode rules
 // (medicalStateUpdate), making the control's tracker first if its Status
 // needs one. Returns whether anything was written.
 export async function setMedicalState(actor: Actor, control: Control, state: string): Promise<boolean> {
+  await reconcileLegacyControlStatuses(actor);
   const system = actor.system as PcSystem;
   const update = medicalStateUpdate(system.medical, control, state, system.medical.statistics?.breathCapacity?.value ?? null);
   if (!update) return false;

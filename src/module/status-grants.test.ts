@@ -9,9 +9,13 @@ import {
   controlTransition,
   groupStatusSources,
   itemTrackerData,
+  legacyControlStatus,
   nativeRemaining,
   planClear,
+  planGrantWrite,
+  planLegacyReconcile,
   trackerFlag,
+  type LegacyEffect,
   type StatusSource,
 } from "./status-grants.js";
 
@@ -73,6 +77,45 @@ describe("controls as Status sources", () => {
     expect(controlTransition("unconscious", true, medical({ consciousness: { state: "comatose" } }))).toBeNull();
     expect(controlTransition("bleedingOut", false, medical({ bleedout: { state: "stabilized" } }))).toBeNull();
     expect(controlTransition("choking", false, medical({ respiration: { state: "holdingBreath" } }))).toBeNull();
+  });
+
+  it("hands each enabled pre-Phase 18 single-Status control effect to its control, and leaves everything else", () => {
+    const effect = (id: string, statuses: string[], extra: Partial<LegacyEffect> = {}): LegacyEffect => ({ id, disabled: false, statuses, tracker: false, ...extra });
+    const effects = [
+      effect("legacyUncons", ["unconscious"]),
+      effect("legacyBleeds", ["bleedingOut"]),
+      effect("blind", ["blinded"]),
+      effect("mixed", ["unconscious", "blinded"]),
+      effect("off", ["choking"], { disabled: true }),
+      effect("tracker", ["unconscious"], { tracker: true }),
+    ];
+    expect(planLegacyReconcile(effects, medical())).toEqual({
+      states: [
+        { control: "consciousness", state: "unconscious" },
+        { control: "bleedout", state: "active" },
+      ],
+      deletions: ["legacyUncons", "legacyBleeds"],
+    });
+    expect(legacyControlStatus(effect("x", ["constructor"]))).toBeNull();
+  });
+
+  it("keeps a control state that already supplies the Status, deletes duplicates, and does nothing with none to reconcile", () => {
+    const effects: LegacyEffect[] = [
+      { id: "a", disabled: false, statuses: ["unconscious"], tracker: false },
+      { id: "b", disabled: false, statuses: ["unconscious"], tracker: false },
+    ];
+    expect(planLegacyReconcile(effects, medical({ consciousness: { state: "comatose" } }))).toEqual({ states: [], deletions: ["a", "b"] });
+    expect(planLegacyReconcile([{ id: "c", disabled: false, statuses: ["blinded"], tracker: false }], medical())).toBeNull();
+    expect(planLegacyReconcile([], medical())).toBeNull();
+  });
+
+  it("saves a picked grant set only over the set the picker opened with, keeping unregistered ids", () => {
+    expect(planGrantWrite(["stunned"], ["stunned"], ["stunned", "blinded"])).toEqual({ ok: true, statuses: ["stunned", "blinded"] });
+    expect(planGrantWrite(["stunned", "oldThing"], ["oldThing", "stunned"], [])).toEqual({ ok: true, statuses: ["oldThing"] });
+    // Another window added Deafened since: B's Blinded is refused, A's grant stays.
+    expect(planGrantWrite(["stunned"], ["stunned", "deafened"], ["stunned", "blinded"])).toEqual({ ok: false, reason: "stale" });
+    expect(planGrantWrite(["stunned"], null, ["blinded"])).toEqual({ ok: false, reason: "deleted" });
+    expect(planGrantWrite(["stunned", "blinded"], ["blinded", "stunned"], ["blinded", "stunned"])).toEqual({ ok: false, reason: "unchanged" });
   });
 
   it("reads a control's remaining time, unknown when unrecorded", () => {

@@ -397,6 +397,8 @@ declare namespace foundry {
     // _prepareDetectionModes last (Foundry 14, client/documents/token.mjs).
     class TokenDocument {
       readonly actor: Actor | null;
+      // Linked to its world Actor, or synthetic with its own delta.
+      readonly actorLink: boolean;
       readonly sight: { enabled: boolean; range: number; visionMode: string };
       readonly detectionModes: Record<string, { enabled?: boolean; range?: number | null }>;
       // The placeable on the canvas, if drawn.

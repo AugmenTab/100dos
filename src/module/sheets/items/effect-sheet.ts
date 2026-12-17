@@ -1,6 +1,7 @@
 import { DURATION_EVENTS, DURATION_KINDS, DURATION_UNITS, EFFECT_EXPIRATIONS, type EffectData, STACKING_RULES, grantedStatuses } from "../../items/effect.js";
-import { type AnatomyLocation, locationChoiceValue, locationFromChoice, locationOptions, resolveEffectLocation } from "../../effect-location.js";
+import { type AnatomyLocation, locationChoiceValue, locationOptions, planLocationWrite, resolveEffectLocation } from "../../effect-location.js";
 import { STATUS_ICONS, STATUS_IDS } from "../../status.js";
+import { planGrantWrite } from "../../status-grants.js";
 import { ChoiceSetDialog } from "./choice-set-dialog.js";
 import { AbstractItemSheet } from "./abstract-item-sheet.js";
 
@@ -49,8 +50,7 @@ export class EffectItemSheet extends AbstractItemSheet {
   // unowned Effect offers no specific location: it is bound on the copy.
   private locationContext(system: EffectData) {
     const actor = this.item.actor;
-    const dr = actor?.type === "pc" ? ((actor.system as { dr?: Record<string, AnatomyLocation> }).dr ?? {}) : {};
-    const options = locationOptions(dr, gameLocationText());
+    const options = this.currentLocationOptions();
     const resolved = resolveEffectLocation(system.medical.location, options);
     const choices = [
       { value: "none", label: game.i18n.localize("DOS100.effect.medical.location.none") },
@@ -64,24 +64,48 @@ export class EffectItemSheet extends AbstractItemSheet {
     return { value: locationChoiceValue(system.medical.location), choices, unavailable: resolved.kind === "unavailable", owned: actor !== null };
   }
 
+  // Every location of the owning Actor's anatomy as it is now.
+  private currentLocationOptions() {
+    const actor = this.item.actor;
+    const dr = actor?.type === "pc" ? ((actor.system as { dr?: Record<string, AnatomyLocation> }).dr ?? {}) : {};
+    return locationOptions(dr, gameLocationText());
+  }
+
   // The location select has no name: its one value is three fields,
-  // written together here, and only when the choice is a real one.
+  // written together here, checked against the link it showed and the
+  // anatomy now (planLocationWrite). A refusal says why and shows what is
+  // stored and available again.
   override _onRender(context: Record<string, unknown>, options: Record<string, unknown>): void {
     super._onRender(context, options);
     const select = this.element.querySelector<HTMLSelectElement>("select[data-medical-location]");
     select?.addEventListener("change", () => {
-      const location = locationFromChoice(select.value);
-      if (location) void this.item.update({ "system.medical.location": location });
+      if (!this.isEditable) return;
+      const plan = planLocationWrite(select.value, select.dataset.shown ?? "", (this.item.system as EffectData).medical.location, this.currentLocationOptions());
+      if (plan.ok) {
+        void this.item.update({ "system.medical.location": plan.location });
+        return;
+      }
+      if (plan.reason === "stale") ui.notifications?.warn(game.i18n.format("DOS100.effect.medical.location.errors.stale", { name: this.item.name }));
+      if (plan.reason === "unavailable") ui.notifications?.warn(game.i18n.localize("DOS100.effect.medical.location.errors.unavailable"));
+      void this.render();
     });
   }
 
+  // The picker opens on the grants stored now; saving writes only if they
+  // are still what it opened with (planGrantWrite).
   private async _onEditGrantedStatuses(_event: PointerEvent, _target: HTMLElement): Promise<void> {
     if (!this.isEditable) return;
-    const current = new Set(grantedStatuses(this.item.system as EffectData));
+    const item = this.item;
+    const opened = [...((item.system as EffectData).statuses ?? [])];
+    const current = new Set(grantedStatuses(item.system as EffectData));
     const choices = STATUS_IDS.map((id) => ({ value: id, label: `DOS100.status.${id}`, img: STATUS_ICONS[id], selected: current.has(id) }));
-    // Statuses stored that this build doesn't register are kept as they are.
-    const unknown = ((this.item.system as EffectData).statuses ?? []).filter((id) => !(STATUS_IDS as readonly string[]).includes(id));
-    const save = (values: string[]) => this.item.update({ "system.statuses": [...values, ...unknown] });
+    const save = async (values: string[]) => {
+      const live = fromUuidSync<Item>(item.uuid);
+      const plan = planGrantWrite(opened, live ? [...((live.system as EffectData).statuses ?? [])] : null, values);
+      if (plan.ok) return live!.update({ "system.statuses": plan.statuses });
+      if (plan.reason !== "unchanged") ui.notifications?.warn(game.i18n.format(`DOS100.effect.statuses.errors.${plan.reason}`, { name: item.name }));
+      return undefined;
+    };
     await new ChoiceSetDialog(choices, save, { window: { title: "DOS100.effect.statuses.dialogTitle" } }).render(true);
   }
 }

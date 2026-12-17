@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type AnatomyLocation, locationChoiceValue, locationFromChoice, locationOptions, resolveEffectLocation } from "./effect-location.js";
+import { type AnatomyLocation, clearCopiedLocation, locationChoiceValue, locationFromChoice, locationOptions, planLocationWrite, resolveEffectLocation } from "./effect-location.js";
 
 const text = {
   category: (type: string) => `[${type}]`,
@@ -79,5 +79,43 @@ describe("location choices", () => {
     }
     expect(locationFromChoice("location::")).toBeNull();
     expect(locationFromChoice("elsewhere")).toBeNull();
+  });
+});
+
+describe("clearCopiedLocation", () => {
+  it("clears only an Effect's specific link, keeping None, Whole Body and other Items", () => {
+    const copy = (scope: string, type = "effect") => ({ type, system: { medical: { location: { scope, sourceItemId: scope === "location" ? "race1" : null, locationId: scope === "location" ? "hl" : null } } } });
+    const specific = copy("location");
+    expect(clearCopiedLocation(specific)).toBe(true);
+    expect(specific.system.medical.location).toEqual({ scope: "none", sourceItemId: null, locationId: null });
+    const whole = copy("wholeBody");
+    expect(clearCopiedLocation(whole)).toBe(false);
+    expect(whole.system.medical.location.scope).toBe("wholeBody");
+    expect(clearCopiedLocation(copy("location", "trait"))).toBe(false);
+    expect(clearCopiedLocation({ type: "effect", system: {} })).toBe(false);
+  });
+});
+
+describe("planLocationWrite", () => {
+  const none = { scope: "none", sourceItemId: null, locationId: null } as const;
+  const leg = { scope: "location", sourceItemId: "race1", locationId: "hl" } as const;
+  // The Actor switched anatomy: race2 has its own "hl".
+  const switched = locationOptions({ hl: at("race2", "leg", "Leg", "left", 0) }, text);
+
+  it("writes a current location, Whole Body or None when the shown link is still stored", () => {
+    expect(planLocationWrite("location:race1:hl", "none", none, locationOptions(centaur, text))).toEqual({ ok: true, location: leg });
+    expect(planLocationWrite("wholeBody", "location:race1:hl", leg, switched)).toEqual({ ok: true, location: { scope: "wholeBody", sourceItemId: null, locationId: null } });
+    expect(planLocationWrite("none", "location:race1:hl", leg, [])).toEqual({ ok: true, location: none });
+  });
+
+  it("refuses a former limb, even with the same location id on the new source", () => {
+    expect(planLocationWrite("location:race1:hl", "none", none, switched)).toEqual({ ok: false, reason: "unavailable" });
+    expect(planLocationWrite("location:race2:hl", "none", none, switched)).toEqual({ ok: true, location: { scope: "location", sourceItemId: "race2", locationId: "hl" } });
+  });
+
+  it("refuses a choice made against a link stored since, and keeps a stored unavailable link as unchanged", () => {
+    expect(planLocationWrite("wholeBody", "none", leg, locationOptions(centaur, text))).toEqual({ ok: false, reason: "stale" });
+    expect(planLocationWrite("location:race1:hl", "location:race1:hl", leg, switched)).toEqual({ ok: false, reason: "unchanged" });
+    expect(planLocationWrite("elsewhere", "none", none, [])).toEqual({ ok: false, reason: "invalid" });
   });
 });
