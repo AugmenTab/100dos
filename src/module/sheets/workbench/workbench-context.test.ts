@@ -52,9 +52,10 @@ describe("workbenchContext opened on a Magazine", () => {
 describe("workbenchContext", () => {
   it("previews the Refill and explains where loading stops", () => {
     const m = magazine("m", loaded([]), { capacity: 6 });
-    const v = view({ ammunition: [fmj, tracer], magazines: [m], weapons: [weapon("w", detachable("m"))] });
+    // A spare: a Weapon is ready for it, nothing installed.
+    const v = view({ ammunition: [fmj, tracer], magazines: [m], weapons: [weapon("w", detachable(null))] });
     const draft = [{ key: snapshotFingerprint(snap(fmj)), quantity: 2 }, { key: snapshotFingerprint(snap(tracer)), quantity: 1 }];
-    const context = workbenchContext(v, "w", draft);
+    const context = workbenchContext(v, "m", draft);
     expect(context.editor?.preview.map((r) => `${r.label}${r.quantity}`)).toEqual(["F2", "T1", "F2"]);
     expect(context.editor?.stopped).toEqual({ reasonKey: "DOS100.workbench.stoppedUnavailable", ammunition: "Tracer" });
     expect(context.editor?.refill.enabled).toBe(true);
@@ -70,10 +71,27 @@ describe("workbenchContext", () => {
   });
 
   it("disables Top-Up without a pattern and Refill without rows", () => {
-    const v = view({ ammunition: [fmj], magazines: [magazine("m", loaded([]))], weapons: [weapon("w", detachable("m"))] });
-    const context = workbenchContext(v, "w", []);
+    const v = view({ ammunition: [fmj], magazines: [magazine("m", loaded([]))] });
+    const context = workbenchContext(v, "m", []);
     expect(context.magazine?.topUp).toMatchObject({ enabled: false, reasonKey: "DOS100.inventory.errors.noPattern" });
     expect(context.editor?.refill).toMatchObject({ enabled: false, reasonKey: "DOS100.inventory.errors.emptyPattern" });
+  });
+
+  it("refuses an installed detachable Magazine's rounds, naming its Weapon, and leaves internal storage manageable", () => {
+    const m = magazine("m", loaded([[fmj, 2]], [[fmj, 1]]), { capacity: 6 });
+    const draft = [{ key: snapshotFingerprint(snap(fmj)), quantity: 1 }];
+    const contentsInstalled = { enabled: false, reasonKey: "DOS100.inventory.errors.contentsInstalled", reasonDetail: "w" };
+    // Opened on the Weapon, or on the Magazine: the same refusal.
+    for (const target of ["w", "m"]) {
+      const context = workbenchContext(view({ ammunition: [fmj], magazines: [m], weapons: [weapon("w", detachable("m"))] }), target, draft);
+      expect(context.magazine).toMatchObject({ topUp: contentsInstalled, unload: contentsInstalled });
+      expect(context.editor?.refill).toMatchObject(contentsInstalled);
+    }
+    expect(workbenchContext(view({ ammunition: [fmj], magazines: [m], weapons: [weapon("w", detachable("m"))] }), "w", draft).magazine?.eject?.enabled).toBe(true);
+    const tube = weapon("w", { type: "internal", magazineId: "m", magazine: { name: "", caliber: "9mm", capacity: 6, storageType: "tube" } });
+    const internal = workbenchContext(view({ ammunition: [fmj], magazines: [m], weapons: [tube] }), "w", draft);
+    expect(internal.magazine).toMatchObject({ topUp: { enabled: true }, unload: { enabled: true } });
+    expect(internal.editor?.refill.enabled).toBe(true);
   });
 
   it("says when a detachable Weapon has no Magazine", () => {

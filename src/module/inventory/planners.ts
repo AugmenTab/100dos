@@ -187,6 +187,41 @@ function magazine(view: InventoryView, id: string): PlanResult<MagazineView> {
   return found ? planOk(found) : planErr("notFound", id);
 }
 
+// ── Whose contents can change ────────────────────────────────────────────
+//
+// A Magazine's contents change apart from its installation: Top-Up,
+// Refill, Unload, Drain, Fill and Recharge name the Magazine, never a
+// Weapon. What they may change depends on the storage kind:
+// - discrete rounds in a detachable Magazine change only while it is a
+//   spare; installed (in this Weapon or another), it is ejected first;
+// - a Battery is recharged, and a Tank filled or drained, in place;
+// - a Weapon's internal storage is locked there, and always manageable.
+// Planned here, so every surface (Combat, the Magazine sheet, the
+// Workbench) refuses alike, and a spare's plan expects it still loose at
+// commit (`unheld`): installed meanwhile, the plan fails as stale. The
+// Weapon's link is never consulted, so a spare's operation can't be
+// retargeted by a change to what some Weapon holds.
+// Unload & Delete is cleanup, not a content edit: it unloads whatever is
+// installed, under its own expectations (see planUnloadAndDelete).
+export function contentsBlocker(view: InventoryView, target: MagazineView): PlanResult<Expectation[]> {
+  if (!isDiscreteStorage(target.system.storage)) return planOk([]);
+  const holder = weaponHolding(view.weapons, target.id);
+  if (!holder) return planOk([{ _id: target.id, unheld: true }]);
+  if (holder.system.ammunition.type === "internal") return planOk([]);
+  return planErr("contentsInstalled", holder.name);
+}
+
+// A content planner, refused or given its placement expectation.
+function contents(view: InventoryView, magazineId: string, plan: () => PlanResult): PlanResult {
+  const found = magazine(view, magazineId);
+  if (!found.ok) return found;
+  const check = contentsBlocker(view, found.value);
+  if (!check.ok) return check;
+  const planned = plan();
+  if (!planned.ok || check.value.length === 0) return planned;
+  return planOk({ ...planned.value, expectations: [...planned.value.expectations, ...check.value] });
+}
+
 function assemble(
   kind: OperationKind,
   target: MagazineView,
@@ -236,6 +271,10 @@ export type PatternInput = { snapshot: AmmunitionSnapshot; quantity: number }[];
 // already inside the Magazine. Loading stops at capacity or at the first
 // pattern entry that can't be supplied — never substituting or skipping.
 export function planRefill(view: InventoryView, magazineId: string, pattern: PatternInput): PlanResult {
+  return contents(view, magazineId, () => refill(view, magazineId, pattern));
+}
+
+function refill(view: InventoryView, magazineId: string, pattern: PatternInput): PlanResult {
   const found = magazine(view, magazineId);
   if (!found.ok) return found;
   const target = found.value;
@@ -280,6 +319,10 @@ export function planRefill(view: InventoryView, magazineId: string, pattern: Pat
 // rounds, not fill to capacity. Blocked on the Actor work, which is
 // where that value will be derived.
 export function planTopUp(view: InventoryView, magazineId: string): PlanResult {
+  return contents(view, magazineId, () => topUp(view, magazineId));
+}
+
+function topUp(view: InventoryView, magazineId: string): PlanResult {
   const found = magazine(view, magazineId);
   if (!found.ok) return found;
   const target = found.value;
@@ -322,11 +365,15 @@ export function planTopUp(view: InventoryView, magazineId: string): PlanResult {
 // stacks or reconstructing them. The pattern is kept (for a later Refill
 // or Top-Up) with its phase reset; snapshots only it references stay.
 export function planUnload(view: InventoryView, magazineId: string): PlanResult {
+  return contents(view, magazineId, () => unload(view, magazineId));
+}
+
+function unload(view: InventoryView, magazineId: string): PlanResult {
   const found = magazine(view, magazineId);
   if (!found.ok) return found;
   const target = found.value;
   const storage = target.system.storage;
-  if (storage.type === "tank" || storage.type === "battery") return planDrain(view, magazineId);
+  if (storage.type === "tank" || storage.type === "battery") return drain(view, magazineId);
   if (!isDiscreteStorage(storage)) return planErr("notDiscrete");
   if (sequenceCount(storage.sequence) === 0) return planErr("empty");
   const pool = new AmmunitionPool(view, target.system.caliber);
@@ -338,6 +385,10 @@ export function planUnload(view: InventoryView, magazineId: string): PlanResult 
 // Empties a Tank back into an equivalent loose stack, or a Battery's
 // charge to zero (a charge isn't ammunition, so nothing is returned).
 export function planDrain(view: InventoryView, magazineId: string): PlanResult {
+  return contents(view, magazineId, () => drain(view, magazineId));
+}
+
+function drain(view: InventoryView, magazineId: string): PlanResult {
   const found = magazine(view, magazineId);
   if (!found.ok) return found;
   const target = found.value;
@@ -370,7 +421,7 @@ export function planUnloadAndDelete(view: InventoryView, itemId: string): PlanRe
   const found = magazine(view, magazineId);
   if (!found.ok) return found;
   const target = found.value;
-  const unloaded = target.system.storage.type === "tank" ? planDrain(view, magazineId) : planUnload(view, magazineId);
+  const unloaded = target.system.storage.type === "tank" ? drain(view, magazineId) : unload(view, magazineId);
   if (!unloaded.ok) return unloaded;
   const plan = unloaded.value;
   const holder = weapon ? null : weaponHolding(view.weapons, magazineId);
@@ -401,6 +452,10 @@ export function planUnloadAndDelete(view: InventoryView, itemId: string): PlanRe
 // populated Tank only accepts equivalent ammunition: replacing its
 // resource needs a drain first.
 export function planFill(view: InventoryView, magazineId: string, stackId: string, amount?: number): PlanResult {
+  return contents(view, magazineId, () => fill(view, magazineId, stackId, amount));
+}
+
+function fill(view: InventoryView, magazineId: string, stackId: string, amount?: number): PlanResult {
   const found = magazine(view, magazineId);
   if (!found.ok) return found;
   const target = found.value;
@@ -429,6 +484,10 @@ export function planFill(view: InventoryView, magazineId: string, stackId: strin
 // Manual recharge: sets a Battery's charge (full by default). Recharging
 // consumes no loose ammunition; time and conditions are deferred.
 export function planRecharge(view: InventoryView, magazineId: string, value?: number): PlanResult {
+  return contents(view, magazineId, () => recharge(view, magazineId, value));
+}
+
+function recharge(view: InventoryView, magazineId: string, value?: number): PlanResult {
   const found = magazine(view, magazineId);
   if (!found.ok) return found;
   const target = found.value;

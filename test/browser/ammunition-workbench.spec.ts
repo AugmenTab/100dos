@@ -14,14 +14,12 @@ function render(context: ReturnType<typeof workbenchContext>, lastOperation: { l
   return renderPage("workbench/ammunition-workbench.hbs", { sheetId: "wb", workbench: context, lastOperation }, { wrapperClass: "ammunition-workbench" });
 }
 
-test("the pattern editor previews the Refill, its requirements, and where loading stops", async ({ page }) => {
-  const v = view({
-    ammunition: [fmj, tracer],
-    magazines: [magazine("m", loaded([[fmj, 3]], [[fmj, 1]]), { capacity: 6, name: "Box" }), magazine("drum", loaded([]), { family: "drum", name: "Drum" })],
-    weapons: [weapon("w", detachable("m"))],
-  });
-  const draft = [{ key: snapshotFingerprint(snap(fmj)), quantity: 2 }, { key: snapshotFingerprint(snap(tracer)), quantity: 1 }];
-  await page.setContent(render(workbenchContext(v, "w", draft), { label: "Top-Up: Rifle" }));
+const box = magazine("m", loaded([[fmj, 3]], [[fmj, 1]]), { capacity: 6, name: "Box" });
+const draft = [{ key: snapshotFingerprint(snap(fmj)), quantity: 2 }, { key: snapshotFingerprint(snap(tracer)), quantity: 1 }];
+
+test("the pattern editor previews a spare's Refill, its requirements, and where loading stops", async ({ page }) => {
+  const v = view({ ammunition: [fmj, tracer], magazines: [box], weapons: [weapon("w", detachable(null))] });
+  await page.setContent(render(workbenchContext(v, "m", draft), { label: "Top-Up: Box" }));
 
   await expect(page.locator("[data-workbench-count]")).toHaveText("3 / 6");
   await expect(page.locator("[data-workbench-sequence]")).toContainText("F ×3");
@@ -31,7 +29,21 @@ test("the pattern editor previews the Refill, its requirements, and where loadin
   await expect(page.locator("[data-workbench-required]")).toContainText("Full Metal Jacket");
   await expect(page.locator('[data-action="refill"]')).toBeEnabled();
   await expect(page.locator('[data-action="topUp"]')).toBeEnabled();
-  await expect(page.locator('[data-action="undoOperation"]')).toContainText("Undo: Top-Up: Rifle");
+  await expect(page.locator('[data-action="undoOperation"]')).toContainText("Undo: Top-Up: Box");
+});
+
+test("an installed Magazine's rounds are refused with why; it can be ejected, and others installed", async ({ page }) => {
+  const v = view({
+    ammunition: [fmj, tracer],
+    magazines: [box, magazine("drum", loaded([]), { family: "drum", name: "Drum" })],
+    weapons: [weapon("w", detachable("m"))],
+  });
+  await page.setContent(render(workbenchContext(v, "w", draft)));
+  for (const action of ["topUp", "refill", "unload"]) {
+    await expect(page.locator(`[data-action="${action}"]`)).toBeDisabled();
+    await expect(page.locator(`[data-action="${action}"]`)).toHaveAttribute("data-tooltip", "This Magazine is installed in w. Eject it before changing its rounds.");
+  }
+  await expect(page.locator('[data-action="ejectMagazine"]')).toBeEnabled();
 
   // An incompatible Magazine stays listed, with the reason visible.
   const drum = page.locator('[data-magazine-row="drum"]');
@@ -41,8 +53,8 @@ test("the pattern editor previews the Refill, its requirements, and where loadin
 });
 
 test("unavailable controls carry their explanation", async ({ page }) => {
-  const v = view({ ammunition: [fmj], magazines: [magazine("m", loaded([]))], weapons: [weapon("w", detachable("m"))] });
-  await page.setContent(render(workbenchContext(v, "w", [])));
+  const v = view({ ammunition: [fmj], magazines: [magazine("m", loaded([]))] });
+  await page.setContent(render(workbenchContext(v, "m", [])));
 
   const topUp = page.locator('[data-action="topUp"]');
   await expect(topUp).toBeDisabled();

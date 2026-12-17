@@ -154,7 +154,7 @@ test("an internal-storage Weapon owns a locked Magazine through creation, duplic
   expect((await inventory(page, actorId)).filter((i) => i.type === "magazine")).toHaveLength(1);
 });
 
-test("the Workbench installs a Magazine, Refills it from a pattern, and Undo restores the inventory", async ({ foundryPage: page, fixtureLane }) => {
+test("the Workbench installs and ejects a Magazine, Refills the spare from a pattern, and Undo restores the inventory", async ({ foundryPage: page, fixtureLane }) => {
   const { actorId } = await resetFixtures(page, fixtureLane);
   const ids = await page.evaluate(async ({ actorId, created }) => {
     const actor = game.actors.get(actorId)!;
@@ -181,10 +181,25 @@ test("the Workbench installs a Magazine, Refills it from a pattern, and Undo res
   await rifleSheet.locator('.window-header [data-action="close"]').click();
   await expect(rifleSheet).toHaveCount(0);
 
-  const workbench = page.locator(".ammunition-workbench");
-  await expect(workbench.locator("[data-workbench-empty]")).toBeVisible();
-  await workbench.locator(`[data-magazine-row="${ids["[E2E] Box"]}"] [data-action="installMagazine"]`).click();
+  const rifleBench = page.locator(".ammunition-workbench");
+  await expect(rifleBench.locator("[data-workbench-empty]")).toBeVisible();
+  await rifleBench.locator(`[data-magazine-row="${ids["[E2E] Box"]}"] [data-action="installMagazine"]`).click();
   await expect.poll(async () => linkOf(await inventory(page, actorId), "[E2E] Rifle")).toBe(ids["[E2E] Box"]);
+  // Installed, its rounds can't change: Refill says why. Eject it.
+  await expect(rifleBench.locator('[data-action="refill"]')).toBeDisabled();
+  await expect(rifleBench.locator('[data-action="refill"]')).toHaveAttribute("data-tooltip", "This Magazine is installed in [E2E] Rifle. Eject it before changing its rounds.");
+  await rifleBench.locator('[data-action="ejectMagazine"]').click();
+  await expect.poll(async () => linkOf(await inventory(page, actorId), "[E2E] Rifle")).toBeNull();
+  await rifleBench.locator('.window-header [data-action="close"]').click();
+  await expect(rifleBench).toHaveCount(0);
+
+  // The spare's own Workbench, from its sheet's Refill.
+  const boxSheet = page.locator(`#${await openItemSheet(page, actorId, ids["[E2E] Box"]!)}`);
+  await openTab(boxSheet, "details");
+  await boxSheet.locator('[data-action="refillMagazine"]').click();
+  await page.evaluate(async (id) => foundry.applications.instances.get(id)?.close(), (await boxSheet.getAttribute("id")) ?? "");
+  const workbench = page.locator(".ammunition-workbench");
+  await expect(workbench.locator(`[data-workbench-magazine="${ids["[E2E] Box"]}"]`)).toHaveCount(1);
 
   // The draft starts with one row of the first available ammunition;
   // add a Tracer row so the pattern is F, T and loading stops when the
@@ -216,13 +231,13 @@ test("the Workbench installs a Magazine, Refills it from a pattern, and Undo res
   expect(capacity).toBe(10);
 
   // Undo reverses exactly the Refill: contents returned, the Tracer stack
-  // recreated with its id, the installation kept.
+  // recreated with its id, the Box still a spare.
   await workbench.locator('[data-action="undoOperation"]').click();
   await expect.poll(async () => stored(await inventory(page, actorId), ids["[E2E] Box"]!)).toBe(0);
   items = await inventory(page, actorId);
   expect(quantity(items, "[E2E] FMJ")).toBe(40);
   expect(items.find((i) => i.id === ids["[E2E] Tracer"])?.system["quantity"]).toBe(2);
-  expect(linkOf(items, "[E2E] Rifle")).toBe(ids["[E2E] Box"]);
+  expect(linkOf(items, "[E2E] Rifle")).toBeNull();
 
   // Leave nothing open over the sidebar for the next test on this worker.
   await workbench.locator('.window-header [data-action="close"]').click();

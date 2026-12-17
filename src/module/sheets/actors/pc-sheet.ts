@@ -72,7 +72,7 @@ import { ArmorFittingDialog } from "./armor-fitting-dialog.js";
 import { localizeNumber } from "../../handlebars-helpers.js";
 import { displayName } from "../../display-name.js";
 import { runInventoryOperation } from "../../inventory/actor-inventory.js";
-import { type InventoryView, planDrain, planForInstalled, planEject, planRecharge, planSwap, planTopUp, planUnload } from "../../inventory/planners.js";
+import { type InventoryView, planDrain, planForInstalled, planEject, planInstall, planRecharge, planSwap, planTopUp, planUnload } from "../../inventory/planners.js";
 import type { PlanResult } from "../../inventory/plan.js";
 import { AmmunitionWorkbench } from "../workbench/ammunition-workbench.js";
 import { selectPrimaryEnergyShield } from "../../energy-shield-reconciler.js";
@@ -232,6 +232,7 @@ export class PcActorSheet extends Dos100ActorSheet {
       unequipWeapon: PcActorSheet.prototype.onUnequipWeapon,
       openWorkbench: PcActorSheet.prototype.onOpenWorkbench,
       ejectMagazine: PcActorSheet.prototype.onEjectMagazine,
+      installMagazine: PcActorSheet.prototype.onInstallMagazine,
       swapMagazine: PcActorSheet.prototype.onSwapMagazine,
       topUpMagazine: PcActorSheet.prototype.onTopUpMagazine,
       unloadMagazine: PcActorSheet.prototype.onUnloadMagazine,
@@ -276,14 +277,15 @@ export class PcActorSheet extends Dos100ActorSheet {
     if (item) void AmmunitionWorkbench.open(item as Dos100Item);
   }
 
-  // Magazine and storage operations: planned against the live inventory
-  // when they run, through the same executor (and undo) as the Workbench.
-  // Each control carries the Magazine the Weapon showed installed
-  // (data-installed-id, empty for none): if the Weapon holds another when
-  // it's planned or committed, the operation is refused as stale and the
-  // sheet re-renders, rather than acting on a Magazine the user didn't see
-  // (planForInstalled).
-  private async weaponOperation(target: HTMLElement, key: string, planner: (view: InventoryView, weaponId: string, magazineId: string) => PlanResult): Promise<void> {
+  // Magazine operations, planned against the live inventory when they run,
+  // through the same executor (and undo) as the Workbench. Two kinds:
+  //
+  // Installation (Install, Swap, Eject) carries the Magazine the Weapon
+  // showed installed (data-installed-id, empty for none): if the Weapon
+  // holds another when it's planned or committed, the operation is refused
+  // as stale and the sheet re-renders, rather than acting on a Magazine the
+  // user didn't see (planForInstalled).
+  private async installationOperation(target: HTMLElement, key: string, planner: (view: InventoryView, weaponId: string, magazineId: string) => PlanResult): Promise<void> {
     const { weaponId, magazineId, installedId } = target.dataset;
     const weapon = weaponId ? this.actor.items.get(weaponId) : undefined;
     if (!weapon || !magazineId || installedId === undefined) return;
@@ -294,30 +296,44 @@ export class PcActorSheet extends Dos100ActorSheet {
     if (!result.ok && result.error.reason === "stale") void this.render();
   }
 
-  private async onEjectMagazine(_event: PointerEvent, target: HTMLElement): Promise<void> {
-    await this.weaponOperation(target, "DOS100.workbench.eject", (view, weaponId) => planEject(view, weaponId));
+  // Contents (Top-Up, Unload, Drain, Recharge) name the Magazine alone: no
+  // Weapon's link is consulted, so a change to what a Weapon holds can't
+  // retarget it. The planner refuses an installed Magazine's rounds, and a
+  // spare's plan expects it still a spare at commit (contentsBlocker).
+  private async contentsOperation(target: HTMLElement, key: string, planner: (view: InventoryView, magazineId: string) => PlanResult): Promise<void> {
+    const magazine = target.dataset.magazineId ? this.actor.items.get(target.dataset.magazineId) : undefined;
+    if (!magazine || magazine.type !== "magazine") return;
+    const result = await runInventoryOperation(this.actor, `${game.i18n.localize(key)}: ${displayName(magazine)}`, (view) => planner(view, magazine.id));
+    if (!result.ok && (result.error.reason === "stale" || result.error.reason === "contentsInstalled")) void this.render();
   }
 
-  // Load or Swap In: one plan either way (planSwap installs into an empty
-  // Weapon), never an eject and an install submitted separately.
+  private async onEjectMagazine(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    await this.installationOperation(target, "DOS100.workbench.eject", (view, weaponId) => planEject(view, weaponId));
+  }
+
+  private async onInstallMagazine(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    await this.installationOperation(target, "DOS100.workbench.install", (view, weaponId, magazineId) => planInstall(view, weaponId, magazineId));
+  }
+
+  // One plan, never an eject and an install submitted separately.
   private async onSwapMagazine(_event: PointerEvent, target: HTMLElement): Promise<void> {
-    await this.weaponOperation(target, "DOS100.workbench.swap", (view, weaponId, magazineId) => planSwap(view, weaponId, magazineId));
+    await this.installationOperation(target, "DOS100.workbench.swap", (view, weaponId, magazineId) => planSwap(view, weaponId, magazineId));
   }
 
   private async onTopUpMagazine(_event: PointerEvent, target: HTMLElement): Promise<void> {
-    await this.weaponOperation(target, "DOS100.workbench.topUp", (view, _weaponId, magazineId) => planTopUp(view, magazineId));
+    await this.contentsOperation(target, "DOS100.workbench.topUp", planTopUp);
   }
 
   private async onUnloadMagazine(_event: PointerEvent, target: HTMLElement): Promise<void> {
-    await this.weaponOperation(target, "DOS100.workbench.unload", (view, _weaponId, magazineId) => planUnload(view, magazineId));
+    await this.contentsOperation(target, "DOS100.workbench.unload", planUnload);
   }
 
   private async onDrainMagazine(_event: PointerEvent, target: HTMLElement): Promise<void> {
-    await this.weaponOperation(target, "DOS100.workbench.drain", (view, _weaponId, magazineId) => planDrain(view, magazineId));
+    await this.contentsOperation(target, "DOS100.workbench.drain", planDrain);
   }
 
   private async onRechargeMagazine(_event: PointerEvent, target: HTMLElement): Promise<void> {
-    await this.weaponOperation(target, "DOS100.workbench.recharge", (view, _weaponId, magazineId) => planRecharge(view, magazineId));
+    await this.contentsOperation(target, "DOS100.workbench.recharge", (view, magazineId) => planRecharge(view, magazineId));
   }
 
   // Armor Fitting, written only if nothing it changes changed meanwhile

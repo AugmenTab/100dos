@@ -14,7 +14,7 @@ import { type AmmunitionStorage, isDiscreteStorage, sequenceTotals, storedCount,
 import { type WeaponAmmunition, installedMagazineId, magazineIncompatibility, weaponHolding } from "../../items/weapon-ammunition.js";
 import { type WeaponClassification, weaponCategoryLabel, weaponTypeLabel } from "../../items/weapon-classification.js";
 import type { AmmunitionView, InventoryView, MagazineView, WeaponView } from "../../inventory/planners.js";
-import { planDrain, planEject, planRecharge, planSwap, planTopUp, planUnload } from "../../inventory/planners.js";
+import { planDrain, planEject, planInstall, planRecharge, planSwap, planTopUp, planUnload } from "../../inventory/planners.js";
 import type { ActorCollection, CollectableItem } from "../../derivation/collect.js";
 import type { AmmunitionVariant, ProjectedAttack, ProjectedDamage, ProjectedRange } from "../../derivation/attack-projection.js";
 import type { DrStage, PreparedDrLocation } from "../../derivation/damage-resistance.js";
@@ -79,6 +79,8 @@ export type Comparison = {
   rows: { key: string; name: string; abbreviation: string; count: number; next: boolean; cells: Figure[] }[];
 };
 
+export type StorageControl = { action: string; labelKey: string; control: Control };
+
 export type MagazineOption = {
   id: string;
   name: string;
@@ -88,9 +90,10 @@ export type MagazineOption = {
   composition: string;
   // Where it is, when stored or installed elsewhere.
   location: string;
-  action: "ejectMagazine" | "swapMagazine";
-  labelKey: string;
-  control: Control;
+  // Its installation in this Weapon: Install, Swap or Eject.
+  installation: StorageControl;
+  // Its own contents, whatever this Weapon holds (contentsBlocker).
+  contents: StorageControl[];
 };
 
 export type StoragePanel = {
@@ -101,7 +104,8 @@ export type StoragePanel = {
   // Runs in firing order, the first the next round; bounded.
   sequence: { text: string; name: string; next: boolean }[];
   sequenceOverflow: number;
-  controls: { action: string; labelKey: string; control: Control }[];
+  // The internal Magazine's contents; a detachable one's are on its row.
+  controls: StorageControl[];
   loose: string;
 };
 
@@ -409,6 +413,24 @@ function locationOf(collection: ActorCollection, view: InventoryView, magazineId
   return container ? text.format("DOS100.combat.ammunition.storedIn", { name: container.name }) : "";
 }
 
+// A Magazine's content operations, by storage kind, each planned on that
+// Magazine alone (so refused, with the reason, while a detachable one's
+// rounds are installed). Refill and Fill choose ammunition: they belong to
+// the Workbench, opened on the Magazine.
+function contentControls(view: InventoryView, magazine: MagazineView): StorageControl[] {
+  const storage = magazine.system.storage;
+  if (isDiscreteStorage(storage)) {
+    return [
+      { action: "topUpMagazine", labelKey: "DOS100.workbench.topUp", control: control(planTopUp(view, magazine.id)) },
+      { action: "unloadMagazine", labelKey: "DOS100.workbench.unload", control: control(planUnload(view, magazine.id)) },
+    ];
+  }
+  return [
+    ...(storage.type === "battery" ? [{ action: "rechargeMagazine", labelKey: "DOS100.workbench.recharge", control: control(planRecharge(view, magazine.id)) }] : []),
+    { action: "drainMagazine", labelKey: "DOS100.workbench.drain", control: control(planDrain(view, magazine.id)) },
+  ];
+}
+
 function storagePanel(weapon: CollectableItem, collection: ActorCollection, view: InventoryView, text: CombatText): StoragePanel | null {
   const ammunition = (weapon.system as { ammunition?: WeaponAmmunition }).ammunition;
   if (!ammunition || ammunition.type === "none") return null;
@@ -420,7 +442,8 @@ function storagePanel(weapon: CollectableItem, collection: ActorCollection, view
   // too, one installed elsewhere disabled with its holder named. Whether a
   // Magazine is a candidate is its family and Caliber alone, whatever its
   // installation; one locked in an internal-storage Weapon never is. The
-  // planners then decide each control.
+  // planners then decide each control: the row's installation in this
+  // Weapon, and the row's own contents, apart.
   const magazines: MagazineOption[] = [];
   if (ammunition.type === "detachable") {
     for (const magazine of view.magazines) {
@@ -437,12 +460,15 @@ function storagePanel(weapon: CollectableItem, collection: ActorCollection, view
         capacity: magazine.system.capacity,
         composition: storageComposition(magazine.system.storage, text),
         location: mine ? "" : locationOf(collection, view, magazine.id, weapon.id, text),
-        action: mine ? "ejectMagazine" : "swapMagazine",
-        labelKey: mine ? "DOS100.combat.ammunition.eject" : magazineId ? "DOS100.combat.ammunition.swapIn" : "DOS100.combat.ammunition.load",
-        control: mine ? control(planEject(view, weapon.id)) : control(planSwap(view, weapon.id, magazine.id)),
+        installation: mine
+          ? { action: "ejectMagazine", labelKey: "DOS100.workbench.eject", control: control(planEject(view, weapon.id)) }
+          : magazineId
+            ? { action: "swapMagazine", labelKey: "DOS100.workbench.swap", control: control(planSwap(view, weapon.id, magazine.id)) }
+            : { action: "installMagazine", labelKey: "DOS100.workbench.install", control: control(planInstall(view, weapon.id, magazine.id)) },
+        contents: contentControls(view, magazine),
       });
     }
-    magazines.sort((a, b) => Number(b.installed) - Number(a.installed) || Number(b.control.enabled) - Number(a.control.enabled) || a.name.localeCompare(b.name));
+    magazines.sort((a, b) => Number(b.installed) - Number(a.installed) || Number(b.installation.control.enabled) - Number(a.installation.control.enabled) || a.name.localeCompare(b.name));
   }
 
   const sequence: StoragePanel["sequence"] = [];
@@ -455,18 +481,7 @@ function storagePanel(weapon: CollectableItem, collection: ActorCollection, view
     sequenceOverflow = runs.slice(SEQUENCE_PREVIEW_RUNS).reduce((sum, run) => sum + run.quantity, 0);
   }
 
-  // Storage operations on what is installed, by storage kind. Refill and
-  // Fill choose ammunition: they belong to the Workbench.
-  const controls: StoragePanel["controls"] = [];
-  if (installed && storage) {
-    if (isDiscreteStorage(storage)) {
-      controls.push({ action: "topUpMagazine", labelKey: "DOS100.workbench.topUp", control: control(planTopUp(view, installed.id)) });
-      controls.push({ action: "unloadMagazine", labelKey: "DOS100.workbench.unload", control: control(planUnload(view, installed.id)) });
-    } else {
-      if (storage.type === "battery") controls.push({ action: "rechargeMagazine", labelKey: "DOS100.workbench.recharge", control: control(planRecharge(view, installed.id)) });
-      controls.push({ action: "drainMagazine", labelKey: "DOS100.workbench.drain", control: control(planDrain(view, installed.id)) });
-    }
-  }
+  const controls = ammunition.type === "internal" && installed ? contentControls(view, installed) : [];
 
   const caliber = installed?.system.caliber ?? (ammunition.type === "detachable" ? ammunition.caliber : ammunition.magazine.caliber);
   const loose = storage?.type === "battery"

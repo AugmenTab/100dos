@@ -140,21 +140,42 @@ describe("Magazines", () => {
   const storage = () => context().weapons[0]!.storage!;
 
   it("lists the installed Magazine first, then compatible ones, one installed elsewhere disabled; never an incompatible one", () => {
-    expect(storage().magazines.map((m) => [m.id, m.labelKey, m.control.enabled, m.location])).toEqual([
-      ["magA", "DOS100.combat.ammunition.eject", true, ""],
-      ["magB", "DOS100.combat.ammunition.swapIn", true, ""],
-      ["magE", "DOS100.combat.ammunition.swapIn", true, "Stored in Pack"],
-      ["magC", "DOS100.combat.ammunition.swapIn", false, "In carbine"],
+    expect(storage().magazines.map((m) => [m.id, m.installation.action, m.installation.labelKey, m.installation.control.enabled, m.location])).toEqual([
+      ["magA", "ejectMagazine", "DOS100.workbench.eject", true, ""],
+      ["magB", "swapMagazine", "DOS100.workbench.swap", true, ""],
+      ["magE", "swapMagazine", "DOS100.workbench.swap", true, "Stored in Pack"],
+      ["magC", "swapMagazine", "DOS100.workbench.swap", false, "In carbine"],
     ]);
-    expect(storage().magazines.find((m) => m.id === "magC")!.control.reasonKey).toBeTruthy();
+    expect(storage().magazines.find((m) => m.id === "magC")!.installation.control.reasonKey).toBe("DOS100.inventory.errors.installedElsewhere");
     expect(storage().magazines.find((m) => m.id === "magB")!.composition).toBe("Empty");
+  });
+
+  it("gives every row its own contents controls: a spare's usable, an installed one's rounds refused with the holder named", () => {
+    const contents = (id: string) =>
+      storage().magazines.find((m) => m.id === id)!.contents.map((c) => [c.action, c.control.enabled, c.control.reasonKey, c.control.reasonDetail]);
+    const installed = (holder: string) => ["DOS100.inventory.errors.contentsInstalled", holder];
+    // Installed here, and installed in another Weapon: eject it first.
+    expect(contents("magA")).toEqual([["topUpMagazine", false, ...installed("rifle")], ["unloadMagazine", false, ...installed("rifle")]]);
+    expect(contents("magC")).toEqual([["topUpMagazine", false, ...installed("carbine")], ["unloadMagazine", false, ...installed("carbine")]]);
+    // Spares: each judged on its own storage alone.
+    expect(contents("magE")).toEqual([["topUpMagazine", false, "DOS100.inventory.errors.noPattern", ""], ["unloadMagazine", true, null, ""]]);
+    expect(contents("magB")).toEqual([["topUpMagazine", false, "DOS100.inventory.errors.noPattern", ""], ["unloadMagazine", false, "DOS100.inventory.errors.empty", ""]]);
+    // Detachable storage's contents are on the rows, not under the table.
+    expect(storage().controls).toEqual([]);
+  });
+
+  it("manages a Battery or a Tank in place, installed or not", () => {
+    const items = actor().map((item) => (item.id === "magA" ? magazine("magA", { type: "battery", value: 12 }) : item.id === "magB" ? magazine("magB", { type: "tank", ammunition: null, value: 0 }) : item));
+    const rows = context([], items).weapons[0]!.storage!.magazines;
+    expect(rows.find((m) => m.id === "magA")!.contents.map((c) => [c.action, c.control.enabled])).toEqual([["rechargeMagazine", true], ["drainMagazine", true]]);
+    expect(rows.find((m) => m.id === "magB")!.contents.map((c) => [c.action, c.control.reasonKey])).toEqual([["drainMagazine", "DOS100.inventory.errors.empty"]]);
   });
 
   it("decides candidates by family and Caliber whatever their installation: an incompatible Magazine held elsewhere isn't one", () => {
     // magD (another family) installed in a second Weapon; magC (compatible)
     // still listed, disabled, with its holder named.
     const items = [...actor(), weapon("dmr", { magazineId: "magD" })];
-    expect(context([], items).weapons[0]!.storage!.magazines.map((m) => [m.id, m.control.enabled])).toEqual([
+    expect(context([], items).weapons[0]!.storage!.magazines.map((m) => [m.id, m.installation.control.enabled])).toEqual([
       ["magA", true],
       ["magB", true],
       ["magE", true],
@@ -162,12 +183,15 @@ describe("Magazines", () => {
     ]);
   });
 
-  it("offers Load, not Swap In, to a Weapon with nothing installed", () => {
+  it("offers Install, not Swap, to a Weapon with nothing installed, and still each spare's contents", () => {
     const items = actor().map((item) => (item.id === "rifle" ? weapon("rifle", { equipped: true, magazineId: null }) : item));
     const panel = context([], items).weapons[0]!.storage!;
-    expect(panel.magazines.map((m) => [m.id, m.labelKey])).toEqual(["magA", "magB", "magE", "magC"].map((id) => [id, "DOS100.combat.ammunition.load"]));
+    expect(panel.magazines.map((m) => [m.id, m.installation.action, m.installation.labelKey])).toEqual(
+      ["magA", "magB", "magE", "magC"].map((id) => [id, "installMagazine", "DOS100.workbench.install"]),
+    );
     expect(panel.sequence).toEqual([]);
-    expect(panel.controls).toEqual([]);
+    // magA is a spare now: its rounds can be managed with nothing installed.
+    expect(panel.magazines.find((m) => m.id === "magA")!.contents.map((c) => [c.action, c.control.enabled])).toEqual([["topUpMagazine", true], ["unloadMagazine", true]]);
   });
 
   it("previews the loaded sequence as bounded runs, the next round first", () => {
@@ -182,11 +206,8 @@ describe("Magazines", () => {
     expect(panel.sequenceOverflow).toBe(2);
   });
 
-  it("offers the installed storage's own operations, and lists compatible loose ammunition", () => {
-    expect(storage().controls.map((c) => [c.action, c.control.enabled])).toEqual([["topUpMagazine", true], ["unloadMagazine", true]]);
+  it("lists compatible loose ammunition", () => {
     expect(storage().loose).toBe("FMJ ×40");
-    const items = actor().map((item) => (item.id === "magA" ? magazine("magA", { type: "battery", value: 12 }) : item));
-    expect(context([], items).weapons[0]!.storage!.controls.map((c) => c.action)).toEqual(["rechargeMagazine", "drainMagazine"]);
   });
 
   it("summarizes storage by definition, not by name", () => {

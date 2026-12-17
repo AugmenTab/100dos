@@ -4,12 +4,16 @@
      the Weapon) and reload as one line of figures; its Attacks, each with
      its loaded definitions compared when there are several; then the
      Magazines, the installed one followed by its actual firing order when
-     that order says more than its contents, and the storage operations.
-     One kind of round loaded reads once, as the contents. Magazine
-     operations plan against the live inventory when they run (planSwap,
-     planEject), and each control names the Magazine it saw installed
-     (data-installed-id), so a stale control is refused, never applied to
-     another Magazine. The Workbench is the Weapon row's control. --}}
+     that order says more than its contents. One kind of round loaded reads
+     once, as the contents. Each Magazine row has two kinds of control,
+     planned against the live inventory when they run:
+     - its installation in this Weapon (Install, Swap, Eject), naming the
+       Magazine the Weapon showed installed (data-installed-id), so a stale
+       control is refused, never applied to another Magazine;
+     - its own contents (Top-Up, Unload; Recharge, Drain) and its Workbench,
+       naming only that Magazine: a spare is managed whatever the Weapon
+       holds, and an installed one's rounds are refused (contentsBlocker).
+     Internal storage has its contents controls under it. --}}
 <div class="dense-table-detail-region" data-weapon-region="{{weapon.id}}">
   <div class="dense-table-detail-figures" data-weapon-meta>
     {{#if weapon.classification}}
@@ -88,8 +92,18 @@
                   <td class="dense-table-value">{{localizeNumber this.count}} / {{localizeNumber this.capacity}}</td>
                   <td>{{this.composition}}</td>
                   <td>
-                    <button type="button" data-action="{{this.action}}" data-weapon-id="{{../weapon.id}}" data-magazine-id="{{this.id}}" data-installed-id="{{../weapon.storage.magazineId}}"
-                      {{#unless this.control.enabled}}disabled data-tooltip="{{localize this.control.reasonKey detail=this.control.reasonDetail}}"{{/unless}}>{{localize this.labelKey}}</button>
+                    <div class="dense-table-name-inner" data-magazine-controls>
+                      {{!-- Installation in this Weapon: names the Magazine it
+                           saw installed (data-installed-id). --}}
+                      <button type="button" data-action="{{this.installation.action}}" data-weapon-id="{{../weapon.id}}" data-magazine-id="{{this.id}}" data-installed-id="{{../weapon.storage.magazineId}}"
+                        {{#unless this.installation.control.enabled}}disabled data-tooltip="{{localize this.installation.control.reasonKey detail=this.installation.control.reasonDetail}}"{{/unless}}>{{localize this.installation.labelKey}}</button>
+                      {{!-- This Magazine's own contents, whatever the Weapon holds. --}}
+                      {{#each this.contents}}
+                        <button type="button" data-action="{{this.action}}" data-magazine-id="{{../id}}"
+                          {{#unless this.control.enabled}}disabled data-tooltip="{{localize this.control.reasonKey detail=this.control.reasonDetail}}"{{/unless}}>{{localize this.labelKey}}</button>
+                      {{/each}}
+                      <button type="button" class="icon-button" data-action="openWorkbench" data-item-id="{{this.id}}" aria-label="{{localize "DOS100.combat.weapons.workbench" name=this.name}}" data-tooltip="{{localize "DOS100.workbench.open"}}"><i class="fa-solid fa-screwdriver-wrench" inert></i></button>
+                    </div>
                   </td>
                 </tr>
                 {{!-- The installed Magazine's firing order, under it, when the
@@ -117,15 +131,16 @@
             {{> "systems/100dos/templates/actors/pc/combat/loaded-sequence.hbs" storage=weapon.storage}}
           {{/if}}
         </div>
-      {{/if}}
-
-      {{#if weapon.storage.controls.length}}
-        <div class="dos100-button-row" data-storage-controls>
-          {{#each weapon.storage.controls}}
-            <button type="button" data-action="{{this.action}}" data-weapon-id="{{../weapon.id}}" data-magazine-id="{{../weapon.storage.magazineId}}" data-installed-id="{{../weapon.storage.magazineId}}"
-              {{#unless this.control.enabled}}disabled data-tooltip="{{localize this.control.reasonKey detail=this.control.reasonDetail}}"{{/unless}}>{{localize this.labelKey}}</button>
-          {{/each}}
-        </div>
+        {{!-- Internal storage is locked to the Weapon: its contents are
+             managed here, always. --}}
+        {{#if weapon.storage.controls.length}}
+          <div class="dos100-button-row" data-storage-controls>
+            {{#each weapon.storage.controls}}
+              <button type="button" data-action="{{this.action}}" data-magazine-id="{{../weapon.storage.magazineId}}"
+                {{#unless this.control.enabled}}disabled data-tooltip="{{localize this.control.reasonKey detail=this.control.reasonDetail}}"{{/unless}}>{{localize this.labelKey}}</button>
+            {{/each}}
+          </div>
+        {{/if}}
       {{/if}}
 
       {{#unless (eq weapon.storage.storageType "battery")}}

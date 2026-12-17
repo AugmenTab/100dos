@@ -35,14 +35,14 @@ export const attackAction = (type: ActionData["type"], extra: Record<string, unk
 export const fmj = ammo("fmj", "FMJ", 40, { abbreviation: "FMJ", caliber: "7.62" });
 export const ap = ammo("ap", "AP", 0, { abbreviation: "AP", caliber: "7.62" });
 
-export const magazine = (id: string, storage: ReturnType<typeof loaded> | { type: "battery"; value: number }, extra: { family?: string; in?: string } = {}) =>
+export const magazine = (id: string, storage: ReturnType<typeof loaded> | { type: "battery"; value: number } | { type: "tank"; ammunition: null; value: number }, extra: { family?: string; in?: string } = {}) =>
   physicalView(id, "magazine", {
     name: `Magazine ${id}`,
     in: extra.in ?? null,
     system: { nickname: "", family: extra.family ?? "ma5", caliber: "7.62", capacity: 36, storage, reloadTimeOverride: null, attackOverrides: {} },
   });
 
-export const weapon = (id: string, options: { equipped?: boolean; carried?: boolean; in?: string; magazineId?: string | null; name?: string; nickname?: string } = {}) =>
+export const weapon = (id: string, options: { equipped?: boolean; carried?: boolean; in?: string; magazineId?: string | null; name?: string; nickname?: string; ammunition?: Record<string, unknown> } = {}) =>
   physicalView(id, "weapon", {
     name: options.name ?? id,
     equipped: options.equipped ?? false,
@@ -54,7 +54,7 @@ export const weapon = (id: string, options: { equipped?: boolean; carried?: bool
       classification: { category: "firearm", type: "rifle" },
       breakpoints: { value: 150, max: 200 },
       range: { optimal: { min: "20", max: "80" }, reach: null },
-      ammunition: { type: "detachable", families: ["ma5"], caliber: "7.62", magazineId: options.magazineId ?? null },
+      ammunition: options.ammunition ?? { type: "detachable", families: ["ma5"], caliber: "7.62", magazineId: options.magazineId ?? null },
       reloadTime: { type: "time", base: "4" },
       materials: [],
       attackProperties: [],

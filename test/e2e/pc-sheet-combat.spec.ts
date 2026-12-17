@@ -44,7 +44,7 @@ async function answer(dialog: Locator, action: string): Promise<void> {
   await expect(dialog).toHaveCount(0);
 }
 
-test("Magazines swap, eject and load from an expanded Weapon that stays expanded; equipping, Movement Mode and Armor Fitting write through", async ({ foundryPage: page, fixtureLane }) => {
+test("Magazines install, swap and eject, and each one's contents are managed from its own row; equipping, Movement Mode and Armor Fitting write through", async ({ foundryPage: page, fixtureLane }) => {
   const { actorId } = await resetFixtures(page, fixtureLane);
   const ids = await page.evaluate(async ({ actorId, physical, body, stub }) => {
     const actor = game.actors.get(actorId)!;
@@ -64,6 +64,8 @@ test("Magazines swap, eject and load from an expanded Weapon that stays expanded
       rifle("Carbine", false),
       box("Box A"),
       box("Box B"),
+      box("Box C"),
+      { name: "Shotgun", type: "weapon", system: { ...physical, equipped: true, ammunition: { type: "internal", magazineId: null, magazine: { name: "", caliber: "9mm", capacity: 4, storageType: "tube" } } } },
       { name: "Rounds", type: "ammunition", system: { ...physical, caliber: "9mm", abbreviation: "FMJ", quantity: 30, weight: { actual: { base: 0.01 }, felt: { base: 0.01 } }, price: { base: 1 } } },
       {
         name: "Plate",
@@ -79,32 +81,41 @@ test("Magazines swap, eject and load from an expanded Weapon that stays expanded
     ]);
     const id = (name: string) => actor.items.getName(name)!.id;
     const api = game.dos100.inventory;
-    const plan = api.planners.planRefill(api.view(actor), id("Box A"), [{ snapshot: api.snapshot(actor.items.get(id("Rounds"))), quantity: 1 }]);
-    if (!plan.ok) throw new Error(JSON.stringify(plan));
-    await api.submit(actor, plan.value, "[E2E] setup");
+    // Box A and Box C hold 10 rounds each; 10 stay loose.
+    for (const name of ["Box A", "Box C"]) {
+      const plan = api.planners.planRefill(api.view(actor), id(name), [{ snapshot: api.snapshot(actor.items.get(id("Rounds"))), quantity: 1 }]);
+      if (!plan.ok) throw new Error(JSON.stringify(plan));
+      await api.submit(actor, plan.value, "[E2E] setup");
+    }
     await actor.items.get(id("Rifle"))!.update({ "system.ammunition.magazineId": id("Box A") });
     // An assignment made for the other anatomy, which no save here touches.
     await actor.update({ [`system.armorAssignments.${id("Elite")}.${id("Plate")}.chest`]: "head" });
-    return { human: id("Human"), elite: id("Elite"), rifle: id("Rifle"), boxA: id("Box A"), boxB: id("Box B"), plate: id("Plate"), burst: burst.id };
+    return {
+      human: id("Human"), elite: id("Elite"), rifle: id("Rifle"), carbine: id("Carbine"), shotgun: id("Shotgun"),
+      boxA: id("Box A"), boxB: id("Box B"), boxC: id("Box C"), plate: id("Plate"), burst: burst.id,
+    };
   }, { actorId, physical, body: BODY, stub: ACTION_STUB });
 
   const sheet = page.locator(`#${await openPcSheet(page, actorId)}`);
   await openTab(sheet, "combat");
   const tab = combatTab(sheet);
 
-  // ── Magazines: Swap In, Eject, Load; the Weapon stays expanded ──────
+  // ── Magazines: Swap, Eject, Install; the Weapon stays expanded ──────
   await tab.locator(`[data-weapon="${ids.rifle}"] [data-action="toggleCombatExpanded"]`).click();
   const detail = tab.locator(`[data-weapon-detail="${ids.rifle}"]`);
-  const contents = () => detail.locator(`[data-magazine="${ids.boxA}"] td`).nth(2);
+  const row = (id: string) => detail.locator(`[data-magazine="${id}"]`);
+  const installation = (id: string) => row(id).locator('[data-action$="Magazine"]').first();
+  const control = (id: string, action: string) => row(id).locator(`[data-action="${action}"]`);
+  const contents = () => row(ids.boxA).locator("td").nth(2);
   await expect(contents()).toHaveText("FMJ ×10");
-  await detail.locator(`[data-magazine="${ids.boxB}"] button`).click();
+  await installation(ids.boxB).click();
   await expect.poll(async () => (await weaponState(page, actorId, "Rifle")).magazineId).toBe(ids.boxB);
-  await expect(detail.locator(`[data-magazine="${ids.boxB}"] button`)).toHaveText("Eject");
-  await expect(detail.locator(`[data-magazine="${ids.boxA}"] button`)).toHaveText("Swap In");
-  await detail.locator(`[data-magazine="${ids.boxB}"] button`).click();
+  await expect(installation(ids.boxB)).toHaveText("Eject");
+  await expect(installation(ids.boxA)).toHaveText("Swap");
+  await installation(ids.boxB).click();
   await expect.poll(async () => (await weaponState(page, actorId, "Rifle")).magazineId).toBeNull();
-  await expect(detail.locator(`[data-magazine="${ids.boxA}"] button`)).toHaveText("Load");
-  await detail.locator(`[data-magazine="${ids.boxA}"] button`).click();
+  await expect(installation(ids.boxA)).toHaveText("Install");
+  await installation(ids.boxA).click();
   await expect.poll(async () => (await weaponState(page, actorId, "Rifle")).magazineId).toBe(ids.boxA);
   await expect(contents()).toHaveText("FMJ ×10");
 
@@ -113,14 +124,109 @@ test("Magazines swap, eject and load from an expanded Weapon that stays expanded
   await page.evaluate(async ({ actorId, rifle, boxB }) => {
     await game.actors.get(actorId)!.items.get(rifle)!.update({ "system.ammunition.magazineId": boxB }, { render: false });
   }, { actorId, rifle: ids.rifle, boxB: ids.boxB });
-  await expect(detail.locator(`[data-magazine="${ids.boxA}"] button`)).toHaveText("Eject");
-  await detail.locator(`[data-magazine="${ids.boxA}"] button`).click();
+  await expect(installation(ids.boxA)).toHaveText("Eject");
+  await installation(ids.boxA).click();
   await expect(page.locator("#notifications")).toContainText("The inventory changed before this could be applied.");
   // Re-rendered to what is now installed; nothing was ejected.
-  await expect(detail.locator(`[data-magazine="${ids.boxB}"] button`)).toHaveText("Eject");
+  await expect(installation(ids.boxB)).toHaveText("Eject");
   expect((await weaponState(page, actorId, "Rifle")).magazineId).toBe(ids.boxB);
-  await detail.locator(`[data-magazine="${ids.boxA}"] button`).click();
+  await installation(ids.boxA).click();
   await expect.poll(async () => (await weaponState(page, actorId, "Rifle")).magazineId).toBe(ids.boxA);
+
+  // ── Contents belong to each Magazine. With Box A installed and Box B,
+  // Box C spares, Box C is managed from its own row: only it changes,
+  // the link and the other Magazines don't, and every round is
+  // accounted for (Undo restores it). ──
+  const stock = () => page.evaluate((actorId) => {
+    const actor = game.actors.get(actorId)!;
+    const count = (name: string) => ((actor.items.getName(name)!.system as unknown as { storage: { sequence: { quantity: number }[] } }).storage.sequence ?? []).reduce((sum, run) => sum + run.quantity, 0);
+    const loose = actor.items.filter((i) => i.type === "ammunition").reduce((sum, i) => sum + (i.system as unknown as { quantity: number }).quantity, 0);
+    return { a: count("Box A"), b: count("Box B"), c: count("Box C"), loose, link: (actor.items.getName("Rifle")!.system as unknown as { ammunition: { magazineId: string | null } }).ammunition.magazineId };
+  }, actorId);
+  await expect.poll(stock).toEqual({ a: 10, b: 0, c: 10, loose: 10, link: ids.boxA });
+  // The installed Magazine's rounds are refused, saying why.
+  for (const action of ["topUpMagazine", "unloadMagazine"]) {
+    await expect(control(ids.boxA, action)).toBeDisabled();
+    await expect(control(ids.boxA, action)).toHaveAttribute("data-tooltip", "This Magazine is installed in Rifle. Eject it before changing its rounds.");
+  }
+  await control(ids.boxC, "unloadMagazine").click();
+  await expect.poll(stock).toEqual({ a: 10, b: 0, c: 0, loose: 20, link: ids.boxA });
+  await expect(detail).toBeVisible();
+  await control(ids.boxC, "topUpMagazine").click();
+  await expect.poll(stock).toEqual({ a: 10, b: 0, c: 10, loose: 10, link: ids.boxA });
+  await page.evaluate((actorId) => game.dos100.inventory.undoLast(game.actors.get(actorId)!), actorId);
+  await expect.poll(stock).toEqual({ a: 10, b: 0, c: 0, loose: 20, link: ids.boxA });
+
+  // Box C's Workbench is Box C's, not the Weapon's installed Box A.
+  await control(ids.boxC, "openWorkbench").click();
+  const bench = page.locator(".ammunition-workbench");
+  await expect(bench.locator(`[data-workbench-magazine="${ids.boxC}"]`)).toHaveCount(1);
+  await expect(bench.locator(`[data-workbench-magazine="${ids.boxA}"]`)).toHaveCount(0);
+  await page.evaluate(async () => {
+    for (const app of [...foundry.applications.instances.values()]) if (app.element?.classList.contains("ammunition-workbench")) await app.close();
+  });
+
+  // The Rifle's link changes unseen (Box A for Box B): Box C's Top-Up
+  // still acts on Box C alone, never retargeted.
+  await page.evaluate(async ({ actorId, rifle, boxB }) => {
+    await game.actors.get(actorId)!.items.get(rifle)!.update({ "system.ammunition.magazineId": boxB }, { render: false });
+  }, { actorId, rifle: ids.rifle, boxB: ids.boxB });
+  await control(ids.boxC, "topUpMagazine").click();
+  await expect.poll(stock).toEqual({ a: 10, b: 0, c: 10, loose: 10, link: ids.boxB });
+  await installation(ids.boxA).click();
+  await expect.poll(stock).toEqual({ a: 10, b: 0, c: 10, loose: 10, link: ids.boxA });
+
+  // Box C goes into the Carbine unseen: its still-shown Unload is
+  // refused, nothing changes, and the row now says why.
+  await page.evaluate(async ({ actorId, carbine, boxC }) => {
+    await game.actors.get(actorId)!.items.get(carbine)!.update({ "system.ammunition.magazineId": boxC }, { render: false });
+  }, { actorId, carbine: ids.carbine, boxC: ids.boxC });
+  await expect(control(ids.boxC, "unloadMagazine")).toBeEnabled();
+  await control(ids.boxC, "unloadMagazine").click();
+  await expect(page.locator("#notifications")).toContainText("This Magazine is installed in Carbine. Eject it before changing its rounds.");
+  await expect(control(ids.boxC, "unloadMagazine")).toBeDisabled();
+  expect(await stock()).toEqual({ a: 10, b: 0, c: 10, loose: 10, link: ids.boxA });
+  // Refused from the Magazine's own sheet and the shared planners too.
+  const boxSheet = page.locator(`#${await openItemSheet(page, actorId, ids.boxC)}`);
+  await boxSheet.locator('[role="tab"][data-group="primary"][data-tab="details"]').click();
+  for (const action of ["topUpMagazine", "refillMagazine", "unloadMagazine"]) await expect(boxSheet.locator(`[data-action="${action}"]`)).toBeDisabled();
+  await expect(boxSheet.locator("[data-contents-locked]")).toHaveText("This Magazine is installed in Carbine. Eject it before changing its rounds.");
+  await page.evaluate(async (id) => {
+    for (const app of [...foundry.applications.instances.values()]) if ((app as unknown as { document?: { id: string } }).document?.id === id) await app.close();
+  }, ids.boxC);
+  expect(await page.evaluate(({ actorId, boxC }) => {
+    const api = game.dos100.inventory;
+    const view = api.view(game.actors.get(actorId)!);
+    return [api.planners.planTopUp(view, boxC), api.planners.planUnload(view, boxC)].map((r) => (r.ok ? "ok" : r.error?.reason));
+  }, { actorId, boxC: ids.boxC })).toEqual(["contentsInstalled", "contentsInstalled"]);
+  await page.evaluate(async ({ actorId, carbine }) => {
+    await game.actors.get(actorId)!.items.get(carbine)!.update({ "system.ammunition.magazineId": null });
+  }, { actorId, carbine: ids.carbine });
+
+  // Nothing installed: every Magazine is a spare, its contents its own.
+  await installation(ids.boxA).click();
+  await expect.poll(stock).toEqual({ a: 10, b: 0, c: 10, loose: 10, link: null });
+  await control(ids.boxA, "unloadMagazine").click();
+  await expect.poll(stock).toEqual({ a: 0, b: 0, c: 10, loose: 20, link: null });
+  await control(ids.boxA, "topUpMagazine").click();
+  await expect.poll(stock).toEqual({ a: 10, b: 0, c: 10, loose: 10, link: null });
+  await installation(ids.boxA).click();
+  await expect.poll(stock).toEqual({ a: 10, b: 0, c: 10, loose: 10, link: ids.boxA });
+
+  // Internal storage is the Weapon's: always manageable, under it.
+  await tab.locator(`[data-weapon="${ids.shotgun}"] [data-action="toggleCombatExpanded"]`).click();
+  const tube = tab.locator(`[data-weapon-detail="${ids.shotgun}"] [data-storage-controls]`);
+  const fillTube = () => page.evaluate(({ actorId, shotgun }) => {
+    const actor = game.actors.get(actorId)!;
+    const id = (actor.items.get(shotgun)!.system as unknown as { ammunition: { magazineId: string } }).ammunition.magazineId;
+    const api = game.dos100.inventory;
+    return api.submit(actor, api.planners.planRefill(api.view(actor), id, [{ snapshot: api.snapshot(actor.items.getName("Rounds")), quantity: 1 }]).value, "[E2E] setup");
+  }, { actorId, shotgun: ids.shotgun });
+  expect((await fillTube()).ok).toBe(true);
+  await expect.poll(async () => (await stock()).loose).toBe(6);
+  await tube.locator('[data-action="unloadMagazine"]').click();
+  await expect.poll(async () => (await stock()).loose).toBe(10);
+  await tab.locator(`[data-weapon="${ids.shotgun}"] [data-action="toggleCombatExpanded"]`).click();
 
   // ── Renaming the Attack with its editor open: each commit reaches the
   // stored Action, the prepared Attack and the Combat row without closing

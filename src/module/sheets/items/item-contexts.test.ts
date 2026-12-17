@@ -113,6 +113,16 @@ describe("magazineContext", () => {
     expect(world).toMatchObject({ storageLocked: false, discrete: { canTopUp: false, canUnload: false }, ownershipHintKey: "DOS100.magazine.hints.needsOwner" });
   });
 
+  it("locks an installed detachable Magazine's rounds, never internal storage, a Battery or a Tank", () => {
+    const rounds = { ...base, storage: loaded([[fmj, 2]], [[fmj, 1]]) };
+    const installed = magazineContext(rounds, { owned: true, weapon: { id: "w", name: "Rifle", internal: false } }, identity);
+    expect(installed).toMatchObject({ contentsLocked: true, discrete: { canTopUp: false, canRefill: false, canUnload: false } });
+    const internal = magazineContext(rounds, { owned: true, weapon: { id: "w", name: "Shotgun", internal: true } }, identity);
+    expect(internal).toMatchObject({ contentsLocked: false, discrete: { canTopUp: true, canRefill: true, canUnload: true } });
+    const battery = magazineContext({ ...base, storage: { type: "battery", value: 3 } }, { owned: true, weapon: { id: "w", name: "Rifle", internal: false } }, identity);
+    expect(battery).toMatchObject({ contentsLocked: false, battery: { canRecharge: true, canDrain: true } });
+  });
+
   it("shows battery and tank contents", () => {
     expect(magazineContext({ ...base, storage: { type: "battery", value: 3 } }, { owned: true, weapon: null }, identity).battery).toEqual({ value: 3, canRecharge: true, canDrain: true });
     expect(magazineContext({ ...base, storage: { type: "battery", value: 0 } }, { owned: true, weapon: null }, identity).battery).toEqual({ value: 0, canRecharge: true, canDrain: false });

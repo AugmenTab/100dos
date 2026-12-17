@@ -91,6 +91,7 @@ export function commitPlan(actor: Actor, plan: InventoryPlan, label: string): Pr
   return serialized(actor.id, () =>
     executePlan(plan, { actorId: actor.id, label }, {
       lookup: (id) => actor.items.get(id)?.toObject(),
+      all: () => Array.from(actor.items, (item) => item.toObject()),
       // One logical operation for Energy Shields: modifyBatch bypasses the
       // Item writers that mark operation boundaries.
       apply: (next) =>

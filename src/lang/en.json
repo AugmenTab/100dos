@@ -1536,6 +1536,7 @@
         "noAmmunitionStorage": "This Weapon uses no ammunition.",
         "alreadyInstalled": "That Magazine is already installed.",
         "installedElsewhere": "That Magazine is installed in {detail}. Eject it there first.",
+        "contentsInstalled": "This Magazine is installed in {detail}. Eject it before changing its rounds.",
         "nothingInstalled": "No Magazine is installed.",
         "full": "Already full.",
         "empty": "Already empty.",
@@ -2490,9 +2491,6 @@
         "installedIn": "In {name}",
         "storedIn": "Stored in {name}",
         "installed": "Installed",
-        "eject": "Eject",
-        "swapIn": "Swap In",
-        "load": "Load",
         "noCompatible": "No compatible Magazine is owned."
       },
       "natural": {

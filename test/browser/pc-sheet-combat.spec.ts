@@ -122,7 +122,9 @@ test("an expanded Weapon is one detail region: figures, Attacks, the mixed defin
   const magazines = region.locator("[data-magazines] tbody tr[data-magazine]");
   await expect(magazines).toHaveCount(4);
   await expect(magazines.nth(0)).toHaveAttribute("data-installed", "");
-  await expect(magazines.nth(0).getByRole("button")).toHaveText("Eject");
+  // Every row: its installation, its own contents, and its Workbench.
+  const controls = (row: number) => magazines.nth(row).locator("[data-magazine-controls] button");
+  await expect(controls(0)).toHaveText(["Eject", "Top-Up", "Unload", ""]);
   // The installed Magazine's contents, then its actual firing order in a
   // full-width row under it, laid out on one line rather than per cell.
   await expect(magazines.nth(0).locator("td").nth(2)).toHaveText("AP ×1, FMJ ×3");
@@ -133,20 +135,34 @@ test("an expanded Weapon is one detail region: figures, Attacks, the mixed defin
   const runs = await sequence.locator("[data-loaded-sequence] li").evaluateAll((items) => items.map((li) => Math.round(li.getBoundingClientRect().top)));
   expect(new Set(runs).size).toBe(1);
   await expect(magazines.nth(1).locator("td").nth(2)).toHaveText("Empty");
-  await expect(magazines.nth(1).getByRole("button")).toHaveText("Swap In");
-  await expect(magazines.nth(1).getByRole("button")).toHaveAttribute("data-magazine-id", "magB");
-  await expect(magazines.nth(1).getByRole("button")).toHaveAttribute("data-weapon-id", "rifle");
-  // Each control names the Magazine it saw installed.
-  await expect(magazines.nth(0).getByRole("button")).toHaveAttribute("data-installed-id", "magA");
-  await expect(magazines.nth(1).getByRole("button")).toHaveAttribute("data-installed-id", "magA");
+  await expect(controls(1)).toHaveText(["Swap", "Top-Up", "Unload", ""]);
+  const swap = controls(1).first();
+  await expect(swap).toHaveAttribute("data-magazine-id", "magB");
+  await expect(swap).toHaveAttribute("data-weapon-id", "rifle");
+  // Installation names the Magazine the Weapon showed installed...
+  await expect(controls(0).first()).toHaveAttribute("data-installed-id", "magA");
+  await expect(swap).toHaveAttribute("data-installed-id", "magA");
+  // ...contents name their own Magazine alone, never the Weapon.
+  for (const [row, id] of [[0, "magA"], [1, "magB"], [2, "magE"], [3, "magC"]] as const) {
+    for (const action of ["topUpMagazine", "unloadMagazine"]) {
+      const button = magazines.nth(row).locator(`[data-action='${action}']`);
+      await expect(button).toHaveAttribute("data-magazine-id", id);
+      expect(await button.evaluate((el) => [el.hasAttribute("data-weapon-id"), el.hasAttribute("data-installed-id")])).toEqual([false, false]);
+    }
+    await expect(magazines.nth(row).locator("[data-action='openWorkbench']")).toHaveAttribute("data-item-id", id);
+  }
+  // Installed rounds are refused, with why; a spare's are its own.
+  for (const row of [0, 3]) {
+    await expect(magazines.nth(row).locator("[data-action='unloadMagazine']")).toBeDisabled();
+    await expect(magazines.nth(row).locator("[data-action='unloadMagazine']")).toHaveAttribute("data-tooltip", /Eject it before changing its rounds/);
+  }
+  await expect(magazines.nth(2).locator("[data-action='unloadMagazine']")).toBeEnabled();
   await expect(magazines.nth(2)).toContainText("Stored in Pack");
   await expect(magazines.nth(3)).toContainText("In carbine");
-  await expect(magazines.nth(3).getByRole("button")).toBeDisabled();
-  // The Workbench is the Weapon row's control, not repeated here.
-  await expect(region.locator("[data-storage-controls] button")).toHaveText(["Top-Up", "Unload"]);
-  await expect(detail.locator("[data-action='openWorkbench']")).toHaveCount(0);
+  await expect(controls(3).first()).toBeDisabled();
+  // No global storage strip for detachable storage.
+  await expect(region.locator("[data-storage-controls]")).toHaveCount(0);
   await expect(page.locator("[data-weapon='rifle'] [data-action='openWorkbench']")).toHaveCount(1);
-  await expect(region.locator("[data-storage-controls] button[data-action='topUpMagazine']")).toHaveAttribute("data-installed-id", "magA");
   await expect(region.locator("[data-loose-ammunition]")).toContainText("FMJ ×40");
 
   // The compact list, with why the stored pistol can't be equipped.
@@ -189,7 +205,7 @@ test("a wide comparison scrolls in its own wrap at a narrow sheet, never pushing
   expect(await overflow("[data-weapon-region='rifle'] > .dense-table-wrap:has([data-composition])")).toBeGreaterThan(0);
   // The Weapon row's controls and the installed Magazine's Eject stay
   // within the sheet, where a click lands on them.
-  for (const control of ["[data-weapon='rifle'] [data-action='unequipWeapon']", "[data-magazine='magA'] button"]) {
+  for (const control of ["[data-weapon='rifle'] [data-action='unequipWeapon']", "[data-magazine='magA'] [data-action='ejectMagazine']", "[data-magazine='magA'] [data-action='openWorkbench']"]) {
     await page.locator(control).scrollIntoViewIfNeeded();
     const box = (await page.locator(control).boundingBox())!;
     const content = (await page.locator(".primary-tab-content").boundingBox())!;
@@ -198,12 +214,26 @@ test("a wide comparison scrolls in its own wrap at a narrow sheet, never pushing
   }
 });
 
-test("a Weapon with nothing installed offers Load, its controls expecting nothing installed", async ({ page }) => {
+test("a Weapon with nothing installed offers Install, expecting nothing installed, and still each spare's contents", async ({ page }) => {
   const items = combatActor().map((item) => (item.id === "rifle" ? weapon("rifle", { equipped: true, nickname: "Bessie" }) : item));
   await page.setContent(render(["weapon:rifle"], items));
-  const load = page.locator("[data-weapon-detail='rifle'] [data-magazines] tbody tr").first().getByRole("button");
-  await expect(load).toHaveText("Load");
-  await expect(load).toHaveAttribute("data-installed-id", "");
+  const row = page.locator("[data-weapon-detail='rifle'] [data-magazine='magA']");
+  const install = row.locator("[data-action='installMagazine']");
+  await expect(install).toHaveText("Install");
+  await expect(install).toHaveAttribute("data-installed-id", "");
+  await expect(row.locator("[data-action='unloadMagazine']")).toBeEnabled();
+  await expect(row.locator("[data-action='topUpMagazine']")).toBeEnabled();
+});
+
+test("internal storage keeps its contents controls under it, always manageable", async ({ page }) => {
+  const tube = { type: "internal", magazineId: "magA", magazine: { name: "", caliber: "7.62", capacity: 36, storageType: "magazine" } };
+  const items = combatActor().map((item) => (item.id === "rifle" ? weapon("rifle", { equipped: true, nickname: "Bessie", ammunition: tube }) : item));
+  await page.setContent(render(["weapon:rifle"], items));
+  const region = page.locator("[data-weapon-region='rifle']");
+  await expect(region.locator("[data-magazines]")).toHaveCount(0);
+  await expect(region.locator("[data-storage-controls] button")).toHaveText(["Top-Up", "Unload"]);
+  await expect(region.locator("[data-storage-controls] button").first()).toBeEnabled();
+  await expect(region.locator("[data-storage-controls] button").first()).toHaveAttribute("data-magazine-id", "magA");
 });
 
 test("Natural and Other Attacks name their source; Damage Resistance expands into aligned Contributions; shields and Trainings", async ({ page }) => {

@@ -126,6 +126,8 @@ interface E2EInventoryApi {
   snapshot(view: unknown): unknown;
   planners: {
     planRefill(view: E2EInventoryView, magazineId: string, pattern: { snapshot: unknown; quantity: number }[]): E2EPlanResult;
+    planTopUp(view: E2EInventoryView, magazineId: string): E2EPlanResult;
+    planUnload(view: E2EInventoryView, magazineId: string): E2EPlanResult;
   };
   testing: {
     setExecutorMode(mode: "auto" | "local"): void;

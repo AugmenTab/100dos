@@ -15,6 +15,8 @@ import {
 export type ExecuteDeps = {
   // The current source of an Item on the Actor, or undefined.
   lookup(id: string): Record<string, unknown> | undefined;
+  // Every Item's current source, for placement expectations (`unheld`).
+  all?(): Iterable<Record<string, unknown>>;
   // Writes the plan. May throw; may also return without having written
   // all (or any) of it — the outcome is read back through lookup.
   apply(plan: InventoryPlan): Promise<void>;
@@ -42,7 +44,7 @@ export async function executePlan(
   meta: { actorId: string; label: string },
   deps: ExecuteDeps,
 ): Promise<PlanResult<OperationRecord>> {
-  const failures = failedExpectations(plan, deps.lookup);
+  const failures = failedExpectations(plan, deps.lookup, deps.all?.bind(deps));
   if (failures.length > 0) return planErr("stale", failures.join("; "));
   if (plan.creates.length + plan.updates.length + plan.deletes.length === 0) return planErr("nothingToDo");
   const record = recordPlan(plan, deps.lookup, { id: deps.newId(), actorId: meta.actorId, label: meta.label, timestamp: deps.now() });
