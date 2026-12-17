@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { type AnatomyLocation, locationChoiceValue, locationFromChoice, locationOptions, resolveEffectLocation } from "./effect-location.js";
 
-const text = { category: (type: string) => `[${type}]`, repeated: (label: string, n: number) => `${label} ${n}` };
+const text = {
+  category: (type: string) => `[${type}]`,
+  repeated: (label: string, n: number) => `${label} ${n}`,
+  sided: (label: string, side: "left" | "right") => `${side === "left" ? "L" : "R"} ${label}`,
+};
 
 const at = (sourceItemId: string, type: AnatomyLocation["type"], label: string, placement: AnatomyLocation["placement"], order: number): AnatomyLocation => ({
   sourceItemId,
@@ -37,6 +41,11 @@ describe("locationOptions", () => {
       ["hl", "Leg 3"],
       ["hr", "Leg 4"],
     ]);
+  });
+
+  it("tells a repeated label apart by side when each has its own", () => {
+    const humanoid = { la: at("r", "arm", "Arm", "left", 0), ra: at("r", "arm", "Arm", "right", 0), tail: at("r", "tail", "Tail", "none", 0), t2: at("r", "tail", "Tail", "none", 1) };
+    expect(locationOptions(humanoid, text).map((option) => option.label)).toEqual(["L Arm", "R Arm", "Tail 1", "Tail 2"]);
   });
 
   it("is empty with no anatomy", () => {

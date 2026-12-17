@@ -78,7 +78,9 @@ test("a player plays through a combat encounter", async ({ table }) => {
   });
 
   await table.beat("take 8 damage by lowering Wounds", async () => {
-    await pc.enter("system.wounds.value", "12");
+    const wounds = pc.root.getByRole("group", { name: "Wounds" }).getByRole("spinbutton", { name: "Current Wounds" });
+    await wounds.fill("12");
+    await wounds.blur();
     await expect.poll(async () => (await table.actor(hero)).system.wounds).toMatchObject({ value: 12 });
   });
 

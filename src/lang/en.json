@@ -1335,7 +1335,11 @@
         "shatter": "Shatter"
       },
       "splinted": "Splinted",
-      "repeated": "{label} {n}"
+      "repeated": "{label} {n}",
+      "sided": {
+        "left": "Left {label}",
+        "right": "Right {label}"
+      }
     },
     "damageResistance": {
       "label": "Damage Resistance",
@@ -1543,12 +1547,54 @@
       }
     },
     "medical": {
+      "vitals": "Vitals",
+      "unknown": "Unknown",
+      "default": "Default",
+      "grantedBy": "{status} also granted by {sources}",
+      "thresholds": {
+        "label": "Thresholds",
+        "death": "Death",
+        "unconscious": "Unconscious",
+        "coma": "Coma",
+        "atMost": "≤ {value}",
+        "atLeast": "≥ {value}",
+        "above": "> {value}"
+      },
+      "warnings": {
+        "death": "Wounds {wounds} are at or below the death threshold ({threshold}).",
+        "woundsUnconscious": "Wounds {wounds} are at or below 0: unconsciousness applies.",
+        "coma": "Fatigue {fatigue} is above the coma threshold ({threshold}).",
+        "fatigueUnconscious": "Fatigue {fatigue} has reached the unconsciousness threshold ({threshold})."
+      },
+      "concerns": {
+        "label": "Immediate Concerns",
+        "urgent": "Urgent medical Effects"
+      },
+      "reference": {
+        "bleedoutRate": "Default rate",
+        "unconsciousDuration": "Base duration",
+        "breathCapacity": "Capacity",
+        "loomingDeathBonus": "Looming Death bonus"
+      },
+      "values": {
+        "woundsPerTurn": "{value} / Turn",
+        "minutes": "{value} min",
+        "turns": "{value} Turns",
+        "rounds": "+{value} Rounds",
+        "perDay": "{value} / day",
+        "perHour": "{value} / hr",
+        "hours": "{value} hr"
+      },
+      "units": {
+        "woundsPerTurn": "Wounds / Turn",
+        "turns": "Turns"
+      },
       "bleedout": {
-        "label": "Bleeding Out",
+        "label": "Bleedout",
         "rate": "Rate",
         "state": {
           "inactive": "Inactive",
-          "active": "Bleeding Out",
+          "active": "Active",
           "stabilized": "Stabilized"
         }
       },
@@ -1565,13 +1611,43 @@
       },
       "respiration": {
         "label": "Respiration",
-        "turns": "Breath (Turns)",
+        "turns": "Breath left",
         "state": {
           "normal": "Normal",
           "holdingBreath": "Holding Breath",
           "suffocating": "Suffocating",
           "choking": "Choking"
         }
+      },
+      "locations": {
+        "label": "Body Locations",
+        "injuries": "Injuries",
+        "fieldOf": "{location} {field}",
+        "empty": "No anatomy: select a Race or Soldier Type that supplies Body Locations. Whole-body Effects still apply."
+      },
+      "effects": {
+        "label": "Injuries and Medical Effects",
+        "add": "Add Medical Effect",
+        "newName": "New Injury",
+        "empty": "No medical Effects."
+      },
+      "recovery": {
+        "label": "Treatment and Recovery",
+        "natural": "Natural",
+        "assisted": "Assisted",
+        "fatigue": "Fatigue",
+        "fullRest": "Full Rest",
+        "rulesLabel": "Extended Medical and rest rules",
+        "rules": {
+          "extended": "A successful four-hour Extended Medical Test restores 2 Wounds per Degree of Success immediately, and adds 1 per Degree to the assisted daily rate while the patient rests.",
+          "facility": "Triple both aboard a ship or at a properly stocked medical facility. Field benefits apply once per day.",
+          "ends": "The increase ends at full Wounds, or on losing more than 5 Wounds in a single Turn (exactly 5 does not end it).",
+          "rest": "Ordinary rest excludes unconsciousness and strenuous activity; a coma has its own recovery rule. Apply recovery by hand."
+        }
+      },
+      "errors": {
+        "invalid": "That isn't a valid value here; nothing was changed.",
+        "stale": "This changed since the sheet showed it; nothing was saved. Check the current value and try again."
       }
     },
     "effects": {

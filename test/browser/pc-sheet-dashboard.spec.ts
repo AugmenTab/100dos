@@ -11,7 +11,7 @@ import { renderFragment, renderPage } from "./support/render.js";
 
 const CHARACTERISTIC_IDS = ["str", "tou", "agi", "wfr", "wfm", "int", "per", "crg", "cha", "ldr"];
 
-const render = (context: Record<string, unknown>) => renderPage("actors/pc/dashboard.hbs", context, { wrapperClass: "pc-sheet-body", partials: ["actors/pc/shared/movement.hbs"] });
+const render = (context: Record<string, unknown>) => renderPage("actors/pc/dashboard.hbs", context, { wrapperClass: "pc-sheet-body", partials: ["actors/pc/shared/movement.hbs", "actors/pc/shared/resources.hbs"] });
 
 test("Dashboard renders identity, resources, Movement, Initiative, Perceptive Range and empty pinned sections, and no Damage Resistance", async ({
   page,
@@ -37,9 +37,14 @@ test("Dashboard renders identity, resources, Movement, Initiative, Perceptive Ra
   const luckGroup = page.getByRole("group", { name: "Luck" });
   await expect(luckGroup.locator('input[name="system.luck.value"]')).toHaveValue("0");
   const woundsGroup = page.getByRole("group", { name: "Wounds" });
-  await expect(woundsGroup.locator('input[name="system.wounds.value"]')).toHaveValue("0");
-  await expect(woundsGroup.locator('input[name="system.wounds.temp"]')).toHaveValue("0");
-  await expect(page.getByRole("group", { name: "Fatigue" }).locator('input[name="system.fatigue.value"]')).toHaveValue("0");
+  // The shared resources (shared/resources.hbs): unnamed, so the form never
+  // resubmits them, each with the value it shows to check against.
+  await expect(woundsGroup.locator('input[data-medical-field="system.wounds.value"]')).toHaveValue("0");
+  await expect(woundsGroup.locator('input[data-medical-field="system.wounds.value"]')).toHaveAttribute("data-shown", "0");
+  await expect(woundsGroup.locator('input[data-medical-field="system.wounds.temp"]')).toHaveValue("0");
+  await expect(page.getByRole("group", { name: "Fatigue" }).locator('input[data-medical-field="system.fatigue.value"]')).toHaveValue("0");
+  await expect(page.locator('input[name^="system.wounds"], input[name^="system.fatigue"]')).toHaveCount(0);
+  await expect(woundsGroup.locator('input[data-medical-field="system.wounds.value"]')).toHaveAttribute("id", /-dashboard-wounds-value$/);
 
   // The resource row holds only resources; Initiative and Perceptive Range
   // sit with Movement.

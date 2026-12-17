@@ -554,6 +554,7 @@ declare namespace foundry {
       class ActorSheetV2 extends api.ApplicationV2 {
         get actor(): Actor;
         get document(): Actor;
+        get isEditable(): boolean;
         _prepareContext(options: Record<string, unknown>): Promise<Record<string, unknown>>;
         _onDrop(event: DragEvent): void | Promise<void>;
         _onDropItem(event: DragEvent, item: Item): Promise<Item | null>;

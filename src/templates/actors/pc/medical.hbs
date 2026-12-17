@@ -1,12 +1,240 @@
 <section
-  class="tab{{#if tabs.primary.medical.active}} active{{/if}}"
+  class="tab pc-page-stack{{#if tabs.primary.medical.active}} active{{/if}}"
   data-group="primary"
   data-tab="medical"
   role="tabpanel"
   id="{{sheetId}}-primary-panel-medical"
   aria-labelledby="{{sheetId}}-primary-tab-medical"
 >
-  <h2>{{localize "DOS100.pc.nav.primary.medical"}}</h2>
-  {{!-- TODO: Replace with real Medical content. --}}
-  <p>This page doesn't have any content yet.</p>
+  {{!-- Everything here is prepared (medical-context.ts); nothing is
+       calculated in the template, and nothing is written by rendering.
+       Every control is unnamed and writes one value through the sheet,
+       checked against what it showed (medical-writes.ts): the form never
+       holds a second copy of a Dashboard field. A page stack with one
+       vertical scroll (pc-shell.less); its width decides the layout
+       (medical.less). --}}
+  {{#with medical as |medical|}}
+
+    {{!-- 1. Vitals: the shared resources, then the read-only thresholds,
+         then any warning as text. A warning sets nothing. --}}
+    <section aria-label="{{localize "DOS100.medical.vitals"}}" data-medical-vitals>
+      <div class="pc-medical-vitals">
+        {{> "systems/100dos/templates/actors/pc/shared/resources.hbs" actor=../actor sheetId=../sheetId surface="medical"}}
+        <div class="simple-stat-table" role="group" aria-label="{{localize "DOS100.medical.thresholds.label"}}" data-medical-thresholds>
+          <h3 aria-hidden="true">{{localize "DOS100.medical.thresholds.label"}}</h3>
+          <div>
+            {{#each medical.thresholds}}
+              <div data-threshold="{{this.id}}">
+                <span class="eyebrow-label">{{this.label}}</span>
+                {{#if this.available}}
+                  <span data-tooltip-html="{{contributionTooltipHtml this.label this.text this.contributions}}">{{this.text}}</span>
+                {{else}}
+                  <span data-tooltip="{{localize "DOS100.derivation.unavailableCharacteristic"}}">—</span>
+                {{/if}}
+              </div>
+            {{/each}}
+          </div>
+        </div>
+      </div>
+      {{#if medical.warnings.length}}
+        <ul class="pc-medical-alerts" role="status" data-medical-warnings>
+          {{#each medical.warnings}}<li>{{this}}</li>{{/each}}
+        </ul>
+      {{/if}}
+    </section>
+
+    {{!-- 2. Immediate Concerns: the three controls, always shown; each
+         state reveals its own fields. Then the active urgent Effects. --}}
+    <section aria-labelledby="{{../sheetId}}-medical-concerns-heading" data-medical-concerns>
+      <h3 class="pc-section-heading" id="{{../sheetId}}-medical-concerns-heading">{{localize "DOS100.medical.concerns.label"}}</h3>
+      <div class="pc-medical-concerns">
+        {{#each medical.concerns}}
+          <div class="simple-stat-table" role="group" aria-label="{{this.label}}" data-medical-concern="{{this.control}}">
+            <h3 aria-hidden="true">{{this.label}}</h3>
+            <div>
+                <select id="{{../../sheetId}}-medical-{{this.control}}-state" data-medical-control="{{this.control}}" data-shown="{{this.state}}" aria-label="{{this.label}}">
+                  {{#each this.states}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}
+                </select>
+                {{#each this.fields}}
+                  <label for="{{../../../sheetId}}-medical-{{this.key}}">
+                    <span>{{this.label}}</span>
+                    {{#if (eq this.kind "select")}}
+                      <select id="{{../../../sheetId}}-medical-{{this.key}}" data-medical-field="{{this.path}}" data-shown="{{this.value}}">
+                        {{#each this.choices}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}
+                      </select>
+                    {{else if (eq this.kind "text")}}
+                      <input type="text" id="{{../../../sheetId}}-medical-{{this.key}}" data-medical-field="{{this.path}}" data-shown="{{this.value}}" value="{{this.value}}" />
+                    {{else}}
+                      <input type="number" min="0" step="1" id="{{../../../sheetId}}-medical-{{this.key}}" data-medical-field="{{this.path}}" data-shown="{{this.value}}" value="{{this.value}}" placeholder="{{this.placeholder}}" />
+                    {{/if}}
+                    {{#if this.unit}}<span>{{this.unit}}</span>{{/if}}
+                  </label>
+                {{/each}}
+                <p class="dos100-hint" data-medical-reference>
+                  {{#if this.reference.available}}
+                    <span data-tooltip-html="{{contributionTooltipHtml this.reference.label this.reference.text this.reference.contributions}}">{{this.reference.label}}: {{this.reference.text}}</span>
+                  {{else}}
+                    <span data-tooltip="{{localize "DOS100.derivation.unavailableCharacteristic"}}">{{this.reference.label}}: —</span>
+                  {{/if}}
+                </p>
+                {{#if this.grants.length}}
+                  <p class="dos100-hint" data-medical-grants>{{this.grantsText}}</p>
+                {{/if}}
+            </div>
+          </div>
+        {{/each}}
+      </div>
+      <p class="dos100-hint" data-medical-looming>
+        {{#if medical.loomingDeathBonus.available}}
+          <span data-tooltip-html="{{contributionTooltipHtml medical.loomingDeathBonus.label medical.loomingDeathBonus.text medical.loomingDeathBonus.contributions}}">{{medical.loomingDeathBonus.label}}: {{medical.loomingDeathBonus.text}}</span>
+        {{else}}
+          <span data-tooltip="{{localize "DOS100.derivation.unavailableCharacteristic"}}">{{medical.loomingDeathBonus.label}}: —</span>
+        {{/if}}
+      </p>
+      {{#if medical.urgent.length}}
+        <ul class="pc-medical-alerts" aria-label="{{localize "DOS100.medical.concerns.urgent"}}" data-medical-urgent>
+          {{#each medical.urgent}}
+            <li>
+              <button type="button" data-action="editItem" data-item-id="{{this.id}}">
+                <i class="fa-solid fa-diamond" inert></i>
+                <span>{{this.name}}</span>
+                {{#if this.location}}<span>{{this.location}}</span>{{/if}}
+                <span>{{this.remaining}}</span>
+              </button>
+            </li>
+          {{/each}}
+        </ul>
+      {{/if}}
+    </section>
+
+    {{!-- 3. Body Locations: the current anatomy, in its order; three
+         independent fields per location, and its active injuries. --}}
+    <section aria-label="{{localize "DOS100.medical.locations.label"}}" data-medical-locations data-anatomy-source="{{medical.anatomySourceId}}">
+      <div class="dense-table-wrap">
+        <table class="dense-table">
+          <thead>
+            <tr>
+              <th scope="col" class="dense-table-flexible">{{localize "DOS100.medical.locations.label"}}</th>
+              <th scope="col">{{localize "DOS100.bodyState.condition.label"}}</th>
+              <th scope="col">{{localize "DOS100.bodyState.bone.label"}}</th>
+              <th scope="col">{{localize "DOS100.bodyState.splinted"}}</th>
+              <th scope="col" class="dense-table-flexible">{{localize "DOS100.medical.locations.injuries"}}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {{#each medical.locations}}
+              <tr data-location="{{this.locationId}}">
+                <th scope="row" class="dense-table-flexible"><span{{#if this.inoperative}} class="depleted"{{/if}}>{{this.label}}</span></th>
+                <td>
+                  <select id="{{../../sheetId}}-medical-location-{{this.locationId}}-condition" data-body-field="condition" data-source-item-id="{{this.sourceItemId}}" data-location-id="{{this.locationId}}" data-shown="{{this.condition}}"
+                    aria-label="{{localize "DOS100.medical.locations.fieldOf" field=(localize "DOS100.bodyState.condition.label") location=this.label}}">
+                    {{#each this.conditions}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}
+                  </select>
+                </td>
+                <td>
+                  <select id="{{../../sheetId}}-medical-location-{{this.locationId}}-bone" data-body-field="bone" data-source-item-id="{{this.sourceItemId}}" data-location-id="{{this.locationId}}" data-shown="{{this.bone}}"
+                    aria-label="{{localize "DOS100.medical.locations.fieldOf" field=(localize "DOS100.bodyState.bone.label") location=this.label}}">
+                    {{#each this.bones}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}
+                  </select>
+                </td>
+                <td>
+                  <input type="checkbox" id="{{../../sheetId}}-medical-location-{{this.locationId}}-splinted" data-body-field="splinted" data-source-item-id="{{this.sourceItemId}}" data-location-id="{{this.locationId}}" data-shown="{{this.splinted}}"
+                    {{#if this.splinted}}checked{{/if}} aria-label="{{localize "DOS100.medical.locations.fieldOf" field=(localize "DOS100.bodyState.splinted") location=this.label}}" />
+                </td>
+                <td class="dense-table-flexible" data-location-injuries>
+                  {{#each this.injuries}}
+                    <button type="button" data-action="editItem" data-item-id="{{this.id}}">{{this.name}}</button>
+                  {{else}}—{{/each}}
+                </td>
+              </tr>
+            {{else}}
+              <tr>
+                <td colspan="5" class="dense-table-empty-state">{{localize "DOS100.medical.locations.empty"}}</td>
+              </tr>
+            {{/each}}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    {{!-- 4. Injuries and Medical Effects: every medical Effect, the same
+         Items the Effects tab lists. --}}
+    <section aria-label="{{localize "DOS100.medical.effects.label"}}" data-medical-effects>
+      <div class="dense-table-wrap">
+        <table class="dense-table">
+          <thead>
+            <tr>
+              <th scope="col">{{localize "DOS100.effects.table.active"}}</th>
+              <th scope="col" class="dense-table-flexible">{{localize "DOS100.medical.effects.label"}}</th>
+              <th scope="col">{{localize "DOS100.effect.medical.location.label"}}</th>
+              <th scope="col">{{localize "DOS100.effect.duration.remaining"}}</th>
+              <th scope="col" class="dense-table-flexible" data-medical-secondary>{{localize "DOS100.effect.medical.treatment"}}</th>
+              <th scope="col">
+                <button type="button" class="icon-button" data-action="createEffect" data-group="medical" aria-label="{{localize "DOS100.medical.effects.add"}}" data-tooltip="{{localize "DOS100.medical.effects.add"}}">
+                  <i class="fa-solid fa-plus" inert></i>
+                </button>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {{#each medical.effects}}
+              <tr data-item-id="{{this.id}}">
+                <td>
+                  <input type="checkbox" data-action="toggleEffectActive" data-item-id="{{this.id}}" {{#if this.active}}checked{{/if}}
+                    aria-label="{{localize "DOS100.effects.table.toggleActive" name=this.name}}" />
+                </td>
+                <td class="dense-table-flexible">
+                  <div class="dense-table-name-inner">
+                    <img class="dense-table-item-img" src="{{this.img}}" alt="" />
+                    {{#if this.urgent}}<i class="fa-solid fa-diamond" data-tooltip="{{localize "DOS100.effect.medical.urgent"}}" aria-label="{{localize "DOS100.effect.medical.urgent"}}" role="img"></i>{{/if}}
+                    <button type="button" data-action="editItem" data-item-id="{{this.id}}"><span{{#unless this.effective}} class="depleted"{{/unless}}>{{this.name}}</span></button>
+                  </div>
+                </td>
+                <td{{#if this.locationUnavailable}} data-location-unavailable{{/if}}>{{this.location}}</td>
+                <td>{{this.remaining}}</td>
+                <td class="dense-table-flexible" data-medical-secondary>{{this.treatment}}</td>
+                <td>
+                  <button type="button" class="icon-button" data-action="editItem" data-item-id="{{this.id}}" aria-label="{{localize "DOS100.item.table.edit" name=this.name}}"><i class="fa-solid fa-pen-to-square" inert></i></button>
+                  <button type="button" class="icon-button" data-action="deleteItem" data-item-id="{{this.id}}" aria-label="{{localize "DOS100.item.table.delete" name=this.name}}"><i class="fa-solid fa-trash" inert></i></button>
+                </td>
+              </tr>
+            {{else}}
+              <tr>
+                <td colspan="6" class="dense-table-empty-state">{{localize "DOS100.medical.effects.empty"}}</td>
+              </tr>
+            {{/each}}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    {{!-- 5. Treatment and Recovery: the rates, and the rules they come
+         from. Nothing here calculates or writes. --}}
+    <section aria-labelledby="{{../sheetId}}-medical-recovery-heading" data-medical-recovery>
+      <h3 class="pc-section-heading" id="{{../sheetId}}-medical-recovery-heading">{{localize "DOS100.medical.recovery.label"}}</h3>
+      <div class="simple-stat-table" role="group" aria-labelledby="{{../sheetId}}-medical-recovery-heading">
+        <div>
+          {{#each medical.recovery}}
+            <div data-recovery="{{this.id}}">
+              <span class="eyebrow-label">{{this.label}}</span>
+              {{#if this.available}}
+                <span data-tooltip-html="{{contributionTooltipHtml this.label this.text this.contributions}}">{{this.text}}</span>
+              {{else}}
+                <span data-tooltip="{{localize "DOS100.derivation.unavailableCharacteristic"}}">—</span>
+              {{/if}}
+            </div>
+          {{/each}}
+        </div>
+      </div>
+      {{!-- Open or closed as the user left it, through re-renders: core
+           syncs details[data-sync] (HandlebarsApplicationMixin). --}}
+      <details data-medical-rules data-sync="medical-rules">
+        <summary>{{localize "DOS100.medical.recovery.rulesLabel"}}</summary>
+        <p>{{localize "DOS100.medical.recovery.rules.extended"}}</p>
+        <p>{{localize "DOS100.medical.recovery.rules.facility"}}</p>
+        <p>{{localize "DOS100.medical.recovery.rules.ends"}}</p>
+        <p>{{localize "DOS100.medical.recovery.rules.rest"}}</p>
+      </details>
+    </section>
+  {{/with}}
 </section>

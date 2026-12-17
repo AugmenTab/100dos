@@ -1,0 +1,75 @@
+{{!-- Wounds and Fatigue, shared by the Dashboard and Medical: one set of
+     resources, shown twice. `surface` keeps each copy's ids unique. The
+     inputs are unnamed, so the form never holds two fields of one name
+     and never resubmits them: each writes only its own value, and only if
+     the Actor still holds what it showed (medical-writes.ts, data-shown),
+     so an edit made meanwhile on the other surface or another client is
+     never overwritten. --}}
+<div class="simple-stat-table" role="group" aria-label="{{localize "DOS100.wounds"}}" data-resource="wounds">
+  <h3 aria-hidden="true">{{localize "DOS100.wounds"}}</h3>
+  <div>
+    <div>
+      <label class="eyebrow-label" for="{{sheetId}}-{{surface}}-wounds-value">{{localize "DOS100.resource.current"}}</label>
+      <input
+        type="number"
+        step="1"
+        id="{{sheetId}}-{{surface}}-wounds-value"
+        data-medical-field="system.wounds.value"
+        data-shown="{{actor.system.wounds.value}}"
+        value="{{actor.system.wounds.value}}"
+        aria-label="{{localize "DOS100.resource.current"}} {{localize "DOS100.wounds"}}"
+      />
+    </div>
+    <div>
+      <span class="eyebrow-label">{{localize "DOS100.resource.maximum"}}</span>
+      {{#if (eq actor.system.wounds.max null)}}
+        <span data-tooltip="{{localize "DOS100.derivation.unavailableCharacteristic"}}">—</span>
+      {{else}}
+        <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.resource.maximum") (localizeNumber actor.system.wounds.max) actor.system.wounds.contributions}}">{{localizeNumber actor.system.wounds.max}}</span>
+      {{/if}}
+    </div>
+    <div>
+      <label class="eyebrow-label" for="{{sheetId}}-{{surface}}-wounds-temp">{{localize "DOS100.resource.temp"}}</label>
+      <input
+        type="number"
+        step="1"
+        id="{{sheetId}}-{{surface}}-wounds-temp"
+        data-medical-field="system.wounds.temp"
+        data-shown="{{actor.system.wounds.temp}}"
+        value="{{actor.system.wounds.temp}}"
+        aria-label="{{localize "DOS100.resource.temp"}} {{localize "DOS100.wounds"}}"
+      />
+    </div>
+  </div>
+</div>
+
+<div class="simple-stat-table" role="group" aria-label="{{localize "DOS100.fatigue"}}" data-resource="fatigue">
+  <h3 aria-hidden="true">{{localize "DOS100.fatigue"}}</h3>
+  <div>
+    <div>
+      <label class="eyebrow-label" for="{{sheetId}}-{{surface}}-fatigue-value">{{localize "DOS100.resource.current"}}</label>
+      <input
+        type="number"
+        min="0"
+        step="1"
+        id="{{sheetId}}-{{surface}}-fatigue-value"
+        data-medical-field="system.fatigue.value"
+        data-shown="{{actor.system.fatigue.value}}"
+        value="{{actor.system.fatigue.value}}"
+        aria-label="{{localize "DOS100.resource.current"}} {{localize "DOS100.fatigue"}}"
+      />
+    </div>
+    <div>
+      <span class="eyebrow-label">{{localize "DOS100.resource.maximum"}}</span>
+      {{#if (eq actor.system.fatigue.max null)}}
+        <span data-tooltip="{{localize "DOS100.derivation.unavailableCharacteristic"}}">—</span>
+      {{else}}
+        <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.resource.maximum") (localizeNumber actor.system.fatigue.max) actor.system.fatigue.contributions}}">{{localizeNumber actor.system.fatigue.max}}</span>
+      {{/if}}
+    </div>
+    <div>
+      <span class="eyebrow-label">{{localize "DOS100.resource.penalty"}}</span>
+      <span data-fatigue-penalty>{{localizeNumber actor.system.fatigue.penalty}}</span>
+    </div>
+  </div>
+</div>

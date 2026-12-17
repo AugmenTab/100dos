@@ -175,11 +175,11 @@ test("Initiative, Perceptive Range, Luck, Wounds and Fatigue show derived values
 
   // 40 + 2 × (5 + 2) + 10 per upgrade + 2.
   const woundsGroup = sheet.getByRole("group", { name: "Wounds" });
-  await expect(woundsGroup.locator('input[name="system.wounds.value"]')).toHaveValue("66");
+  await expect(woundsGroup.locator('input[data-medical-field="system.wounds.value"]')).toHaveValue("66");
   await expect(woundsGroup).toContainText("66");
 
   const fatigueGroup = sheet.getByRole("group", { name: "Fatigue" });
-  await expect(fatigueGroup.locator('input[name="system.fatigue.value"]')).toHaveValue("1");
+  await expect(fatigueGroup.locator('input[data-medical-field="system.fatigue.value"]')).toHaveValue("1");
   await expect(fatigueGroup).toContainText("10");
 
   // Disabling the Ability lowers the maximum below current Wounds; nothing
@@ -188,7 +188,7 @@ test("Initiative, Perceptive Range, Luck, Wounds and Fatigue show derived values
     await game.actors.get(actorId)!.items.getName("Hardy")!.update({ "system.active": false });
   }, actorId);
   await expect(woundsGroup).toContainText("64");
-  await expect(woundsGroup.locator('input[name="system.wounds.value"]')).toHaveValue("66");
+  await expect(woundsGroup.locator('input[data-medical-field="system.wounds.value"]')).toHaveValue("66");
   const stored = await page.evaluate((actorId) => game.actors.get(actorId)!.toObject().system["wounds"], actorId);
   expect(stored).toEqual({ value: 66, temp: 0, upgrades: 1 });
 

@@ -1,0 +1,295 @@
+import { type Locator, type Page } from "@playwright/test";
+import { expect, test } from "./support/diagnostics.js";
+import { e2ePlayerUserLabel } from "./support/e2e-users.js";
+import { resetFixtures } from "./support/fixtures.js";
+import { openPcSheet } from "./support/pc-sheet.js";
+import { collectPageErrors, openPlayerClient } from "./support/second-client.js";
+
+// Phase 18C in a live world: the Medical tab's writes. Each control writes
+// its one value, refusing blank or malformed input and any value changed
+// since it was shown; the Dashboard shows the same resources; the controls
+// keep their episode rules and Statuses; Body Location fields write one
+// field each, a destroyed part included; Effects open, toggle, add and
+// delete through the ordinary Item flow; the rules reference stays open
+// across re-renders; and a second client sees and keeps it all.
+
+const at = (type: string, label: string, placement: string, order: number) => ({ type, label, placement, order });
+// Nine locations; four legs share a label.
+const CENTAUR = {
+  head: at("head", "Head", "none", 0),
+  torso: at("torso", "Human Torso", "none", 0),
+  body: at("torso", "Horse Body", "none", 1),
+  leftArm: at("arm", "Arm", "left", 0),
+  rightArm: at("arm", "Arm", "right", 0),
+  fl: at("leg", "Leg", "left", 0),
+  fr: at("leg", "Leg", "right", 0),
+  hl: at("leg", "Leg", "left", 1),
+  hr: at("leg", "Leg", "right", 1),
+};
+const LINEUP = { str: 40, tou: 54, agi: 40, wfr: 40, wfm: 40, int: 40, per: 40, crg: 40, cha: 40, ldr: 40 };
+
+type Source = { wounds: { value: number; temp: number }; fatigue: { value: number }; medical: { bleedout: { state: string; rate: number | null }; consciousness: { state: string; unit: string; remaining: number | null } }; bodyState: Record<string, Record<string, { condition: string; bone: string; splinted: boolean }>> };
+
+const source = (page: Page, actorId: string) => page.evaluate((actorId) => JSON.parse(JSON.stringify(game.actors.get(actorId)!.toObject().system)) as unknown, actorId) as Promise<Source>;
+
+async function enter(field: Locator, value: string): Promise<void> {
+  await field.fill(value);
+  await field.press("Tab");
+}
+
+async function setUp(page: Page, fixtureLane: number, owner: boolean) {
+  const { actorId } = await resetFixtures(page, fixtureLane);
+  const ids = await page.evaluate(
+    async ({ actorId, body, lineup, playerName, owner }) => {
+      const actor = game.actors.get(actorId)!;
+      const player = game.users.find((u) => u.name === playerName)!;
+      if (owner) await actor.update({ ownership: { default: 0, [player.id]: 3 } });
+      await actor.update({ "system.wounds.value": 50 });
+      const [race] = await actor.createEmbeddedDocuments("Item", [
+        { name: "Centaur", type: "race", system: { active: true, baseCharacteristics: lineup, baseMythicCharacteristics: { str: null, tou: null, agi: null }, baseSize: "normal", bodyLocations: body } },
+      ]);
+      const race1 = race!.id;
+      const medical = (location: object, extra: object = {}) => ({ enabled: true, urgent: false, treatment: "", location, ...extra });
+      await actor.createEmbeddedDocuments("Item", [
+        {
+          name: "Arterial Bleeding From A Very Long And Unpleasantly Descriptive Wound",
+          type: "effect",
+          system: { active: true, medical: medical({ scope: "location", sourceItemId: race1, locationId: "leftArm" }, { urgent: true, treatment: "Tourniquet" }), duration: { kind: "counted", value: 3, unit: "round" } },
+        },
+        { name: "Burn", type: "effect", system: { active: true, medical: medical({ scope: "location", sourceItemId: race1, locationId: "leftArm" }) } },
+        { name: "Fever", type: "effect", system: { active: false, statuses: ["stunned"], medical: medical({ scope: "wholeBody", sourceItemId: null, locationId: null }) } },
+        { name: "Wing Graze", type: "effect", system: { active: true, medical: medical({ scope: "location", sourceItemId: "goneSource000001", locationId: "wing" }) } },
+      ]);
+      const id = (name: string) => actor.items.getName(name)!.id;
+      return { race1, arterial: id("Arterial Bleeding From A Very Long And Unpleasantly Descriptive Wound"), burn: id("Burn"), fever: id("Fever"), graze: id("Wing Graze") };
+    },
+    { actorId, body: CENTAUR, lineup: LINEUP, playerName: e2ePlayerUserLabel(fixtureLane), owner },
+  );
+  return { actorId, ...ids };
+}
+
+// An owned Item's sheet window, once it has rendered.
+async function itemSheet(page: Page, actorId: string, name: string): Promise<Locator> {
+  let id = "";
+  await expect
+    .poll(async () => {
+      id = await page.evaluate(({ actorId, name }) => {
+        const sheet = game.actors.get(actorId)!.items.getName(name)?.sheet as unknown as { id: string; rendered: boolean } | undefined;
+        return sheet?.rendered ? sheet.id : "";
+      }, { actorId, name });
+      return id;
+    })
+    .not.toBe("");
+  return page.locator(`#${id}`);
+}
+
+const openMedical = async (page: Page, actorId: string, viewOnly = false) => {
+  const sheet = page.locator(`#${await openPcSheet(page, actorId)}`);
+  // A view-only sheet disables every form control, its tab buttons too
+  // (core's DocumentSheetV2), so there the tab is switched directly.
+  if (viewOnly) {
+    await page.evaluate((actorId) => (game.actors.get(actorId)!.sheet as unknown as { changeTab(tab: string, group: string): void }).changeTab("medical", "primary"), actorId);
+  } else {
+    await sheet.locator('[role="tab"][data-group="primary"][data-tab="medical"]').click();
+  }
+  const tab = sheet.locator('.tab[data-tab="medical"]');
+  await expect(tab).toHaveClass(/active/);
+  return { sheet, tab };
+};
+
+test("Medical writes one checked value per control, through the ordinary Item flow for Effects", async ({ foundryPage: page, fixtureLane }) => {
+  const ids = await setUp(page, fixtureLane, false);
+  const { actorId } = ids;
+  const errors = collectPageErrors(page);
+  const { sheet, tab } = await openMedical(page, actorId);
+  const wounds = tab.getByRole("group", { name: "Wounds" }).getByRole("spinbutton", { name: "Current Wounds" });
+  const temp = tab.getByRole("group", { name: "Wounds" }).getByRole("spinbutton", { name: "Temporary Wounds" });
+  const fatigue = tab.getByRole("group", { name: "Fatigue" }).getByRole("spinbutton", { name: "Current Fatigue" });
+  const dashboardWounds = sheet.locator('[data-tab="dashboard"] input[data-medical-field="system.wounds.value"]');
+
+  // TOU 54, no Mythic TOU: 50 Wounds, a −50 death threshold; the figures
+  // the rules reference starts from.
+  await expect(wounds).toHaveValue("50");
+  await expect(tab.locator("[data-threshold='deathThreshold'] > :last-child")).toHaveText(/^≤ [−-]50$/);
+  await expect(tab.locator("[data-recovery='assistedHealing'] > :last-child")).toHaveText("5 / day");
+  await expect(tab.locator("[data-medical-concern='respiration'] [data-medical-reference]")).toHaveText("Capacity: 10 Turns");
+
+  // 1. A resource writes only itself; the Dashboard shows the same value.
+  await enter(wounds, "-3");
+  await expect.poll(async () => (await source(page, actorId)).wounds.value).toBe(-3);
+  await expect(dashboardWounds).toHaveValue("-3");
+  await expect(tab.locator("[data-medical-warnings]")).toContainText("unconsciousness");
+  await enter(temp, "4");
+  await expect.poll(async () => (await source(page, actorId)).wounds).toMatchObject({ value: -3, temp: 4 });
+
+  // 2. Blank and malformed values are refused, not read as 0.
+  for (const bad of ["", "1.5"]) {
+    await enter(fatigue, bad);
+    await expect(page.getByText("That isn't a valid value here").first()).toBeVisible();
+    await expect(fatigue).toHaveValue("0");
+  }
+  await enter(wounds, "");
+  await expect(wounds).toHaveValue("-3");
+  expect((await source(page, actorId)).wounds.value).toBe(-3);
+
+  // 3. Changed since shown (written without this view re-rendering, as
+  // another window's edit lands): refused, and the stored value shown.
+  await page.evaluate(async (actorId) => {
+    await (game.actors.get(actorId)! as unknown as { update(data: object, options: object): Promise<unknown> }).update({ "system.wounds.value": 20 }, { render: false });
+  }, actorId);
+  await enter(wounds, "7");
+  await expect(page.getByText("This changed since the sheet showed it").first()).toBeVisible();
+  await expect(wounds).toHaveValue("20");
+  expect((await source(page, actorId)).wounds.value).toBe(20);
+  // The Dashboard's copy of a stale value is refused the same way.
+  await page.evaluate(async (actorId) => {
+    await (game.actors.get(actorId)! as unknown as { update(data: object, options: object): Promise<unknown> }).update({ "system.wounds.value": 25 }, { render: false });
+  }, actorId);
+  await dashboardWounds.evaluate((input: HTMLInputElement) => {
+    input.value = "1";
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect.poll(async () => (await source(page, actorId)).wounds.value).toBe(25);
+  await expect(wounds).toHaveValue("25");
+
+  // 4. A control's state, with its Status, reveals its labelled fields;
+  // a blank rate is "default" (null), not 0.
+  const bleedout = tab.getByRole("group", { name: "Bleedout" });
+  await bleedout.getByRole("combobox", { name: "Bleedout" }).selectOption("active");
+  await expect.poll(() => page.evaluate((actorId) => [...game.actors.get(actorId)!.statuses], actorId)).toContain("bleedingOut");
+  const rate = bleedout.getByLabel("Rate");
+  await enter(rate, "3");
+  await expect.poll(async () => (await source(page, actorId)).medical.bleedout.rate).toBe(3);
+  await enter(rate, "");
+  await expect.poll(async () => (await source(page, actorId)).medical.bleedout.rate).toBeNull();
+  const consciousness = tab.getByRole("group", { name: "Consciousness" });
+  await consciousness.getByRole("combobox", { name: "Consciousness" }).selectOption("unconscious");
+  await consciousness.getByLabel("Unit").selectOption("hour");
+  await expect.poll(async () => (await source(page, actorId)).medical.consciousness).toMatchObject({ state: "unconscious", unit: "hour" });
+  // Focus stays on the edited field through the re-render.
+  await enter(consciousness.getByLabel("Remaining"), "2");
+  await expect.poll(async () => (await source(page, actorId)).medical.consciousness.remaining).toBe(2);
+  // Tab moved focus to the next field, which it keeps through the re-render.
+  await expect(consciousness.getByLabel("Unit")).toBeFocused();
+  await consciousness.getByRole("combobox", { name: "Consciousness" }).selectOption("conscious");
+  await bleedout.getByRole("combobox", { name: "Bleedout" }).selectOption("inactive");
+  await expect.poll(() => page.evaluate((actorId) => [...game.actors.get(actorId)!.statuses], actorId)).not.toContain("bleedingOut");
+
+  // 5. Body Locations: repeated labels apart, one field per write; a
+  // destroyed part stays editable; the other fields are kept.
+  await expect(tab.locator("[data-medical-locations] tbody th")).toHaveText(["Head", "Human Torso", "Horse Body", "Left Arm", "Right Arm", "Leg 1", "Leg 2", "Leg 3", "Leg 4"]);
+  const leftArm = tab.locator("tr[data-location='leftArm']");
+  await leftArm.locator("select[data-body-field='bone']").selectOption("fracture");
+  await expect.poll(async () => (await source(page, actorId)).bodyState[ids.race1]?.["leftArm"]).toEqual({ condition: "healthy", bone: "fracture", splinted: false });
+  await leftArm.locator("select[data-body-field='condition']").selectOption("destroyed");
+  await expect(leftArm.locator("select[data-body-field='condition']")).toBeEnabled();
+  await leftArm.locator("input[data-body-field='splinted']").check();
+  await expect.poll(async () => (await source(page, actorId)).bodyState[ids.race1]?.["leftArm"]).toEqual({ condition: "destroyed", bone: "fracture", splinted: true });
+  await tab.locator("tr[data-location='hl'] select[data-body-field='condition']").selectOption("broken");
+  await expect.poll(async () => (await source(page, actorId)).bodyState[ids.race1]?.["hl"]?.condition).toBe("broken");
+  expect((await source(page, actorId)).bodyState[ids.race1]?.["fl"]).toBeUndefined();
+  // Combat reads the same state.
+  await sheet.locator('[role="tab"][data-group="primary"][data-tab="combat"]').click();
+  await expect(sheet.locator("[data-combat-dr] tr[data-dr-location='leftArm']")).toHaveAttribute("data-dr-disabled", "destroyed");
+  await sheet.locator('[role="tab"][data-group="primary"][data-tab="medical"]').click();
+  // The two injuries on the arm link to their own Effects, not a copy.
+  await expect(leftArm.locator("[data-location-injuries] button")).toHaveCount(2);
+  await leftArm.locator("[data-location-injuries] button", { hasText: "Burn" }).click();
+  const burnSheet = await itemSheet(page, actorId, "Burn");
+  await expect(burnSheet).toBeVisible();
+  await burnSheet.locator('header [data-action="close"]').click();
+
+  // 6. Urgent: listed while active; deactivated here, it leaves the list
+  // and stays in the table; reactivated from the Effects tab, it returns.
+  const urgent = tab.locator("[data-medical-urgent] button");
+  await expect(urgent).toHaveCount(1);
+  await expect(urgent).toContainText("Left Arm");
+  const arterialRow = tab.locator(`tr[data-item-id='${ids.arterial}']`);
+  await arterialRow.locator("input[data-action='toggleEffectActive']").uncheck();
+  await expect(urgent).toHaveCount(0);
+  await expect(arterialRow.locator(".depleted")).toBeVisible();
+  // Fever grants Stunned: activated from the Effects tab, Medical and the
+  // Actor's Statuses (which tokens show) follow.
+  await sheet.locator('[role="tab"][data-group="primary"][data-tab="effects"]').click();
+  const effectsTab = sheet.locator('.tab[data-tab="effects"]');
+  for (const name of ["Arterial Bleeding", "Fever"]) {
+    await effectsTab.locator("tr", { hasText: name }).locator("input[data-action='toggleEffectActive']").check();
+  }
+  await expect.poll(() => page.evaluate((actorId) => [...game.actors.get(actorId)!.statuses], actorId)).toContain("stunned");
+  await sheet.locator('[role="tab"][data-group="primary"][data-tab="medical"]').click();
+  await expect(urgent).toHaveCount(1);
+  await expect(tab.locator(`tr[data-item-id='${ids.fever}'] input[data-action='toggleEffectActive']`)).toBeChecked();
+  await expect(tab.locator(`tr[data-item-id='${ids.graze}'] [data-location-unavailable]`)).toBeVisible();
+  // Clicking the concern opens the owned Effect.
+  await urgent.click();
+  const arterialSheet = await itemSheet(page, actorId, "Arterial Bleeding From A Very Long And Unpleasantly Descriptive Wound");
+  await expect(arterialSheet).toBeVisible();
+
+  // 7. Deleted while its sheet is open: the sheet closes, the row goes.
+  await page.evaluate(async ({ actorId, id }) => { await game.actors.get(actorId)!.items.get(id)!.delete(); }, { actorId, id: ids.arterial });
+  await expect(arterialSheet).toHaveCount(0);
+  await expect(arterialRow).toHaveCount(0);
+  await expect(urgent).toHaveCount(0);
+
+  // 8. Add makes a medical Effect through the Item flow and opens it.
+  await tab.locator("button[data-action='createEffect'][data-group='medical']").click();
+  const created = await itemSheet(page, actorId, "New Injury");
+  await expect(created).toBeVisible();
+  await expect.poll(() => page.evaluate((actorId) => (game.actors.get(actorId)!.items.getName("New Injury")?.system as { medical?: { enabled: boolean } } | undefined)?.medical?.enabled, actorId)).toBe(true);
+  await created.locator('header [data-action="close"]').click();
+  await expect(tab.locator("[data-medical-effects] tbody tr")).toHaveCount(4);
+
+  // 9. The rules reference stays open through re-renders.
+  await tab.locator("details[data-medical-rules] > summary").click();
+  await enter(fatigue, "2");
+  await expect.poll(async () => (await source(page, actorId)).fatigue.value).toBe(2);
+  await expect(tab.locator("details[data-medical-rules]")).toHaveAttribute("open", "");
+  expect(errors).toEqual([]);
+  await page.evaluate(async (actorId) => { await game.actors.get(actorId)?.delete(); }, actorId);
+});
+
+test("a second client sees and keeps Medical edits, and without ownership can't make any", async ({ foundryPage: page, fixtureLane, browser }) => {
+  const ids = await setUp(page, fixtureLane, true);
+  const { actorId } = ids;
+  const player = await openPlayerClient(browser, fixtureLane);
+  try {
+    const client = player.page;
+    const errors = collectPageErrors(client);
+    // Both windows open on the same Actor.
+    const gm = await openMedical(page, actorId);
+    let mine = await openMedical(client, actorId);
+    const woundsOf = (tab: Locator) => tab.getByRole("group", { name: "Wounds" }).getByRole("spinbutton", { name: "Current Wounds" });
+    await enter(woundsOf(mine.tab), "11");
+    await expect(woundsOf(gm.tab)).toHaveValue("11");
+    await mine.tab.locator("tr[data-location='fr'] input[data-body-field='splinted']").check();
+    await expect(gm.tab.locator("tr[data-location='fr'] input[data-body-field='splinted']")).toBeChecked();
+    // The GM's edit lands in the player's window too.
+    await gm.tab.getByRole("group", { name: "Respiration" }).getByRole("combobox", { name: "Respiration" }).selectOption("holdingBreath");
+    await expect(mine.tab.getByRole("group", { name: "Respiration" }).getByLabel("Breath left")).toBeVisible();
+
+    // After a reload, everything stands.
+    await player.reload();
+    mine = await openMedical(client, actorId);
+    await expect(woundsOf(mine.tab)).toHaveValue("11");
+    await expect(mine.tab.locator("tr[data-location='fr'] input[data-body-field='splinted']")).toBeChecked();
+    await expect(mine.tab.getByRole("group", { name: "Respiration" }).getByRole("combobox", { name: "Respiration" })).toHaveValue("holdingBreath");
+    expect(errors).toEqual([]);
+
+    // Ownership taken away: the controls are disabled and nothing writes.
+    await page.evaluate(async ({ actorId, userId }) => { await game.actors.get(actorId)!.update({ ownership: { [userId]: 2 } }); }, { actorId, userId: player.userId });
+    await player.reload();
+    mine = await openMedical(client, actorId, true);
+    await expect(woundsOf(mine.tab)).toBeDisabled();
+    await expect(mine.tab.locator("select[data-body-field]").first()).toBeDisabled();
+    await expect(mine.tab.locator("select[data-medical-control]").first()).toBeDisabled();
+    await mine.tab.locator("select[data-body-field='condition']").first().evaluate((select: HTMLSelectElement) => {
+      select.disabled = false;
+      select.value = "lost";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect((await source(page, actorId)).bodyState[ids.race1]?.["head"]).toBeUndefined();
+  } finally {
+    await player.close();
+    await page.evaluate(async (actorId) => { await game.actors.get(actorId)?.delete(); }, actorId);
+  }
+});

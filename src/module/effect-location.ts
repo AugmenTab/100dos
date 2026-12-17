@@ -1,4 +1,4 @@
-import { type BodyLocation, orderedBodyLocations } from "./body-location.js";
+import { type BodyLocation, type LocationPlacement, orderedBodyLocations } from "./body-location.js";
 import type { EffectLocation } from "./items/effect-duration.js";
 
 // The Body Location a Medical Effect concerns, resolved against its
@@ -17,22 +17,31 @@ export type LocationOption = { sourceItemId: string; locationId: string; label: 
 export type LocationText = {
   category: (type: BodyLocation["type"]) => string;
   repeated: (label: string, n: number) => string;
+  sided: (label: string, side: "left" | "right") => string;
 };
 
 // Every location of the current anatomy in display order, labelled so no
 // two read alike: a blank label reads as its category, and a label that
-// repeats is numbered in display order.
+// repeats is told apart by side when each of its locations has a different
+// one ("Left Arm", "Right Arm"), otherwise numbered in display order
+// ("Leg 1" … "Leg 4").
 export function locationOptions(locations: Record<string, AnatomyLocation>, text: LocationText): LocationOption[] {
   const ordered = orderedBodyLocations(locations);
   const base = ordered.map((location) => location.label.trim() || text.category(location.type));
-  const counts = new Map<string, number>();
-  for (const label of base) counts.set(label, (counts.get(label) ?? 0) + 1);
+  const groups = new Map<string, LocationPlacement[]>();
+  base.forEach((label, index) => groups.set(label, [...(groups.get(label) ?? []), ordered[index]!.placement]));
+  const bySide = (label: string) => {
+    const placements = groups.get(label)!;
+    return placements.every((placement) => placement !== "none") && new Set(placements).size === placements.length;
+  };
   const seen = new Map<string, number>();
   return ordered.map((location, index) => {
     const label = base[index]!;
     const n = (seen.get(label) ?? 0) + 1;
     seen.set(label, n);
-    return { sourceItemId: location.sourceItemId, locationId: location.key, label: counts.get(label)! > 1 ? text.repeated(label, n) : label };
+    let shown = label;
+    if (groups.get(label)!.length > 1) shown = bySide(label) && location.placement !== "none" ? text.sided(label, location.placement) : text.repeated(label, n);
+    return { sourceItemId: location.sourceItemId, locationId: location.key, label: shown };
   });
 }
 

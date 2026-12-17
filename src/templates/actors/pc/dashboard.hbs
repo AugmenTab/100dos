@@ -194,64 +194,7 @@
         </div>
       {{/if}}
 
-      <div class="simple-stat-table" role="group" aria-label="{{localize "DOS100.wounds"}}">
-        <h3 aria-hidden="true">{{localize "DOS100.wounds"}}</h3>
-        <div>
-          <div>
-            <span class="eyebrow-label">{{localize "DOS100.resource.current"}}</span>
-            <input
-              type="number"
-              name="system.wounds.value"
-              value="{{actor.system.wounds.value}}"
-              aria-label="{{localize "DOS100.resource.current"}} {{localize "DOS100.wounds"}}"
-            />
-          </div>
-          <div>
-            <span class="eyebrow-label">{{localize "DOS100.resource.maximum"}}</span>
-            {{#if (eq actor.system.wounds.max null)}}
-              <span data-tooltip="{{localize "DOS100.derivation.unavailableCharacteristic"}}">—</span>
-            {{else}}
-              <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.resource.maximum") (localizeNumber actor.system.wounds.max) actor.system.wounds.contributions}}">{{localizeNumber actor.system.wounds.max}}</span>
-            {{/if}}
-          </div>
-          <div>
-            <span class="eyebrow-label">{{localize "DOS100.resource.temp"}}</span>
-            <input
-              type="number"
-              name="system.wounds.temp"
-              value="{{actor.system.wounds.temp}}"
-              aria-label="{{localize "DOS100.resource.temp"}} {{localize "DOS100.wounds"}}"
-            />
-          </div>
-        </div>
-      </div>
-
-      <div class="simple-stat-table" role="group" aria-label="{{localize "DOS100.fatigue"}}">
-        <h3 aria-hidden="true">{{localize "DOS100.fatigue"}}</h3>
-        <div>
-          <div>
-            <span class="eyebrow-label">{{localize "DOS100.resource.current"}}</span>
-            <input
-              type="number"
-              name="system.fatigue.value"
-              value="{{actor.system.fatigue.value}}"
-              aria-label="{{localize "DOS100.resource.current"}} {{localize "DOS100.fatigue"}}"
-            />
-          </div>
-          <div>
-            <span class="eyebrow-label">{{localize "DOS100.resource.maximum"}}</span>
-            {{#if (eq actor.system.fatigue.max null)}}
-              <span data-tooltip="{{localize "DOS100.derivation.unavailableCharacteristic"}}">—</span>
-            {{else}}
-              <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.resource.maximum") (localizeNumber actor.system.fatigue.max) actor.system.fatigue.contributions}}">{{localizeNumber actor.system.fatigue.max}}</span>
-            {{/if}}
-          </div>
-          <div>
-            <span class="eyebrow-label">{{localize "DOS100.resource.penalty"}}</span>
-            <span>{{localizeNumber actor.system.fatigue.penalty}}</span>
-          </div>
-        </div>
-      </div>
+      {{> "systems/100dos/templates/actors/pc/shared/resources.hbs" surface="dashboard"}}
 
       <div class="simple-stat-table" role="group" aria-label="{{localize "DOS100.luck"}}">
         <h3 aria-hidden="true">{{localize "DOS100.luck"}}</h3>

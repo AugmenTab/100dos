@@ -9,6 +9,7 @@ export function gameLocationText() {
   return {
     category: (type: string) => game.i18n.localize(`DOS100.damageResistance.categories.${type}`),
     repeated: (label: string, n: number) => game.i18n.format("DOS100.bodyState.repeated", { label, n: String(n) }),
+    sided: (label: string, side: "left" | "right") => game.i18n.format(`DOS100.bodyState.sided.${side}`, { label }),
   };
 }
 

@@ -51,8 +51,10 @@ import {
   createActorEducationFromDefinition,
 } from "../../education.js";
 import { type Actions } from "../../items/action.js";
-import { type EffectData } from "../../items/effect.js";
-import { type StatusId, STATUS_IDS } from "../../status.js";
+import { type EffectData, isMedicalEffect } from "../../items/effect.js";
+import { type MedicalContext, medicalContext } from "./medical-context.js";
+import { type WriteRefusal, planBodyWrite, planFieldWrite, planStateWrite } from "./medical-writes.js";
+import { type ControlStatusId, type StatusId, STATUS_IDS, isControlStatus } from "../../status.js";
 import { EXCLUSIVE_ITEM_TYPES, exclusiveActivationUpdates, selectedItemId } from "../../exclusive-activation.js";
 import { type WeaponAmmunition } from "../../items/weapon-ammunition.js";
 import { independentItemCopy } from "../../items/grant-relationships.js";
@@ -630,6 +632,7 @@ export class PcActorSheet extends Dos100ActorSheet {
         },
         { format: i18nFormat, number: localizeNumber },
       ),
+      medical: this.medicalContext(derivation, items.get("effect") ?? []),
       basics: basicsContext(this.system, {
         races: this.ownedComposition(items, "race"),
         soldierTypes: this.ownedComposition(items, "soldierType"),
@@ -1040,6 +1043,26 @@ export class PcActorSheet extends Dos100ActorSheet {
 
   override _onRender(context: Record<string, unknown>, options: Record<string, unknown>): void {
     super._onRender(context, options);
+    // Medical's controls (and the resources it shares with the Dashboard)
+    // write one value each, never through the sheet's form.
+    for (const control of Array.from(this.element.querySelectorAll<HTMLInputElement | HTMLSelectElement>("[data-medical-field]"))) {
+      control.addEventListener("change", (event) => {
+        event.stopImmediatePropagation();
+        void this._onMedicalFieldChange(control);
+      });
+    }
+    for (const select of Array.from(this.element.querySelectorAll<HTMLSelectElement>("select[data-medical-control]"))) {
+      select.addEventListener("change", (event) => {
+        event.stopImmediatePropagation();
+        void this._onMedicalControlChange(select);
+      });
+    }
+    for (const control of Array.from(this.element.querySelectorAll<HTMLInputElement | HTMLSelectElement>("[data-body-field]"))) {
+      control.addEventListener("change", (event) => {
+        event.stopImmediatePropagation();
+        void this._onBodyFieldChange(control);
+      });
+    }
     for (const input of Array.from(this.element.querySelectorAll<HTMLInputElement>("input[data-shield-integrity]"))) {
       input.addEventListener("change", (event) => {
         event.stopImmediatePropagation();
@@ -1695,9 +1718,18 @@ export class PcActorSheet extends Dos100ActorSheet {
   // Permanent/Temporary Effects each get their own manual Add control —
   // the group determines the created Effect's initial deleteOnExpire,
   // which is what actually drives its table placement on the next render
-  // (see effectGroup() above).
+  // (see effectGroup() above). Medical's Add makes a medical Effect (a
+  // permanent one, like any other until authored otherwise), active, since
+  // it records something happening, and opens it for authoring.
   private async onCreateEffect(event: PointerEvent, target: HTMLElement): Promise<void> {
     const group = target.dataset.group;
+    if (group === "medical") {
+      const [created] = await this.actor.createEmbeddedDocuments("Item", [
+        { name: game.i18n.localize("DOS100.medical.effects.newName"), type: "effect", system: { active: true, medical: { enabled: true } } },
+      ]);
+      created?.sheet?.render(true);
+      return;
+    }
     if (group !== "permanent" && group !== "temporary") return;
     await this.actor.createEmbeddedDocuments("Item", [
       {
@@ -1706,5 +1738,101 @@ export class PcActorSheet extends Dos100ActorSheet {
         system: { deleteOnExpire: group === "temporary" },
       },
     ]);
+  }
+
+  // ── Medical ───────────────────────────────────────────────────────────
+
+  private medicalContext(derivation: PcDerivation, effects: Dos100Item[]): MedicalContext {
+    const system = this.system;
+    const grants: Record<ControlStatusId, string[]> = { bleedingOut: [], unconscious: [], choking: [] };
+    for (const [status, sources] of (this.actor as Dos100Actor).statusSources()) {
+      if (!isControlStatus(status)) continue;
+      grants[status] = sources.flatMap((source) => (source.kind === "item" ? [source.label] : []));
+    }
+    const contributing = derivation.collection.contributing;
+    return medicalContext(
+      {
+        medical: system.medical,
+        stage: derivation.medical,
+        wounds: system.wounds,
+        fatigue: system.fatigue,
+        bodyState: system.bodyState,
+        anatomy: derivation.composition.anatomy,
+        effects: effects
+          .filter((item) => isMedicalEffect(item.system as EffectData))
+          .map((item) => {
+            const data = item.system as EffectData;
+            return {
+              id: item.id,
+              name: item.name,
+              img: item.img,
+              active: data.active,
+              effective: contributing.has(item.id),
+              urgent: data.medical.urgent,
+              treatment: data.medical.treatment,
+              location: data.medical.location,
+              duration: data.duration,
+            };
+          }),
+        grants,
+      },
+      { format: i18nFormat, number: localizeNumber },
+    );
+  }
+
+  // A refused Medical edit says why and shows what is stored again.
+  private refuseMedicalWrite(reason: WriteRefusal): void {
+    if (reason === "invalid") ui.notifications?.warn(game.i18n.localize("DOS100.medical.errors.invalid"));
+    if (reason === "stale") ui.notifications?.warn(game.i18n.localize("DOS100.medical.errors.stale"));
+    void this.render();
+  }
+
+  // One resource or control field (medical-writes.ts), against the stored
+  // source, so a value another window wrote since is never overwritten.
+  private async _onMedicalFieldChange(control: HTMLInputElement | HTMLSelectElement): Promise<void> {
+    if (!this.isEditable) return;
+    const path = control.dataset.medicalField ?? "";
+    const stored = foundry.utils.getProperty(this.actor.toObject(), path);
+    const plan = planFieldWrite(path, control.value, control.dataset.shown ?? "", stored);
+    if (!plan.ok) {
+      if (plan.reason !== "unchanged") this.refuseMedicalWrite(plan.reason);
+      return;
+    }
+    await this.actor.update(plan.update);
+  }
+
+  // A control's state, with its episode rules (Dos100Actor.setMedicalState).
+  private async _onMedicalControlChange(select: HTMLSelectElement): Promise<void> {
+    if (!this.isEditable) return;
+    const control = select.dataset.medicalControl as "bleedout" | "consciousness" | "respiration" | undefined;
+    if (control !== "bleedout" && control !== "consciousness" && control !== "respiration") return;
+    const plan = planStateWrite(select.dataset.shown ?? "", this.system.medical[control].state, select.value);
+    if (!plan.ok) {
+      if (plan.reason !== "unchanged") this.refuseMedicalWrite(plan.reason);
+      return;
+    }
+    await (this.actor as Dos100Actor).setMedicalState(control, select.value);
+  }
+
+  // One field of one Body Location, against the current anatomy.
+  private async _onBodyFieldChange(control: HTMLInputElement | HTMLSelectElement): Promise<void> {
+    if (!this.isEditable) return;
+    const anatomy = this.derivation.composition.anatomy;
+    const plan = planBodyWrite(
+      { sourceItemId: anatomy?.source.itemId ?? null, locationIds: new Set(Object.keys(anatomy?.locations ?? {})) },
+      this.system.bodyState,
+      {
+        sourceItemId: control.dataset.sourceItemId ?? "",
+        locationId: control.dataset.locationId ?? "",
+        field: control.dataset.bodyField ?? "",
+        raw: control instanceof HTMLInputElement && control.type === "checkbox" ? control.checked : control.value,
+        shown: control.dataset.shown ?? "",
+      },
+    );
+    if (!plan.ok) {
+      if (plan.reason !== "unchanged") this.refuseMedicalWrite(plan.reason);
+      return;
+    }
+    await this.actor.update(plan.update);
   }
 }
