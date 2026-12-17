@@ -305,40 +305,64 @@ test("existing worlds and open windows: legacy control Statuses join their contr
     const sources: Record<string, string[]> = {};
     for (const [id, list] of actor.statusSources()) sources[id] = list.map((source) => (source.kind === "item" ? `item:${source.label}` : source.kind));
     const own: string[] = [];
-    for (const effect of actor.effects) if (!effect.flags["100dos"]?.["statusTracker"]) own.push(effect.name);
-    return { consciousness: medical.consciousness.state, respiration: medical.respiration.state, statuses: [...actor.statuses].sort(), sources, own: own.sort() };
+    let gas: object | null = null;
+    for (const effect of actor.effects) {
+      if (effect.flags["100dos"]?.["statusTracker"]) continue;
+      own.push(effect.name);
+      if (effect.name !== "Knockout Gas") continue;
+      const source = effect.toObject() as { duration: { value: number | null; units: string }; system: { changes: { key: string; value: unknown }[] }; statuses: string[] };
+      gas = { id: effect.id, duration: [source.duration.value, source.duration.units], changes: source.system.changes.map((change) => [change.key, change.value]), statuses: source.statuses };
+    }
+    return { consciousness: medical.consciousness.state, respiration: medical.respiration.state, statuses: [...actor.statuses].sort(), sources, own: own.sort(), gas };
   }, actorId);
 
-  // 1. A world from before the controls: a manual Unconscious effect made
-  // by core's toggle, an unrelated Blinded one, and an Item granting
-  // Unconscious too. Loading hands Unconscious to its control.
-  await page.evaluate(async (actorId) => {
+  // 1. A world from before the controls: a plain Unconscious toggle made
+  // by core's toggle, an unrelated Blinded one, an authored Knockout Gas
+  // effect carrying only Unconscious with a two-round timer and a Change,
+  // and an Item granting Unconscious too. Loading hands only the toggle to
+  // the control; the Gas stays its own source, intact.
+  const gasId = await page.evaluate(async (actorId) => {
     const actor = game.actors.get(actorId)!;
     await actor.createEmbeddedDocuments("Item", [{ name: "Sedative", type: "effect", system: { active: true, statuses: ["unconscious"], duration: { kind: "treatment" } } }]);
-    await actor.createEmbeddedDocuments("ActiveEffect", [
+    const created = await actor.createEmbeddedDocuments("ActiveEffect", [
       { name: "Unconscious", img: "icons/svg/unconscious.svg", statuses: ["unconscious"] },
       { name: "Blinded", img: "icons/svg/blind.svg", statuses: ["blinded"] },
+      { name: "Knockout Gas", img: "icons/svg/poison.svg", statuses: ["unconscious"], duration: { value: 2, units: "rounds" }, system: { changes: [{ key: "flags.100dos.e2eGas", type: "override", value: 1 }] } },
     ]);
+    return created.find((effect) => effect.name === "Knockout Gas")!.id;
   }, actorId);
-  await expect.poll(async () => (await statusState(page)).sources["unconscious"]).toEqual(["manual", "item:Sedative"]);
+  const gas = { id: gasId, duration: [2, "rounds"], changes: [["flags.100dos.e2eGas", 1]], statuses: ["unconscious"] };
+  await expect.poll(async () => (await statusState(page)).sources["unconscious"]).toEqual(["manual", "manual", "item:Sedative"]);
   await page.evaluate(() => game.dos100.medical.reconcileWorldLegacyStatuses());
-  expect(await statusState(page)).toMatchObject({ consciousness: "unconscious", sources: { blinded: ["manual"], unconscious: ["control", "item:Sedative"] }, own: ["Blinded"] });
+  expect(await statusState(page)).toMatchObject({ consciousness: "unconscious", sources: { blinded: ["manual"], unconscious: ["control", "manual", "item:Sedative"] }, own: ["Blinded", "Knockout Gas"], gas });
 
-  // 2. First use: one arriving later is taken over when the sheet opens.
+  // 2. First use: a toggle arriving later is taken over when the sheet
+  // opens; the Gas is still left alone.
   await page.evaluate(async (actorId) => {
     await game.actors.get(actorId)!.createEmbeddedDocuments("ActiveEffect", [{ name: "Choking", img: "icons/svg/hazard.svg", statuses: ["choking"] }]);
   }, actorId);
   const { tab } = await openMedical(page, actorId);
   await expect.poll(async () => (await statusState(page)).respiration).toBe("choking");
-  expect((await statusState(page)).own).toEqual(["Blinded"]);
+  expect(await statusState(page)).toMatchObject({ own: ["Blinded", "Knockout Gas"], gas });
 
-  // 3. Cleared from Medical: the control rests, the Item keeps the Status,
-  // and no old effect lingers to hold it on.
+  // 3. Cleared from Medical: the control rests; the Gas and the Item keep
+  // the Status, and no old toggle lingers. Cleared again from the HUD:
+  // the Gas is not a toggle, so it stays and is named with the Item.
   const consciousness = tab.locator('select[data-medical-control="consciousness"]');
   await expect(consciousness).toHaveValue("unconscious");
   await consciousness.selectOption("conscious");
   await expect.poll(async () => (await statusState(page)).consciousness).toBe("conscious");
-  const settled = { consciousness: "conscious", respiration: "choking", statuses: ["blinded", "choking", "unconscious"], sources: { blinded: ["manual"], choking: ["control"], unconscious: ["item:Sedative"] }, own: ["Blinded"] };
+  const settled = {
+    consciousness: "conscious",
+    respiration: "choking",
+    statuses: ["blinded", "choking", "unconscious"],
+    sources: { blinded: ["manual"], choking: ["control"], unconscious: ["manual", "item:Sedative"] },
+    own: ["Blinded", "Knockout Gas"],
+    gas,
+  };
+  expect(await statusState(page)).toEqual(settled);
+  await page.evaluate(async (actorId) => { await game.actors.get(actorId)!.toggleStatusEffect("unconscious", { active: false }); }, actorId);
+  await expect(notifications).toContainText("Unconscious remains: granted by Knockout Gas and Sedative.");
   expect(await statusState(page)).toEqual(settled);
 
   // 4. A fresh client loads the same.

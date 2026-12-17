@@ -33,13 +33,22 @@ async function prepare(page: Page, lane: number): Promise<void> {
  * the update can look up its target after the deletion removed it, and core
  * throws "reading '_source'" in #handleUpdateDocuments on every client
  * watching. A test that deletes none of its own documents can't cause that
- * race, so it can ignore exactly that signature; anything else counts.
+ * race, so it can ignore exactly that signature.
+ *
+ * Likewise a lane that gives its Player ownership of its own fixture: on
+ * every Player client, core's Actor#_onUpdate answers an ownership change
+ * by cycling the canvas's tokens, and this suite runs with no canvas, so
+ * it throws "reading 'cycleTokens'". A test changing ownership on its own
+ * reloads its Player client after (as the canvas-less ownership handler
+ * requires), so that signature is ignored too. Anything else counts.
  */
 export function collectPageErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on("pageerror", (error) => {
-    const foreignRace = error.message.includes("reading '_source'") && (error.stack ?? "").includes("#handleUpdateDocuments");
-    if (!foreignRace) errors.push(error.message);
+    const stack = error.stack ?? "";
+    const foreignRace = error.message.includes("reading '_source'") && stack.includes("#handleUpdateDocuments");
+    const foreignOwnership = error.message.includes("reading 'cycleTokens'");
+    if (!foreignRace && !foreignOwnership) errors.push(error.message);
   });
   return errors;
 }

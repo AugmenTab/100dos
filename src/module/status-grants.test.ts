@@ -15,7 +15,7 @@ import {
   planGrantWrite,
   planLegacyReconcile,
   trackerFlag,
-  type LegacyEffect,
+  type NativeEffect,
   type StatusSource,
 } from "./status-grants.js";
 
@@ -79,34 +79,58 @@ describe("controls as Status sources", () => {
     expect(controlTransition("choking", false, medical({ respiration: { state: "holdingBreath" } }))).toBeNull();
   });
 
-  it("hands each enabled pre-Phase 18 single-Status control effect to its control, and leaves everything else", () => {
-    const effect = (id: string, statuses: string[], extra: Partial<LegacyEffect> = {}): LegacyEffect => ({ id, disabled: false, statuses, tracker: false, ...extra });
+  // Core's toggle names an effect after its Status (localized, or the key).
+  const names = (status: string) => [{ bleedingOut: "Bleeding Out", unconscious: "Unconscious", choking: "Choking" }[status] ?? "", `DOS100.status.${status}`];
+  // A plain toggle, as core's toggle writes one.
+  const toggle = (id: string, status: string, extra: Partial<NativeEffect> = {}): NativeEffect => ({
+    id,
+    name: names(status)[0]!,
+    disabled: false,
+    statuses: [status],
+    tracker: false,
+    changes: 0,
+    duration: null,
+    origin: null,
+    description: "",
+    ...extra,
+  });
+
+  it("hands each enabled pre-Phase 18 plain toggle of a control Status to its control, and leaves everything else", () => {
     const effects = [
-      effect("legacyUncons", ["unconscious"]),
-      effect("legacyBleeds", ["bleedingOut"]),
-      effect("blind", ["blinded"]),
-      effect("mixed", ["unconscious", "blinded"]),
-      effect("off", ["choking"], { disabled: true }),
-      effect("tracker", ["unconscious"], { tracker: true }),
+      toggle("legacyUncons", "unconscious"),
+      toggle("legacyBleeds", "bleedingOut", { name: "DOS100.status.bleedingOut" }),
+      toggle("blind", "blinded", { name: "Blinded" }),
+      toggle("mixed", "unconscious", { statuses: ["unconscious", "blinded"] }),
+      toggle("off", "choking", { disabled: true }),
+      toggle("tracker", "unconscious", { tracker: true }),
     ];
-    expect(planLegacyReconcile(effects, medical())).toEqual({
+    expect(planLegacyReconcile(effects, medical(), names)).toEqual({
       states: [
         { control: "consciousness", state: "unconscious" },
         { control: "bleedout", state: "active" },
       ],
       deletions: ["legacyUncons", "legacyBleeds"],
     });
-    expect(legacyControlStatus(effect("x", ["constructor"]))).toBeNull();
+    expect(legacyControlStatus(toggle("x", "constructor", { name: "" }), names)).toBeNull();
+  });
+
+  it("never takes over an authored effect: a timer, a Change, an origin, a description or a name of its own", () => {
+    for (const authored of [{ duration: 2 }, { duration: 0 }, { changes: 1 }, { origin: "Actor.abc.Item.def" }, { description: "<p>Knocked out cold</p>" }, { name: "Sleeping Gas" }]) {
+      expect(legacyControlStatus(toggle("a", "unconscious", authored), names)).toBeNull();
+    }
+    // Beside a plain toggle, only the toggle goes.
+    expect(planLegacyReconcile([toggle("timed", "unconscious", { duration: 2, changes: 1 }), toggle("plain", "unconscious")], medical(), names)).toEqual({
+      states: [{ control: "consciousness", state: "unconscious" }],
+      deletions: ["plain"],
+    });
+    expect(planLegacyReconcile([toggle("timed", "unconscious", { duration: 2 })], medical(), names)).toBeNull();
   });
 
   it("keeps a control state that already supplies the Status, deletes duplicates, and does nothing with none to reconcile", () => {
-    const effects: LegacyEffect[] = [
-      { id: "a", disabled: false, statuses: ["unconscious"], tracker: false },
-      { id: "b", disabled: false, statuses: ["unconscious"], tracker: false },
-    ];
-    expect(planLegacyReconcile(effects, medical({ consciousness: { state: "comatose" } }))).toEqual({ states: [], deletions: ["a", "b"] });
-    expect(planLegacyReconcile([{ id: "c", disabled: false, statuses: ["blinded"], tracker: false }], medical())).toBeNull();
-    expect(planLegacyReconcile([], medical())).toBeNull();
+    const effects = [toggle("a", "unconscious"), toggle("b", "unconscious")];
+    expect(planLegacyReconcile(effects, medical({ consciousness: { state: "comatose" } }), names)).toEqual({ states: [], deletions: ["a", "b"] });
+    expect(planLegacyReconcile([toggle("c", "blinded", { name: "Blinded" })], medical(), names)).toBeNull();
+    expect(planLegacyReconcile([], medical(), names)).toBeNull();
   });
 
   it("saves a picked grant set only over the set the picker opened with, keeping unregistered ids", () => {

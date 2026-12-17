@@ -135,6 +135,8 @@ declare class ActiveEffect {
     expired: boolean;
   };
   prepareBaseData(): void;
+  // Its stored source: v14 keeps its Changes under `system.changes`.
+  toObject(): Record<string, unknown>;
   protected _preUpdate(changes: Record<string, unknown>, options: Record<string, unknown>, user: unknown): Promise<boolean | void>;
   protected _preDelete(options: Record<string, unknown>, user: unknown): Promise<boolean | void>;
   delete(options?: Record<string, unknown>): Promise<unknown>;

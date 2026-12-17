@@ -35,6 +35,7 @@ interface E2EActiveEffectDocument {
   readonly disabled: boolean;
   readonly flags: Record<string, Record<string, unknown> | undefined>;
   readonly duration: { value: number | null; units: string; expiry: string | null; expired: boolean };
+  toObject(): Record<string, unknown>;
   update(data: Record<string, unknown>): Promise<unknown>;
   delete(): Promise<unknown>;
 }

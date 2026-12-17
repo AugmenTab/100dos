@@ -13,9 +13,12 @@ import {
   controlTransition,
   groupStatusSources,
   itemTrackerData,
+  legacyControlStatus,
+  type NativeEffect,
   nativeRemaining,
   planClear,
   planLegacyReconcile,
+  type StatusName,
   trackerFlag,
 } from "./status-grants.js";
 
@@ -60,17 +63,53 @@ export function statusSources(actor: Actor): Map<StatusId, StatusSource[]> {
   return groupStatusSources(entries);
 }
 
-// Hands a pre-Phase 18 manual Bleeding Out, Unconscious or Choking effect
+// An Actor's own native effect as stored, for telling core's plain toggle
+// from an authored effect (legacyControlStatus). Read from the source, so
+// nothing a preparation adds or suppresses is mistaken for what was saved.
+function nativeEffect(effect: ActiveEffect): NativeEffect {
+  const source = effect.toObject() as {
+    name?: string;
+    disabled?: boolean;
+    statuses?: string[];
+    system?: { changes?: unknown[] };
+    duration?: { value?: number | null };
+    origin?: string | null;
+    description?: string | null;
+  };
+  return {
+    id: effect.id,
+    name: source.name ?? "",
+    disabled: source.disabled === true,
+    statuses: [...new Set(source.statuses ?? [])],
+    tracker: trackerFlag(effect, systemId()) !== null,
+    changes: source.system?.changes?.length ?? 0,
+    duration: typeof source.duration?.value === "number" ? source.duration.value : null,
+    origin: source.origin || null,
+    description: source.description ?? "",
+  };
+}
+
+const statusNames: StatusName = (status) => [game.i18n.localize(`DOS100.status.${status}`), `DOS100.status.${status}`];
+
+// Whether this effect is core's plain toggle for a mapped Status, the only
+// kind the controls take over or clear (legacyControlStatus).
+function isLegacyToggle(effect: ActiveEffect | undefined): boolean {
+  return effect !== undefined && legacyControlStatus(nativeEffect(effect), statusNames) !== null;
+}
+
+// Hands a pre-Phase 18 manual Bleeding Out, Unconscious or Choking toggle
 // to its control (planLegacyReconcile): the control's state, with its
-// episode rules and tracker, is written before the old effect is deleted,
-// so the Status never drops in between. Run for every PC when the world
-// loads (by the designated GM), and by an owner on first use: opening the
-// sheet, or recording a control. Returns whether anything was written.
+// episode rules and tracker, is written before the old toggle is deleted,
+// so the Status never drops in between. An authored effect carrying the
+// Status is never a toggle and stays its own source. Run for every PC when
+// the world loads (by the designated GM), and by an owner on first use:
+// opening the sheet, or recording a control. Returns whether anything was
+// written.
 export async function reconcileLegacyControlStatuses(actor: Actor): Promise<boolean> {
   if (actor.type !== "pc" || !actor.isOwner) return false;
-  const effects = Array.from(actor.effects).map((effect) => ({ id: effect.id, disabled: effect.disabled, statuses: [...effect.statuses], tracker: trackerFlag(effect, systemId()) !== null }));
+  const effects = Array.from(actor.effects).map(nativeEffect);
   const system = actor.system as PcSystem;
-  const plan = planLegacyReconcile(effects, system.medical);
+  const plan = planLegacyReconcile(effects, system.medical, statusNames);
   if (!plan) return false;
   let medical: MedicalSource = system.medical;
   const update: Record<string, unknown> = {};
@@ -82,16 +121,22 @@ export async function reconcileLegacyControlStatuses(actor: Actor): Promise<bool
   }
   await ensureControlTrackers(actor, medical);
   if (Object.keys(update).length) await actor.update(update);
-  // Another client reconciling at the same moment may have deleted some.
-  const present = plan.deletions.filter((id) => actor.effects.get(id));
-  if (present.length) {
-    try {
-      await actor.deleteEmbeddedDocuments("ActiveEffect", present);
-    } catch (error) {
-      if (plan.deletions.some((id) => actor.effects.get(id))) throw error;
-    }
-  }
+  await deleteLegacyToggles(actor, plan.deletions);
   return true;
+}
+
+// Deletes the listed toggles that are still plain toggles now, after the
+// writes awaited before it: one edited meanwhile (given a timer, a Change
+// or a new name) has become an authored effect and stays. Another client
+// deleting the same toggle at the same moment is no failure.
+async function deleteLegacyToggles(actor: Actor, ids: readonly string[]): Promise<void> {
+  const present = ids.filter((id) => isLegacyToggle(actor.effects.get(id)));
+  if (!present.length) return;
+  try {
+    await actor.deleteEmbeddedDocuments("ActiveEffect", present);
+  } catch (error) {
+    if (present.some((id) => actor.effects.get(id))) throw error;
+  }
 }
 
 // The world's PCs and the unlinked tokens of every Scene (a synthetic
@@ -179,8 +224,11 @@ type CoreToggle = (statusId: string, options: { active?: boolean; overlay?: bool
 // A Status toggled from the palette or the Token HUD. Enabling adds a
 // manual contribution unless one exists (a mapped Status enters its
 // control's state; Comatose already counts as Unconscious). Clearing
-// removes every manual contribution and keeps Item grants, naming them
-// when the Status stays on because of them.
+// removes the toggle's own contribution: the control's state, or core's
+// single-Status effects for an ordinary Status. A mapped Status's
+// authored effect (a timer, a Change, a name of its own; see
+// legacyControlStatus) is its own source, and stays with Item grants; the
+// notice names whatever keeps the Status on.
 export async function toggleStatus(actor: Actor, statusId: StatusId, options: { active?: boolean; overlay?: boolean }, core: CoreToggle): Promise<unknown> {
   if (!actor.isOwner) return undefined;
   const sources = statusSources(actor).get(statusId) ?? [];
@@ -196,21 +244,31 @@ export async function toggleStatus(actor: Actor, statusId: StatusId, options: { 
     return core(statusId, { active: true, overlay: options.overlay ?? false });
   }
   const plan = planClear(sources);
-  if (plan.manual.length) {
-    if (isControlStatus(statusId)) {
-      const transition = controlTransition(statusId, false, medical);
-      if (transition) await setMedicalState(actor, transition.control, transition.state);
-    }
-    // The Actor's own single-Status effects for it (core's toggle makes
-    // exactly these): an ordinary Status's, or one made for a mapped Status
-    // before it had a control. An effect carrying other Statuses too is
-    // left alone, as core's toggle leaves it.
-    const native = plan.manual.flatMap((source) => (source.kind === "manual" && actor.effects.get(source.effectId)?.statuses.size === 1 ? [source.effectId] : []));
+  const manualEffects = plan.manual.flatMap((source) => (source.kind === "manual" ? [source] : []));
+  const kept: string[] = [];
+  let removed = false;
+  if (isControlStatus(statusId)) {
+    // The control rests (recording a control first hands any plain toggle
+    // to it); only a plain toggle of the Status is deleted, after
+    // checking it again. An authored effect stays a source.
+    const transition = controlTransition(statusId, false, medical);
+    if (transition) removed = await setMedicalState(actor, transition.control, transition.state);
+    const toggles = manualEffects.filter((source) => isLegacyToggle(actor.effects.get(source.effectId)));
+    await deleteLegacyToggles(actor, toggles.map((source) => source.effectId));
+    removed ||= toggles.length > 0;
+    for (const source of manualEffects) if (actor.effects.get(source.effectId)) kept.push(source.label);
+  } else {
+    // The Actor's own single-Status effects for it, which core's toggle
+    // makes and clears; an effect carrying other Statuses too is left
+    // alone, as core's toggle leaves it.
+    const native = manualEffects.flatMap((source) => (actor.effects.get(source.effectId)?.statuses.size === 1 ? [source.effectId] : []));
     if (native.length) await actor.deleteEmbeddedDocuments("ActiveEffect", native);
+    removed = native.length > 0;
   }
-  if (plan.remainingItems.length) {
+  const remaining = [...kept, ...plan.remainingItems];
+  if (remaining.length) {
     const status = game.i18n.localize(`DOS100.status.${statusId}`);
-    ui.notifications?.info(game.i18n.format("DOS100.status.grantedBy", { status, sources: new Intl.ListFormat(game.i18n.lang, { type: "conjunction" }).format(plan.remainingItems) }));
+    ui.notifications?.info(game.i18n.format("DOS100.status.grantedBy", { status, sources: new Intl.ListFormat(game.i18n.lang, { type: "conjunction" }).format(remaining) }));
   }
-  return plan.manual.length ? false : undefined;
+  return removed ? false : undefined;
 }
