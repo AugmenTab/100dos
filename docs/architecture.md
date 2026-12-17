@@ -2315,6 +2315,71 @@ source's own remaining time (an Effect's duration reading, a control's
 recorded time or breath, a native effect's own duration), so two Effects
 granting one Status both show. Status Lost is unrelated to a Lost limb.
 
+### The Medical tab
+
+The PC sheet's Medical tab (`templates/actors/pc/medical.hbs`) lays out
+everything above, prepared by `medical-context.ts`. The template computes
+nothing, and nothing on the page writes during rendering. Its five
+sections:
+
+- **Vitals.** The Wounds and Fatigue tables, the three thresholds with
+  their comparisons (≤ Death, ≥ Unconscious, > Coma), and each warning
+  as a line of text. A warning sets no Status.
+- **Immediate Concerns.** The three controls, always shown. A state
+  reveals only the fields it uses, each with its unit, beside the derived
+  default it falls back on. Then the active, effective urgent medical
+  Effects, each opening its own Effect.
+- **Body Locations.** The current anatomy in display order. Repeated
+  labels are told apart by side when each location has its own side,
+  and numbered otherwise. Condition, Bone Injury and Splinted are
+  separate controls. A Lost or Destroyed location reads as depleted and
+  stays editable. Each location links to its active injuries.
+- **Injuries and Medical Effects.** Every medical Effect, inactive ones
+  included. These are the same Items the Effects tab lists, toggled,
+  added, edited and deleted through the same actions.
+- **Treatment and Recovery.** The four rates, plus the Extended Medical
+  and rest rules as prose. Recovery is applied by hand.
+
+**One set of resources.** The Dashboard and Medical include one partial
+(`shared/resources.hbs`), with element ids unique per surface. Its inputs,
+like every Medical control, have no `name`. The sheet's form therefore
+never holds or resubmits two copies of a value. A form submission never
+writes Wounds, Fatigue or medical state at all.
+
+**Targeted, checked writes.** Each control writes its one path from its
+own change listener, and stops the form's handler. `medical-writes.ts`
+plans the write:
+
+- A number must be a whole number. A blank becomes null only where null
+  means something ("Default" rate, "Unknown" time or breath). A blank or
+  malformed value is otherwise refused, never read as 0.
+- `data-shown` records what the control displayed. If the stored value
+  no longer matches (another window, the other surface or another
+  client wrote since), the edit is refused with a warning, and the sheet
+  re-renders with the stored value.
+- A control's state goes through `setMedicalState`, so its episode rules
+  apply, and it is refused the same way if the state moved since.
+- A Body Location write is refused if the anatomy's source Item or the
+  location is no longer current. It writes one field of one location,
+  so other fields, other sources' state and Armor fittings are untouched.
+
+Writes follow the sheet's `isEditable`, and a view-only sheet disables
+the controls as core does for every form field.
+
+**View state.** Focus survives re-renders because every control has a
+unique id. Scroll position is kept by the sheet's scrollable parts. The
+rules disclosure is kept by core's `details[data-sync]`.
+
+**Layout.** The tab is a size container, so its own width decides the
+layout:
+
+- The Vitals sit three across; below 46rem the thresholds take their own
+  row under the two resources.
+- The three concerns sit side by side, and stack below 31.5rem.
+- Treatment text gives way below 46rem; it stays on the Effect's sheet.
+- Names, treatments and injury lists wrap within their columns, so no
+  table scrolls sideways at 560, 760 or 1000 pixels.
+
 ---
 
 ## Character creation wizard is post-MVP
