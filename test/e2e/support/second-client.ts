@@ -26,6 +26,25 @@ async function prepare(page: Page, lane: number): Promise<void> {
 }
 
 /**
+ * The page errors a test's own actions could cause on a second client.
+ * Foundry sends every world Actor to every client, so a Player client holds
+ * the other lanes' fixtures too. Those lanes reset them by updating and then
+ * deleting, and Foundry handles the two broadcasts without ordering them:
+ * the update can look up its target after the deletion removed it, and core
+ * throws "reading '_source'" in #handleUpdateDocuments on every client
+ * watching. A test that deletes none of its own documents can't cause that
+ * race, so it can ignore exactly that signature; anything else counts.
+ */
+export function collectPageErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => {
+    const foreignRace = error.message.includes("reading '_source'") && (error.stack ?? "").includes("#handleUpdateDocuments");
+    if (!foreignRace) errors.push(error.message);
+  });
+  return errors;
+}
+
+/**
  * A second Foundry client in the same test, joined as the lane's Player
  * User — for behavior that only exists between two clients (concurrent
  * inventory or Energy Shield operations) or that needs a world load of its

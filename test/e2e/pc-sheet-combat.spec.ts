@@ -5,7 +5,7 @@ import { e2ePlayerUserLabel } from "./support/e2e-users.js";
 import { openItemSheet } from "./support/item-sheet.js";
 import { openPcSheet } from "./support/pc-sheet.js";
 import { raw } from "./support/raw-socket.js";
-import { openPlayerClient } from "./support/second-client.js";
+import { collectPageErrors, openPlayerClient } from "./support/second-client.js";
 
 // The Combat tab in a live world: Magazine operations and equipping write
 // through the inventory executor and keep a Weapon expanded across the
@@ -394,8 +394,8 @@ test("an existing MA5C's Attack is named by its Action from first load, through 
   const player = await openPlayerClient(browser, fixtureLane);
   try {
     const client = player.page;
-    const errors: string[] = [];
-    client.on("pageerror", (error) => errors.push(error.message));
+    // This test deletes nothing of its own (collectPageErrors).
+    const errors = collectPageErrors(client);
     const names = () => client.evaluate(({ actorId, item, action }) => {
       const actor = game.actors.get(actorId)!;
       const stored = (actor.items.get(item)!.system as unknown as { actions: { items: Record<string, { name: string; attack: Record<string, unknown> }> } }).actions.items[action]!;

@@ -1,4 +1,4 @@
-import { devices, test as base, type ConsoleMessage, type Page } from "@playwright/test";
+import { devices, test as base, type Page } from "@playwright/test";
 import { e2eGmUserLabel } from "./e2e-users.js";
 import { ensureGameView, waitForGameReady } from "./foundry-session.js";
 
@@ -18,28 +18,20 @@ const CLEAN_JOIN_ATTEMPTS = 5;
  * core's #handleUpdateDocuments — failing whichever unrelated test is
  * running on this page at the time.
  *
- * Replays themselves are routine while other workers are writing, so only a
- * boot that replayed document modifications is checked, and only for this
- * damage: an Actor this client holds lacking an Item the server has for it.
- * The server is read directly (a non-broadcast "get"). Another worker can
- * create an Item between that read and the comparison, so a missing Item
- * counts only if it is still missing on a second look a moment later —
- * genuine damage persists for the life of the page. Damage means reload.
+ * Every boot is checked for this damage, whatever its console said: an
+ * Actor this client holds lacking an Item the server has for it. (Gating
+ * the check on seeing a replay message missed boots whose messages came
+ * before a listener could attach, such as during a reload.) The server is
+ * read directly (a non-broadcast "get"). Another worker can create an Item
+ * between that read and the comparison, so a missing Item counts only if
+ * it is still missing on a second look a moment later — genuine damage
+ * persists for the life of the page. Damage means reload, and the reloaded
+ * boot is checked the same way. `join` is called once per boot, after any
+ * navigation, and waits for the game to be ready.
  */
 export async function ensureCleanJoin(page: Page, join: () => Promise<void>): Promise<void> {
   for (let attempt = 1; ; attempt++) {
-    let replayed = 0;
-    const onConsole = (msg: ConsoleMessage): void => {
-      // Other buffered traffic (user activity and the like) is harmless.
-      if (/^Applying buffered socket event: modifyDocument/.test(msg.text())) replayed++;
-    };
-    page.on("console", onConsole);
-    try {
-      await join();
-    } finally {
-      page.off("console", onConsole);
-    }
-    if (replayed === 0) return;
+    await join();
     const missing = await itemsMissingLocally(page);
     if (missing.length === 0) return;
     await page.waitForTimeout(1_000);
