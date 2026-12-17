@@ -259,6 +259,9 @@ declare const CONFIG: {
   Token: {
     documentClass: typeof foundry.documents.TokenDocument;
   };
+  ActorDelta: {
+    documentClass: typeof foundry.documents.ActorDelta;
+  };
   ui: Record<string, unknown>;
   statusEffects: { id: string; name: string; img: string }[];
   // Handlers for User#query, by name; `user` is the querying User.
@@ -371,6 +374,12 @@ declare namespace foundry {
       readonly object: { initializeSources(): void } | null;
       reset(): void;
       protected _prepareDetectionModes(): void;
+    }
+    // A synthetic token Actor's own changes over its base Actor. Its
+    // `system` is a plain object Foundry never migrates; the synthetic
+    // Actor is the base's (migrated) source with the delta merged over it.
+    class ActorDelta {
+      static migrateData(source: Record<string, unknown>, options?: object): Record<string, unknown>;
     }
     // Applies several Document operations as one request: all succeed or
     // none do. Operations can't reference each other's results, so created

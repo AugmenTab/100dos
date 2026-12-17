@@ -6,6 +6,7 @@ import { notesFor } from "./conditional-notes.js";
 import { preparePc, publishPc } from "./prepare-pc.js";
 import { active, change, landOnly, note, physicalView } from "./test-items.js";
 import { blankStatisticFormulas } from "../statistic-formulas.js";
+import { healthyMedical } from "../medical.js";
 
 const source = (overrides: Partial<PcSource> = {}): PcSource => ({
   xp: { ledger: [] },
@@ -22,6 +23,7 @@ const source = (overrides: Partial<PcSource> = {}): PcSource => ({
   movement: landOnly(),
   bodyState: {},
   armorAssignments: {},
+  medical: healthyMedical(),
   energyShields: { primarySourceId: null, sources: {} },
   skills: {},
   educations: {},
@@ -238,7 +240,7 @@ describe("preparePc: Languages", () => {
     expect(run.resources.languageLimit.value).toBe(1 + 3 + 1);
     expect(run.resources.languageLimit.contributions.map((c) => c.value)).toEqual([1, 3, 1]);
     const system = { languages, characteristics: structuredClone(source().characteristics) } as unknown as PcSystem;
-    publishPc(Object.assign(system, { xp: {}, finances: {}, movement: landOnly(), energyShields: {}, wounds: {}, fatigue: {}, luck: {}, skills: {}, educations: {} }) as PcSystem, run);
+    publishPc(Object.assign(system, { xp: {}, finances: {}, movement: landOnly(), energyShields: {}, wounds: {}, fatigue: {}, luck: {}, medical: {}, skills: {}, educations: {} }) as PcSystem, run);
     // Over the limit is informative: nothing is removed.
     expect(system.language).toMatchObject({ value: 5, max: 5 });
   });

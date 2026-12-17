@@ -323,7 +323,7 @@ test("pinned Quick Use Items stay listed when unavailable, read depleted, and sa
   await expect(controls.nth(1)).toBeEnabled();
 });
 
-test("the Damage Resistance tooltip, kept for the Combat tab, explains each damage type, overlap and destruction", async ({ page }) => {
+test("the Damage Resistance tooltip, kept for the Combat tab, explains each damage type, overlap, and a Lost or Destroyed location", async ({ page }) => {
   const location = (overrides: Partial<DamageResistanceLocation>): DamageResistanceLocation => ({
     key: "torso",
     type: "torso",
@@ -331,7 +331,8 @@ test("the Damage Resistance tooltip, kept for the Combat tab, explains each dama
     placement: "none",
     order: 0,
     sourceItemId: "race",
-    destroyed: false,
+    condition: "healthy",
+    operational: true,
     value: 16,
     piercing: { value: 19, contributions: [{ label: "Toughness modifier", value: 5 }, { label: "Vest", value: 14 }] },
     slashing: { value: 25, contributions: [{ label: "Toughness modifier", value: 5 }, { label: "Mail", value: 20 }] },
@@ -354,7 +355,12 @@ test("the Damage Resistance tooltip, kept for the Combat tab, explains each dama
   const uniform = await tooltip(location({ value: 7, piercing: uniformTrack, slashing: uniformTrack, bludgeoning: uniformTrack, armorSources: [] }));
   expect(uniform).not.toContain("Piercing");
 
-  expect(await tooltip(location({ value: null, destroyed: true, armorSources: [] }))).toContain("Destroyed: no Damage Resistance");
+  expect(await tooltip(location({ value: null, condition: "destroyed", operational: false, armorSources: [] }))).toContain("Destroyed: no Damage Resistance");
+  // Lost is named as Lost, and its fitted Armor isn't listed as protecting.
+  const lost = await tooltip(location({ value: null, condition: "lost", operational: false }));
+  expect(lost).toContain("Lost: no Damage Resistance");
+  expect(lost).not.toContain("Destroyed");
+  expect(lost).not.toContain("Overlapping Armor");
 });
 
 // "Dashboard remains usable, without overlap or overflow, at

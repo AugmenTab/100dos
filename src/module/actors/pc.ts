@@ -5,7 +5,10 @@ import { type Initiative, type PreparedRange } from "../initiative.js";
 import { type Luck, type LuckSource } from "../luck.js";
 import { type Wounds, type WoundsSource } from "../wounds.js";
 import { type Fatigue, type FatigueSource } from "../fatigue.js";
-import { type ArmorAssignmentsSource, type BodyStateSource, type DamageResistanceLocations } from "../damage-resistance.js";
+import { type ArmorAssignmentsSource, type DamageResistanceLocations } from "../damage-resistance.js";
+import { type BodyStateSource, bodyStateField, migrateBodyStateSource } from "../body-state.js";
+import { type MedicalSource, medicalField } from "../medical.js";
+import { type MedicalStage } from "../derivation/medical.js";
 import { type ActorMovement } from "../movement.js";
 import { type MovementSource } from "../derivation/movement.js";
 import { type ExperienceLedger, type ExperienceLedgerSource } from "../xp.js";
@@ -26,7 +29,7 @@ import { type LanguageCapacity } from "../derivation/resources.js";
 import { luckField } from "../luck.js";
 import { woundsField } from "../wounds.js";
 import { fatigueField } from "../fatigue.js";
-import { armorAssignmentsField, bodyStateField } from "../damage-resistance.js";
+import { armorAssignmentsField } from "../damage-resistance.js";
 import { actorMovementField } from "../movement.js";
 import { experienceLedgerField } from "../xp.js";
 import { financesField } from "../finances.js";
@@ -54,6 +57,7 @@ export type PcSource = {
   movement: MovementSource;
   bodyState: BodyStateSource;
   armorAssignments: ArmorAssignmentsSource;
+  medical: MedicalSource;
   energyShields: EnergyShieldsSource;
   skills: ActorSkillsSource;
   educations: ActorEducationsSource;
@@ -89,6 +93,9 @@ export type PcSystem = {
   dr: DamageResistanceLocations;
   bodyState: BodyStateSource;
   armorAssignments: ArmorAssignmentsSource;
+  // The recorded Bleedout, Consciousness and Respiration, plus the derived
+  // medical statistics and threshold warnings (derivation/medical.ts).
+  medical: MedicalSource & MedicalStage;
   energyShields: EnergyShields;
   movement: ActorMovement;
   encumbrance: Encumbrance;
@@ -137,10 +144,15 @@ export class PcDataModel extends foundry.abstract.TypeDataModel {
       luck: luckField(),
       wounds: woundsField(),
       fatigue: fatigueField(),
-      // Destroyed locations and explicit Armor fitting; Damage Resistance
+      // Each Body Location's condition, bone injury and splint
+      // (body-state.ts), and explicit Armor fitting; Damage Resistance
       // itself (`dr`) is derived (derivation/damage-resistance.ts).
       bodyState: bodyStateField(),
       armorAssignments: armorAssignmentsField(),
+      // The three Medical controls (medical.ts): what is actually
+      // happening, never set by a threshold. The medical statistics and
+      // warnings are derived (derivation/medical.ts).
+      medical: medicalField(),
       // The primary Energy Shield's owned Item id and each contributing
       // source's remaining Integrity and countdown; maxima, roles and
       // totals are derived (derivation/energy-shields.ts), and the
@@ -168,5 +180,15 @@ export class PcDataModel extends foundry.abstract.TypeDataModel {
       // tab has a real field to check for its own conditional visibility.
       spells: new ObjectField({ required: true, nullable: true, initial: null }),
     };
+  }
+
+  // Load-time normalization (the same convention as the Item types'):
+  // Foundry runs it on every source it constructs an Actor from, a world
+  // Actor's or a synthetic token Actor's (whose own delta is migrated
+  // first, documents/actor-delta.ts). Idempotent, and it touches only the
+  // locations a source records (see migrateBodyStateSource).
+  static override migrateData(source: Record<string, unknown>, options?: { partial?: boolean }): Record<string, unknown> {
+    if ("bodyState" in source) migrateBodyStateSource(source["bodyState"]);
+    return super.migrateData(source, options);
   }
 }

@@ -3,7 +3,8 @@ import { CHARACTERISTIC_IDS, type CharacteristicsSource } from "../characteristi
 import { emptyAdvances } from "../advances.js";
 import type { BodyLocation, BodyLocations } from "../body-location.js";
 import type { ArmorProtection } from "../items/armor-protection.js";
-import type { ArmorAssignmentsSource, BodyStateSource } from "../damage-resistance.js";
+import type { ArmorAssignmentsSource } from "../damage-resistance.js";
+import type { BodyStateSource, LocationState } from "../body-state.js";
 import { drLocationTarget } from "../change-targets.js";
 import { type CollectableItem, collectActorItems } from "./collect.js";
 import { resolveComposition } from "./composition.js";
@@ -215,15 +216,50 @@ describe("Armor fitting", () => {
   });
 });
 
-describe("destroyed locations", () => {
-  it("show no operational DR, keyed by anatomy source, and nothing heals them", () => {
-    const state: BodyStateSource = { race: { leftArm: { destroyed: true } } };
-    const before = structuredClone(state);
-    const { locations } = prepare([race(HUMANOID), armor("suit", { a: region(loc("arm", "left"), 5) })], {}, state);
-    expect(locations["leftArm"]).toMatchObject({ destroyed: true, value: null });
-    expect(locations["rightArm"]!.destroyed).toBe(false);
-    expect(state).toEqual(before);
+describe("location conditions", () => {
+  const state = (condition: LocationState["condition"], extra: Partial<LocationState> = {}): BodyStateSource => ({
+    race: { leftArm: { condition, bone: "none", splinted: false, ...extra } },
+  });
+  const suit = () => armor("suit", { a: region(loc("arm", "left"), 5) });
+
+  it("Lost and Destroyed show no operational DR, null and never 0, keyed by anatomy source; nothing heals them", () => {
+    for (const condition of ["destroyed", "lost"] as const) {
+      const recorded = state(condition);
+      const before = structuredClone(recorded);
+      const { locations, regions } = prepare([race(HUMANOID), suit()], {}, recorded);
+      expect(locations["leftArm"]).toMatchObject({ condition, operational: false, value: null });
+      expect(tracks(locations["leftArm"]!)).toEqual([null, null, null, null]);
+      expect(locations["rightArm"]).toMatchObject({ condition: "healthy", operational: true });
+      // The Armor stays fitted to the location; only its DR is gone.
+      expect(regions).toEqual([{ itemId: "suit", regionId: "a", locationId: "leftArm", problem: null }]);
+      expect(locations["leftArm"]!.armorSources).toHaveLength(1);
+      expect(recorded).toEqual(before);
+    }
     // Another anatomy source's state doesn't carry over.
-    expect(prepare([race(HUMANOID)], {}, { other: { leftArm: { destroyed: true } } }).locations["leftArm"]!.destroyed).toBe(false);
+    expect(prepare([race(HUMANOID)], {}, { other: { leftArm: { condition: "lost", bone: "none", splinted: false } } }).locations["leftArm"]!.condition).toBe("healthy");
+  });
+
+  it("every other condition, bone injury and splint prepares DR normally", () => {
+    const healthy = prepare([race(HUMANOID), suit()]).locations["leftArm"]!;
+    for (const condition of ["broken", "useless"] as const) {
+      const injured = prepare([race(HUMANOID), suit()], {}, state(condition, { bone: "shatter", splinted: true })).locations["leftArm"]!;
+      expect(injured).toMatchObject({ condition, operational: true });
+      expect(tracks(injured)).toEqual(tracks(healthy));
+    }
+  });
+
+  it("restoring the condition restores the Armor's DR", () => {
+    const lost = prepare([race(HUMANOID), suit()], {}, state("destroyed")).locations["leftArm"]!;
+    const restored = prepare([race(HUMANOID), suit()], {}, state("healthy")).locations["leftArm"]!;
+    expect(lost.value).toBeNull();
+    expect(restored.value).toBe(12);
+    expect(restored.piercing.contributions.map((c) => c.key)).toContain("armor:suit:a");
+  });
+
+  it("tells a disabled location from an unavailable one", () => {
+    const noBase = active("race", "race", { system: { active: true, advances: emptyAdvances(), baseCharacteristics: null, baseMythicCharacteristics: null, baseSize: "normal", bodyLocations: HUMANOID } });
+    const { locations } = prepare([noBase, suit()], {}, state("lost"));
+    expect(locations["leftArm"]).toMatchObject({ condition: "lost", operational: false, value: null });
+    expect(locations["rightArm"]).toMatchObject({ condition: "healthy", operational: true, value: null });
   });
 });

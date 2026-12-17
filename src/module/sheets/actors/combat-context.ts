@@ -129,7 +129,10 @@ export type DrRow = {
   key: string;
   label: string;
   expanded: boolean;
-  destroyed: boolean;
+  // A Lost or Destroyed location: no operational DR, its condition named.
+  // Distinct from `unavailable`, an operational location without a figure.
+  disabled: boolean;
+  condition: string;
   unavailable: boolean;
   location: PreparedDrLocation;
   tracks: { type: ArmorRatingDamageType; text: string }[];
@@ -570,8 +573,9 @@ function drRows(stage: DrStage, expanded: ReadonlySet<string>, text: CombatText)
     key: location.key,
     label: location.label || text.format(`DOS100.damageResistance.categories.${location.type}`),
     expanded: expanded.has(`dr:${location.key}`),
-    destroyed: location.destroyed,
-    unavailable: !location.destroyed && location.value === null,
+    disabled: !location.operational,
+    condition: text.format(`DOS100.bodyState.condition.${location.condition}`),
+    unavailable: location.operational && location.value === null,
     location,
     tracks: DR_COLUMNS.map((type) => ({ type, text: location[type].value === null ? "—" : text.number(location[type].value!) })),
     contributions: alignedContributions(location, DR_COLUMNS, text),

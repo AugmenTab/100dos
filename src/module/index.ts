@@ -4,6 +4,7 @@ import { manageEnergyShields, registerShieldDecisionPrompt, shieldReconciliation
 import { setShieldCommitBarrier } from "./energy-shield-commit.js";
 import { setXpOperationBarrier, submitXpOperation } from "./xp-operation-commit.js";
 import { planXpOperation } from "./sheets/actors/xp-operation-flow.js";
+import { Dos100ActorDelta } from "./documents/actor-delta.js";
 import { Dos100TokenDocument, registerSenseTokenRefresh, registerVisionAutomationSetting } from "./documents/token.js";
 import { registerTokenVisionConfig } from "./token-vision-config.js";
 // Registers the stale Sense selection's cleanup at operation end.
@@ -231,6 +232,8 @@ Hooks.once("init", (): void => {
 
   CONFIG.Actor.documentClass = Dos100Actor;
   CONFIG.Actor.dataModels["pc"] = PcDataModel;
+  // A synthetic token Actor's own delta migrates its body state too.
+  CONFIG.ActorDelta.documentClass = Dos100ActorDelta;
   foundry.documents.collections.Actors.registerSheet(game.system.id, PcActorSheet, {
     types: ["pc"],
     makeDefault: true,

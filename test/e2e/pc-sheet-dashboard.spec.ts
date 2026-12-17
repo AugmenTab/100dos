@@ -150,7 +150,7 @@ test("Initiative, Perceptive Range, Luck, Wounds and Fatigue show derived values
     "system.luck": { value: 2, purchased: 2, burnt: 1 },
     "system.wounds": { value: 66, temp: 0, upgrades: 1 },
     "system.fatigue": { value: 1 },
-    [`system.bodyState.${raceId}`]: { rightArm: { destroyed: true } },
+    [`system.bodyState.${raceId}`]: { rightArm: { condition: "destroyed", bone: "none", splinted: false } },
   });
   const sheetId = await openPcSheet(page, actorId);
   const sheet = page.locator(`#${sheetId}`);
@@ -198,7 +198,7 @@ test("Initiative, Perceptive Range, Luck, Wounds and Fatigue show derived values
   await expect(sheet.locator("[data-dr-location-id]")).toHaveCount(0);
   await expect(sheet.getByRole("region", { name: "Damage Resistance" })).toHaveCount(0);
   type Track = { value: number | null };
-  type Location = { value: number | null; destroyed: boolean; piercing: Track; slashing: Track; bludgeoning: Track; armorSources: { label: string }[] };
+  type Location = { value: number | null; condition: string; operational: boolean; piercing: Track; slashing: Track; bludgeoning: Track; armorSources: { label: string }[] };
   const dr = () => page.evaluate((actorId) => game.actors.get(actorId)!.system["dr"] as Record<string, Location>, actorId);
 
   // TOU mod 5 + Mythic TOU 2 everywhere; the Vest's 12/18/9 on the torso
@@ -214,7 +214,7 @@ test("Initiative, Perceptive Range, Luck, Wounds and Fatigue show derived values
   });
   expect([initial["torso"]!.piercing.value, initial["torso"]!.slashing.value, initial["torso"]!.bludgeoning.value]).toEqual([19, 25, 16]);
   expect(initial["torso"]!.armorSources.map((source) => source.label)).toEqual(["Vest (Chest)"]);
-  expect([initial["rightArm"]!.destroyed, initial["leftArm"]!.destroyed]).toEqual([true, false]);
+  expect([initial["rightArm"]!.condition, initial["rightArm"]!.operational, initial["leftArm"]!.condition, initial["leftArm"]!.operational]).toEqual(["destroyed", false, "healthy", true]);
 
   // Editing the region, then taking the Vest off, change the torso alone.
   await page.evaluate(async ({ actorId, vestId }) => {
@@ -227,13 +227,14 @@ test("Initiative, Perceptive Range, Luck, Wounds and Fatigue show derived values
   await expect.poll(async () => (await dr())["torso"]!.value).toBe(7);
   expect((await dr())["head"]!.value).toBe(7);
 
-  // The destroyed state is authored data: it survives every preparation
-  // and nothing derived is stored.
+  // The location's condition is authored data: it survives every
+  // preparation, unrecorded locations stay unwritten, and nothing derived
+  // is stored.
   const storedBody = await page.evaluate((actorId) => {
     const system = game.actors.get(actorId)!.toObject().system as Record<string, unknown>;
     return { bodyState: system["bodyState"], dr: system["dr"] };
   }, actorId);
-  expect(storedBody).toEqual({ bodyState: { [raceId]: { rightArm: { destroyed: true } } }, dr: undefined });
+  expect(storedBody).toEqual({ bodyState: { [raceId]: { rightArm: { condition: "destroyed", bone: "none", splinted: false } } }, dr: undefined });
   // The anatomy is exactly the Race's: no invented wing or tail.
   expect(Object.keys(await dr()).sort()).toEqual([...DR_LOCATION_IDS].sort());
 });

@@ -95,6 +95,19 @@ export type StaticChangeTarget =
   // Health
   | "wounds"
   | "fatigue"
+  // Medical statistics (derivation/medical.ts): thresholds, recovery rates
+  // and the base figures the Medical controls show.
+  | "deathThreshold"
+  | "unconsciousThreshold"
+  | "comaThreshold"
+  | "naturalHealing"
+  | "assistedHealing"
+  | "bleedoutRate"
+  | "breathCapacity"
+  | "loomingDeathBonus"
+  | "unconsciousDuration"
+  | "fatigueRecovery"
+  | "fullFatigueRecovery"
 
   // Miscellaneous
   | "luck"

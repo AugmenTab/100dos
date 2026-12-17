@@ -6,6 +6,7 @@ import { notesFor } from "./conditional-notes.js";
 import { preparePc } from "./prepare-pc.js";
 import { active, change, landOnly, note, physicalView } from "./test-items.js";
 import { blankStatisticFormulas } from "../statistic-formulas.js";
+import { healthyMedical } from "../medical.js";
 
 const source = (selected: PcSource["senses"]["selected"] = null): PcSource => ({
   xp: { ledger: [] },
@@ -22,6 +23,7 @@ const source = (selected: PcSource["senses"]["selected"] = null): PcSource => ({
   movement: landOnly(),
   bodyState: {},
   armorAssignments: {},
+  medical: healthyMedical(),
   energyShields: { primarySourceId: null, sources: {} },
   skills: {},
   educations: {},

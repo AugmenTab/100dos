@@ -7,7 +7,6 @@ import {
   orderedBodyLocations,
   sortLocationsForDisplay,
 } from "./body-location.js";
-import { bodyStateField } from "./damage-resistance.js";
 import { FakeElementField, FakeSchemaField, fake, installFakeFoundryFields } from "../test-support/fake-fields.js";
 
 beforeAll(installFakeFoundryFields);
@@ -110,14 +109,5 @@ describe("bodyLocationsField", () => {
       nullable: true,
       initial: null,
     });
-  });
-});
-
-describe("bodyStateField", () => {
-  it("stores only whether each location of each anatomy source is destroyed", () => {
-    const field = fake<FakeElementField>(bodyStateField());
-    const perLocation = fake<FakeElementField>(field.element);
-    expect(Object.keys(fake<FakeSchemaField>(perLocation.element).fields)).toEqual(["destroyed"]);
-    expect(field.options).toEqual({ required: true, initial: {} });
   });
 });

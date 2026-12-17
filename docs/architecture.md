@@ -203,8 +203,8 @@ old Race's racial Traits without removing them.
 Shared structures each live in their own module with a schema-field
 constructor: `advances.ts`, `base-characteristics.ts`,
 `base-mythic-characteristics.ts`, `size.ts`, and `body-location.ts`. Damage
-Resistance composes `BodyLocation` with its per-Actor state (`destroyed`,
-`value`, `contributions`).
+Resistance composes `BodyLocation` with its per-Actor state (`condition`,
+`operational`, `value`, `contributions`).
 
 **Absence is never zero.** A zero Characteristic is real (usually an injured
 character), so `baseCharacteristics` is null until it is first authored, even
@@ -963,7 +963,7 @@ is never a profile of zeroes or an assumed humanoid.
 source Item's id together with each location's author-entered identifier.
 Per-Actor medical state (Phase 10) is keyed by both, so switching away
 from a Race and back restores its limbs, and a different anatomy never
-inherits another's destroyed locations. Location ids repeat across
+inherits another's injured locations. Location ids repeat across
 sources (a duplicated Race keeps them), so everything that names one
 location is scoped the same way: an exact-location Change targets
 `drLocation:<sourceItemId>.<locationId>`, and Armor assignments are
@@ -1183,23 +1183,30 @@ For each Body Location of the resolved anatomy, and each damage type
   current anatomy doesn't have is diagnosed (see Body Location identity).
 - **Universal** is the weakest of the three, never authored. The
   `drTooltipHtml` helper gives one breakdown when the tracks agree, one
-  per type when they differ, and names overlap and destruction.
+  per type when they differ, and names overlap and a Lost or Destroyed
+  location's condition.
 - **Presentation** belongs to the Combat tab, not the Dashboard (removed
   in Phase 13: three types per location didn't fit a compact table). The
   Combat tab's DR design must:
   - show Bludgeoning, Piercing and Slashing together for every location;
   - handle any anatomy and any number of locations;
   - keep each figure's breakdown in a tooltip (`drTooltipHtml`);
-  - tell a destroyed location apart from an intact one with 0
-    protection;
+  - tell a Lost or Destroyed location (named by its condition) apart
+    from an intact one with 0 protection, and from an unavailable figure;
   - give a place to inspect and manage Armor fitting
     (`system.armorAssignments`).
 - **What's stored.** `system.dr` is entirely derived. The authored body
   state lives in `system.bodyState`, keyed by the anatomy source's Item id
-  and then the location id. Today that is only `destroyed`, so a
-  different Race never inherits another's injuries. A destroyed location
-  shows no operational DR (null), and preparation never heals or deletes
-  it.
+  and then the location id (`body-state.ts`), so a different Race never
+  inherits another's injuries. Each location records three independent
+  fields: a condition (Healthy, Broken, Useless, Destroyed, Lost), a bone
+  injury (None, Fracture, Shatter) and whether it is splinted. The map is
+  sparse: an unrecorded location reads as healthy and nothing is written
+  for it. A Lost or Destroyed location shows no operational DR (null,
+  `operational: false`) but keeps its Armor assignment, which protects
+  again once the condition changes; every other condition prepares DR
+  normally. Preparation never heals, deletes or refits anything. Before
+  Phase 18 a location stored only `destroyed`; see Medical, "Migration".
 - **Armor fitting.** Only worn Armor counts: equipped, carried, and not
   in a Container. Each protective region fits one location: an explicit
   assignment (`system.armorAssignments`: anatomy source Item id → Armor
@@ -2126,6 +2133,91 @@ already carry and compare. A pre-alpha build briefly stored a `civilian`
 flag in snapshots. `canonicalDefinition` drops it as retired rather than
 passing it through as an unknown field, so it can't keep otherwise
 identical rounds apart. No migration rewrites stored data.
+
+---
+
+## Medical
+
+Phase 18 records what is happening to a character's body and derives the
+thresholds and recovery figures the rules give, without automating
+damage, death, treatment or time. The alpha's scope is the five Medical
+sections; Implantation, sublocations, Fast Healing, Regeneration, death
+prevention, clocks, rolls, treatment automation, rest and expiry are
+post-alpha.
+
+**One Wounds pool.** Wounds keep `value`, `temp` and `upgrades`, Fatigue
+its `value`; there is no second pool or Damage Taken figure. Current
+values are never clamped, and editing them never changes a medical state.
+
+**The three controls** (`medical.ts`, `system.medical`) record what is
+actually happening, never set by a threshold:
+
+- *Bleedout*: Inactive (default), Active or Stabilized, and an optional
+  rate override (Wounds per Turn, nonnegative; null uses the derived
+  `bleedoutRate`). Ending the episode (back to Inactive) clears the
+  override; Stabilized stays until changed. Positive Wounds can bleed out.
+- *Consciousness*: Conscious (default), Unconscious or Comatose, which
+  counts as unconscious. An optional cause and time remaining with its
+  unit (Rounds, Minutes, Hours); unknown (null) is not zero. Nothing
+  wakes a character automatically. Back to Conscious clears the cause and
+  time; moving between Unconscious and Comatose keeps them.
+- *Respiration*: Normal, Holding Breath, Suffocating or Choking, and the
+  Turns of breath left (editable, possibly 0). Leaving Normal with none
+  recorded starts them at the breath capacity when it is known; back to
+  Normal clears them. It never edits another resource.
+
+`medicalStateUpdate` is the single place these episode rules live, so the
+Medical tab and the Status controls (18B) write the same thing.
+
+**Body state** is described under Actor derivation, "Damage Resistance":
+condition, bone injury and splint per anatomy source and location,
+independent of each other.
+
+**Medical statistics** (`derivation/medical.ts`) are eleven Change
+targets in the Health category, each applied once through the ordinary
+pipeline after the resource maxima:
+
+| Target | Baseline |
+| --- | --- |
+| `deathThreshold` | effective max Wounds as a magnitude, then Changes, then negated |
+| `unconsciousThreshold` | ½ effective max Fatigue (not rounded) |
+| `comaThreshold` | effective max Fatigue |
+| `naturalHealing` | 1 Wound per day |
+| `assistedHealing` | TOU mod Wounds per day (Extended Medical care) |
+| `bleedoutRate` | 5 Wounds per Turn |
+| `breathCapacity` | 2 × TOU mod Turns |
+| `loomingDeathBonus` | TOU mod + Mythic TOU Rounds |
+| `unconsciousDuration` | 10 − TOU mod − Mythic TOU minutes, at least 1 |
+| `fatigueRecovery` | 1 level per hour of ordinary rest |
+| `fullFatigueRecovery` | 8 hours of ordinary rest |
+
+They publish as `system.medical.statistics` with their Contributions. An
+absent Mythic TOU adds nothing; a value built on an unavailable input is
+unavailable (null), never 0, and isn't diagnosed again (the maxima
+already are).
+
+**Warnings** (`system.medical.warnings`) compare current values only, one
+per resource, the most severe: Wounds at or below the death threshold
+warn of death, otherwise at or below 0 of unconsciousness (which holds
+even when the threshold is unavailable); Fatigue strictly above the coma
+threshold warns of coma, otherwise at or above the unconsciousness
+threshold (compared directly: 5.5 first triggers at 6) of
+unconsciousness. Temporary Wounds are ignored. A warning never changes a
+state, a status or a resource, so Stabilized at −80 Wounds stays
+Stabilized.
+
+**Migration.** Before Phase 18 each location stored only `destroyed`.
+`PcDataModel.migrateData` converts on load (the repo's load-time
+convention; no world script): true becomes Destroyed, false or missing
+Healthy, for every anatomy source, current or not, and for sources that
+no longer exist. Only recorded locations are touched, and a second load
+changes nothing. A recorded condition is authoritative: nothing rewrites
+a stored record wholesale, so editing one field of a never-rewritten
+legacy location stores the new field beside the old flag, and the flag
+must not undo it on reload. A synthetic token's delta keeps its `system`
+as a plain object Foundry never migrates, so `Dos100ActorDelta` migrates
+the delta's own body state before it is merged over the (migrated) base;
+the delta's condition then overrides the base's like any delta value.
 
 ---
 

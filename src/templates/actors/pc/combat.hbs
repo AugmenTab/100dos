@@ -176,7 +176,7 @@
           </thead>
           <tbody>
             {{#each combat.damageResistance.rows}}
-              <tr data-dr-location="{{this.key}}"{{#if this.destroyed}} data-destroyed{{/if}}>
+              <tr data-dr-location="{{this.key}}"{{#if this.disabled}} data-dr-disabled="{{this.location.condition}}"{{/if}}>
                 <th scope="row" class="dense-table-flexible">
                   <div class="dense-table-name-inner">
                     {{#if this.contributions.length}}
@@ -185,11 +185,11 @@
                         <i class="fa-solid {{#if this.expanded}}fa-caret-down{{else}}fa-caret-right{{/if}}" inert></i>
                       </button>
                     {{/if}}
-                    <span data-tooltip-html="{{drTooltipHtml this.location}}"{{#if this.destroyed}} class="depleted"{{/if}}>{{this.label}}</span>
+                    <span data-tooltip-html="{{drTooltipHtml this.location}}"{{#if this.disabled}} class="depleted"{{/if}}>{{this.label}}</span>
                   </div>
                 </th>
-                {{#if this.destroyed}}
-                  <td colspan="3" class="dense-table-empty-state" data-dr-destroyed>{{localize "DOS100.combat.damageResistance.destroyed"}}</td>
+                {{#if this.disabled}}
+                  <td colspan="3" class="dense-table-empty-state" data-dr-condition>{{this.condition}}</td>
                 {{else}}
                   {{#each this.tracks}}
                     <td class="dense-table-value" data-dr-track="{{this.type}}">{{#if (eq this.text "—")}}<span data-tooltip="{{localize "DOS100.derivation.unavailableCharacteristic"}}">—</span>{{else}}{{this.text}}{{/if}}</td>

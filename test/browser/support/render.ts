@@ -43,7 +43,9 @@ function ensureHelpersRegistered(): void {
   helpersRegistered = true;
   registerHandlebarsHelpers();
   // Helpers that localize in code (drTooltipHtml) read the same lang file.
-  (globalThis as unknown as { game: { i18n: { localize(key: string): string } } }).game.i18n.localize = lookupLangValue;
+  const i18n = (globalThis as unknown as { game: { i18n: { localize(key: string): string; format(key: string, data?: Record<string, unknown>): string } } }).game.i18n;
+  i18n.localize = lookupLangValue;
+  i18n.format = formatLang;
 
   Handlebars.registerHelper("localize", (value: unknown, options: Handlebars.HelperOptions) => {
     const key = value instanceof Handlebars.SafeString ? value.toString() : String(value);

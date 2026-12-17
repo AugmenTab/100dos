@@ -770,6 +770,17 @@
         "energyShieldRechargeRate": "Energy Shield Recharge Rate",
         "wounds": "Wounds",
         "fatigue": "Fatigue",
+        "deathThreshold": "Death Threshold",
+        "unconsciousThreshold": "Fatigue Unconsciousness Threshold",
+        "comaThreshold": "Coma Threshold",
+        "naturalHealing": "Natural Healing (Wounds/day)",
+        "assistedHealing": "Base Assisted Healing (Wounds/day)",
+        "bleedoutRate": "Bleedout Rate (Wounds/Turn)",
+        "breathCapacity": "Breath Capacity (Turns)",
+        "loomingDeathBonus": "Looming Death Bonus (Rounds)",
+        "unconsciousDuration": "Base Unconsciousness Duration (minutes)",
+        "fatigueRecovery": "Fatigue Recovery (levels/hour)",
+        "fullFatigueRecovery": "Full Fatigue Recovery (hours)",
         "luck": "Luck",
         "size": "Size",
         "reach": "Reach",
@@ -1176,6 +1187,13 @@
           "flightDoubled": "2 × {source}",
           "toughnessModifier": "Toughness modifier",
           "mythicToughness": "Mythic Toughness",
+          "maximumWounds": "Maximum Wounds",
+          "halfMaximumFatigue": "½ × Maximum Fatigue",
+          "maximumFatigue": "Maximum Fatigue",
+          "naturalHealing": "Natural healing",
+          "bleedoutRate": "Bleedout",
+          "unconsciousBase": "Base",
+          "ordinaryRest": "Ordinary rest",
           "naturalArmor": "Natural Armor",
           "naturalArmorHalved": "Natural Armor (halved under Armor)",
           "attackBonus": "Attack Bonus",
@@ -1250,9 +1268,26 @@
       "age": "Age",
       "gender": "Gender"
     },
+    "bodyState": {
+      "condition": {
+        "label": "Condition",
+        "healthy": "Healthy",
+        "broken": "Broken",
+        "useless": "Useless",
+        "destroyed": "Destroyed",
+        "lost": "Lost"
+      },
+      "bone": {
+        "label": "Bone Injury",
+        "none": "None",
+        "fracture": "Fracture",
+        "shatter": "Shatter"
+      },
+      "splinted": "Splinted"
+    },
     "damageResistance": {
       "label": "Damage Resistance",
-      "destroyed": "Destroyed: no Damage Resistance",
+      "disabled": "{condition}: no Damage Resistance",
       "overlap": "Overlapping Armor (highest used)",
       "categories": {
         "head": "Head",
@@ -2508,7 +2543,6 @@
         "piercingFull": "Piercing",
         "slashingFull": "Slashing",
         "empty": "No anatomy: select a Race or Soldier Type with Body Locations.",
-        "destroyed": "Destroyed",
         "openSource": "Open {name}"
       },
       "fitting": {
