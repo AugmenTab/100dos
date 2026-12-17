@@ -482,6 +482,7 @@
       "addRow": "Add Pattern Row",
       "deleteRow": "Delete Pattern Row",
       "noRows": "No rows yet. Add one to build a pattern.",
+      "ammunitionGone": "No longer available: choose another",
       "preview": "Refill Preview",
       "needed": "Needed",
       "available": "Available",
@@ -2139,6 +2140,7 @@
       "edit": "Edit {name}",
       "inheritNamed": "Inherit {name}",
       "changed": "{name} changed while it was being edited; nothing was saved. Reopen it to edit the current set.",
+      "gone": "{name} can no longer be edited here: what it belonged to was deleted or no longer has it. Nothing was saved.",
       "inherited": "Inherited: {values}",
       "noneInherited": "None inherited",
       "fromAmmunition": "From the round fired"

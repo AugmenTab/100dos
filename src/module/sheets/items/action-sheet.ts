@@ -242,15 +242,24 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
     const opened = this.#action.attack?.[field];
     const next = await IdentitySetDialog.prompt(summary);
     if (next === undefined) return;
-    if (!sameStoredSet(opened, this.#action.attack?.[field])) {
-      ui.notifications?.warn(game.i18n.format("DOS100.identity.changed", { name: game.i18n.localize(spec.label) }));
+    // Revalidated against the live Item once the dialog returns: the Item
+    // or the Action may have been deleted, or the Action changed to a type
+    // with no attack, from another window or client. Then the draft is
+    // discarded: nothing is written and nothing is recreated.
+    const action = this.#liveAction();
+    const name = game.i18n.localize(spec.label);
+    if (!action || !ATTACK_ACTION_TYPES.has(action.type)) {
+      ui.notifications?.warn(game.i18n.format("DOS100.identity.gone", { name }));
+      return;
+    }
+    if (!sameStoredSet(opened, action.attack?.[field])) {
+      ui.notifications?.warn(game.i18n.format("DOS100.identity.changed", { name }));
       return;
     }
     if (sameStoredSet(opened, next)) return;
     const path = `system.actions.items.${this.#actionId}.attack.${field}`;
     // An Action never given an attack gets a whole one, as the sheet shows
     // it, rather than an attack of this one field.
-    const action = this.#action;
     const update = action.attack
       ? { [path]: next }
       : {
@@ -616,6 +625,24 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
     // but the Action type decides which sections, range options and
     // inherited range the sheet shows, so a type change must.
     if (this.#action.type !== typeBefore) await this.render();
+  }
+
+  // The Action this editor edits, read from the live Item, or null once
+  // the Item or the Action has been deleted (by another window or client).
+  #liveAction(): ActionData | null {
+    const collection = this.#item.collection as { has?: (id: string) => boolean } | null;
+    if (collection?.has && !collection.has(this.#item.id)) return null;
+    return (this.#item.system as { actions: Actions }).actions.items[this.#actionId] ?? null;
+  }
+
+  // An editor whose Action is gone closes rather than render a missing
+  // Action (an update from another client renders it).
+  override _canRender(options: Record<string, unknown>): false | void {
+    if (this.#liveAction() === null) {
+      if (this.rendered) void this.close();
+      return false;
+    }
+    return super._canRender(options);
   }
 
   get #action(): ActionData {

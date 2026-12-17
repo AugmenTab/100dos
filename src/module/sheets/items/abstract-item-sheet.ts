@@ -257,6 +257,12 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
     const opened = stored();
     const next = await IdentitySetDialog.prompt(this.#identitySummary(field, spec.label));
     if (next === undefined || next === null) return;
+    // The Item may have been deleted while the dialog was open.
+    const collection = this.item.collection as { has?: (id: string) => boolean } | null;
+    if (collection?.has && !collection.has(this.item.id)) {
+      ui.notifications?.warn(game.i18n.format("DOS100.identity.gone", { name: game.i18n.localize(spec.label) }));
+      return;
+    }
     if (!sameStoredSet(opened, stored())) {
       ui.notifications?.warn(game.i18n.format("DOS100.identity.changed", { name: game.i18n.localize(spec.label) }));
       return;

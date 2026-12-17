@@ -1,7 +1,8 @@
 // Materials, Attack Properties, condition identities and Defenses in a
-// live world: authored through each set's dialog (save, cancel, close,
-// clear, a concurrent change; an Action's inheritance both ways), keeping
-// the sheet's scroll at every offset, and the Defense Builder
+// live world: authored through each set's dialog on a Weapon, its Action
+// and an Effect (save, cancel, close, clear, a concurrent change; an
+// Action's inheritance both ways; the Action deleted while a draft is
+// open), keeping the sheet's tab and scroll at every offset, and the Defense Builder
 // (reshaping as the target changes); the Defense shown on Basics, and
 // withdrawn when its Item stops contributing, leaving the Actor's own data
 // alone. Rendering is browser-tier (item-sheet-defenses.spec.ts,
@@ -115,6 +116,41 @@ test("identities and Defenses are authored on Items, shown on Basics, and withdr
     await game.actors.get(actorId)!.items.get(weapon)!.update({ "system.materials": ["Silver"] });
   }, { actorId, weapon: ids.weapon });
 
+  // The Weapon's Attack Properties, the same dialog: cancel, save, clear.
+  const properties = weaponSheet.locator('[data-identity-editor="attackProperties"]');
+  const weaponProperties = async () => (await systemOf(page, actorId, ids.weapon))["attackProperties"];
+  view = await at(weaponPanels, 70);
+  await edit(properties);
+  await dialog.locator('[data-action="addRow"]').click();
+  await rows.last().fill("Discarded");
+  await dialog.locator('[data-action="cancelDialog"]').click();
+  await expect(dialog).toHaveCount(0);
+  expect(await weaponProperties()).toEqual([]);
+  expect(await top(weaponPanels), "property cancel").toBe(view);
+  view = await at(weaponPanels, 100);
+  await edit(properties);
+  await dialog.locator('[data-action="addRow"]').click();
+  await rows.last().fill("Magical");
+  await dialog.locator('[data-action="addRow"]').click();
+  await rows.last().fill("blessed");
+  await save();
+  await expect.poll(weaponProperties).toEqual(["Magical", "blessed"]);
+  await expect(properties.locator("li.dos100-pill")).toHaveText(["Magical", "blessed"]);
+  expect(await top(weaponPanels), "property save").toBe(view);
+  view = await at(weaponPanels, 50);
+  await edit(properties);
+  await dialog.locator('[data-action="deleteRow"][data-index="1"]').click();
+  await dialog.locator('[data-action="deleteRow"][data-index="0"]').click();
+  await save();
+  await expect.poll(weaponProperties).toEqual([]);
+  await expect(properties.locator("[data-identity-none]")).toHaveText("None");
+  expect(await top(weaponPanels), "property clear").toBe(view);
+  await expect(weaponSheet.locator('[role="tabpanel"][data-tab="details"]')).toHaveClass(/active/);
+  // The Action below inherits Magical.
+  await page.evaluate(async ({ actorId, weapon }) => {
+    await game.actors.get(actorId)!.items.get(weapon)!.update({ "system.attackProperties": ["Magical"] });
+  }, { actorId, weapon: ids.weapon });
+
   // The Action inherits the Weapon's until it authors its own: opening
   // and cancelling keep it inherited; unticking Inherit and saving an
   // empty draft makes it explicitly none; its own set saves; Inherit
@@ -164,9 +200,88 @@ test("identities and Defenses are authored on Items, shown on Basics, and withdr
   await expect.poll(async () => (await attack())?.materials).toBeNull();
   await expect(own.locator("[data-identity-inherited]")).toHaveText("Inherited: Silver");
   expect(await top(actionPanels), "action inherit").toBe(view);
-  await page.evaluate(async () => {
-    for (const app of [...foundry.applications.instances.values()]) if (app.element?.classList.contains("action-sheet")) await app.close();
-  });
+
+  // Its Attack Properties the same way, across repeated edits: cancel
+  // keeps them inherited, explicitly none ([]) is distinct from inherited
+  // (null), its own set saves and clears, and Inherit goes back to null.
+  const ownProperties = actionSheet.locator('[data-identity-editor="properties"]');
+  const inherit = dialog.getByLabel("Inherit Attack Properties");
+  const actionProperties = async () => {
+    const attack = ((await systemOf(page, actorId, ids.weapon))["actions"] as { items: Record<string, { attack?: { properties?: string[] | null } }> }).items[actionId]!.attack;
+    return attack?.properties ?? null;
+  };
+  await expect(ownProperties.locator("[data-identity-inherited]")).toHaveText("Inherited: Magical");
+  const steps: { offset: number; label: string; act: () => Promise<void>; stored: string[] | null; shows: (summary: Locator) => Promise<void> }[] = [
+    {
+      offset: 220, label: "properties cancel", stored: null,
+      act: async () => {
+        await expect(inherit).toBeChecked();
+        await inherit.uncheck();
+        await dialog.locator('[data-action="cancelDialog"]').click();
+        await expect(dialog).toHaveCount(0);
+      },
+      shows: (summary) => expect(summary.locator("[data-identity-inherited]")).toHaveText("Inherited: Magical"),
+    },
+    {
+      offset: 160, label: "properties explicitly none", stored: [],
+      act: async () => { await inherit.uncheck(); await save(); },
+      shows: (summary) => expect(summary.locator("[data-identity-none]")).toHaveText("None"),
+    },
+    {
+      offset: 260, label: "properties own", stored: ["Holy", "Cursed"],
+      act: async () => {
+        await expect(inherit).not.toBeChecked();
+        for (const value of ["Holy", "Cursed", "holy"]) {
+          await dialog.locator('[data-action="addRow"]').click();
+          await rows.last().fill(value);
+        }
+        await save();
+      },
+      shows: (summary) => expect(summary.locator("li.dos100-pill")).toHaveText(["Holy", "Cursed"]),
+    },
+    {
+      offset: 140, label: "properties cleared", stored: [],
+      act: async () => {
+        await dialog.locator('[data-action="deleteRow"][data-index="1"]').click();
+        await dialog.locator('[data-action="deleteRow"][data-index="0"]').click();
+        await save();
+      },
+      shows: (summary) => expect(summary.locator("[data-identity-none]")).toHaveText("None"),
+    },
+    {
+      offset: 200, label: "properties inherit", stored: null,
+      act: async () => { await inherit.check(); await save(); },
+      shows: (summary) => expect(summary.locator("[data-identity-inherited]")).toHaveText("Inherited: Magical"),
+    },
+  ];
+  for (const step of steps) {
+    view = await at(actionPanels, step.offset);
+    expect(view, `${step.label}: scrolled`).toBeGreaterThan(0);
+    await edit(ownProperties);
+    await step.act();
+    await expect.poll(actionProperties, step.label).toEqual(step.stored);
+    await step.shows(ownProperties);
+    // Kept, or clamped where the content got shorter.
+    const max = await actionPanels.evaluate((el) => el.scrollHeight - el.clientHeight);
+    expect(await top(actionPanels), step.label).toBe(Math.min(view, max));
+    await expect(actionSheet.locator('[role="tabpanel"][data-tab="action"]')).toHaveClass(/active/);
+  }
+
+  // The Action deleted (another window or client) while a draft is open:
+  // its editor closes, and saving the draft warns and writes nothing,
+  // never recreating the Action.
+  await edit(own);
+  await dialog.getByLabel("Inherit Materials").uncheck();
+  await dialog.locator('[data-action="addRow"]').click();
+  await rows.last().fill("Orphaned");
+  await page.evaluate(async ({ actorId, weapon, actionId }) => {
+    await game.actors.get(actorId)!.items.get(weapon)!.update({ "system.actions.items": { [actionId]: new foundry.data.operators.ForcedDeletion() } });
+  }, { actorId, weapon: ids.weapon, actionId });
+  await expect(actionSheet).toHaveCount(0);
+  await save();
+  await expect(page.locator("#notifications")).toContainText("Materials can no longer be edited here");
+  const actions = ((await systemOf(page, actorId, ids.weapon))["actions"] as { items: Record<string, unknown> }).items;
+  expect(actions[actionId]).toBeUndefined();
 
   // An Effect's condition identities, suggested from the Statuses; saved,
   // then cleared.

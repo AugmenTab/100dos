@@ -259,6 +259,8 @@ interface E2EApplication {
 declare const foundry: {
   utils: { randomID(): string };
   documents: { modifyBatch(operations: object[]): Promise<unknown[][]> };
+  // Removes a key from an object field in an update.
+  data: { operators: { ForcedDeletion: new () => object } };
   applications: {
     instances: {
       get(id: string): E2EApplication | undefined;

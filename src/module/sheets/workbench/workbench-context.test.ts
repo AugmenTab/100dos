@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ammo, detachable, loaded, magazine, snap, view, weapon } from "../../inventory/test-fixtures.js";
-import { snapshotFingerprint } from "../../items/ammunition-snapshot.js";
+import { canonicalSnapshot as keyOf } from "../../items/ammunition-snapshot.js";
 import { ammunitionOptions, draftPattern, initialDraft, reorderDraft, workbenchContext } from "./workbench-context.js";
 
 const fmj = ammo("fmj", "Full Metal Jacket", 20, { abbreviation: "F" });
@@ -18,7 +18,7 @@ describe("pattern editor options", () => {
   it("starts from the persisted pattern", () => {
     const m = magazine("m", loaded([], [[fmj, 2], [tracer, 1]]));
     const draft = initialDraft(m, ammunitionOptions(view({ ammunition: [fmj, tracer] }), m));
-    expect(draft).toEqual([{ key: snapshotFingerprint(snap(fmj)), quantity: 2 }, { key: snapshotFingerprint(snap(tracer)), quantity: 1 }]);
+    expect(draft).toEqual([{ key: keyOf(snap(fmj)), quantity: 2 }, { key: keyOf(snap(tracer)), quantity: 1 }]);
   });
 
   it("reorders rows and rejects invalid drafts", () => {
@@ -54,7 +54,7 @@ describe("workbenchContext", () => {
     const m = magazine("m", loaded([]), { capacity: 6 });
     // A spare: a Weapon is ready for it, nothing installed.
     const v = view({ ammunition: [fmj, tracer], magazines: [m], weapons: [weapon("w", detachable(null))] });
-    const draft = [{ key: snapshotFingerprint(snap(fmj)), quantity: 2 }, { key: snapshotFingerprint(snap(tracer)), quantity: 1 }];
+    const draft = [{ key: keyOf(snap(fmj)), quantity: 2 }, { key: keyOf(snap(tracer)), quantity: 1 }];
     const context = workbenchContext(v, "m", draft);
     expect(context.editor?.preview.map((r) => `${r.label}${r.quantity}`)).toEqual(["F2", "T1", "F2"]);
     expect(context.editor?.stopped).toEqual({ reasonKey: "DOS100.workbench.stoppedUnavailable", ammunition: "Tracer" });
@@ -79,7 +79,7 @@ describe("workbenchContext", () => {
 
   it("refuses an installed detachable Magazine's rounds, naming its Weapon, and leaves internal storage manageable", () => {
     const m = magazine("m", loaded([[fmj, 2]], [[fmj, 1]]), { capacity: 6 });
-    const draft = [{ key: snapshotFingerprint(snap(fmj)), quantity: 1 }];
+    const draft = [{ key: keyOf(snap(fmj)), quantity: 1 }];
     const contentsInstalled = { enabled: false, reasonKey: "DOS100.inventory.errors.contentsInstalled", reasonDetail: "w" };
     // Opened on the Weapon, or on the Magazine: the same refusal.
     for (const target of ["w", "m"]) {

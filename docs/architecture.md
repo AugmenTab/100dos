@@ -363,7 +363,12 @@ Changes and grants keep their order; an unknown authored property is kept
 whole. An unloaded round merges back into an equivalent loose stack, or a
 stack is reconstructed when none exists. Fingerprints (FNV-1a of the
 canonical form) only index candidates: equality is always confirmed
-structurally, and colliding definitions get suffixed keys. A Magazine's
+structurally, and colliding definitions get suffixed keys. Those
+suffixes depend on the order definitions are met, so nothing held across
+rebuilds uses them. The Workbench's draft rows hold the canonical form
+itself: a row keeps its definition however the options are rebuilt.
+Once that definition is no longer available, the row says so and Refill
+is refused until another is chosen. A Magazine's
 `pattern` (entries plus a cycle `position`) is what Refill builds from
 and Top-Up continues backward from.
 
@@ -1678,6 +1683,11 @@ of the shared draft-list editor (`ListEditorDialog`,
 - The caller compares the stored set with what it held when the dialog
   opened (`sameStoredSet`). If another client changed it meanwhile, the
   sheet warns and writes nothing.
+- The save is first revalidated against the live Item. If the Item, the
+  Action, or the Action's attack is gone (deleted, or retyped to a
+  non-attack, from another window or client), the sheet warns and discards
+  the draft, never recreating what was deleted. An Action editor whose
+  Action is gone closes instead of rendering (`_canRender`).
 
 **Where they are authored.** Weapons and Ammunition carry `materials` and
 `attackProperties`; an Action's attack may carry its own (`materials`,

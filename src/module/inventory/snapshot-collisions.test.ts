@@ -4,8 +4,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { findEquivalentSnapshot, newSnapshotId, setFingerprintFunction, snapshotsEquivalent } from "../items/ammunition-snapshot.js";
 import { type DiscreteStorage, pruneSnapshots } from "../items/storage.js";
-import { ammunitionOptions, draftPattern, initialDraft } from "../sheets/workbench/workbench-context.js";
-import type { InventoryPlan, PlanResult } from "./plan.js";
+import { ammunitionOptions, draftPattern, initialDraft, workbenchContext } from "../sheets/workbench/workbench-context.js";
+import { INVENTORY_ERROR_LABELS, type InventoryPlan, type PlanResult } from "./plan.js";
 import { planRefill, planUnload } from "./planners.js";
 import { ammo, loaded, magazine, snap, view } from "./test-fixtures.js";
 
@@ -64,5 +64,25 @@ describe("under a forced fingerprint collision", () => {
     expect(new Set(options.map((o) => o.key)).size).toBe(2);
     const draft = initialDraft(m, options);
     expect(draftPattern(draft, options)!.map((entry) => entry.snapshot.name)).toEqual(["Tracer"]);
+  });
+
+  it("keeps a draft's chosen definition across option rebuilds, and refuses once it is gone", () => {
+    const m = magazine("m", loaded([]));
+    const before = ammunitionOptions(view({ ammunition: [fmj, tracer], magazines: [m] }), m);
+    const chosen = before.find((o) => o.snapshot.name === "Full Metal Jacket")!;
+    const draft = [{ key: chosen.key, quantity: 2 }];
+    // The stock is met in the other order: the draft still means FMJ.
+    const reordered = ammunitionOptions(view({ ammunition: [tracer, fmj], magazines: [m] }), m);
+    expect(draftPattern(draft, reordered)!.map((entry) => entry.snapshot.name)).toEqual(["Full Metal Jacket"]);
+    // FMJ is used up elsewhere: the draft never falls through to Tracer.
+    const removed = view({ ammunition: [tracer], magazines: [m] });
+    const remaining = ammunitionOptions(removed, m);
+    expect(draftPattern(draft, remaining)).toBeNull();
+    const editor = workbenchContext(removed, "m", draft).editor!;
+    expect(editor.rows[0]!.gone).toBe(true);
+    expect(editor.rows[0]!.options.some((o) => o.selected)).toBe(false);
+    expect(editor.refill).toMatchObject({ enabled: false, reasonKey: INVENTORY_ERROR_LABELS.invalidPattern });
+    // Choosing a replacement makes the row valid again.
+    expect(draftPattern([{ key: remaining[0]!.key, quantity: 2 }], remaining)!.map((entry) => entry.snapshot.name)).toEqual(["Tracer"]);
   });
 });
