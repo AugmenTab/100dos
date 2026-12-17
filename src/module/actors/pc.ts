@@ -19,6 +19,8 @@ import { type EnergyShields, type EnergyShieldsSource, energyShieldsField } from
 import { characteristicsField } from "../characteristic.js";
 import { type MythicAdvances, mythicAdvancesField } from "../base-mythic-characteristics.js";
 import { type Languages, languagesField } from "../languages.js";
+import { type WeaponTrainings, weaponTrainingsField } from "../weapon-training.js";
+import { type FactionTrainings, factionTrainingsField } from "../faction-training.js";
 import { type ActorSensesSource, actorSensesField } from "../sense.js";
 import { type LanguageCapacity } from "../derivation/resources.js";
 import { luckField } from "../luck.js";
@@ -43,6 +45,8 @@ export type PcSource = {
   characteristics: CharacteristicsSource;
   mythicAdvances: MythicAdvances;
   languages: Languages;
+  weaponTrainings: WeaponTrainings;
+  factionTrainings: FactionTrainings;
   senses: ActorSensesSource;
   wounds: WoundsSource;
   fatigue: FatigueSource;
@@ -73,6 +77,8 @@ export type PcSystem = {
   // Derived: how many Languages are known, and the limit with its
   // explanation (null when Intellect is unavailable).
   language: LanguageCapacity;
+  weaponTrainings: WeaponTrainings;
+  factionTrainings: FactionTrainings;
   senses: ActorSensesSource;
   size: ActorSize;
   initiative: Initiative;
@@ -116,6 +122,11 @@ export class PcDataModel extends foundry.abstract.TypeDataModel {
       // Personally acquired Languages, keyed by stable id; the count and
       // limit are derived (derivation/resources.ts).
       languages: languagesField(),
+      // Acquired Weapon Trainings keyed by their system id
+      // (weapon-training.ts), and Faction Trainings keyed by stable record
+      // id (faction-training.ts); each keeps the XP actually paid.
+      weaponTrainings: weaponTrainingsField(),
+      factionTrainings: factionTrainingsField(),
       // The selected selectable Sense (owned Item id and Sense id), or
       // none: the ordinary vision. Available Senses are derived from Items
       // (derivation/senses.ts).

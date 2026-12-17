@@ -1,6 +1,7 @@
 // Journey: a player gears up a rifle and manages its ammunition between
-// fights — load a mixed pattern, install, swap to a second loaded Magazine,
-// replenish and unload the first — through the Ammunition Workbench. Firing
+// fights — load a mixed pattern into a spare, install it, swap to a second
+// loaded Magazine, replenish and unload the first (a spare again) —
+// through the Ammunition Workbench. Firing
 // doesn't exist yet, so the rounds a fight would spend are spent through
 // the API, in a beat that says so.
 import { type Locator } from "@playwright/test";
@@ -89,14 +90,9 @@ test("a player loads, swaps and replenishes Magazines between fights", async ({ 
     expect(await installed()).toBeNull();
   });
 
-  await table.beat("open the rifle's Workbench and install Box A", async () => {
-    await openWorkbench(rifle);
-    await workbench.locator("tr", { hasText: boxA }).getByRole("button", { name: "Install" }).click();
-    await expect.poll(installed).toBe(boxA);
-    await expect(workbench.locator("[data-workbench-magazine]")).toContainText(boxA);
-  });
-
-  await table.beat("set a two-FMJ, one-Tracer pattern and Refill Box A", async () => {
+  // A Magazine's rounds are loaded while it's a spare, then it goes in.
+  await table.beat("set a two-FMJ, one-Tracer pattern and Refill Box A from its own Workbench", async () => {
+    await openWorkbench(boxA);
     const rows = workbench.locator("tr[data-pattern-row]");
     await expect(rows).toHaveCount(1);
     const quantity = rows.nth(0).getByRole("spinbutton");
@@ -117,6 +113,14 @@ test("a player loads, swaps and replenishes Magazines between fights", async ({ 
     await refill();
     await expect.poll(() => loadedOf(boxB)).toEqual(["F", "F", "F", "F", "F", "F"]);
     expect(await loose(fmj)).toBe(20);
+    await closeWorkbench();
+  });
+
+  await table.beat("open the rifle's Workbench and install Box A", async () => {
+    await openWorkbench(rifle);
+    await workbench.locator("tr", { hasText: boxA }).getByRole("button", { name: "Install" }).click();
+    await expect.poll(installed).toBe(boxA);
+    await expect(workbench.locator("[data-workbench-magazine]")).toContainText(boxA);
     await closeWorkbench();
   });
 

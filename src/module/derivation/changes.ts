@@ -48,6 +48,10 @@ export type ApplyOptions = {
   // Whether this target accepts `set`. When it doesn't, a set is
   // diagnosed and ignored.
   allowSet?: boolean;
+  // Give each Contribution this adds an identity (Contribution.key, and
+  // itemId for one Change's own): a Change by its owner and id, the
+  // replacement, rounding and floor by kind.
+  keyed?: boolean;
 };
 
 const FORMULA_DIAGNOSTICS: Record<FormulaError["kind"], DiagnosticCode> = {
@@ -128,27 +132,29 @@ export function applyChanges(baseline: Statistic, changes: readonly CollectedCha
     if (result === null) continue;
     (change.mode === "set" ? sets : adds).push({ change, value: result });
   }
+  const identity = (key: string, itemId?: string) => (options.keyed ? (itemId === undefined ? { key } : { key, itemId }) : {});
   const distinct = new Set(sets.map((entry) => entry.value));
   if (distinct.size === 1) {
     const replacement = sets[0]!.value;
     const sources = [...new Set(sets.map((entry) => entry.change.sourceLabel))].join(", ");
-    contributions.push({ label: options.labels.set(sources), value: tidy(replacement - value) });
+    const owners = [...new Set(sets.map((entry) => entry.change.itemId))];
+    contributions.push({ label: options.labels.set(sources), value: tidy(replacement - value), ...identity("set", owners.length === 1 ? owners[0] : undefined) });
     value = replacement;
   } else if (distinct.size > 1) {
     for (const { change } of sets) options.diagnostics.push({ code: "conflictingSets", itemId: change.itemId, changeId: change.id, target: change.target });
   }
   for (const { change, value: amount } of adds) {
-    contributions.push({ label: change.sourceLabel, value: amount });
+    contributions.push({ label: change.sourceLabel, value: amount, ...identity(`change:${change.itemId}:${change.id}`, change.itemId) });
     value += amount;
   }
   value = tidy(value);
   if (options.integer && !Number.isInteger(value)) {
     const rounded = Math.floor(value);
-    contributions.push({ label: options.labels.rounding, value: tidy(rounded - value) });
+    contributions.push({ label: options.labels.rounding, value: tidy(rounded - value), ...identity("rounding") });
     value = rounded;
   }
   if (options.minimum !== undefined && value < options.minimum) {
-    contributions.push({ label: options.labels.minimum, value: tidy(options.minimum - value) });
+    contributions.push({ label: options.labels.minimum, value: tidy(options.minimum - value), ...identity("minimum") });
     value = options.minimum;
   }
   return { value, contributions, replaced: distinct.size === 1 };

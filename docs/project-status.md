@@ -221,7 +221,10 @@ Languages", "Senses", "Open identities and Defenses"):
   compare-and-set plans on the executor.
 - **Materials and Attack Properties** on Weapons, Ammunition and attacks
   (an attack's own overriding what it inherits); condition identities on
-  Effects; ammunition equivalence respects all of them.
+  Effects; ammunition equivalence respects all of them. Each set reads as
+  pills with one Edit control. Its dialog edits a draft and saves it
+  once; an attack's set can inherit again from the same dialog (Phase 17
+  review).
 - **Defenses** are authored on any Item in the Defense Builder and shown
   on Basics, withdrawn with their Item. Like attack identities, they are
   prepared contracts: nothing applies them until Combat. Matching includes
@@ -265,6 +268,56 @@ complete (see docs/architecture.md, "PC Settings"):
 - **Later.** Spellbook declaration and management will join Settings with
   the spellcasting subsystem (no placeholder until then). Character
   creation remains a separate future workflow.
+
+**Update (2026-12-14, `phase-17`): PC Combat.** The Combat tab is
+complete as a static, read-and-manage page (see docs/architecture.md,
+"PC Combat"); nothing on it rolls or spends Actions yet:
+- **Combat Statistics** (Size, Reach, Initiative, Perceptive Range) and
+  the Dashboard's Movement section with its mode selector, shared as one
+  partial.
+- **Weapons.** Equipped Weapons, each expandable into classification and
+  Faction, adjustable Breakpoints with their condition, Reload Time, every
+  Attack with its static projection (Test, damage, Pierce, Optimal Range
+  or Reach, Special Rule pills reading `Name (X)` with each contributing
+  step, the next round), a comparison of the loaded definitions' differing figures when
+  several are loaded, and the compatible Magazines (the installed one
+  followed by its firing order when it mixes rounds), as one left-aligned
+  detail region. Each Magazine row is that Magazine's: its installation
+  (Eject / Swap / Install), its own contents (Top-Up, Unload; Recharge,
+  Drain) and its Workbench, so a spare is managed whatever the Weapon
+  holds. A detachable Magazine's rounds change only while it's a spare,
+  on Combat, its sheet and the Workbench alike; Batteries and Tanks are
+  managed in place, internal storage always. Unequipped carried Weapons
+  are listed compactly with Equip, or why they can't be equipped. Every
+  control uses the inventory executor and its undo. An installation
+  control whose Weapon holds a different Magazine than it showed is
+  refused, and so is a spare's content control once that Magazine has
+  been installed.
+- **Natural and Other Attacks** from usable non-Weapon Items, naming their
+  source.
+- **Damage Resistance** by location with B, P and S columns, each
+  expandable into per-source Contributions aligned across the three types
+  and linking to their Items. **Armor Fitting** assigns each equipped
+  Armor region to a location (Automatic or explicit), explains unmatched,
+  ambiguous and overlapping regions. It saves every changed region of
+  an Armor together, and writes nothing if the anatomy, the Armor or a
+  changed region's assignment changed while it was open.
+- **Energy Shields** with each source's role, Integrity and Delay editing,
+  Use as primary, Refresh and Manage, through the coordinated shield
+  writes.
+- **One pill design** everywhere a label reads as a pill (Special Rules,
+  overrides summaries, Languages, Training, Tags, identities, Senses,
+  Defenses), after the Action editor's Special Rules pill.
+- **The Action editor keeps its scroll** and focus through every render
+  (its own edits, dialog saves, other clients' updates), starts a newly
+  chosen tab at its top, and clamps when its content gets shorter.
+- **Weapon and Faction Training** as pills with purchase and refund
+  through the coordinated XP operation; Language and Faction Training
+  Stamps acquire the same records by drag-and-drop.
+- Physical Items gained a Faction (civilian availability is a Tag).
+- Empty Natural, Other and Energy Shield sections are omitted; expansion
+  survives re-renders. Combat, Basics, XP, Finances and Settings share
+  one page layout in which no section shrinks; the page scrolls instead.
 
 The short version: the **PC sheet and the Item editors are far along as
 authoring and record-keeping tools**, but **the system computes almost
@@ -422,9 +475,9 @@ special rule or opposed test (see §4).
   that creates a blank Armor and opens it. Protection belongs to the Armor
   sheet, and defensive use to the future Combat tab.
 - Weapons, Ammunition and Magazines tables, with Ammunition quantity −/+.
-  Ammunition status, where a Magazine is installed, and the Ammunition
-  Workbench are left to the future Combat tab; for now the Workbench opens
-  from a Weapon's sheet or a Magazine sheet's Refill. Deleting a loaded
+  Ammunition status, Magazine installation and the Ammunition Workbench
+  belong to the Combat tab (Phase 17); the Workbench also opens from a
+  Weapon's sheet or a Magazine sheet's Refill. Deleting a loaded
   Magazine or internal Weapon offers Unload & Delete or Delete with
   Contents. Inventory rows drag to another Actor, and a Weapon dropped
   there is copied with its Magazine. Copying isn't transferring: gifting
@@ -444,8 +497,8 @@ special rule or opposed test (see §4).
 ### Infrastructure
 
 - Vite build, strict TypeScript, ESLint and Prettier.
-- 949 Vitest unit tests (as of Phase 16).
-- Two Playwright tiers: 165 browser-tier template tests, and 121
+- 1062 Vitest unit tests (as of Phase 17).
+- Two Playwright tiers: 184 browser-tier template tests, and 123
   live-Foundry tests (e2e and player simulations), including a
   second-client race and a Phase 01 world-migration fixture.
 - Three typecheck configs: `typecheck`, `typecheck:e2e` and
@@ -462,7 +515,8 @@ special rule or opposed test (see §4).
 | Dashboard | Rest button (no replenishment trigger); Characteristic and Initiative roll buttons. (The Race and Soldier Type selectors and their Add controls are wired.) |
 | Record → Basics | Placeholder page. |
 | Record → XP / Finances | Add opens a transaction dialog (type, description, whole positive amount) and the summaries derive from the ledger. There's no delete. |
-| Combat, Medical, Spells | Placeholder pages ("This page doesn't have any content yet"). `spellSources` is an empty tab group extension point. |
+| Combat | Attack Roll buttons (no roll engine). |
+| Medical, Spells | Placeholder pages ("This page doesn't have any content yet"). `spellSources` is an empty tab group extension point. |
 | Features | Templates, Abilities, Traits and Miscellaneous tables render owned Items. The Template Add button creates a blank Template and opens it; the Ability, Trait and Miscellaneous Add buttons are inert (no add flow, no Miscellaneous Item type). Row roll icons are inert. |
 | Inventory | The Miscellaneous table renders permanently empty (no such Item type). Row roll buttons are inert. There is no gift control; gifting is a possible future feature. |
 | Skills / Educations | Description popups and roll buttons are inert. |
@@ -513,8 +567,9 @@ should be derived, with no derivation anywhere in `src/`.
 - ~~**Damage Resistance.**~~ Derived per location and damage type (Phase
   10), with worn Armor fitted to the anatomy and a provisional
   highest-rating overlap preview. Still open:
-  - No page yet authors destroyed state (`bodyState`) or manual Armor
-    assignments (`armorAssignments`); the Medical page is unstarted.
+  - No page yet authors destroyed state (`bodyState`); the Medical page
+    is unstarted. Combat's Armor Fitting authors `armorAssignments`
+    (Phase 17).
   - Natural Armor has no authored source.
   - Layering, shields, called shots and degradation are out of scope.
 - ~~**Encumbrance.**~~ Entirely derived (Phase 09): Carry Weight from STR,
@@ -524,10 +579,11 @@ should be derived, with no derivation anywhere in `src/`.
 ### Items and actions
 
 - **Attack targets** (Phase 12): the static part of each Attack Test is
-  derived into `actor.derivation.attacks`. No page shows it yet, because
-  the Combat tab is unstarted. Damage, inbound modifiers and everything
-  situational stay execution inputs (see docs/architecture.md, "The
-  execution contract").
+  derived into `actor.derivation.attacks`, and since Phase 17 projected
+  with damage, Pierce, range, firing modes, Special Rules, the next round
+  and Magazine and ammunition overrides, shown on the Combat tab. Inbound
+  modifiers and everything situational stay execution inputs (see
+  docs/architecture.md, "The execution contract").
 - **NPC and Vehicle preparation.** Both are still shells with no data
   model; see docs/architecture.md, "NPC and Vehicle".
 - **Uses maximum.** `uses.formula` (pool and per-Action) is never
@@ -551,10 +607,9 @@ should be derived, with no derivation anywhere in `src/`.
 - **The d100 roll-under test.** Degrees of success, crit thresholds (the
   settings exist), difficulty modifiers and a chat card.
 - **Attack, damage, special rules and opposed tests.** Fully authorable,
-  never executed. This includes firing and round consumption, Reload Time,
-  firing modes and Charge, Attack/Damage Overrides, outcomes, Weapon range
-  inheritance, Breakpoint damage, Rail attachments and Vehicle Weapon
-  Points.
+  never executed. This includes firing and round consumption, spending
+  Reload Time, firing modes and Charge, outcomes, Breakpoint damage, Rail
+  attachments and Vehicle Weapon Points.
 - **Statuses.** They toggle, but carry no Changes and have no mechanical
   effect.
 

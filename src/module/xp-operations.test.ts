@@ -28,6 +28,8 @@ function state(overrides: { advances?: number; advancement?: number; available?:
       wounds: { upgrades: overrides.wounds ?? 0 },
       luck: { purchased: overrides.luck ?? 0 },
       languages: { eng: { name: "English", xpCost: 0 }, san: { name: "Sangheili", xpCost: 150 } },
+      weaponTrainings: { basic: { xpCost: 0 } },
+      factionTrainings: { unsc: { name: "UNSC", xpCost: 100 } },
     },
     prepared: {
       characteristics: prepared,
@@ -163,6 +165,60 @@ describe("executor checks", () => {
     expect(xpPlanLanded(p, after)).toBe(false);
     after.xp.ledger.push({ id: "entry1" });
     expect(xpPlanLanded(p, after)).toBe(true);
+  });
+});
+
+describe("Weapon and Faction Training", () => {
+  const weapon = (id: string, direction: "purchase" | "refund" = "purchase") => ({ kind: "weaponTraining", direction, id }) as XpOperation;
+  const faction = (name: string, xpCost = 0): XpOperation => ({ kind: "factionTraining", direction: "purchase", key: "f1", training: { name, xpCost } });
+
+  it("offers an unpurchased Weapon Training at its standard cost and refunds what was paid", () => {
+    expect(xpOffer(state(), weapon("infantry"))).toEqual({ ok: true, value: { tier: null, defaultCost: 200 } });
+    expect(xpOffer(state(), weapon("basic"))).toMatchObject({ ok: false, error: { reason: "alreadyInstalled" } });
+    expect(xpOffer(state(), weapon("pistols"))).toMatchObject({ ok: false, error: { reason: "notFound" } });
+    expect(xpOffer(state(), weapon("basic", "refund"))).toEqual({ ok: true, value: { tier: null, defaultCost: 0 } });
+    expect(xpOffer(state(), weapon("heavy", "refund"))).toMatchObject({ ok: false, error: { reason: "notFound" } });
+  });
+
+  it("records a Weapon Training under its id at the edited amount, a second acquisition being stale", () => {
+    const p = plan(state(), weapon("advanced"), 0);
+    expect(p.set).toEqual({ "weaponTrainings.advanced": { xpCost: 0 } });
+    expect(p.expect).toEqual([{ on: "source", path: "weaponTrainings.advanced", value: undefined }]);
+    expect(isXpOperationPlan(p)).toBe(true);
+    // Another client acquired it first.
+    expect(xpPlanFailures(p, { weaponTrainings: { advanced: { xpCost: 300 } } }, {})).toHaveLength(1);
+    const refund = plan(state(), weapon("basic", "refund"), 0);
+    expect(refund.remove).toEqual(["weaponTrainings.basic"]);
+    expect(isXpOperationPlan(refund)).toBe(true);
+  });
+
+  it("acquires a free-form Faction Training, refusing a normalized duplicate, now or by the executor's turn", () => {
+    expect(xpOffer(state(), faction("Insurrection", 50))).toEqual({ ok: true, value: { tier: null, defaultCost: 50 } });
+    expect(xpOffer(state(), faction(" unsc "))).toMatchObject({ ok: false, error: { reason: "alreadyInstalled" } });
+    expect(xpOffer(state(), faction("   "))).toMatchObject({ ok: false, error: { reason: "invalidAmount" } });
+    const p = plan(state(), faction("  Office of  Naval Intelligence ", 0), 75);
+    expect(p.set).toEqual({ "factionTrainings.f1": { name: "Office of Naval Intelligence", xpCost: 75 } });
+    expect(p.uniqueFaction).toBe("Office of Naval Intelligence");
+    expect(isXpOperationPlan(p)).toBe(true);
+    expect(xpPlanFailures(p, { factionTrainings: {} }, {})).toEqual([]);
+    expect(xpPlanFailures(p, { factionTrainings: { other: { name: "office-of-naval-intelligence", xpCost: 0 } } }, {})).toHaveLength(1);
+    const refund = plan(state(), { kind: "factionTraining", direction: "refund", key: "unsc" }, 100);
+    expect(refund.remove).toEqual(["factionTrainings.unsc"]);
+    expect(refund.expect).toEqual([{ on: "source", path: "factionTrainings.unsc", value: { name: "UNSC", xpCost: 100 } }]);
+  });
+
+  it("confirms a landed Training record", () => {
+    const p = plan(state(), weapon("melee"), 150);
+    expect(xpPlanLanded(p, { xp: { ledger: [{ id: "entry1" }] }, weaponTrainings: { melee: { xpCost: 150 } } })).toBe(true);
+    expect(xpPlanLanded(p, { xp: { ledger: [{ id: "entry1" }] }, weaponTrainings: {} })).toBe(false);
+  });
+
+  it("refuses Training records outside the registry or malformed", () => {
+    const base = plan(state(), str("purchase"));
+    expect(isXpOperationPlan({ ...base, set: { "weaponTrainings.pistols": { xpCost: 1 } } })).toBe(false);
+    expect(isXpOperationPlan({ ...base, set: { "weaponTrainings.basic": { xpCost: 1, extra: true } } })).toBe(false);
+    expect(isXpOperationPlan({ ...base, set: { "factionTrainings.x": { name: " ", xpCost: 0 } } })).toBe(false);
+    expect(isXpOperationPlan({ ...base, uniqueFaction: 3 as never })).toBe(false);
   });
 });
 

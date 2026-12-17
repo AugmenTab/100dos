@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { DiscreteStorage, TankStorage } from "../items/storage.js";
 import type { InventoryPlan, PlanResult } from "./plan.js";
 import {
+  expectInstalled,
   installBlocker,
+  planForInstalled,
   planDrain,
   planEject,
   planFill,
@@ -15,6 +17,7 @@ import {
   planUnloadAndDelete,
 } from "./planners.js";
 import { ammo, detachable, loaded, magazine, snap, view, weapon } from "./test-fixtures.js";
+import { executePlan } from "./execute.js";
 
 function ok(result: PlanResult): InventoryPlan {
   if (!result.ok) throw new Error(`expected a plan, got ${result.error.reason}`);
@@ -266,6 +269,24 @@ describe("installation", () => {
     expect(planEject(v, "w")).toMatchObject({ ok: false, error: { reason: "internalMagazine" } });
   });
 
+  it("refuses a control planned against a Weapon that now holds a different Magazine than it showed", () => {
+    // Shown with m1 installed; another client installed m2 since.
+    const now = view({ magazines: [m1, m2], weapons: [weapon("w", detachable("m2"))] });
+    expect(expectInstalled(now, "w", "m1")).toMatchObject({ ok: false, error: { reason: "stale" } });
+    // Shown empty: a Load is refused once something is installed, never turned into a Swap.
+    expect(expectInstalled(now, "w", null)).toMatchObject({ ok: false, error: { reason: "stale" } });
+    expect(expectInstalled(view({ magazines: [m1], weapons: [weapon("w", detachable(null))] }), "w", "m1")).toMatchObject({ ok: false, error: { reason: "stale" } });
+    expect(expectInstalled(now, "w", "m2")).toMatchObject({ ok: true });
+    expect(expectInstalled(now, "gone", "m2")).toMatchObject({ ok: false, error: { reason: "notFound" } });
+  });
+
+  it("makes an installation control's plan carry the Weapon's link once", () => {
+    const v = view({ magazines: [m1, m2], weapons: [weapon("w", detachable("m1"))] });
+    const swap = ok(planForInstalled(v, "w", "m1", () => planSwap(v, "w", "m2")));
+    expect(swap.expectations).toEqual(ok(planSwap(v, "w", "m2")).expectations);
+    expect(planForInstalled(v, "w", null, () => planSwap(v, "w", "m2"))).toMatchObject({ ok: false, error: { reason: "stale" } });
+  });
+
   it("ejects leaving the Magazine's contents untouched", () => {
     const v = view({ magazines: [m1], weapons: [weapon("w", detachable("m1"))] });
     const plan = ok(planEject(v, "w"));
@@ -298,5 +319,107 @@ describe("installation", () => {
       { _id: "m1", set: { "system.containerId": "pack" } },
       { _id: "m2", set: { "system.containerId": null } },
     ]);
+  });
+});
+
+describe("contents and placement", () => {
+  const x = magazine("x", loaded([[fmj, 3]], [[fmj, 1]]));
+  const y = magazine("y", loaded([[fmj, 2]], [[fmj, 1]]));
+  const z = magazine("z", loaded([[fmj, 4]], [[fmj, 1]]));
+  const tube = { type: "internal" as const, magazineId: "i", magazine: { name: "", caliber: "9mm", capacity: 10, storageType: "tube" as const } };
+  const planners = {
+    topUp: (v: ReturnType<typeof view>, id: string) => planTopUp(v, id),
+    unload: (v: ReturnType<typeof view>, id: string) => planUnload(v, id),
+    refill: (v: ReturnType<typeof view>, id: string) => planRefill(v, id, [{ snapshot: snap(fmj), quantity: 1 }]),
+  };
+
+  // Executes against plain documents built from a view, after `meanwhile`
+  // changes them; returns the result and the documents.
+  async function commit(plan: InventoryPlan, v: ReturnType<typeof view>, meanwhile: (docs: Record<string, Record<string, unknown>>) => void = () => {}) {
+    const docs: Record<string, Record<string, unknown>> = {};
+    for (const item of [...v.ammunition, ...v.magazines, ...v.weapons]) docs[item.id] = structuredClone(item.source);
+    meanwhile(docs);
+    const before = structuredClone(docs);
+    const result = await executePlan(plan, { actorId: "a", label: "Top-Up" }, {
+      lookup: (id) => (docs[id] ? structuredClone(docs[id]) : undefined),
+      all: () => Object.values(docs).map((doc) => structuredClone(doc)),
+      apply: async (next) => {
+        for (const update of next.updates) for (const [path, value] of Object.entries(update.set)) {
+          const [root, key] = path.split(".") as [string, string];
+          (docs[update._id]![root] as Record<string, unknown>)[key] = value;
+        }
+      },
+      newId: () => "rec",
+      now: () => 0,
+    });
+    return { result, docs, before };
+  }
+
+  it("refuses a detachable Magazine's rounds while installed, here or in another Weapon, from every content planner", () => {
+    const v = view({ ammunition: [fmj], magazines: [x, y, z], weapons: [weapon("w", detachable("x")), weapon("other", detachable("z"))] });
+    for (const plan of Object.values(planners)) {
+      expect(plan(v, "x")).toMatchObject({ ok: false, error: { reason: "contentsInstalled", detail: "w" } });
+      expect(plan(v, "z")).toMatchObject({ ok: false, error: { reason: "contentsInstalled", detail: "other" } });
+      expect(plan(v, "y").ok).toBe(true);
+    }
+  });
+
+  it("manages a spare with nothing installed, changing it alone and expecting it still a spare", () => {
+    const v = view({ ammunition: [fmj], magazines: [x, y], weapons: [weapon("w", detachable(null))] });
+    const plan = ok(planUnload(v, "y"));
+    expect(plan.updates.map((u) => u._id).sort()).toEqual(["fmj", "y"]);
+    expect(plan.expectations).toContainEqual({ _id: "y", unheld: true });
+    // No Weapon's link is expected: what a Weapon holds isn't the target.
+    expect(plan.expectations.some((e) => e._id === "w")).toBe(false);
+  });
+
+  it("commits a spare's operation whatever the displayed Weapon's link became, never retargeting it", async () => {
+    const v = view({ ammunition: [fmj], magazines: [x, y, z], weapons: [weapon("w", detachable("x"))] });
+    const plan = ok(planUnload(v, "y"));
+    // Meanwhile w swapped x for z: unrelated to y.
+    const { result, docs } = await commit(plan, v, (d) => void ((d["w"]!["system"] as Record<string, unknown>)["ammunition"] = detachable("z")));
+    expect(result.ok).toBe(true);
+    expect((docs["y"]!["system"] as { storage: DiscreteStorage }).storage.sequence).toEqual([]);
+    expect((docs["x"]!["system"] as { storage: DiscreteStorage }).storage).toEqual(x.system.storage);
+    expect((docs["z"]!["system"] as { storage: DiscreteStorage }).storage).toEqual(z.system.storage);
+    expect((docs["fmj"]!["system"] as { quantity: number }).quantity).toBe(22);
+  });
+
+  it("fails safely when the spare is installed before the operation commits, in any Weapon", async () => {
+    const v = view({ ammunition: [fmj], magazines: [x, y], weapons: [weapon("w", detachable("x")), weapon("other", detachable(null))] });
+    const plan = ok(planTopUp(v, "y"));
+    const { result, docs, before } = await commit(plan, v, (d) => void ((d["other"]!["system"] as Record<string, unknown>)["ammunition"] = detachable("y")));
+    expect(result).toMatchObject({ ok: false, error: { reason: "stale" } });
+    // Refused before anything was written.
+    expect(docs).toEqual(before);
+  });
+
+  it("leaves internal storage manageable, and Batteries and Tanks managed in place", () => {
+    const fuel = ammo("fuel", "Napalm", 10, { caliber: "fuel" });
+    const v = view({
+      ammunition: [fmj, fuel],
+      magazines: [magazine("i", loaded([[fmj, 2]], [[fmj, 1]])), magazine("b", { type: "battery", value: 1 }), magazine("t", { type: "tank", ammunition: null, value: 0 }, { caliber: "fuel" })],
+      weapons: [weapon("tube", tube), weapon("rifle", detachable("b")), weapon("thrower", detachable("t", ["stanag"], "fuel"))],
+    });
+    expect(ok(planTopUp(v, "i")).expectations.some((e) => e.unheld)).toBe(false);
+    expect(planUnload(v, "i").ok).toBe(true);
+    expect(planRecharge(v, "b").ok).toBe(true);
+    expect(planFill(v, "t", "fuel").ok).toBe(true);
+  });
+
+  it("keeps Unload & Delete as cleanup of an installed Magazine", () => {
+    const v = view({ ammunition: [fmj], magazines: [x], weapons: [weapon("w", detachable("x"))] });
+    expect(ok(planUnloadAndDelete(v, "x")).deletes.map((d) => d._id)).toEqual(["x"]);
+  });
+
+  it("can't verify a placement without the documents, so refuses", async () => {
+    const v = view({ ammunition: [fmj], magazines: [y] });
+    const result = await executePlan(ok(planUnload(v, "y")), { actorId: "a", label: "Unload" }, {
+      lookup: (id) => structuredClone([...v.ammunition, ...v.magazines].find((item) => item.id === id)?.source),
+      apply: async () => {},
+      newId: () => "rec",
+      now: () => 0,
+    });
+    expect(result).toMatchObject({ ok: false, error: { reason: "stale" } });
   });
 });

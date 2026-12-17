@@ -3,6 +3,7 @@ import { type Page } from "@playwright/test";
 import { SYSTEM_ID } from "./support/constants.js";
 import { expect, test } from "./support/diagnostics.js";
 import { e2ePlayerUserLabel } from "./support/e2e-users.js";
+import { raw } from "./support/raw-socket.js";
 import { openPlayerClient } from "./support/second-client.js";
 
 // Pre-Phase-02 documents in a live world. The fixture is written to the
@@ -17,17 +18,6 @@ import { openPlayerClient } from "./support/second-client.js";
 type Fixture = { name: string; type: string; items: { _id: string; name: string; type: string; system: Record<string, unknown> }[] };
 const fixture = JSON.parse(readFileSync("test/e2e/fixtures/phase-01-actor.json", "utf8")) as Fixture & { _comment?: string };
 delete fixture._comment;
-
-type SocketInterface = { dispatch(event: string, request: object): Promise<{ result?: Record<string, unknown>[] }> };
-
-// The raw document socket: what the server stores and returns, with no
-// client-side construction (and so no migration) in between.
-async function raw(page: Page, request: object): Promise<Record<string, unknown>[]> {
-  return page.evaluate(async (request) => {
-    const socket = (foundry as unknown as { helpers: { SocketInterface: SocketInterface } }).helpers.SocketInterface;
-    return (await socket.dispatch("modifyDocument", request)).result ?? [];
-  }, request);
-}
 
 async function deleteLaneFixtures(page: Page, lane: number): Promise<void> {
   const stale = await raw(page, { type: "Actor", action: "get", operation: { query: { name: fixture.name } } });
@@ -110,6 +100,13 @@ test("a Phase 01 Actor loads with weights, dice, ranges, activation and authored
       name: "Aimed Shot", activation: { type: "half" }, target: "One creature",
       attack: { held: "twoHanded", characteristic: "wfr", bonus: "10", critical: { success: 5, failure: 98 } },
     });
+    // The retired attack-level name, stored in every Phase 01 attack, is
+    // dropped on load: the Action's own name is the attack's only name.
+    expect(stored.flatMap((item) => Object.values((item.system["actions"] as { items: Record<string, { attack?: object }> } | undefined)?.items ?? {}))
+      .filter((a) => a.attack).every((a) => "name" in a.attack!)).toBe(true);
+    for (const [itemId, actionId] of [["legacyAbility001", "legacyShot000001"], ["legacyAbility001", "legacyMelee00001"]]) {
+      expect(action(itemId!, actionId!)["attack"]).not.toHaveProperty("name");
+    }
     expect(loaded["legacyEffect0001"]).toMatchObject({ duration: { formula: "1d5", value: 3, unit: "round", expiration: "endOfTurn" }, stackingRule: "extend", deleteOnExpire: true });
     // Armor is one object per Item now: a suit loses its quantity and
     // placeholder slot and takes the new defaults.

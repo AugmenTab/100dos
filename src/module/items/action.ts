@@ -180,8 +180,10 @@ export function firingModesErrors(value: unknown, path: string): string[] {
   return errors;
 }
 
+// An Action defines one attack, named by the Action's own name: a firing
+// mode, a cost or a target count changes how it resolves, never what it is
+// called. There is no second, attack-level name.
 export type ActionAttack = {
-  name: string;
   held: AttackHeld;
   characteristic: CharacteristicId;
   bonus: string;
@@ -722,10 +724,14 @@ export function actionItemsErrors(items: unknown, path: string, options: { onWea
 // Converts one stored Action from its pre-Phase 02 shape, in place:
 //   - a numeric damage dice count becomes the equivalent formula string;
 //   - the old `{ type, value }` range becomes its discriminated variant
-//     (melee's hidden value becomes zero additional Reach).
+//     (melee's hidden value becomes zero additional Reach);
+//   - the retired attack-level name is dropped: the Action's own name is
+//     the attack's only name, so a populated legacy one never shows.
 export function migrateActionSource(action: unknown): unknown {
   if (action === null || typeof action !== "object") return action;
   const data = action as Record<string, unknown>;
+  const attack = data["attack"];
+  if (attack !== null && typeof attack === "object" && "name" in attack) delete (attack as Record<string, unknown>)["name"];
   const dice = (data["damage"] as { dice?: Record<string, unknown> } | undefined)?.dice;
   if (dice && typeof dice["count"] === "number") dice["count"] = String(dice["count"]);
   const range = data["range"] as Record<string, unknown> | undefined;

@@ -20,7 +20,8 @@ interface E2EItemDocument {
   readonly sheet: { id: string; rendered: boolean; render(force?: boolean): Promise<unknown>; close(): Promise<unknown> };
   getFlag(scope: string, key: string): unknown;
   toObject(): Record<string, unknown>;
-  update(data: Record<string, unknown>): Promise<unknown>;
+  // `render: false` writes without re-rendering open sheets.
+  update(data: Record<string, unknown>, options?: { render?: boolean }): Promise<unknown>;
   delete(): Promise<unknown>;
   // The directory's Delete: a confirmation, then delete().
   deleteDialog(): Promise<unknown>;
@@ -44,6 +45,7 @@ interface E2EActorDocument {
     rendered: boolean;
     render(force?: boolean): Promise<unknown>;
     _onDrop(event: object): unknown;
+    setPosition(position: { left?: number; top?: number; width?: number; height?: number }): unknown;
   };
   readonly statuses: Set<string>;
   readonly prototypeToken: { flags: Record<string, Record<string, unknown> | undefined> };
@@ -124,6 +126,8 @@ interface E2EInventoryApi {
   snapshot(view: unknown): unknown;
   planners: {
     planRefill(view: E2EInventoryView, magazineId: string, pattern: { snapshot: unknown; quantity: number }[]): E2EPlanResult;
+    planTopUp(view: E2EInventoryView, magazineId: string): E2EPlanResult;
+    planUnload(view: E2EInventoryView, magazineId: string): E2EPlanResult;
   };
   testing: {
     setExecutorMode(mode: "auto" | "local"): void;
@@ -248,12 +252,15 @@ declare const ui: {
 interface E2EApplication {
   readonly element: HTMLElement | null;
   setPosition(position: { width?: number; height?: number; left?: number; top?: number }): void;
+  render(force?: boolean): Promise<unknown>;
   close(): Promise<unknown>;
 }
 
 declare const foundry: {
   utils: { randomID(): string };
   documents: { modifyBatch(operations: object[]): Promise<unknown[][]> };
+  // Removes a key from an object field in an update.
+  data: { operators: { ForcedDeletion: new () => object } };
   applications: {
     instances: {
       get(id: string): E2EApplication | undefined;

@@ -26,7 +26,7 @@ test("the GM prepares a Trait, an attack Ability and an Effect for the session",
       activation: "full",
       uses: { per: "encounter", value: "1" },
       type: "meleeAttack",
-      attack: { name: "Strike", characteristic: "str", bonus: "10" },
+      attack: { characteristic: "str", bonus: "10" },
       damage: { dice: "2", die: "d10", base: "5", pierce: "2" },
     });
     await sheet.addChange({ mode: "add", formula: "10", target: "allCharacteristicTests" });
@@ -65,7 +65,7 @@ test("the GM prepares a Trait, an attack Ability and an Effect for the session",
       type: "meleeAttack",
       activation: { type: "full" },
       uses: { per: "encounter", value: 1 },
-      attack: { name: "Strike", characteristic: "str", bonus: "10" },
+      attack: { characteristic: "str", bonus: "10" },
       // The dice count is a formula, stored as a string.
       damage: { dice: { count: "2", die: "d10" }, base: "5", pierce: "2" },
     });

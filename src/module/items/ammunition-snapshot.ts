@@ -5,6 +5,7 @@ import { normalizeCaliber } from "./caliber.js";
 import { identityKey, identitySet } from "../identity.js";
 import type { Sense } from "../sense.js";
 import type { Defense } from "../defense.js";
+import { factionKey, factionOf } from "./availability.js";
 
 export type AmmunitionSnapshotId = string;
 
@@ -29,13 +30,16 @@ export type AmmunitionSnapshot = Omit<AmmunitionDefinition, "materials" | "attac
   attackProperties?: string[];
   senses?: Sense[];
   defenses?: Defense[];
+  // Absent in a snapshot stored before Phase 17: no Faction
+  // (availability.ts).
+  faction?: string;
 };
 
 type AmmunitionSource = {
   name: string;
   img?: string | null;
   system: Pick<AmmunitionData, "identifier" | "description" | "tags" | "changes" | "grants" | "caliber" | "abbreviation" | "attackOverrides"> &
-    Partial<Pick<AmmunitionData, "materials" | "attackProperties" | "senses" | "defenses">> & {
+    Partial<Pick<AmmunitionData, "materials" | "attackProperties" | "senses" | "defenses" | "faction">> & {
       weight: { felt: { base: number }; actual: { base: number } };
       price: { base: number };
     };
@@ -63,6 +67,7 @@ export function snapshotAmmunition(item: AmmunitionSource): AmmunitionSnapshot {
     attackProperties: [...(system.attackProperties ?? [])],
     senses: clone(system.senses ?? []),
     defenses: clone(system.defenses ?? []),
+    faction: factionOf(system),
     weight: { felt: { base: system.weight.felt.base }, actual: { base: system.weight.actual.base } },
     price: { base: system.price.base },
   };
@@ -103,7 +108,9 @@ export function ammunitionAbbreviation(ammunition: { abbreviation?: string } | u
 // A top-level property this projection doesn't know (a future authored
 // field, such as applied modifications) is kept whole rather than
 // ignored, so adding one can't silently make different ammunition
-// equivalent.
+// equivalent. A retired field is the exception (RETIRED): it describes
+// nothing any more, so a value stored while it existed is dropped rather
+// than passed through, and can't keep otherwise identical rounds apart.
 
 function sortedKeys(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sortedKeys);
@@ -175,11 +182,16 @@ const PROJECTED = new Set([
   "name", "img", "identifier", "description", "tags", "caliber", "abbreviation",
   "attackOverrides", "weight", "price", "changes", "grants",
   "materials", "attackProperties", "senses", "defenses",
+  "faction",
 ]);
+
+// Fields an unmerged pre-alpha build stored in snapshots and that no
+// longer exist: `civilian` (availability is authored as Tags).
+const RETIRED = new Set(["civilian"]);
 
 export function canonicalDefinition(snapshot: AmmunitionSnapshot): Record<string, unknown> {
   const overrides = (snapshot.attackOverrides ?? {}) as Record<string, unknown>;
-  const unknown = Object.fromEntries(Object.entries(snapshot).filter(([key]) => !PROJECTED.has(key)));
+  const unknown = Object.fromEntries(Object.entries(snapshot).filter(([key]) => !PROJECTED.has(key) && !RETIRED.has(key)));
   return sortedKeys({
     ...unknown,
     name: snapshot.name,
@@ -200,6 +212,9 @@ export function canonicalDefinition(snapshot: AmmunitionSnapshot): Record<string
     attackProperties: identitySet(snapshot.attackProperties ?? []),
     senses: projectSenses(snapshot.senses ?? []),
     defenses: projectDefenses(snapshot.defenses ?? []),
+    // An open identity (spelling variants are one Faction); a snapshot
+    // from before it existed reads as none.
+    faction: factionKey(snapshot.faction),
   }) as Record<string, unknown>;
 }
 
@@ -232,6 +247,26 @@ export function snapshotFingerprint(snapshot: AmmunitionSnapshot): string {
 
 export function snapshotsEquivalent(a: AmmunitionSnapshot, b: AmmunitionSnapshot): boolean {
   return snapshotFingerprint(a) === snapshotFingerprint(b) && canonicalSnapshot(a) === canonicalSnapshot(b);
+}
+
+// Stable keys for distinct definitions: one key per canonical definition,
+// the fingerprint suffixed past a collision, so two non-equivalent
+// definitions never share one however their hashes fall. Keys depend on
+// the order definitions are first seen.
+export function definitionKeyer(): (snapshot: AmmunitionSnapshot) => string {
+  const byCanonical = new Map<string, string>();
+  const used = new Set<string>();
+  return (snapshot) => {
+    const canonical = canonicalSnapshot(snapshot);
+    const known = byCanonical.get(canonical);
+    if (known !== undefined) return known;
+    const base = fingerprintOf(canonical);
+    let key = base;
+    for (let n = 2; used.has(key); n++) key = `${base}-${n}`;
+    used.add(key);
+    byCanonical.set(canonical, key);
+    return key;
+  };
 }
 
 // The id an existing equivalent snapshot is stored under, if any.
@@ -294,6 +329,7 @@ export function reconstructAmmunition(snapshot: AmmunitionSnapshot, quantity: nu
       attackProperties: [...(snapshot.attackProperties ?? [])],
       senses: clone(snapshot.senses ?? []),
       defenses: clone(snapshot.defenses ?? []),
+      faction: factionOf(snapshot),
       weight: { felt: { base: snapshot.weight.felt.base }, actual: { base: snapshot.weight.actual.base } },
       price: { base: snapshot.price.base },
       quantity,

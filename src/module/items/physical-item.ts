@@ -21,6 +21,9 @@ import { type Price, derivePrice, migratePriceSource, priceField } from "./price
 // of its contents (see containment.ts). `carryingUnits` is the authored
 // space one equivalent object occupies, independent of its Weight; a
 // stack occupies it once per object (see carrying-units.ts).
+//
+// `faction` is part of the authored definition (see availability.ts): an
+// open Faction identity, "" for none.
 export type PhysicalItemData = {
   carried: boolean;
   equipped: boolean;
@@ -28,6 +31,7 @@ export type PhysicalItemData = {
   price: Price;
   containerId: string | null;
   carryingUnits: number;
+  faction: string;
 };
 
 export function physicalItemFields(options: { assembled?: boolean } = {}) {
@@ -39,6 +43,7 @@ export function physicalItemFields(options: { assembled?: boolean } = {}) {
     price: priceField(options),
     containerId: new StringField({ required: true, blank: false, nullable: true, initial: null }),
     carryingUnits: new NumberField({ required: true, nullable: false, initial: 0, min: 0 }),
+    faction: new StringField({ required: true, blank: true, initial: "" }),
   };
 }
 

@@ -243,6 +243,8 @@ export function snapshotErrors(value: unknown, path: string): string[] {
   for (const key of ["materials", "attackProperties"]) {
     if (snapshot[key] !== undefined) errors.push(...identityErrors(snapshot[key], `${path}.${key}`));
   }
+  // Absent in a snapshot stored before Faction existed.
+  if (snapshot["faction"] !== undefined && typeof snapshot["faction"] !== "string") errors.push(`${path}.faction must be a string`);
   return errors;
 }
 

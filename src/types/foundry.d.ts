@@ -450,7 +450,14 @@ declare namespace foundry {
         render(force?: boolean, options?: Record<string, unknown>): Promise<this>;
         close(options?: Record<string, unknown>): Promise<this>;
         _prepareContext(options: Record<string, unknown>): Promise<Record<string, unknown>>;
+        // Checked before every render: false skips it (a thrown error is
+        // shown as a warning and also skips it).
+        _canRender(options: Record<string, unknown>): false | void;
         _onRender(context: Record<string, unknown>, options: Record<string, unknown>): void;
+        // HandlebarsApplicationMixin: reads a part's focus and scrollable
+        // positions from the prior element just before the new one
+        // (rendered, not yet in the document) replaces it.
+        _preSyncPartState(partId: string, newElement: HTMLElement, priorElement: HTMLElement, state: Record<string, unknown>): void;
         _prepareTabs(group: string): Record<string, ApplicationTab>;
         _getTabsConfig(group: string): ApplicationTabsConfiguration | null;
         changeTab(

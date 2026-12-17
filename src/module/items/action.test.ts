@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACTION_TYPES, ACTIVATION_TYPES, ATTACK_ACTION_TYPES, ATTACK_CHARACTERISTIC_DEFAULTS, COST_HIDDEN_TYPES, CRITICAL_FAILURE_MAX, CRITICAL_FAILURE_MIN, CRITICAL_SUCCESS_MAX, CRITICAL_SUCCESS_MIN, DAMAGE_DICE, DAMAGE_TYPE_TAGS, DURATION_TYPES, DURATION_VALUE_TYPES, HELD_TYPES, normalizeDamageTypes, normalizeSpecialRules, RANGE_TYPES, RANGE_VALUE_TYPES, shouldRecharge, SPECIAL_RULES, type ActionsPoolUses, type ActionDamage, type ActionUses, type DamageRollContext, type SpecialRuleId } from "./action.js";
+import { ACTION_TYPES, ACTIVATION_TYPES, ATTACK_ACTION_TYPES, ATTACK_CHARACTERISTIC_DEFAULTS, COST_HIDDEN_TYPES, CRITICAL_FAILURE_MAX, CRITICAL_FAILURE_MIN, CRITICAL_SUCCESS_MAX, CRITICAL_SUCCESS_MIN, DAMAGE_DICE, DAMAGE_TYPE_TAGS, DURATION_TYPES, DURATION_VALUE_TYPES, HELD_TYPES, migrateActionsSource, normalizeDamageTypes, normalizeSpecialRules, RANGE_TYPES, RANGE_VALUE_TYPES, shouldRecharge, SPECIAL_RULES, type ActionsPoolUses, type ActionDamage, type ActionUses, type DamageRollContext, type SpecialRuleId } from "./action.js";
 
 describe("ACTION_TYPES", () => {
   it("contains exactly the expected action types in order", () => {
@@ -480,5 +480,41 @@ describe("normalizeSpecialRules", () => {
     const formula = "8 + floor(@characteristics.str.mod / 2)";
     const result = normalizeSpecialRules([{ id: "stun", mode: "override", formula }]);
     expect(result.stun).toEqual({ mode: "override", formula });
+  });
+});
+
+describe("migrateActionsSource", () => {
+  // An old MA5C: its Action "Fire Weapon" still holds the retired
+  // attack-level name "Attack", populated or blank.
+  const legacy = () => ({
+    pinned: true,
+    items: {
+      fire: {
+        id: "fire", name: "Fire Weapon", identifier: "fireWeapon", type: "rangedAttack", description: "<p>Full auto.</p>",
+        attack: { name: "Attack", held: "twoHanded", characteristic: "wfr", bonus: "10", critical: { success: 5, failure: 98 }, materials: ["Steel"], properties: null },
+      },
+      blank: { id: "blank", name: "Butt Stroke", type: "meleeAttack", attack: { name: "", held: "default", characteristic: "wfm", bonus: "", critical: { success: 1, failure: 100 } } },
+      other: { id: "other", name: "Reload", type: "other" },
+    },
+  });
+
+  it("drops the retired attack-level name, keeping the Action's name and everything else authored", () => {
+    const migrated = migrateActionsSource(legacy()) as ReturnType<typeof legacy>;
+    expect("name" in migrated.items.fire.attack).toBe(false);
+    expect("name" in migrated.items.blank.attack).toBe(false);
+    const expected = legacy();
+    const withoutName = ({ name, ...rest }: { name: string } & Record<string, unknown>) => (void name, rest);
+    const fireAttack = withoutName(expected.items.fire.attack);
+    const blankAttack = withoutName(expected.items.blank.attack);
+    expect(migrated).toEqual({
+      ...expected,
+      items: { ...expected.items, fire: { ...expected.items.fire, attack: fireAttack }, blank: { ...expected.items.blank, attack: blankAttack } },
+    });
+  });
+
+  it("is idempotent, and leaves an Action without an attack alone", () => {
+    const once = migrateActionsSource(legacy());
+    expect(migrateActionsSource(structuredClone(once))).toEqual(once);
+    expect((once as ReturnType<typeof legacy>).items.other).toEqual({ id: "other", name: "Reload", type: "other" });
   });
 });

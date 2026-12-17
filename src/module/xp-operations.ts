@@ -6,6 +6,8 @@ import { type InventoryErrorReason, type PlanResult, getPath, planErr, planOk, s
 import { EDUCATION_TRAININGS } from "./education.js";
 import { SKILL_TRAININGS } from "./skill.js";
 import { EXPERIENCE_TRANSACTION_TYPES, type ExperienceTransactionType } from "./xp.js";
+import { WEAPON_TRAINING_IDS, type WeaponTrainingId, type WeaponTrainings, weaponTraining } from "./weapon-training.js";
+import { type FactionTraining, type FactionTrainings, duplicateFactionTraining, factionTrainingProblems, factionTrainingRecord } from "./faction-training.js";
 
 // ── Coordinated XP operations ───────────────────────────────────────────
 //
@@ -43,7 +45,17 @@ export type XpOperation =
   | { kind: "wounds"; direction: XpDirection }
   | { kind: "luck"; direction: XpDirection }
   | { kind: "language"; direction: "purchase"; key: string; language: Language }
-  | { kind: "language"; direction: "refund"; key: string };
+  | { kind: "language"; direction: "refund"; key: string }
+  | { kind: "weaponTraining"; direction: XpDirection; id: WeaponTrainingId }
+  | { kind: "factionTraining"; direction: "purchase"; key: string; training: FactionTraining }
+  | { kind: "factionTraining"; direction: "refund"; key: string };
+
+// The operations that change one keyed record rather than a count.
+type RecordOperation = Extract<XpOperation, { kind: "language" | "weaponTraining" | "factionTraining" }>;
+type CountedOperation = Exclude<XpOperation, RecordOperation>;
+
+const isRecordOperation = (op: XpOperation): op is RecordOperation =>
+  op.kind === "language" || op.kind === "weaponTraining" || op.kind === "factionTraining";
 
 // The part of the Actor an operation reads: its stored source and its
 // prepared values (availability and applied advancement), as plain data.
@@ -54,6 +66,8 @@ export type XpOperationState = {
     wounds: { upgrades: number };
     luck: { purchased: number };
     languages: Languages;
+    weaponTrainings: WeaponTrainings;
+    factionTrainings: FactionTrainings;
   };
   prepared: {
     characteristics: Record<CharacteristicId, { available: string; advancement: number }>;
@@ -91,6 +105,8 @@ export type XpOperationPlan = {
   expect: XpExpectation[];
   // A Language name that must not duplicate one the Actor has by then.
   uniqueLanguage?: string;
+  // Likewise a Faction Training's Faction (open identity normalization).
+  uniqueFaction?: string;
   entry: XpLedgerEntry;
 };
 
@@ -100,7 +116,7 @@ const isWholeNonnegative = (value: unknown): value is number => typeof value ===
 // comes from, and the expectations that decision rests on.
 type Counted = { path: string; stored: number; applied: number; cap: number; costs: readonly number[]; expect: XpExpectation[] };
 
-function counted(state: XpOperationState, op: Exclude<XpOperation, { kind: "language" }>): PlanResult<Counted> {
+function counted(state: XpOperationState, op: CountedOperation): PlanResult<Counted> {
   switch (op.kind) {
     case "characteristic": {
       const prepared = state.prepared.characteristics[op.id];
@@ -145,16 +161,56 @@ function counted(state: XpOperationState, op: Exclude<XpOperation, { kind: "lang
 // Whether the operation is possible now, and what to offer for it: a
 // purchase buys the tier after the applied count (granted advancements
 // included); a refund defaults to the cost of the tier it removes.
-export function xpOffer(state: XpOperationState, op: XpOperation): PlanResult<XpOffer> {
-  if (op.kind === "language") {
-    if (op.direction === "purchase") {
+// A keyed record's path, what's stored there now, and (for a purchase)
+// the record to write with the duplicate guard it needs.
+type Recorded = {
+  path: string;
+  stored: { xpCost: number } | undefined;
+  acquired?: { record: XpRecordValue; xpCost: number; unique?: Pick<XpOperationPlan, "uniqueLanguage" | "uniqueFaction"> };
+};
+
+function recorded(state: XpOperationState, op: RecordOperation): PlanResult<Recorded> {
+  switch (op.kind) {
+    case "language": {
+      const path = `languages.${op.key}`;
+      const stored = state.source.languages[op.key];
+      if (op.direction === "refund") return planOk({ path, stored });
       const problems = languageAcquisitionProblems(state.source.languages, op.language.name, op.language.xpCost);
       if (problems.length > 0) return planErr(problems.includes("duplicate") ? "alreadyInstalled" : "invalidAmount", problems.join(", "));
-      return planOk({ tier: null, defaultCost: op.language.xpCost });
+      const name = op.language.name.trim();
+      return planOk({ path, stored, acquired: { record: { name, xpCost: op.language.xpCost }, xpCost: op.language.xpCost, unique: { uniqueLanguage: name } } });
     }
-    const language = state.source.languages[op.key];
-    if (!language) return planErr("notFound", op.key);
-    return planOk({ tier: null, defaultCost: language.xpCost });
+    case "weaponTraining": {
+      if (!(WEAPON_TRAINING_IDS as readonly string[]).includes(op.id)) return planErr("notFound", op.id);
+      const path = `weaponTrainings.${op.id}`;
+      const stored = state.source.weaponTrainings[op.id];
+      if (op.direction === "refund") return planOk({ path, stored });
+      // The id is the record key, so the stored-absent expectation alone
+      // refuses a second, concurrent acquisition.
+      if (stored) return planErr("alreadyInstalled", op.id);
+      const { xpCost } = weaponTraining(op.id);
+      return planOk({ path, stored, acquired: { record: { xpCost }, xpCost } });
+    }
+    case "factionTraining": {
+      const path = `factionTrainings.${op.key}`;
+      const stored = state.source.factionTrainings[op.key];
+      if (op.direction === "refund") return planOk({ path, stored });
+      const problems = factionTrainingProblems(state.source.factionTrainings, op.training.name, op.training.xpCost);
+      if (problems.length > 0) return planErr(problems.includes("duplicate") ? "alreadyInstalled" : "invalidAmount", problems.join(", "));
+      const record = factionTrainingRecord(op.training.name, op.training.xpCost);
+      return planOk({ path, stored, acquired: { record, xpCost: record.xpCost, unique: { uniqueFaction: record.name } } });
+    }
+  }
+}
+
+export function xpOffer(state: XpOperationState, op: XpOperation): PlanResult<XpOffer> {
+  if (isRecordOperation(op)) {
+    const result = recorded(state, op);
+    if (!result.ok) return result;
+    const { stored, acquired } = result.value;
+    if (op.direction === "refund") return stored ? planOk({ tier: null, defaultCost: stored.xpCost }) : planErr("notFound", result.value.path);
+    if (stored) return planErr("alreadyInstalled", result.value.path);
+    return planOk({ tier: null, defaultCost: acquired?.xpCost ?? 0 });
   }
   const result = counted(state, op);
   if (!result.ok) return result;
@@ -181,13 +237,14 @@ export function xpOperationPlan(
   const offer = xpOffer(state, op);
   if (!offer.ok) return offer;
   const entry: XpLedgerEntry = { id: meta.id, type: op.direction, description: meta.description, value: amount, recordedBy: meta.recordedBy, worldTime: null, realTime: meta.now };
-  if (op.kind === "language") {
-    const path = `languages.${op.key}`;
-    if (op.direction === "purchase") {
-      const language = { name: op.language.name.trim(), xpCost: amount };
-      return planOk({ set: { [path]: language }, remove: [], expect: [{ on: "source", path, value: undefined }], uniqueLanguage: language.name, entry });
-    }
-    return planOk({ set: {}, remove: [path], expect: [{ on: "source", path, value: state.source.languages[op.key] }], entry });
+  if (isRecordOperation(op)) {
+    const result = recorded(state, op);
+    if (!result.ok) return result;
+    const { path, stored, acquired } = result.value;
+    if (op.direction === "refund") return planOk({ set: {}, remove: [path], expect: [{ on: "source", path, value: stored }], entry });
+    // The record keeps what was actually paid: the confirmed amount.
+    const record = { ...(acquired!.record as Record<string, unknown>), xpCost: amount } as XpRecordValue;
+    return planOk({ set: { [path]: record }, remove: [], expect: [{ on: "source", path, value: undefined }], ...acquired!.unique, entry });
   }
   const result = counted(state, op);
   if (!result.ok) return result;
@@ -240,11 +297,18 @@ const isRecord = (value: unknown): value is Record<string, unknown> => value !==
 const RECORD_RULES: { path: RegExp; valid: (value: unknown) => boolean }[] = [
   { path: new RegExp(`^(${WRITABLE.map((p) => p.replaceAll(".", "\\.")).join("|")})$`), valid: isWholeNonnegative },
   { path: new RegExp(`^languages\\.${KEY}$`), valid: isLanguage },
+  // A Faction Training has a Language's shape: a named record and its cost.
+  { path: new RegExp(`^factionTrainings\\.${KEY}$`), valid: isLanguage },
+  // Only the registry's Trainings, each just its cost.
+  {
+    path: new RegExp(`^weaponTrainings\\.(${WEAPON_TRAINING_IDS.join("|")})$`),
+    valid: (v) => isRecord(v) && Object.keys(v).length === 1 && isWholeNonnegative(v["xpCost"]),
+  },
   { path: new RegExp(`^skills\\.${KEY}\\.training$`), valid: (v) => (SKILL_TRAININGS as unknown[]).includes(v) },
   { path: new RegExp(`^educations\\.${KEY}\\.training$`), valid: (v) => (EDUCATION_TRAININGS as unknown[]).includes(v) },
   { path: new RegExp(`^educations\\.${KEY}$`), valid: (v) => isRecord(v) && typeof v["name"] === "string" && (EDUCATION_TRAININGS as unknown[]).includes(v["training"]) },
 ];
-const REMOVABLE = new RegExp(`^(languages|educations)\\.${KEY}$`);
+const REMOVABLE = new RegExp(`^(languages|educations|weaponTrainings|factionTrainings)\\.${KEY}$`);
 
 // A plan received over a User query is untrusted data: well formed,
 // writing at most one XP record beside its entry, with a valid entry.
@@ -261,6 +325,7 @@ export function isXpOperationPlan(value: unknown): value is XpOperationPlan {
   if (!plan.remove.every((path) => typeof path === "string" && REMOVABLE.test(path))) return false;
   if (!plan.expect.every((e) => e && (e.on === "source" || e.on === "prepared") && typeof e.path === "string" && PATH.test(e.path))) return false;
   if (plan.uniqueLanguage !== undefined && typeof plan.uniqueLanguage !== "string") return false;
+  if (plan.uniqueFaction !== undefined && typeof plan.uniqueFaction !== "string") return false;
   const entry = plan.entry;
   return (
     !!entry &&
@@ -285,6 +350,10 @@ export function xpPlanFailures(plan: XpOperationPlan, source: unknown, prepared:
   if (plan.uniqueLanguage !== undefined) {
     const languages = (getPath(source, "languages") ?? {}) as Languages;
     if (duplicateLanguage(languages, plan.uniqueLanguage) !== null) failures.push(`${plan.uniqueLanguage} is already known`);
+  }
+  if (plan.uniqueFaction !== undefined) {
+    const trainings = (getPath(source, "factionTrainings") ?? {}) as FactionTrainings;
+    if (duplicateFactionTraining(trainings, plan.uniqueFaction) !== null) failures.push(`${plan.uniqueFaction} Faction Training is already acquired`);
   }
   return failures;
 }

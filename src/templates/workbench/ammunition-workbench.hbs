@@ -88,7 +88,8 @@
             <tr data-pattern-row="{{this.index}}" draggable="true">
               <td><i class="fa-solid fa-grip-lines" aria-hidden="true"></i></td>
               <td class="dense-table-flexible">
-                <select aria-label="{{localize "DOS100.workbench.ammunition"}}">
+                <select aria-label="{{localize "DOS100.workbench.ammunition"}}"{{#if this.gone}} aria-invalid="true"{{/if}}>
+                  {{#if this.gone}}<option value="" selected disabled>{{localize "DOS100.workbench.ammunitionGone"}}</option>{{/if}}
                   {{#each this.options}}<option value="{{this.key}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}
                 </select>
               </td>

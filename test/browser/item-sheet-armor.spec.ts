@@ -16,6 +16,7 @@ const PARTIALS = [
   "items/shell/changes-tab.hbs",
   "items/shell/links-tab.hbs",
   "items/shell/physical-sidebar.hbs",
+  "items/shell/availability.hbs",
   "items/armor-details-fields.hbs",
   "items/armor-protection-tab.hbs",
 ];

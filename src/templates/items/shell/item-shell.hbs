@@ -45,11 +45,11 @@
 
     <div class="dos100-item-sidebar-tags">
       <span class="eyebrow-label">{{localize "DOS100.item.tags"}}</span>
-      <div class="dos100-item-tags">
+      <ul class="dos100-pills" data-item-tags aria-label="{{localize "DOS100.item.tags"}}">
         {{#each item.system.tags}}
-          <span class="dos100-item-tag">{{this}}</span>
+          {{> "systems/100dos/templates/shared/pill.hbs" label=this}}
         {{/each}}
-      </div>
+      </ul>
     </div>
 
     {{#if isPhysical}}

@@ -363,7 +363,12 @@ Changes and grants keep their order; an unknown authored property is kept
 whole. An unloaded round merges back into an equivalent loose stack, or a
 stack is reconstructed when none exists. Fingerprints (FNV-1a of the
 canonical form) only index candidates: equality is always confirmed
-structurally, and colliding definitions get suffixed keys. A Magazine's
+structurally, and colliding definitions get suffixed keys. Those
+suffixes depend on the order definitions are met, so nothing held across
+rebuilds uses them. The Workbench's draft rows hold the canonical form
+itself: a row keeps its definition however the options are rebuilt.
+Once that definition is no longer available, the row says so and Refill
+is refused until another is chosen. A Magazine's
 `pattern` (entries plus a cycle `position`) is what Refill builds from
 and Top-Up continues backward from.
 
@@ -1660,9 +1665,31 @@ authored names, compared by one normalization: Unicode NFKC, camelCase
 split, separators and spacing collapsed, case ignored. So "Cold Iron",
 "cold-iron" and "coldIron" are one identity, and a Status id
 ("bleedingOut") is the identity "Bleeding Out". Collections are sets:
-order and repeats never matter. Display keeps the authored text. Sheets
-edit them with one pill editor (`identity-editor.hbs`), outside the form
-data.
+order and repeats never matter. Display keeps the authored text.
+
+**Editing a set** follows the collection-editor pattern Tags use. The
+sheet shows a read-only summary in the shared pills, with one Edit control
+(`identity-editor.hbs`, `identitySummary` in `identity-editor.ts`). The
+control opens `IdentitySetDialog` (`identity-set-dialog.ts`), one more use
+of the shared draft-list editor (`ListEditorDialog`,
+`shared/list-editor.hbs`; Tags are the other, ordered, with grips).
+- The draft is rows, added and deleted, with the set's suggestions
+  offered while typing.
+- Save writes the set once, normalized (`normalizeIdentities`). Cancel,
+  the window's close or Escape writes nothing.
+- An Action's set has an Inherit checkbox. Opening the dialog and
+  cancelling never take ownership. Unticking Inherit and saving an empty
+  draft stores `[]` (explicitly none); ticking it stores `null`.
+- The caller compares the stored set with what it held when the dialog
+  opened (`sameStoredSet`). If another client changed it meanwhile, the
+  sheet warns and writes nothing.
+- The save is first revalidated against the live Item. If the Item, the
+  Action, or the Action's attack is gone (deleted, or retyped to a
+  non-attack, from another window or client), the sheet warns and discards
+  the draft, never recreating what was deleted. An Action editor whose
+  Action is gone closes instead of rendering (`_canRender`). Deleting its
+  Item, or the Actor holding it, renders nothing, so the editor also
+  closes itself on `deleteItem` and `deleteActor`.
 
 **Where they are authored.** Weapons and Ammunition carry `materials` and
 `attackProperties`; an Action's attack may carry its own (`materials`,
@@ -1809,6 +1836,296 @@ PC tokens only); Foundry's own form submits it with the token or the
 `prototypeToken`, so new tokens inherit it. Placed tokens refresh on the
 world setting's `onChange`, on Actor updates (as for Senses) and on a
 token's own flag change.
+
+---
+
+## PC Combat
+
+The Combat tab is a static view of what the character can do right now,
+plus the management controls that already exist elsewhere. It rolls
+nothing and spends no Action; Attack execution will start from the
+projection below.
+
+**Resolved values and typed overrides** (`derivation/numeric-override.ts`).
+A static statistic is a `Resolved`: a value, its Contributions and its
+problems. It starts from an authored formula, then each applicable
+layer's typed override (`add`, `scale`, `set`) in order. Each step is a
+Contribution, so the breakdown always sums. A formula that can't be
+evaluated leaves the value **unresolved** (null) with the problem kept.
+Later `add` or `scale` can't revive it; only a `set` replaces it. Nothing
+falls back to 0 or 1. Arithmetic whose result isn't finite (finite
+operands don't guarantee a finite sum or product) is unresolved too, with
+a `notFinite` problem, and `tidy` never rounds a large value into
+Infinity. No Contribution is ever infinite. A `set` whose change can't be
+represented (-1e308 to 1e308) shows the replacement as the whole
+breakdown. A `scale` whose result is finite but whose change isn't is
+diagnosed `notFinite`.
+
+**Static Attack projection** (`derivation/attack-projection.ts`). Every
+prepared Attack (`attacks.ts`, Phase 12) gains a projection in
+`actor.derivation.attacks`:
+- Its name is the Action's own name. An Action defines one attack: a
+  firing mode, a cost or a target count changes how it resolves, never
+  what it is called. The attack-level name an earlier build stored
+  (`attack.name`) is retired: `migrateActionSource` drops it on load, and
+  nothing reads it.
+- The Test target with `toHit` overrides after it.
+- Damage (dice count, die, Base, Pierce, Special Damage, types). Base,
+  Pierce and Special Damage are optional terms like the Test bonus: blank,
+  or absent on an older stored Action, is no term. The dice count is
+  required, and one that resolves below zero is unresolved with a
+  `negative` problem, never a roll of negative dice.
+- Range: total Reach (the Actor's Reach and additional Reach) for melee,
+  Optimal Range for ranged (never the maximum usable distance), or the
+  Action's own range. Weapon Default inherits the Weapon's.
+- Firing modes, effective Special Rules, and Materials and Attack
+  Properties.
+
+The layers are the Action itself (with its Weapon's range), then the
+installed Magazine's Attack Overrides, then the actual next round's.
+Layers 2–3 reach only an Attack that fires ammunition: a ranged Attack on
+a Weapon that feeds it, never a Butt Strike. The next round is the head of
+the **stored sequence**, never the authored loading pattern, read from
+the Magazine's own snapshots, so it doesn't depend on the loose stack it
+came from. A Tank's stored definition is its round; a Battery has only
+charge. An Attack that needs ammunition and has none isn't `ready`; its
+figures stay inspectable. `variants` projects each distinct loaded
+definition by the same projection as the next round (Test, damage, range,
+Special Rules, Materials and Properties). Definitions are grouped by
+canonical equality through `definitionKeyer` (`ammunition-snapshot.ts`,
+shared with the Workbench), never by the fingerprint alone: a collision
+gets a suffixed key, so two definitions are never merged.
+
+**Effective Special Rules** (`derivation/special-rule-evaluation.ts`)
+apply `SpecialRuleOverride` per layer, keeping each step and its source
+for the pill's breakdown. Two departures from the reference function:
+- A numeric rule enabled without a value stays valueless, never 0. Add on
+  it counts it as 0, and Scale leaves it valueless.
+- An operand that can't be evaluated, or an Add or Scale whose result
+  isn't finite, makes the rule unresolved rather than substituting 0 or 1.
+
+**Reload** (`derivation/reload.ts`, `derivation/weapons.ts`). Per Weapon,
+with its installed Magazine:
+
+    effective base = Base Reload Time, then the Magazine's reloadTimeOverride
+    Reload Time    = max(1, floor(base − floor(AGI mod ÷ 2) − floor(WFR mod ÷ 2)))
+    Single Loading = min(4, max(0, floor((AGI mod + WFR mod) ÷ 2))) rounds per Half Action
+
+It is informational: nothing is spent. The Magazine is a parameter, so
+pricing a different one later needs no new code.
+
+**The Combat context** (`sheets/actors/combat-context.ts`) is pure. Its
+unit tests and the browser tier share one fixture
+(`combat-test-fixtures.ts`).
+- **Weapons:** the main list is equipped Weapons that contribute. The
+  unequipped list is the carried rest, with the reason when one can't be
+  equipped (stored in a Container, or an inactive granting parent).
+- **Magazines:** the installed one first, then every candidate. A
+  candidate is decided by family and Caliber alone
+  (`magazineIncompatibility`), whatever its installation; one locked in
+  an internal-storage Weapon never is. The planners then decide each
+  control, so one installed elsewhere is listed disabled with its holder.
+- **Each Magazine row is that Magazine's.** Installation and contents
+  are separate operations, both on the row:
+  - its installation in the displayed Weapon: Eject, Swap or Install
+    (the Workbench's own words). Swap is one `planSwap`, never an eject
+    and an install submitted separately;
+  - its contents: discrete storage Top-Up and Unload, a Battery Recharge
+    and Drain, a Tank Drain. Refill and Fill stay in the Workbench;
+  - its own Workbench.
+
+  A spare is managed whatever the Weapon holds, installed or empty. An
+  internal Magazine has no row; its content controls sit under it. Every
+  control is planned against the live inventory when it runs, through
+  `runInventoryOperation` and its undo.
+- **Which contents can change** is decided in the planners
+  (`contentsBlocker`), so Combat, the Magazine sheet and the Workbench
+  refuse alike:
+  - a detachable Magazine's discrete rounds change only while it is a
+    spare. Installed, here or in another Weapon, every content planner
+    refuses it as `contentsInstalled`, naming the holder; the controls
+    say so;
+  - a Battery or Tank is managed in place, installed or not (recharge,
+    fill, drain);
+  - internal storage is always manageable;
+  - Unload & Delete still unloads an installed Magazine: it is cleanup,
+    not a content edit.
+- **Stale controls:**
+  - An installation control carries the Magazine it showed installed
+    (`data-installed-id`, empty for none). `planForInstalled`
+    (`planners.ts`) checks `expectInstalled` first: if the Weapon now
+    holds another, the control is refused as `stale` and the sheet
+    re-renders. Installation plans carry the Weapon's link as a commit
+    expectation, so a swap that commits while the plan waits for the
+    executor makes it stale too. An Install never becomes a Swap, and an
+    Eject never takes a Magazine the user didn't see installed.
+  - A content control carries only its Magazine. A spare's plan expects
+    it still a spare when it commits (`unheld`: no detachable Weapon's
+    link names it, checked over every Item; `commitPlan` supplies them,
+    and without them the check fails closed). So a concurrent
+    installation of that Magazine fails safely, and a change to some
+    Weapon's link never retargets it.
+- **The comparison** (`comparison`) sets the loaded definitions side by
+  side, only when there are several. Every distinct definition keeps its
+  row, even when its figures match another's. Only figures that differ
+  get a column: Test, Damage, Pierce, Damage Type, Special Damage, Range,
+  Special Rules, Materials, Attack Properties. Materials and Attack
+  Properties stay separate columns, so a Material and a Property of one
+  name never read as the same. A valid zero Special Damage reads 0; "—"
+  is kept for unavailable, so the two stay distinct. Firing modes show
+  their rate and their charge.
+- **Special Rules read one way everywhere** (`specialRuleText` and
+  `authoredSpecialRuleText` in `special-rules.ts`, localized as
+  `DOS100.specialRule.*`). This covers Combat, the comparison, the Action
+  editor, and the Ammunition, Magazine and outcome summaries.
+  - A resolved value is `Name (X)`, zero included: `Kill (0)`.
+  - An unresolved value is `Name (?)`, with its tooltip.
+  - A rule without a value is its name alone.
+  - An authored override keeps its operation in the parentheses:
+    `(=X)`, `(+X)` (a negative addend keeps its own sign) or `(×X)`.
+    Enabling reads `+ Name` and removing reads `− Name`, so a modifier
+    never reads as a resolved value.
+- **The Action editor refreshes the views it changes.** It writes every
+  edit with `render: false` (`#write`) and re-renders itself only where
+  its sections change. Without a refresh, an open Combat tab kept showing
+  an Action's old name after a rename. `#write` now re-renders the owning
+  Item's sheet and its Actor's sheet. Those keep their own view state:
+  expansion, scroll and tabs.
+- **Every sheet's view is kept by Foundry's own part sync.** Each render
+  reads the `PARTS[*].scrollable` panels' scroll and the focused field
+  from the prior content, and restores them into the new content. That
+  holds whoever asks for the render: an edit, a dialog's save, a
+  dependent refresh, another client's update. Nothing caches a position:
+  a cached one can only be older than the view it would overwrite, and
+  the Action editor's old cached restore snapped to it.
+  - The content must have its final shape when the view is restored. The
+    Action editor hides the fields its choices don't use (`#syncFields`).
+    It does so in `_preSyncPartState`, on the new content before the
+    swap, as well as on change. Hiding them in `_onRender`, after the
+    restore, shifted the content under the restored position.
+  - Content that got shorter clamps the position to its new end.
+  - Choosing another tab of the Action editor starts it at its top
+    (`changeTab`); the tabs share one scrolling panel.
+- **Expansion state** is a Set on the sheet instance, keyed `weapon:<id>`,
+  `unequipped` or `dr:<location>`, so re-renders keep it.
+- **The Movement section** is a shared partial (`shared/movement.hbs`).
+  Its selector has no form name; each page's change handler writes
+  `system.movement.mode`.
+
+**Damage Resistance contributions** are keyed
+(`changes.ts` `keyed: true`, `damage-resistance.ts`):
+- `toughnessModifier` and `mythicToughness`.
+- `armor:<itemId>:<regionId>`.
+- `naturalArmor` and `naturalArmorHalved`.
+- `change:<itemId>:<changeId>`.
+- `set`, `rounding` and `minimum`.
+
+Each keyed contribution carries its owning Item id. The DR table aligns a
+source's Contributions across B, P and S by key, so two sources sharing a
+name stay apart, and each row links to its Item.
+
+**Armor Fitting** (`armor-fitting-context.ts`, `armor-fitting-dialog.ts`)
+edits `system.armorAssignments`, which is scoped by the anatomy's source
+Item (assignments made for another Race are kept untouched). Each region
+offers:
+- **Automatic**, the one location of the same type, placement and order.
+  Choosing it removes the explicit assignment (`ForcedDeletion`).
+- Any location explicitly.
+
+Unmatched and ambiguous regions say so, and so do regions overlapping
+another. The dialog returns the anatomy source it was opened for, and
+for each changed region what was stored when it opened. When it returns,
+`armorFittingUpdate` checks the changes against a fitting rebuilt from
+the live Actor. It returns null, and the sheet warns and writes nothing,
+in any of these cases:
+- the anatomy is no longer the one the dialog opened for;
+- a changed region's Armor or region is gone;
+- its stored assignment changed meanwhile;
+- the chosen location no longer exists.
+
+Otherwise the update is one object per Armor, holding every changed
+region (a location, or `ForcedDeletion`). Several regions of one Armor,
+set and removed together, all land, and every untouched assignment is
+kept.
+
+**Layout.** Combat, Basics, XP, Finances and Settings share the
+`.pc-page-stack` page contract (`pc-shell.less`):
+- blocks are spaced by the standard gap and never shrink;
+- the content container is the page's one vertical scroll (for a Record
+  page, `.record-tab-content`);
+- a stat table carries no spacing of its own.
+
+So an expanded Weapon, or a long ledger, pushes later blocks down instead
+of crushing earlier ones. Every Combat table names its group in its own
+header (the shared `attack-table.hbs` takes a `label`). Only the Training
+pill sections have headings.
+
+**Pills** are one primitive: `shared/pill.hbs` in a `ul.dos100-pills`,
+styled by `components/pill.less`. Its design is the Action editor's
+Special Rules pill: fully rounded, 11px, outlined in its own colour.
+- Every true pill uses it: Special Rules (the Action editor's and
+  Combat's), overrides and outcome summaries, Languages, Weapon and
+  Faction Training, Tags, identity summaries, Senses and Defenses.
+- Variants are `data-pill="neutral"` (the default) and `"destructive"` (a
+  disabled rule). A state class (`.depleted`) dims it as anywhere else.
+  It takes a plain or HTML tooltip and its own data attribute.
+- An optional Remove control takes the label's line and font size rather
+  than the shared icon button's 1.25rem square. So a pill is as tall with
+  a control as without, with label and glyph on its centre line.
+- A label too long for the line wraps inside its pill, centred, a line
+  at a time (line-height 1.2 rather than the original 1, so wrapped lines
+  don't touch).
+- A Sense pill also carries its activation and an eye icon, so it is
+  written out with the same classes and structure.
+- Run-length sequences ("F ×2 · T ×1") and diagnostic details are not
+  pills: they stay `.dos100-sequence` boxes.
+
+Partials under `templates/shared/` are registered for every browser-tier
+render.
+
+An expanded row holds one `.dense-table-detail-region`: left aligned,
+with each table in its own `.dense-table-wrap`, never a table nested two
+deep. An expanded Weapon states each figure once:
+- the comparison appears only when several definitions are loaded;
+- the installed Magazine's row shows its contents. Its actual firing
+  order (`loaded-sequence.hbs`) follows in a full-width row only when it
+  has several runs; one kind of round reads once.
+- a detail region takes its cell's width and asks for none (`width: 0;
+  min-width: 100%`), so a wide comparison scrolls in its own wrap, never
+  widening the Weapons table past the sheet;
+- each Magazine row opens that Magazine's Workbench.
+
+The browser tier tests these pages inside the sheet's own shell
+(`test/browser/support/sheet-shell.ts`), at short window sizes, and the
+pills' geometry with `expectCentredPills`.
+
+**Energy Shields on Combat** reuse the coordinated writes (see "Energy
+Shields"). Each Integrity or Delay field is one `manageEnergyShields`
+edit, expecting the primary and the value shown; Use as primary is
+`selectPrimaryEnergyShield`.
+
+**Trainings and Stamps** (`weapon-training.ts`, `faction-training.ts`,
+`items/acquisition-stamp.ts`):
+- **Weapon Training** is a fixed registry of nine groups with standard
+  costs and covered Weapon Types. Types the rules don't place are left
+  unassigned, not guessed.
+- **Faction Training** is free-form records keyed by a stable id, with
+  duplicates detected by Faction identity normalization.
+
+Both are bought and refunded through the coordinated XP operation, the
+record and its ledger entry in one update. Language and Faction Training
+Stamps are content Items: dropping one acquires the same record by hand
+would, with its cost as the editable default, and embeds nothing.
+Acquiring a Training changes no Test yet.
+
+**Faction** (`items/availability.ts`) is authored on every physical Item,
+an open identity. Ammunition snapshots carry it, and equivalence compares
+it by normalized identity. Anything else about where an object can be
+had, such as civilian markets, is ordinary authored Tags, which snapshots
+already carry and compare. A pre-alpha build briefly stored a `civilian`
+flag in snapshots. `canonicalDefinition` drops it as retired rather than
+passing it through as an unknown field, so it can't keep otherwise
+identical rounds apart. No migration rewrites stored data.
 
 ---
 

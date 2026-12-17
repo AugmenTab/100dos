@@ -4,6 +4,7 @@
 import { expect, test } from "@playwright/test";
 import { buildActionContext } from "./support/action-context.js";
 import { renderPage } from "./support/render.js";
+import { expectCanonicalPills } from "./support/sheet-shell.js";
 
 const ACTION_SHELL_PARTIALS = ["items/item-header.hbs"];
 
@@ -46,6 +47,54 @@ test("an Outcome's Damage Overrides wrap within the Action sheet instead of wide
   const first = await pills.first().boundingBox();
   const last = await pills.last().boundingBox();
   expect(last!.y).toBeGreaterThan(first!.y);
+});
+
+test("the Action's Special Rules and outcome summaries are the shared pill, a disabled rule its destructive variant with the whole formula in its tooltip", async ({ page }) => {
+  const context = {
+    ...buildActionContext({}, "action"),
+    specialRulePills: [
+      { label: "Acid (+1)", variant: "neutral", tooltip: null },
+      { label: "Airburst (=@str.mod * 2…)", variant: "neutral", tooltip: "@str.mod * 2 + 10" },
+      { label: "− Cryo", variant: "destructive", tooltip: null },
+    ],
+    outcomes: { ordinary: 75, rows: [{ id: "o1", label: "Ricochet", probability: 25, summary: ["Pierce +4", "Base Damage +2"] }] },
+  };
+  await page.setContent(renderPage("items/action/action-shell.hbs", context, { partials: ACTION_SHELL_PARTIALS }));
+  const rules = page.locator(".dos100-special-rules-section ul");
+  await expect(rules.locator("li")).toHaveText(["Acid (+1)", "Airburst (=@str.mod * 2…)", "− Cryo"]);
+  await expect(rules.locator("li").nth(1)).toHaveAttribute("data-tooltip", "@str.mod * 2 + 10");
+  await expect(rules.locator("li").nth(2)).toHaveAttribute("data-pill", "destructive");
+  await expectCanonicalPills(rules);
+  // The destructive variant takes the error colour, outline included.
+  const colours = await rules.locator("li").evaluateAll((lis) => lis.map((li) => getComputedStyle(li).color));
+  expect(colours[2]).not.toBe(colours[0]);
+  await expectCanonicalPills(page.locator("[data-outcome] ul"));
+});
+
+test("an Action's identity sets are read-only summaries with one Edit control: inherited, its own, or explicitly none", async ({ page }) => {
+  const summary = (field: string, label: string, values: string[], own: boolean) =>
+    ({ field, label, values, inheritable: true, own, inheritedText: "Inherited: Silver", suggestions: [] });
+  const context = {
+    ...buildActionContext({}, "action"),
+    identitySummaries: [summary("materials", "Materials", [], false), summary("properties", "Attack Properties", ["Magical", "Holy"], true)],
+  };
+  const partials = [...ACTION_SHELL_PARTIALS, "items/shell/identity-editor.hbs"];
+  await page.setContent(renderPage("items/action/action-shell.hbs", context, { partials }));
+  const materials = page.locator('[data-identity-editor="materials"]');
+  await expect(materials.locator("[data-identity-inherited]")).toHaveText("Inherited: Silver");
+  const properties = page.locator('[data-identity-editor="properties"]');
+  await expect(properties.locator("li")).toHaveText(["Magical", "Holy"]);
+  await expectCanonicalPills(properties.locator("ul"));
+  for (const editor of [materials, properties]) {
+    await expect(editor.locator("button")).toHaveCount(1);
+    await expect(editor.locator('button[data-action="editIdentities"]')).toHaveCount(1);
+    await expect(editor.locator("input, datalist, li button")).toHaveCount(0);
+  }
+  await expect(materials.getByRole("button", { name: "Edit Materials" })).toHaveAttribute("data-identity-field", "materials");
+
+  context.identitySummaries = [summary("materials", "Materials", [], true)];
+  await page.setContent(renderPage("items/action/action-shell.hbs", context, { partials }));
+  await expect(page.locator('[data-identity-editor="materials"] [data-identity-none]')).toHaveText("None");
 });
 
 test("Conditional Modifiers and Miscellaneous tabs are not present", async ({ page }) => {

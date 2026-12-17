@@ -1,12 +1,337 @@
 <section
-  class="tab{{#if tabs.primary.combat.active}} active{{/if}}"
+  class="tab pc-page-stack{{#if tabs.primary.combat.active}} active{{/if}}"
   data-group="primary"
   data-tab="combat"
   role="tabpanel"
   id="{{sheetId}}-primary-panel-combat"
   aria-labelledby="{{sheetId}}-primary-tab-combat"
 >
-  <h2>{{localize "DOS100.pc.nav.primary.combat"}}</h2>
-  {{!-- TODO: Replace with real Combat content. --}}
-  <p>This page doesn't have any content yet.</p>
+  {{!-- Everything here is prepared (combat-context.ts): nothing is
+       calculated in the template. Expansion is view state of the open
+       sheet, kept through re-renders. A page stack (pc-shell.less): each
+       block keeps its height, spaced by the standard gap, and an expanded
+       Weapon pushes the rest down the page's one scroll. Every table names
+       its group in its own header. --}}
+  <section class="simple-stat-table" aria-label="{{localize "DOS100.combat.statistics"}}" data-combat-statistics>
+    <div>
+      <div>
+        <span class="eyebrow-label">{{localize "DOS100.size.label"}}</span>
+        {{#if actor.system.size.value}}
+          <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.size.label") (localize (concat "DOS100.size." actor.system.size.value)) actor.system.size.contributions}}">{{localize (concat "DOS100.size." actor.system.size.value)}}</span>
+        {{else}}
+          <span data-tooltip="{{localize "DOS100.basics.secondary.sizeUnavailable"}}">—</span>
+        {{/if}}
+      </div>
+      <div data-combat-reach>
+        <span class="eyebrow-label">{{localize "DOS100.combat.reach"}}</span>
+        {{#if (eq actor.system.size.reach.value null)}}
+          <span data-tooltip="{{localize "DOS100.basics.secondary.sizeUnavailable"}}">—</span>
+        {{else}}
+          <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.combat.reach") (localize "DOS100.combat.meters" value=(localizeNumber actor.system.size.reach.value)) actor.system.size.reach.contributions}}">{{localize "DOS100.combat.meters" value=(localizeNumber actor.system.size.reach.value)}}</span>
+        {{/if}}
+      </div>
+      <div>
+        <span class="eyebrow-label">{{localize "DOS100.initiative"}}</span>
+        {{#if (eq actor.system.initiative.value null)}}
+          <span data-tooltip="{{localize "DOS100.derivation.unavailableCharacteristic"}}">—</span>
+        {{else}}
+          <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.initiative") (numberFormat actor.system.initiative.value decimals=0 sign=true) actor.system.initiative.contributions}}">{{numberFormat actor.system.initiative.value decimals=0 sign=true}}</span>
+        {{/if}}
+      </div>
+      <div>
+        <span class="eyebrow-label">{{localize "DOS100.perceptiveRange.label"}}</span>
+        {{#if (eq actor.system.perceptiveRange.value null)}}
+          <span data-tooltip="{{localize "DOS100.derivation.unavailableCharacteristic"}}">—</span>
+        {{else}}
+          <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.perceptiveRange.label") (localize "DOS100.perceptiveRange.value" value=(localizeNumber actor.system.perceptiveRange.value)) actor.system.perceptiveRange.contributions}}">{{localize "DOS100.perceptiveRange.value" value=(localizeNumber actor.system.perceptiveRange.value)}}</span>
+        {{/if}}
+      </div>
+    </div>
+  </section>
+
+  {{> "systems/100dos/templates/actors/pc/shared/movement.hbs"}}
+
+  {{#with combat as |combat|}}
+    {{!-- Equipped Weapons: what the preparation counts as in hand. --}}
+    <section aria-label="{{localize "DOS100.combat.weapons.label"}}" data-combat-weapons>
+      <div class="dense-table-wrap">
+        <table class="dense-table">
+          <thead>
+            <tr>
+              <th scope="col" class="dense-table-flexible">{{localize "DOS100.combat.weapons.label"}}</th>
+              <th scope="col" class="dense-table-value">{{localize "DOS100.combat.ammunition.storage"}}</th>
+              <th scope="col"><span class="visually-hidden">{{localize "DOS100.combat.controls"}}</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {{#each combat.weapons}}
+              <tr data-weapon="{{this.id}}">
+                <td class="dense-table-flexible">
+                  <div class="dense-table-name-inner">
+                    <button type="button" class="icon-button" data-action="toggleCombatExpanded" data-expand-key="weapon:{{this.id}}" aria-expanded="{{this.expanded}}"
+                      aria-label="{{#if this.expanded}}{{localize "DOS100.combat.collapse" name=this.name}}{{else}}{{localize "DOS100.combat.expand" name=this.name}}{{/if}}">
+                      <i class="fa-solid {{#if this.expanded}}fa-caret-down{{else}}fa-caret-right{{/if}}" inert></i>
+                    </button>
+                    <img class="dense-table-item-img" src="{{this.img}}" alt="" />
+                    <span>{{this.name}}</span>
+                  </div>
+                </td>
+                <td class="dense-table-value" data-weapon-ammunition>{{this.ammunition}}</td>
+                <td>
+                  <div class="dense-table-name-inner">
+                    <button type="button" class="icon-button" data-action="editItem" data-item-id="{{this.id}}" aria-label="{{localize "DOS100.combat.weapons.edit" name=this.name}}"><i class="fa-solid fa-pen-to-square" inert></i></button>
+                    {{#if this.workbench}}
+                      <button type="button" class="icon-button" data-action="openWorkbench" data-item-id="{{this.id}}" aria-label="{{localize "DOS100.combat.weapons.workbench" name=this.name}}" data-tooltip="{{localize "DOS100.workbench.open"}}"><i class="fa-solid fa-screwdriver-wrench" inert></i></button>
+                    {{/if}}
+                    <button type="button" class="icon-button" data-action="unequipWeapon" data-item-id="{{this.id}}" aria-label="{{localize "DOS100.combat.weapons.unequipName" name=this.name}}" data-tooltip="{{localize "DOS100.combat.weapons.unequip"}}"><i class="fa-solid fa-hand" inert></i></button>
+                  </div>
+                </td>
+              </tr>
+              {{#if this.expanded}}
+                <tr class="dense-table-detail" data-weapon-detail="{{this.id}}">
+                  <td colspan="3">
+                    {{> "systems/100dos/templates/actors/pc/combat/weapon-detail.hbs" weapon=this}}
+                  </td>
+                </tr>
+              {{/if}}
+            {{else}}
+              <tr><td colspan="3" class="dense-table-empty-state">{{localize "DOS100.combat.weapons.empty"}}</td></tr>
+            {{/each}}
+          </tbody>
+        </table>
+      </div>
+
+      {{!-- Carried but not in hand: one click to equip, or why not. --}}
+      {{#if combat.unequipped.rows.length}}
+        <div class="dense-table-wrap">
+          <table class="dense-table" data-unequipped-weapons>
+            <thead>
+              <tr>
+                <th scope="col" class="dense-table-flexible">
+                  <div class="dense-table-name-inner">
+                    <button type="button" class="icon-button" data-action="toggleCombatExpanded" data-expand-key="unequipped" aria-expanded="{{combat.unequipped.expanded}}"
+                      aria-label="{{localize "DOS100.combat.weapons.unequipped" count=combat.unequipped.rows.length}}">
+                      <i class="fa-solid {{#if combat.unequipped.expanded}}fa-caret-down{{else}}fa-caret-right{{/if}}" inert></i>
+                    </button>
+                    <span>{{localize "DOS100.combat.weapons.unequipped" count=combat.unequipped.rows.length}}</span>
+                  </div>
+                </th>
+                <th scope="col"><span class="visually-hidden">{{localize "DOS100.combat.controls"}}</span></th>
+              </tr>
+            </thead>
+            {{#if combat.unequipped.expanded}}
+              <tbody>
+                {{#each combat.unequipped.rows}}
+                  <tr data-unequipped-weapon="{{this.id}}">
+                    <td class="dense-table-flexible">
+                      <div class="dense-table-name-inner">
+                        <img class="dense-table-item-img" src="{{this.img}}" alt="" />
+                        <a data-action="editItem" data-item-id="{{this.id}}">{{this.name}}</a>
+                      </div>
+                    </td>
+                    <td>
+                      <button type="button" data-action="equipWeapon" data-item-id="{{this.id}}" aria-label="{{localize "DOS100.combat.weapons.equipName" name=this.name}}"
+                        {{#if this.reason}}disabled data-tooltip="{{this.reason}}"{{/if}}>{{localize "DOS100.combat.weapons.equip"}}</button>
+                    </td>
+                  </tr>
+                  {{#if this.reason}}
+                    <tr class="dos100-reason-row"><td colspan="2" class="dos100-hint">{{this.reason}}</td></tr>
+                  {{/if}}
+                {{/each}}
+              </tbody>
+            {{/if}}
+          </table>
+        </div>
+      {{/if}}
+    </section>
+
+    {{#if combat.naturalAttacks.length}}
+      <section aria-label="{{localize "DOS100.combat.natural.label"}}" data-combat-natural>
+        {{> "systems/100dos/templates/actors/pc/combat/attack-table.hbs" rows=combat.naturalAttacks showSource=true label=(localize "DOS100.combat.natural.label")}}
+      </section>
+    {{/if}}
+
+    {{#if combat.otherAttacks.length}}
+      <section aria-label="{{localize "DOS100.combat.other.label"}}" data-combat-other>
+        {{> "systems/100dos/templates/actors/pc/combat/attack-table.hbs" rows=combat.otherAttacks showSource=true label=(localize "DOS100.combat.other.label")}}
+      </section>
+    {{/if}}
+
+    {{!-- Damage Resistance: every Body Location in anatomical order, each
+         damage type a column. Expanded, a location's Contributions line up
+         across the three by source. --}}
+    <section aria-label="{{localize "DOS100.damageResistance.label"}}" data-combat-dr>
+      <div class="dense-table-wrap">
+        <table class="dense-table">
+          <thead>
+            <tr>
+              <th scope="col" class="dense-table-flexible">{{localize "DOS100.damageResistance.label"}}</th>
+              {{#each combat.damageResistance.columns}}
+                <th scope="col" class="dense-table-value"><span data-tooltip="{{localize (concat "DOS100.combat.damageResistance." this.type "Full")}}">{{localize this.labelKey}}</span></th>
+              {{/each}}
+              <th scope="col">
+                <button type="button" class="icon-button" data-action="fitArmor" aria-label="{{localize "DOS100.combat.fitting.open"}}" data-tooltip="{{localize "DOS100.combat.fitting.open"}}"><i class="fa-solid fa-shirt" inert></i></button>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {{#each combat.damageResistance.rows}}
+              <tr data-dr-location="{{this.key}}"{{#if this.destroyed}} data-destroyed{{/if}}>
+                <th scope="row" class="dense-table-flexible">
+                  <div class="dense-table-name-inner">
+                    {{#if this.contributions.length}}
+                      <button type="button" class="icon-button" data-action="toggleCombatExpanded" data-expand-key="dr:{{this.key}}" aria-expanded="{{this.expanded}}"
+                        aria-label="{{#if this.expanded}}{{localize "DOS100.combat.collapse" name=this.label}}{{else}}{{localize "DOS100.combat.expand" name=this.label}}{{/if}}">
+                        <i class="fa-solid {{#if this.expanded}}fa-caret-down{{else}}fa-caret-right{{/if}}" inert></i>
+                      </button>
+                    {{/if}}
+                    <span data-tooltip-html="{{drTooltipHtml this.location}}"{{#if this.destroyed}} class="depleted"{{/if}}>{{this.label}}</span>
+                  </div>
+                </th>
+                {{#if this.destroyed}}
+                  <td colspan="3" class="dense-table-empty-state" data-dr-destroyed>{{localize "DOS100.combat.damageResistance.destroyed"}}</td>
+                {{else}}
+                  {{#each this.tracks}}
+                    <td class="dense-table-value" data-dr-track="{{this.type}}">{{#if (eq this.text "—")}}<span data-tooltip="{{localize "DOS100.derivation.unavailableCharacteristic"}}">—</span>{{else}}{{this.text}}{{/if}}</td>
+                  {{/each}}
+                {{/if}}
+                <td></td>
+              </tr>
+              {{#if this.expanded}}
+                {{#each this.contributions}}
+                  <tr data-dr-contribution="{{this.key}}">
+                    <td class="dense-table-flexible">
+                      <div class="dense-table-name-inner dense-table-indent">
+                        {{#if this.itemId}}<a data-action="editItem" data-item-id="{{this.itemId}}">{{this.label}}</a>{{else}}<span>{{this.label}}</span>{{/if}}
+                      </div>
+                    </td>
+                    {{#each this.values}}<td class="dense-table-value">{{this}}</td>{{/each}}
+                    <td></td>
+                  </tr>
+                {{/each}}
+              {{/if}}
+            {{else}}
+              <tr><td colspan="5" class="dense-table-empty-state">{{localize "DOS100.combat.damageResistance.empty"}}</td></tr>
+            {{/each}}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    {{!-- Every eligible source, unselected exclusive ones too. Integrity
+         and Delay aren't named form fields: each change goes through the
+         coordinated shield write, against the value shown. --}}
+    {{#if combat.energyShields}}
+      <section aria-label="{{localize "DOS100.energyShield.label"}}" data-combat-shields data-shown-primary="{{combat.energyShields.primaryId}}">
+        <div class="dense-table-wrap">
+          <table class="dense-table">
+            <thead>
+              <tr>
+                <th scope="col" class="dense-table-flexible">{{localize "DOS100.energyShield.label"}}</th>
+                <th scope="col">{{localize "DOS100.energyShield.role.label"}}</th>
+                <th scope="col">{{localize "DOS100.energyShield.integrity"}}</th>
+                <th scope="col">{{localize "DOS100.energyShield.delay"}}</th>
+                <th scope="col" class="dense-table-value">{{localize "DOS100.energyShield.recharge"}}</th>
+                <th scope="col">
+                  <div class="dense-table-name-inner">
+                    <button type="button" class="icon-button" data-action="refreshEnergyShields" aria-label="{{localize "DOS100.energyShield.refresh"}}" data-tooltip="{{localize "DOS100.energyShield.refreshHint"}}"><i class="fa-solid fa-rotate-right" inert></i></button>
+                    <button type="button" class="icon-button" data-action="manageEnergyShields" aria-label="{{localize "DOS100.energyShield.sources.title"}}" data-tooltip="{{localize "DOS100.energyShield.sources.title"}}"><i class="fa-solid fa-sliders" inert></i></button>
+                  </div>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {{#each combat.energyShields.rows}}
+                <tr data-shield-source="{{this.itemId}}" data-role="{{this.role}}">
+                  <td class="dense-table-flexible">
+                    <div class="dense-table-name-inner">
+                      <img class="dense-table-item-img" src="{{this.img}}" alt="" />
+                      <a data-action="editItem" data-item-id="{{this.itemId}}">{{this.name}}</a>
+                    </div>
+                  </td>
+                  <td>{{localize this.roleLabelKey}}</td>
+                  <td>
+                    <div class="dos100-inline">
+                      {{#if this.editable}}
+                        <input type="number" class="dos100-uses-value" data-combat-shield="integrity" data-item-id="{{this.itemId}}" data-shown="{{this.integrity}}" value="{{this.integrity}}" min="0" step="1"
+                          aria-label="{{localize "DOS100.combat.energyShields.integrityFor" name=this.name}}" />
+                      {{else}}
+                        <span>—</span>
+                      {{/if}}
+                      <span>/</span>
+                      <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.energyShield.maximum") (localizeNumber this.maximum.value) this.maximum.contributions}}">{{localizeNumber this.maximum.value}}</span>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="dos100-inline">
+                      {{#if this.editable}}
+                        <input type="number" class="dos100-uses-value" data-combat-shield="remainingDelay" data-item-id="{{this.itemId}}" data-shown="{{this.remainingDelay}}" value="{{this.remainingDelay}}" min="0" step="1"
+                          aria-label="{{localize "DOS100.combat.energyShields.delayFor" name=this.name}}" />
+                      {{else}}
+                        <span>—</span>
+                      {{/if}}
+                      <span>/</span>
+                      <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.energyShield.rechargeDelay") (localizeNumber this.rechargeDelay.value) this.rechargeDelay.contributions}}">{{localizeNumber this.rechargeDelay.value}}</span>
+                    </div>
+                  </td>
+                  <td class="dense-table-value">
+                    <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.energyShield.rechargeRate") (numberFormat this.rechargeRate.value sign=true) this.rechargeRate.contributions}}">{{numberFormat this.rechargeRate.value sign=true}}</span>
+                  </td>
+                  <td>
+                    {{#if this.canSelect}}
+                      <button type="button" class="icon-button" data-action="selectPrimaryShield" data-item-id="{{this.itemId}}"
+                        aria-label="{{localize "DOS100.combat.energyShields.select" name=this.name}}" data-tooltip="{{localize "DOS100.energyShield.useAsPrimary"}}"><i class="fa-solid fa-shield-halved" inert></i></button>
+                    {{/if}}
+                  </td>
+                </tr>
+              {{/each}}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    {{/if}}
+
+    {{!-- Acquired Trainings as pills, like Languages on Basics: removing
+         one refunds it through the coordinated XP operation. --}}
+    <section aria-label="{{localize "DOS100.weaponTraining.label"}}" data-combat-weapon-training>
+      <h3 class="pc-section-heading pc-section-heading-value">
+        <span aria-hidden="true">{{localize "DOS100.weaponTraining.label"}}</span>
+        <span>
+          <button type="button" class="icon-button" data-action="purchaseWeaponTraining" aria-label="{{localize "DOS100.weaponTraining.add"}}"
+            {{#if combat.allWeaponTrainingsAcquired}}data-tooltip="{{localize "DOS100.weaponTraining.allAcquired"}}"{{/if}}><i class="fa-solid fa-plus" inert></i></button>
+        </span>
+      </h3>
+      {{#if combat.weaponTrainings.length}}
+        <ul class="dos100-pills">
+          {{#each combat.weaponTrainings}}
+            {{> "systems/100dos/templates/shared/pill.hbs" label=(localize this.labelKey) remove="refundWeaponTraining"
+              removeLabel=(localize "DOS100.weaponTraining.remove" name=(localize this.labelKey))
+              attr="weapon-training" attrValue=this.id control="training-id" controlValue=this.id}}
+          {{/each}}
+        </ul>
+      {{else}}
+        <p class="dos100-hint">{{localize "DOS100.weaponTraining.empty"}}</p>
+      {{/if}}
+    </section>
+
+    <section aria-label="{{localize "DOS100.factionTraining.label"}}" data-combat-faction-training>
+      <h3 class="pc-section-heading pc-section-heading-value">
+        <span aria-hidden="true">{{localize "DOS100.factionTraining.label"}}</span>
+        <span>
+          <button type="button" class="icon-button" data-action="purchaseFactionTraining" aria-label="{{localize "DOS100.factionTraining.add"}}"><i class="fa-solid fa-plus" inert></i></button>
+        </span>
+      </h3>
+      {{#if combat.factionTrainings.length}}
+        <ul class="dos100-pills">
+          {{#each combat.factionTrainings}}
+            {{> "systems/100dos/templates/shared/pill.hbs" label=this.name remove="refundFactionTraining"
+              removeLabel=(localize "DOS100.factionTraining.remove" name=this.name)
+              attr="faction-training" attrValue=this.key control="training-key" controlValue=this.key}}
+          {{/each}}
+        </ul>
+      {{else}}
+        <p class="dos100-hint">{{localize "DOS100.factionTraining.empty"}}</p>
+      {{/if}}
+    </section>
+  {{/with}}
 </section>

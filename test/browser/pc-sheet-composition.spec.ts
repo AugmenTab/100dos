@@ -16,7 +16,7 @@ test("the Dashboard has independent Race and Soldier Type selectors, each with N
       ],
       soldierTypes: [{ id: "marine", name: "Marine" }],
     }),
-    { wrapperClass: "pc-sheet-body" },
+    { wrapperClass: "pc-sheet-body", partials: ["actors/pc/shared/movement.hbs"] },
   );
   await page.setContent(html);
 
@@ -37,7 +37,7 @@ test("the Dashboard has independent Race and Soldier Type selectors, each with N
 });
 
 test("with nothing owned, both selectors offer only None", async ({ page }) => {
-  await page.setContent(renderPage("actors/pc/dashboard.hbs", buildDashboardContext(), { wrapperClass: "pc-sheet-body" }));
+  await page.setContent(renderPage("actors/pc/dashboard.hbs", buildDashboardContext(), { wrapperClass: "pc-sheet-body", partials: ["actors/pc/shared/movement.hbs"] }));
   await expect(page.locator('select[data-composition-select="race"] option')).toHaveText(["None"]);
   await expect(page.locator('select[data-composition-select="soldierType"] option')).toHaveText(["None"]);
 });

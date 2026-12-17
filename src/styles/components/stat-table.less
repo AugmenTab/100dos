@@ -129,12 +129,7 @@
     text-align: center;
   }
 
-  /* Immediately followed by a dense table (XP, Finances) — the tab-shell
-     gap between every section was removed sheet-wide, so this pairing
-     needs its own explicit spacing back. Dashboard's stat tables sit next
-     to other stat tables, never a dense table, so this only ever matches
-     the XP/Finances shape. */
-  & + .dense-table-wrap {
-    margin-top: var(--spacer-8, 0.5rem);
-  }
+  /* No spacing of its own beside its neighbours: a page that stacks a
+     stat table with other blocks (XP and Finances' summary over the
+     ledger) is a .pc-page-stack (pc-shell.less), whose gap spaces them. */
 }

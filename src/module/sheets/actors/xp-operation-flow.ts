@@ -1,6 +1,8 @@
 import { type PcSource, type PcSystem } from "../../actors/pc.js";
 import { ADVANCE_LEVEL_LABELS } from "../../advances.js";
-import { STANDARD_LANGUAGE_COST, languageAcquisitionProblems } from "../../languages.js";
+import { languageAcquisitionProblems } from "../../languages.js";
+import { factionTrainingProblems } from "../../faction-training.js";
+import { isWeaponTrainingId, unpurchasedWeaponTrainings, weaponTraining } from "../../weapon-training.js";
 import { INVENTORY_ERROR_LABELS, type InventoryError } from "../../inventory/plan.js";
 import { submitXpOperation } from "../../xp-operation-commit.js";
 import {
@@ -32,6 +34,8 @@ export function operationState(actor: Actor): XpOperationState {
       wounds: { upgrades: source.wounds.upgrades },
       luck: { purchased: source.luck.purchased },
       languages: source.languages ?? {},
+      weaponTrainings: source.weaponTrainings ?? {},
+      factionTrainings: source.factionTrainings ?? {},
     },
     prepared: {
       characteristics: prepared.characteristics,
@@ -61,8 +65,48 @@ function describe(op: XpOperation, tier: number | null, name: string): { subject
       return { subject: localize("DOS100.basics.upgrades.luck"), description: format("DOS100.xpOperation.luck", { tier: (tier ?? 0) + 1 }) };
     case "language":
       return { subject: name, description: format("DOS100.xpOperation.language", { name }) };
+    case "weaponTraining": {
+      const subject = localize(weaponTraining(op.id).labelKey);
+      return { subject, description: format("DOS100.xpOperation.weaponTraining", { name: subject }) };
+    }
+    case "factionTraining":
+      return { subject: name, description: format("DOS100.xpOperation.factionTraining", { name }) };
   }
 }
+
+// A Language or Faction Training acquisition: its name ("" to ask in the
+// dialog, otherwise fixed, as a Stamp supplies it) and default cost.
+type NamedAcquisition = { kind: "language" | "factionTraining"; name: string; xpCost: number };
+
+function namedAcquisition(op: XpOperation): NamedAcquisition | null {
+  if (op.direction !== "purchase") return null;
+  if (op.kind === "language") return { kind: "language", name: op.language.name, xpCost: op.language.xpCost };
+  if (op.kind === "factionTraining") return { kind: "factionTraining", name: op.training.name, xpCost: op.training.xpCost };
+  return null;
+}
+
+// The localized reason a name can't be acquired, or null.
+function nameProblem(state: XpOperationState, kind: NamedAcquisition["kind"], name: string): string | null {
+  const problems: string[] = kind === "language"
+    ? languageAcquisitionProblems(state.source.languages, name, 0)
+    : factionTrainingProblems(state.source.factionTrainings, name, 0);
+  const prefix = kind === "language" ? "DOS100.languages.errors" : "DOS100.factionTraining.errors";
+  if (problems.includes("blankName")) return localize(`${prefix}.blankName`);
+  if (problems.includes("duplicate")) return format(`${prefix}.duplicate`, { name });
+  return null;
+}
+
+// The same operation with the name and cost the user confirmed.
+function confirmedAcquisition(op: XpOperation, name: string, xpCost: number): XpOperation {
+  if (op.kind === "language" && op.direction === "purchase") return { ...op, language: { name, xpCost } };
+  if (op.kind === "factionTraining" && op.direction === "purchase") return { ...op, training: { name, xpCost } };
+  return op;
+}
+
+const ACQUISITION_TEXT = {
+  language: { title: "DOS100.xpOperation.acquireLanguage", subject: "DOS100.languages.label", nameLabel: "DOS100.languages.name" },
+  factionTraining: { title: "DOS100.xpOperation.acquireFactionTraining", subject: "DOS100.factionTraining.label", nameLabel: "DOS100.factionTraining.name" },
+} as const;
 
 function reportError(error: InventoryError): void {
   if (error.reason === "stale") {
@@ -101,49 +145,84 @@ export async function recordXp(
   return outcome.ok;
 }
 
-// Runs one operation end to end. A Language acquisition asks its name in
-// the dialog; every other operation is fully described by `op`.
+// The authored name of the record a refund removes.
+function refundedName(state: XpOperationState, op: XpOperation): string {
+  if (op.direction !== "refund") return "";
+  if (op.kind === "language") return state.source.languages[op.key]?.name ?? "";
+  if (op.kind === "factionTraining") return state.source.factionTrainings[op.key]?.name ?? "";
+  return "";
+}
+
+async function submit(actor: Actor, state: XpOperationState, op: XpOperation, amount: number, description: string): Promise<void> {
+  const plan = xpOperationPlan(state, op, amount, { description, recordedBy: game.user?.id ?? null, id: foundry.utils.randomID(), now: Date.now() });
+  if (!plan.ok) return reportError(plan.error);
+  const outcome = await submitXpOperation(actor, plan.value);
+  if (!outcome.ok) reportError(outcome.error);
+}
+
+// Runs one operation end to end. A Language or Faction Training
+// acquisition with no name asks it in the dialog; one with a name (from a
+// Stamp) shows it, and is refused up front if it's already acquired.
+// Every other operation is fully described by `op`.
 export async function runXpOperation(actor: Actor, op: XpOperation): Promise<void> {
   const state = operationState(actor);
-  const acquiring = op.kind === "language" && op.direction === "purchase";
+  const named = namedAcquisition(op);
+  const asksName = named !== null && named.name.trim() === "";
+  if (named && !asksName) {
+    const problem = nameProblem(state, named.kind, named.name);
+    if (problem !== null) {
+      ui.notifications?.warn(problem);
+      return;
+    }
+  }
   let tier: number | null = null;
-  let defaultCost = STANDARD_LANGUAGE_COST;
-  if (!acquiring) {
+  let defaultCost = named?.xpCost ?? 0;
+  if (!named) {
     const offer = xpOffer(state, op);
     if (!offer.ok) return reportError(offer.error);
     ({ tier, defaultCost } = offer.value);
   }
-  const languageName = op.kind === "language" && op.direction === "refund" ? (state.source.languages[op.key]?.name ?? "") : "";
-  const { subject, description } = describe(op, tier, languageName);
+  const { subject, description } = describe(op, tier, named ? named.name.trim() : refundedName(state, op));
+  const text = named ? ACQUISITION_TEXT[named.kind] : null;
+  // Faction Training has no standard price: no cost line, and, asked by
+  // name, no subject repeating the title.
+  const factionTraining = named?.kind === "factionTraining";
   const result = await XpOperationDialog.prompt({
-    title: localize(acquiring ? "DOS100.xpOperation.acquireLanguage" : `DOS100.xpOperation.title.${op.direction}`),
-    subject: acquiring ? localize("DOS100.languages.label") : subject,
-    detail: acquiring ? "" : description,
+    title: localize(text?.title ?? `DOS100.xpOperation.title.${op.direction}`),
+    subject: text && asksName ? (factionTraining ? "" : localize(text.subject)) : subject,
+    detail: text ? "" : description,
     direction: op.direction,
     defaultCost,
-    ...(acquiring
-      ? {
-          name: {
-            value: "",
-            nameProblem: (name: string) => {
-              const problems = languageAcquisitionProblems(state.source.languages, name, 0);
-              if (problems.includes("blankName")) return localize("DOS100.languages.errors.blankName");
-              if (problems.includes("duplicate")) return format("DOS100.languages.errors.duplicate", { name });
-              return null;
-            },
-          },
-        }
-      : {}),
+    showDefaultCost: !factionTraining,
+    ...(named && asksName ? { name: { value: "", label: localize(text!.nameLabel), nameProblem: (name: string) => nameProblem(state, named.kind, name) } } : {}),
   });
   if (result.action === "cancel") return;
-  const confirmed: XpOperation = acquiring && op.kind === "language" && op.direction === "purchase" ? { ...op, language: { name: result.name, xpCost: result.amount } } : op;
-  const plan = xpOperationPlan(state, confirmed, result.amount, {
-    description: acquiring ? describe(confirmed, null, result.name).description : description,
-    recordedBy: game.user?.id ?? null,
-    id: foundry.utils.randomID(),
-    now: Date.now(),
+  if (!named) return submit(actor, state, op, result.amount, description);
+  const name = asksName ? result.name : named.name.trim();
+  const confirmed = confirmedAcquisition(op, name, result.amount);
+  return submit(actor, state, confirmed, result.amount, describe(confirmed, null, name).description);
+}
+
+// Purchases one Weapon Training: the dialog offers only the Trainings not
+// yet acquired, filling the chosen one's standard cost (still editable),
+// so it states neither the cost nor a subject the title already names.
+export async function runWeaponTrainingPurchase(actor: Actor): Promise<void> {
+  const state = operationState(actor);
+  const available = unpurchasedWeaponTrainings(state.source.weaponTrainings);
+  const result = await XpOperationDialog.prompt({
+    title: localize("DOS100.xpOperation.purchaseWeaponTraining"),
+    subject: "",
+    detail: "",
+    direction: "purchase",
+    defaultCost: available[0]?.xpCost ?? 0,
+    showDefaultCost: false,
+    choice: {
+      label: localize("DOS100.weaponTraining.training"),
+      emptyLabel: localize("DOS100.weaponTraining.allAcquired"),
+      options: available.map((training) => ({ value: training.id, label: localize(training.labelKey), cost: training.xpCost })),
+    },
   });
-  if (!plan.ok) return reportError(plan.error);
-  const outcome = await submitXpOperation(actor, plan.value);
-  if (!outcome.ok) reportError(outcome.error);
+  if (result.action === "cancel" || !isWeaponTrainingId(result.choice)) return;
+  const op: XpOperation = { kind: "weaponTraining", direction: "purchase", id: result.choice };
+  return submit(actor, state, op, result.amount, describe(op, null, "").description);
 }

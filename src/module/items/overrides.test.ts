@@ -1,8 +1,12 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { attackOverridesErrors, damageOverridesErrors, numericOverrideRows, overridesFromEditor, summarizeOverrides } from "./overrides.js";
-import { applySpecialRuleOverride, specialRuleModes, specialRulesErrors } from "./special-rules.js";
+import { applySpecialRuleOverride, authoredSpecialRuleText, specialRuleModes, specialRuleText, specialRulesErrors } from "./special-rules.js";
 
-const identity = (key: string) => key;
+// Keys read as themselves, except the shared Special Rule patterns, which
+// are the real ones: what a summary is built from.
+const patterns = (JSON.parse(readFileSync("src/lang/en.json", "utf8")) as { DOS100: { specialRule: Record<string, string> } }).DOS100.specialRule;
+const identity = (key: string) => (key.startsWith("DOS100.specialRule.") ? patterns[key.slice("DOS100.specialRule.".length)]! : key);
 
 describe("Special Rule overrides", () => {
   it("adds to an absent numeric rule as though it were zero", () => {
@@ -65,6 +69,22 @@ describe("validation and summary", () => {
   it("summarizes each override on one line", () => {
     expect(summarizeOverrides({ pierce: { type: "add", value: "2" }, specialRules: { headshot: { mode: "disabled" } } }, identity))
       .toEqual(["DOS100.overrides.target.pierce +2", "− DOS100.action.specialRules.headshot"]);
+  });
+
+  it("reads a Special Rule as Name (value) everywhere: numeric, zero, unresolved, without a value, and each authored operation", () => {
+    const format = (key: string, data: Record<string, string>) => identity(key).replace(/\{(\w+)\}/g, (token, name: string) => data[name] ?? token);
+    expect(specialRuleText(format, "Acid", "2")).toBe("Acid (2)");
+    expect(specialRuleText(format, "Kill", "0")).toBe("Kill (0)");
+    expect(specialRuleText(format, "Blast", "?")).toBe("Blast (?)");
+    expect(specialRuleText(format, "Headshot", null)).toBe("Headshot");
+    expect(authoredSpecialRuleText(format, "Flame", { mode: "override", formula: "3" })).toBe("Flame (=3)");
+    expect(authoredSpecialRuleText(format, "Flame", { mode: "override", formula: "0" })).toBe("Flame (=0)");
+    expect(authoredSpecialRuleText(format, "Flame", { mode: "add", formula: "-1" })).toBe("Flame (-1)");
+    expect(authoredSpecialRuleText(format, "Flame", { mode: "add", formula: "1" })).toBe("Flame (+1)");
+    expect(authoredSpecialRuleText(format, "Flame", { mode: "scale", formula: "2" })).toBe("Flame (×2)");
+    expect(authoredSpecialRuleText(format, "Headshot", { mode: "override" })).toBe("+ Headshot");
+    expect(authoredSpecialRuleText(format, "Headshot", { mode: "disabled" })).toBe("− Headshot");
+    expect(authoredSpecialRuleText(format, "Flame", { mode: "add", formula: "@agi.mod + 100" }, (f) => `${f.slice(0, 4)}…`)).toBe("Flame (+@agi…)");
   });
 
   it("puts a special rule's operator and value in parentheses", () => {

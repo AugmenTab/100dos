@@ -108,10 +108,8 @@ test("the Workbench reorders a draft pattern by drag-and-drop, persists nothing 
   await closeWorkbenches(page);
   const { actorId } = await resetFixtures(page, fixtureLane);
   const ids = await create(page, actorId, [rounds("[E2E] FMJ", 40, "F"), rounds("[E2E] Tracer", 10, "T"), rifle("[E2E] Rifle"), box("[E2E] Box"), box("[E2E] Spare")]);
-  await page.evaluate(async ({ actorId, rifleId, boxId }) => {
-    await game.actors.get(actorId)!.items.get(rifleId)!.update({ "system.ammunition.magazineId": boxId });
-  }, { actorId, rifleId: ids["[E2E] Rifle"]!, boxId: ids["[E2E] Box"]! });
 
+  // The Box is a spare while its rounds are edited; it goes in afterwards.
   await useMagazineSheet(page, actorId, ids["[E2E] Box"]!, "refillMagazine");
   const bench = workbench(page, ids["[E2E] Box"]!);
 
@@ -150,6 +148,13 @@ test("the Workbench reorders a draft pattern by drag-and-drop, persists nothing 
   all = await items(page, actorId);
   expect(sequenceOf(all, ids["[E2E] Box"]!)).toEqual(["T", "F", "F", "T", "F", "F", "T", "F", "F", "T"]);
   expect([quantityOf(all, "[E2E] FMJ"), quantityOf(all, "[E2E] Tracer")]).toEqual([34, 6]);
+
+  // Installed, the Box's rounds can't be changed until it's ejected.
+  await page.evaluate(async ({ actorId, rifleId, boxId }) => {
+    await game.actors.get(actorId)!.items.get(rifleId)!.update({ "system.ammunition.magazineId": boxId });
+  }, { actorId, rifleId: ids["[E2E] Rifle"]!, boxId: ids["[E2E] Box"]! });
+  await expect(bench.locator('[data-action="refill"]')).toBeDisabled();
+  await expect(bench.locator('[data-action="refill"]')).toHaveAttribute("data-tooltip", "This Magazine is installed in [E2E] Rifle. Eject it before changing its rounds.");
 
   // From the Spare Magazine's own Workbench, swap it into the Rifle: the
   // same operation as from the Weapon, and the Box stays owned and loaded.
@@ -241,10 +246,11 @@ test("an owned internal Magazine is presented from the actual Magazine, and dele
   ]);
   await expect.poll(async () => linkOf(await items(page, actorId), "[E2E] Shotgun")).not.toBeNull();
   const tubeId = linkOf(await items(page, actorId), "[E2E] Shotgun")!;
+  // Loaded as a spare, then installed.
+  await load(page, actorId, ids["[E2E] Box"]!, ids["[E2E] FMJ"]!);
   await page.evaluate(async ({ actorId, rifleId, boxId }) => {
     await game.actors.get(actorId)!.items.get(rifleId)!.update({ "system.ammunition.magazineId": boxId });
   }, { actorId, rifleId: ids["[E2E] Rifle"]!, boxId: ids["[E2E] Box"]! });
-  await load(page, actorId, ids["[E2E] Box"]!, ids["[E2E] FMJ"]!);
   await load(page, actorId, ids["[E2E] Box Two"]!, ids["[E2E] FMJ"]!);
   await load(page, actorId, tubeId, ids["[E2E] Shells"]!);
   let all = await items(page, actorId);
@@ -326,10 +332,10 @@ test("dropping on another Actor copies Weapons with their Magazines, a detachabl
   const ids = await create(page, sourceId, [rounds("[E2E] FMJ", 20, "F"), rounds("[E2E] Shells", 10, "S", "12 gauge"), rifle("[E2E] Rifle"), box("[E2E] Box", 4), box("[E2E] Loose Box", 2), shotgun("[E2E] Shotgun")]);
   await expect.poll(async () => linkOf(await items(page, sourceId), "[E2E] Shotgun")).not.toBeNull();
   const tubeId = linkOf(await items(page, sourceId), "[E2E] Shotgun")!;
+  await load(page, sourceId, ids["[E2E] Box"]!, ids["[E2E] FMJ"]!);
   await page.evaluate(async ({ actorId, rifleId, boxId }) => {
     await game.actors.get(actorId)!.items.get(rifleId)!.update({ "system.ammunition.magazineId": boxId });
   }, { actorId: sourceId, rifleId: ids["[E2E] Rifle"]!, boxId: ids["[E2E] Box"]! });
-  await load(page, sourceId, ids["[E2E] Box"]!, ids["[E2E] FMJ"]!);
   await load(page, sourceId, ids["[E2E] Loose Box"]!, ids["[E2E] FMJ"]!);
   await load(page, sourceId, tubeId, ids["[E2E] Shells"]!);
   const before = await items(page, sourceId);

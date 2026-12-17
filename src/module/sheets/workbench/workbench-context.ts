@@ -4,7 +4,6 @@ import {
   ammunitionAbbreviation,
   canonicalSnapshot,
   snapshotAmmunition,
-  snapshotFingerprint,
 } from "../../items/ammunition-snapshot.js";
 import { calibersMatch } from "../../items/caliber.js";
 import {
@@ -30,16 +29,21 @@ import {
 import { INVENTORY_ERROR_LABELS, type InventoryError, type PlanResult } from "../../inventory/plan.js";
 
 // One entry of the draft loading pattern being authored. `key` is the
-// ammunition option's fingerprint; the draft is the Workbench's own state
-// and never changes a loaded Magazine until Refill is confirmed.
+// chosen definition's canonical form (canonicalSnapshot), which is also
+// its option's key. So a row keeps the definition it chose however the
+// options are rebuilt (stock reordered, added or used up). A fingerprint
+// or an order-dependent collision suffix could resolve to another
+// definition after a rebuild. The draft is the Workbench's own state and
+// never changes a loaded Magazine until Refill is confirmed.
 export type DraftRow = { key: string; quantity: number };
 
 export type AmmunitionOption = { key: string; snapshot: AmmunitionSnapshot; label: string; abbreviation: string; available: number };
 
-// A control and, when it can't be used, why.
+// A control and, when it can't be used, why. Shared with the Combat tab's
+// ammunition controls, which plan the same operations.
 export type Control = { enabled: boolean; reasonKey: string | null; reasonDetail: string };
 
-function control(result: PlanResult<unknown>): Control {
+export function control(result: PlanResult<unknown>): Control {
   return result.ok
     ? { enabled: true, reasonKey: null, reasonDetail: "" }
     : { enabled: false, reasonKey: INVENTORY_ERROR_LABELS[result.error.reason], reasonDetail: result.error.detail ?? "" };
@@ -53,23 +57,17 @@ function blocked(error: InventoryError["reason"], detail = ""): Control {
 // choose: loose stacks (grouped by equivalence, quantities summed) and
 // the definitions already in the Magazine's storage or pattern.
 export function ammunitionOptions(view: InventoryView, magazine: MagazineView): AmmunitionOption[] {
-  // Grouped by canonical definition. An option's key is its fingerprint,
-  // suffixed if a non-equivalent definition already holds it, so a
-  // fingerprint collision can't make two choices share a key.
+  // Keyed by canonical definition: a fingerprint collision can't make two
+  // choices share a key, and a key never depends on the order met.
   const options = new Map<string, AmmunitionOption>();
-  const keys = new Set<string>();
   const add = (snapshot: AmmunitionSnapshot, available: number, label: string): void => {
-    const canonical = canonicalSnapshot(snapshot);
-    const existing = options.get(canonical);
+    const key = canonicalSnapshot(snapshot);
+    const existing = options.get(key);
     if (existing) {
       existing.available += available;
       return;
     }
-    const base = snapshotFingerprint(snapshot);
-    let key = base;
-    for (let n = 2; keys.has(key); n++) key = `${base}-${n}`;
-    keys.add(key);
-    options.set(canonical, { key, snapshot, label, abbreviation: ammunitionAbbreviation(snapshot), available });
+    options.set(key, { key, snapshot, label, abbreviation: ammunitionAbbreviation(snapshot), available });
   };
   for (const stack of view.ammunition) {
     if (calibersMatch(stack.system.caliber, magazine.system.caliber)) add(snapshotAmmunition(stack), stack.system.quantity, stack.name);
@@ -92,10 +90,9 @@ export function initialDraft(magazine: MagazineView, options: AmmunitionOption[]
   if (isDiscreteStorage(storage) && storage.pattern) {
     return storage.pattern.entries.flatMap((entry) => {
       const snapshot = storage.ammunition[entry.ammunitionId];
-      // Resolved through the options by canonical equality, never by
-      // recomputing a fingerprint.
+      // Resolved by canonical equality, never by a fingerprint.
       const canonical = snapshot ? canonicalSnapshot(snapshot) : null;
-      const option = options.find((o) => canonicalSnapshot(o.snapshot) === canonical);
+      const option = options.find((o) => o.key === canonical);
       return option ? [{ key: option.key, quantity: entry.quantity }] : [];
     });
   }
@@ -103,6 +100,10 @@ export function initialDraft(magazine: MagazineView, options: AmmunitionOption[]
   return first ? [{ key: first.key, quantity: 1 }] : [];
 }
 
+// The pattern a draft describes, or null when a row is invalid: a
+// quantity below 1, or a definition no longer among the options. A row
+// is never re-resolved to another definition, so Refill stays refused
+// until the user chooses a replacement.
 export function draftPattern(draft: DraftRow[], options: AmmunitionOption[]): PatternInput | null {
   const input: PatternInput = [];
   for (const row of draft) {
@@ -155,7 +156,9 @@ export type WorkbenchContext = {
   loose: { id: string; name: string; abbreviation: string; caliber: string; quantity: number; fill: Control | null }[];
   editor: {
     options: { key: string; label: string; abbreviation: string; available: number }[];
-    rows: { index: number; key: string; quantity: number; options: { key: string; label: string; selected: boolean }[] }[];
+    // `gone`: the row's definition is no longer available; its selector
+    // shows that rather than silently selecting another.
+    rows: { index: number; key: string; quantity: number; gone: boolean; options: { key: string; label: string; selected: boolean }[] }[];
     preview: Labelled[];
     previewCount: number;
     required: { label: string; needed: number; available: number }[];
@@ -282,6 +285,7 @@ export function workbenchContext(view: InventoryView, targetId: string, draft: D
         index,
         key: row.key,
         quantity: row.quantity,
+        gone: !options.some((o) => o.key === row.key),
         options: options.map((o) => ({ key: o.key, label: `${o.label} [${o.abbreviation}]`, selected: o.key === row.key })),
       })),
       preview: next ? sequenceRows(next) : [],
@@ -291,7 +295,7 @@ export function workbenchContext(view: InventoryView, targetId: string, draft: D
             label: snapshot.name,
             needed: needed.get(id) ?? 0,
             // Loose stock plus what is already inside: Refill returns it first.
-            available: (options.find((o) => canonicalSnapshot(o.snapshot) === canonicalSnapshot(snapshot))?.available ?? 0) + inMagazine(snapshot),
+            available: (options.find((o) => o.key === canonicalSnapshot(snapshot))?.available ?? 0) + inMagazine(snapshot),
           }))
         : [],
       stopped: stopped && stopped.reason === "unavailable" ? { reasonKey: "DOS100.workbench.stoppedUnavailable", ammunition: stopped.ammunition } : null,

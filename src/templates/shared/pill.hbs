@@ -1,0 +1,17 @@
+{{!-- One pill (components/pill.less), in a ul.dos100-pills: the shared
+     shape for every true pill. Parameters: label; variant ("destructive";
+     neutral when omitted); tooltip (plain text) or tooltipHtml; attr /
+     attrValue, the pill's own data attribute (without "data-");
+     stateClass (such as "depleted"); remove, the data-action of an optional
+     Remove control, with removeLabel (its accessible name and tooltip) and
+     control / controlValue (its own data attribute). --}}
+<li class="dos100-pill{{#if stateClass}} {{stateClass}}{{/if}}" data-pill="{{#if variant}}{{variant}}{{else}}neutral{{/if}}"
+  {{~#if attr}} data-{{attr}}="{{attrValue}}"{{/if}}
+  {{~#if tooltip}} data-tooltip="{{tooltip}}"{{/if}}
+  {{~#if tooltipHtml}} data-tooltip-html="{{tooltipHtml}}"{{/if}}>
+  <span>{{label}}</span>
+  {{#if remove}}
+    <button type="button" class="icon-button" data-action="{{remove}}"{{#if control}} data-{{control}}="{{controlValue}}"{{/if}}
+      aria-label="{{removeLabel}}" data-tooltip="{{removeLabel}}"><i class="fa-solid fa-xmark" inert></i></button>
+  {{/if}}
+</li>

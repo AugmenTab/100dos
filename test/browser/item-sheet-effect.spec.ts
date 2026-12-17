@@ -89,7 +89,7 @@ test("sidebar Tags render from system.tags", async ({ page }) => {
   );
   await page.setContent(html);
 
-  const chips = page.locator(".dos100-item-sidebar .dos100-item-tag");
+  const chips = page.locator(".dos100-item-sidebar [data-item-tags] .dos100-pill");
   await expect(chips).toHaveCount(2);
   await expect(chips.nth(0)).toHaveText("rage");
   await expect(chips.nth(1)).toHaveText("combat");

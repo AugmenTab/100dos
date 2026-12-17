@@ -17,6 +17,8 @@
       "container": "Container",
       "skill": "Skill",
       "education": "Education",
+      "language": "Language",
+      "factionTraining": "Faction Training",
       "template": "Template",
       "race": "Race",
       "soldierType": "Soldier Type"
@@ -29,6 +31,13 @@
     "dialog": {
       "save": "Save",
       "cancel": "Cancel"
+    },
+    "acquisitionStamp": {
+      "xpCost": "XP Cost",
+      "hint": {
+        "language": "Drop on a PC to learn this Language at this cost, which can be changed before confirming.",
+        "factionTraining": "Drop on a PC to acquire this Faction Training at this cost, which can be changed before confirming."
+      }
     },
     "weight": {
       "base": "Base",
@@ -52,7 +61,10 @@
       "carryingUnits": "Carrying Units",
       "carryingUnitsHint": "The space one object occupies, independent of its Weight. Fractions are allowed.",
       "carryingUnitsStack": "Stack: {value} Units",
-      "intrinsicHint": "The empty Container's own value. Its totals with contents are on the Contents tab."
+      "intrinsicHint": "The empty Container's own value. Its totals with contents are on the Contents tab.",
+      "faction": "Faction",
+      "factionNone": "None",
+      "factionHint": "The Faction that makes or issues this, if any. Spelling and capitalization variants name the same Faction."
     },
     "breakpoints": {
       "label": "Breakpoints",
@@ -470,6 +482,7 @@
       "addRow": "Add Pattern Row",
       "deleteRow": "Delete Pattern Row",
       "noRows": "No rows yet. Add one to build a pattern.",
+      "ammunitionGone": "No longer available: choose another",
       "preview": "Refill Preview",
       "needed": "Needed",
       "available": "Available",
@@ -609,8 +622,6 @@
         "title": "Edit Tags",
         "add": "Add Tag",
         "delete": "Delete Tag",
-        "save": "Save",
-        "cancel": "Cancel",
         "empty": "No tags yet.",
         "tagLabel": "Tag"
       },
@@ -1168,6 +1179,14 @@
           "naturalArmor": "Natural Armor",
           "naturalArmorHalved": "Natural Armor (halved under Armor)",
           "attackBonus": "Attack Bonus",
+          "scaled": "{source} (×{factor})",
+          "warfareRangeModifier": "Warfare Range modifier",
+          "halfAgilityModifierReload": "Agility modifier ÷ 2",
+          "halfWarfareRangeModifierReload": "Warfare Range modifier ÷ 2",
+          "halfLoadingModifiers": "(Agility + Warfare Range modifiers) ÷ 2",
+          "singleLoadingMaximum": "Limit (4 rounds)",
+          "actorReach": "Reach",
+          "additionalReach": "{source} (Reach)",
           "untrained": {
             "basic": "Untrained (Basic)",
             "advanced": "Untrained (Advanced)"
@@ -1516,6 +1535,7 @@
         "noAmmunitionStorage": "This Weapon uses no ammunition.",
         "alreadyInstalled": "That Magazine is already installed.",
         "installedElsewhere": "That Magazine is installed in {detail}. Eject it there first.",
+        "contentsInstalled": "This Magazine is installed in {detail}. Eject it before changing its rounds.",
         "nothingInstalled": "No Magazine is installed.",
         "full": "Already full.",
         "empty": "Already empty.",
@@ -1889,7 +1909,6 @@
       },
       "attack": {
         "label": "ATTACK",
-        "name": "Attack Name",
         "characteristic": "Attack Characteristic",
         "bonus": "Attack Bonus",
         "held": {
@@ -2117,8 +2136,10 @@
       "none": "None",
       "addNamed": "Add to {name}",
       "remove": "Remove {name}",
-      "own": "Author this attack's own {name}",
-      "inherit": "Inherit {name} again",
+      "edit": "Edit {name}",
+      "inheritNamed": "Inherit {name}",
+      "changed": "{name} changed while it was being edited; nothing was saved. Reopen it to edit the current set.",
+      "gone": "{name} can no longer be edited here: what it belonged to was deleted or no longer has it. Nothing was saved.",
       "inherited": "Inherited: {values}",
       "noneInherited": "None inherited",
       "fromAmmunition": "From the round fired"
@@ -2358,6 +2379,160 @@
         "duplicate": "This character already knows {name}."
       }
     },
+    "weaponTraining": {
+      "label": "Weapon Training",
+      "training": "Training",
+      "add": "Purchase Weapon Training",
+      "remove": "Refund {name}",
+      "empty": "No Weapon Training acquired.",
+      "allAcquired": "Every Weapon Training is already acquired.",
+      "basic": "Basic",
+      "infantry": "Infantry",
+      "heavy": "Heavy",
+      "advanced": "Advanced",
+      "launcher": "Launcher",
+      "longRange": "Long Range",
+      "ordnance": "Ordnance",
+      "cannon": "Cannon",
+      "melee": "Melee"
+    },
+    "factionTraining": {
+      "label": "Faction Training",
+      "add": "Purchase Faction Training",
+      "remove": "Refund {name}",
+      "empty": "No Faction Training acquired.",
+      "name": "Name",
+      "errors": {
+        "blankName": "Enter the Faction's name.",
+        "duplicate": "This character already has {name} Faction Training."
+      }
+    },
+    "specialRule": {
+      "withValue": "{name} ({value})",
+      "enabled": "+ {name}",
+      "removed": "− {name}"
+    },
+    "combat": {
+      "statistics": "Combat Statistics",
+      "reach": "Reach",
+      "meters": "{value} m",
+      "unresolved": "Can't be evaluated: {formula}",
+      "negative": "Can't be negative: {formula}",
+      "total": "Total",
+      "unavailable": "Unavailable",
+      "controls": "Controls",
+      "expand": "Expand {name}",
+      "collapse": "Collapse {name}",
+      "weapons": {
+        "label": "Weapons",
+        "empty": "No Weapon is equipped. Equip one below, or in the Inventory.",
+        "unequipped": "Unequipped Carried Weapons ({count})",
+        "equip": "Equip",
+        "unequip": "Unequip",
+        "equipName": "Equip {name}",
+        "unequipName": "Unequip {name}",
+        "edit": "Edit {name}",
+        "workbench": "Open {name} in the Ammunition Workbench",
+        "stored": "Stored in {name}: take it out in the Inventory to equip it.",
+        "inactiveParent": "Granted by {name}, which isn't in use."
+      },
+      "breakpoints": {
+        "label": "Breakpoints",
+        "currentFor": "{name} current Breakpoints"
+      },
+      "reload": {
+        "halfActions": "{value} Half Actions",
+        "roundsPerHalfAction": "{value} per Half Action"
+      },
+      "attack": {
+        "label": "Attack",
+        "test": "Test",
+        "damage": "Damage",
+        "pierce": "Pierce",
+        "range": "Range",
+        "roll": "Roll",
+        "rollName": "Roll {name}",
+        "source": "Source",
+        "materials": "Materials",
+        "properties": "Attack Properties",
+        "charge": "Charge {value}",
+        "specialRules": "Special Rules",
+        "nextRound": "Next Round",
+        "notReady": "Needs ammunition: the figures shown are the Weapon's baseline."
+      },
+      "range": {
+        "optimal": "{min}–{max} m",
+        "minimum": "Minimum",
+        "maximum": "Maximum"
+      },
+      "specialRule": {
+        "enabled": "Enabled"
+      },
+      "supply": {
+        "noMagazine": "No Magazine",
+        "empty": "Empty",
+        "round": "{name} [{abbreviation}]",
+        "tank": "{name} ({value})",
+        "battery": "Charge {value} / {capacity}"
+      },
+      "ammunition": {
+        "magazines": "Magazines",
+        "internal": "Internal Magazine",
+        "storage": "Ammunition",
+        "sequence": "Loaded Sequence",
+        "sequenceMore": "+{count} more",
+        "composition": "Loaded Ammunition",
+        "compositionFor": "Loaded Ammunition: {name}",
+        "count": "Count",
+        "loose": "Compatible Ammunition",
+        "noLoose": "None in the inventory.",
+        "empty": "Empty",
+        "charge": "Charge {value}",
+        "installedIn": "In {name}",
+        "storedIn": "Stored in {name}",
+        "installed": "Installed",
+        "noCompatible": "No compatible Magazine is owned."
+      },
+      "natural": {
+        "label": "Natural Attacks"
+      },
+      "other": {
+        "label": "Other Attacks"
+      },
+      "damageResistance": {
+        "location": "Body Location",
+        "bludgeoning": "B",
+        "piercing": "P",
+        "slashing": "S",
+        "bludgeoningFull": "Bludgeoning",
+        "piercingFull": "Piercing",
+        "slashingFull": "Slashing",
+        "empty": "No anatomy: select a Race or Soldier Type with Body Locations.",
+        "destroyed": "Destroyed",
+        "openSource": "Open {name}"
+      },
+      "fitting": {
+        "open": "Armor Fitting",
+        "title": "Armor Fitting",
+        "hint": "Each protective region of equipped Armor fits one Body Location. Automatic matches the location with the same type, side and order.",
+        "region": "Region",
+        "location": "Body Location",
+        "automatic": "Automatic",
+        "automaticMatched": "Automatic ({location})",
+        "unmatched": "No location matches: this region protects nothing.",
+        "ambiguous": "Several locations match: choose one.",
+        "overlap": "Overlaps {regions}: the highest rating is used.",
+        "noArmor": "No Armor is equipped.",
+        "noAnatomy": "No anatomy to fit Armor to.",
+        "stale": "The anatomy or Armor changed while Armor Fitting was open; nothing was saved. Open it again.",
+        "save": "Save"
+      },
+      "energyShields": {
+        "integrityFor": "{name} Integrity",
+        "delayFor": "{name} remaining delay",
+        "select": "Make {name} the primary"
+      }
+    },
     "xpOperation": {
       "title": {
         "purchase": "Purchase with XP",
@@ -2369,6 +2544,10 @@
       "luck": "Luck Upgrade {tier}",
       "language": "Language: {name}",
       "acquireLanguage": "Acquire a Language",
+      "weaponTraining": "Weapon Training: {name}",
+      "purchaseWeaponTraining": "Purchase Weapon Training",
+      "factionTraining": "Faction Training: {name}",
+      "acquireFactionTraining": "Purchase Faction Training",
       "default": {
         "purchase": "Standard cost: {cost} XP",
         "refund": "Standard refund: {cost} XP"
@@ -2386,7 +2565,7 @@
         "invalidAmount": "Enter a whole number of XP, zero or more.",
         "full": "No further advancement is available.",
         "empty": "There is no purchased advancement to refund.",
-        "duplicate": "That Language is already known.",
+        "duplicate": "The character already has that.",
         "stale": "The character changed while you decided; nothing was written. Look again and retry.",
         "failed": "The change could not be saved: {detail}"
       }

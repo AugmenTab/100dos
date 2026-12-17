@@ -15,7 +15,7 @@ export type ActionSpec = {
   activation?: string;
   uses?: { per: string; value: string };
   type?: string;
-  attack?: { name: string; characteristic: string; bonus: string };
+  attack?: { characteristic: string; bonus: string };
   damage?: { dice: string; die: string; base: string; pierce: string };
 };
 
@@ -67,7 +67,6 @@ export class ItemSheetView {
       await editor.locator('[role="tab"][data-tab="action"]').click();
       await editor.locator('select[name="type"]').selectOption(spec.type);
       if (spec.attack) {
-        await enter(editor.locator('input[name="attack.name"]'), spec.attack.name);
         await editor.locator('select[name="attack.characteristic"]').selectOption(spec.attack.characteristic);
         await enter(editor.locator('input[name="attack.bonus"]'), spec.attack.bonus);
       }

@@ -23,6 +23,8 @@ import { GearItemSheet } from "./sheets/items/gear-sheet.js";
 import { AmmunitionItemSheet } from "./sheets/items/ammunition-sheet.js";
 import { SkillItemSheet } from "./sheets/items/skill-sheet.js";
 import { EducationItemSheet } from "./sheets/items/education-sheet.js";
+import { AcquisitionStampSheet } from "./sheets/items/acquisition-stamp-sheet.js";
+import { FactionTrainingStampDataModel, LanguageStampDataModel } from "./items/acquisition-stamp-models.js";
 import { TemplateItemSheet } from "./sheets/items/template-sheet.js";
 import { RaceItemSheet } from "./sheets/items/race-sheet.js";
 import { SoldierTypeItemSheet } from "./sheets/items/soldier-type-sheet.js";
@@ -122,6 +124,13 @@ Hooks.once("init", (): void => {
     "systems/100dos/templates/actors/pc/record/biography.hbs",
     "systems/100dos/templates/actors/pc/record/notes.hbs",
     "systems/100dos/templates/actors/pc/combat.hbs",
+    "systems/100dos/templates/actors/pc/combat/attack-table.hbs",
+    "systems/100dos/templates/actors/pc/combat/weapon-detail.hbs",
+    "systems/100dos/templates/actors/pc/combat/loaded-sequence.hbs",
+    "systems/100dos/templates/shared/pill.hbs",
+    "systems/100dos/templates/shared/list-editor.hbs",
+    "systems/100dos/templates/actors/pc/shared/movement.hbs",
+    "systems/100dos/templates/actors/dialogs/armor-fitting.hbs",
     "systems/100dos/templates/actors/pc/medical.hbs",
     "systems/100dos/templates/actors/pc/inventory.hbs",
     "systems/100dos/templates/actors/pc/inventory/table-simple.hbs",
@@ -171,6 +180,7 @@ Hooks.once("init", (): void => {
     "systems/100dos/templates/actors/dialogs/movement-config.hbs",
     "systems/100dos/templates/items/education-shell.hbs",
     "systems/100dos/templates/items/shell/physical-sidebar.hbs",
+    "systems/100dos/templates/items/shell/availability.hbs",
     "systems/100dos/templates/items/overrides-summary.hbs",
     "systems/100dos/templates/items/weapon-details-fields.hbs",
     "systems/100dos/templates/items/ammunition-details-fields.hbs",
@@ -256,6 +266,8 @@ Hooks.once("init", (): void => {
   registerContainerDirectory();
   CONFIG.Item.dataModels["skill"] = SkillDataModel;
   CONFIG.Item.dataModels["education"] = EducationDataModel;
+  CONFIG.Item.dataModels["language"] = LanguageStampDataModel;
+  CONFIG.Item.dataModels["factionTraining"] = FactionTrainingStampDataModel;
   CONFIG.Item.dataModels["template"] = TemplateDataModel;
   CONFIG.Item.dataModels["race"] = RaceDataModel;
   CONFIG.Item.dataModels["soldierType"] = SoldierTypeDataModel;
@@ -301,6 +313,10 @@ Hooks.once("init", (): void => {
   });
   foundry.documents.collections.Items.registerSheet(game.system.id, EducationItemSheet, {
     types: ["education"],
+    makeDefault: true,
+  });
+  foundry.documents.collections.Items.registerSheet(game.system.id, AcquisitionStampSheet, {
+    types: ["language", "factionTraining"],
     makeDefault: true,
   });
   foundry.documents.collections.Items.registerSheet(game.system.id, TemplateItemSheet, {

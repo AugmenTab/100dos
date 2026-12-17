@@ -39,8 +39,12 @@ export type MagazineContext = {
     sequence: { label: string; quantity: number; name: string }[];
     pattern: { label: string; quantity: number; name: string }[] | null;
     canTopUp: boolean;
+    canRefill: boolean;
     canUnload: boolean;
   } | null;
+  // Rounds installed in a detachable Weapon: changed only once ejected (the
+  // planners' contentsBlocker refuses them too).
+  contentsLocked: boolean;
   battery: { value: number; canRecharge: boolean; canDrain: boolean } | null;
   tank: { name: string | null; value: number; canDrain: boolean } | null;
   reloadOverride: { enabled: boolean; operationOptions: Option[]; value: string };
@@ -56,6 +60,8 @@ export function magazineContext(system: MagazineSystem, placement: MagazinePlace
   const { storage } = system;
   const count = storedCount(storage);
   const owned = placement.owned;
+  const contentsLocked = isDiscreteStorage(storage) && placement.weapon !== null && !placement.weapon.internal;
+  const editable = owned && !contentsLocked;
   const describe = (id: string, quantity: number) => {
     const snapshot = isDiscreteStorage(storage) ? storage.ammunition[id] : undefined;
     return { label: ammunitionAbbreviation(snapshot), quantity, name: snapshot?.name ?? id };
@@ -69,10 +75,12 @@ export function magazineContext(system: MagazineSystem, placement: MagazinePlace
       ? {
           sequence: describeSequence(storage, ammunitionAbbreviation).map((run) => ({ ...run, name: storage.ammunition[run.ammunitionId]?.name ?? run.ammunitionId })),
           pattern: storage.pattern ? storage.pattern.entries.map((entry) => describe(entry.ammunitionId, entry.quantity)) : null,
-          canTopUp: owned && storage.pattern !== null && count < system.capacity,
-          canUnload: owned && count > 0,
+          canTopUp: editable && storage.pattern !== null && count < system.capacity,
+          canRefill: editable,
+          canUnload: editable && count > 0,
         }
       : null,
+    contentsLocked,
     battery: storage.type === "battery" ? { value: storage.value, canRecharge: owned && storage.value < system.capacity, canDrain: owned && storage.value > 0 } : null,
     tank: storage.type === "tank" ? { name: storage.ammunition?.name ?? null, value: storage.value, canDrain: owned && storage.value > 0 } : null,
     reloadOverride: {

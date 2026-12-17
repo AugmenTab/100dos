@@ -3,6 +3,7 @@
 // the controls start, and the selection writes, need Foundry and are e2e.
 import { expect, test } from "@playwright/test";
 import { renderPage } from "./support/render.js";
+import { expectCanonicalPills, expectCentredPills, inPcShell } from "./support/sheet-shell.js";
 import { type PcSystem } from "../../src/module/actors/pc.js";
 import { CHARACTERISTIC_IDS } from "../../src/module/characteristic.js";
 import { formatLang } from "./support/render.js";
@@ -170,12 +171,25 @@ test("Size is read-only and Languages are pills under a count / limit header wit
   await expect(languages.locator('[data-action="acquireLanguage"]')).toHaveAttribute("aria-label", "Acquire a Language");
   await expect(languages.locator("li")).toHaveText(["English", "Sangheili"]);
   await expect(languages.getByRole("button", { name: "Remove English" })).toHaveAttribute("data-language-key", "b");
-  // A pill centres its name and its Remove control on one line.
-  const pill = (await languages.locator("li").first().boundingBox())!;
-  const remove = (await languages.getByRole("button", { name: "Remove English" }).boundingBox())!;
-  expect(Math.abs(remove.y + remove.height / 2 - (pill.y + pill.height / 2))).toBeLessThan(1);
-  expect(await languages.locator("li").first().evaluate((el) => getComputedStyle(el).alignItems)).toBe("center");
+  // The shared pill, centring its name and its Remove control on one line.
+  await expectCanonicalPills(languages.locator("ul"));
+  await expectCentredPills(languages.locator("ul"));
   await expect(languages.locator(".fa-triangle-exclamation")).toHaveCount(0);
+
+  // Long names in a narrow sheet: the pills wrap, a name longer than the
+  // line wraps inside its pill, and every control stays centred.
+  const many = system();
+  many.languages = {
+    a: { name: "English", xpCost: 0 },
+    b: { name: "Old High Forerunner Liturgical Dialect of the Ecumene", xpCost: 300 },
+    c: { name: "Sangheili", xpCost: 150 },
+    d: { name: "Jiralhanae", xpCost: 150 },
+  } as PcSystem["languages"];
+  await page.setContent(inPcShell(render(many), { width: 320, height: 700 }, "record"));
+  await expectCanonicalPills(page.locator("[data-basics-languages] ul"));
+  const tops = await expectCentredPills(page.locator("[data-basics-languages] ul"));
+  expect(new Set(tops).size).toBeGreaterThan(1);
+  await expect(page.getByRole("button", { name: "Remove Old High Forerunner Liturgical Dialect of the Ecumene" })).toHaveAttribute("data-language-key", "b");
 
   const over = system();
   over.language = { value: 2, max: 1, contributions: [] };
@@ -193,6 +207,7 @@ test("Senses are pills, selectable ones marked and dimmed until chosen as the se
   await expect(pills.nth(1)).toHaveClass(/depleted/);
   await expect(pills.nth(1).locator(".fa-eye")).toHaveAttribute("aria-label", "Selectable");
   await expect(pills.nth(1)).toHaveAttribute("data-tooltip-html", /From VISR Helmet.*Light Amplification \(30 m\).*1 Changes/);
+  await expectCanonicalPills(senses.locator("ul"));
   const mode = senses.getByRole("combobox", { name: "Sensory mode" });
   await expect(mode.locator("option")).toHaveText(["Ordinary vision", "VISR (VISR Helmet)"]);
   await expect(mode).toHaveValue("");
@@ -219,6 +234,7 @@ test("Defenses are labeled sections of pills, each explained, with a hint when t
   await expect(poison).toHaveText("Poison");
   await expect(poison).toHaveAttribute("data-tooltip-html", /From Antivenom.*Immunity: Condition application.*Prevented.*Any of: Poison/);
   await expect(defenses.locator('[data-defense="Lycanthropy.bite"]')).toHaveAttribute("data-tooltip-html", /\+1D10 \(after DR\).*Requires: Silver/);
+  for (const list of await defenses.locator("ul").all()) await expectCanonicalPills(list);
 
   await page.setContent(render(system(), undefined, SENSES, { defenses: [] }));
   await expect(page.locator("[data-basics-defenses] .dos100-hint")).toHaveText("No Defenses.");

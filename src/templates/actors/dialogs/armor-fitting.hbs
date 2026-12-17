@@ -1,0 +1,45 @@
+{{!-- Each protective region of equipped Armor and the Body Location it
+     fits: Automatic (the one location of the same type, side and order)
+     or an explicit choice. Unmatched, ambiguous and overlapping regions
+     say so. --}}
+<form class="dos100-foundation-form">
+  {{#if rows.length}}
+    <div class="dense-table-wrap">
+      <table class="dense-table">
+        <thead>
+          <tr>
+            <th scope="col" class="dense-table-flexible">{{localize "DOS100.combat.fitting.region"}}</th>
+            <th scope="col">{{localize "DOS100.combat.fitting.location"}}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{#each rows}}
+            <tr data-fitting-row="{{this.armorId}}.{{this.regionId}}">
+              <th scope="row" class="dense-table-flexible">{{this.armorName}} · {{this.regionLabel}}</th>
+              <td>
+                <select data-fitting-region="{{this.armorId}}.{{this.regionId}}" aria-label="{{localize "DOS100.combat.fitting.location"}}: {{this.armorName}} · {{this.regionLabel}}">
+                  {{#each this.options}}
+                    <option value="{{this.value}}"{{#if (eq this.value ../selected)}} selected{{/if}}>{{this.label}}</option>
+                  {{/each}}
+                </select>
+              </td>
+            </tr>
+            {{#if this.problem}}
+              <tr class="dos100-reason-row"><td colspan="2" class="dos100-hint" data-fitting-problem="{{this.problem}}">{{localize (concat "DOS100.combat.fitting." this.problem)}}</td></tr>
+            {{/if}}
+            {{#if this.overlaps}}
+              <tr class="dos100-reason-row"><td colspan="2" class="dos100-hint" data-fitting-overlap>{{localize "DOS100.combat.fitting.overlap" regions=this.overlaps}}</td></tr>
+            {{/if}}
+          {{/each}}
+        </tbody>
+      </table>
+    </div>
+    <p class="dos100-hint">{{localize "DOS100.combat.fitting.hint"}}</p>
+  {{else}}
+    <p class="dos100-hint" data-fitting-empty>{{#if sourceItemId}}{{localize "DOS100.combat.fitting.noArmor"}}{{else}}{{localize "DOS100.combat.fitting.noAnatomy"}}{{/if}}</p>
+  {{/if}}
+  <footer>
+    {{#if rows.length}}<button type="button" data-action="saveAndClose">{{localize "DOS100.foundation.save"}}</button>{{/if}}
+    <button type="button" data-action="cancelDialog">{{localize "DOS100.foundation.cancel"}}</button>
+  </footer>
+</form>

@@ -33,8 +33,10 @@ export type PlannedUpdate = { _id: string; set: Record<string, unknown> };
 // A precondition: the document exists (or, with `absent`, doesn't) and
 // each listed path currently holds exactly the given value. A stale plan —
 // one made against state that has since changed — fails its checks
-// instead of spending the same ammunition twice.
-export type Expectation = { _id: string; absent?: boolean; values?: Record<string, unknown> };
+// instead of spending the same ammunition twice. With `unheld`, no
+// detachable Weapon's link names the document (a spare Magazine still a
+// spare, whichever Weapon's link changed meanwhile).
+export type Expectation = { _id: string; absent?: boolean; values?: Record<string, unknown>; unheld?: boolean };
 
 export type InventoryPlan = {
   kind: OperationKind;
@@ -82,6 +84,8 @@ export type InventoryErrorReason =
   | "noAmmunitionStorage"
   | "alreadyInstalled"
   | "installedElsewhere"
+  // A detachable Magazine's rounds change only while it's a spare.
+  | "contentsInstalled"
   | "nothingInstalled"
   | "full"
   | "empty"
@@ -112,7 +116,7 @@ export const INVENTORY_ERROR_LABELS: Record<InventoryErrorReason, string> = Obje
   ([
     "notFound", "wrongType", "notDiscrete", "notBattery", "notTank", "noPattern", "emptyPattern", "invalidPattern",
     "incompatibleCaliber", "incompatibleFamily", "incompatibleTank", "internalMagazine", "notDetachable",
-    "noAmmunitionStorage", "alreadyInstalled", "installedElsewhere", "nothingInstalled", "full", "empty",
+    "noAmmunitionStorage", "alreadyInstalled", "installedElsewhere", "contentsInstalled", "nothingInstalled", "full", "empty",
     "insufficient", "invalidAmount", "nothingToDo", "stale", "undoStale", "permission", "busy", "rejected", "rolledBack",
     "irreversible", "unconfirmed", "invalidRequest",
   ] as InventoryErrorReason[]).map((reason) => [reason, `DOS100.inventory.errors.${reason}`]),
@@ -160,10 +164,27 @@ export function getPath(source: unknown, path: string): unknown {
 // The minimal view of a document the validator needs: its source.
 export type DocumentState = { _id: string; source: Record<string, unknown> };
 
+// Whether a stored Item is a detachable Weapon linking `id`.
+function links(source: Record<string, unknown>, id: string): boolean {
+  const ammunition = getPath(source, "system.ammunition") as { type?: unknown; magazineId?: unknown } | undefined;
+  return ammunition?.type === "detachable" && ammunition.magazineId === id;
+}
+
 // Every expectation a plan's preconditions fail against current state.
-export function failedExpectations(plan: Pick<InventoryPlan, "expectations">, lookup: (id: string) => Record<string, unknown> | undefined): string[] {
+// `all` lists every current source, for `unheld`; without it, an `unheld`
+// expectation can't be verified and fails.
+export function failedExpectations(
+  plan: Pick<InventoryPlan, "expectations">,
+  lookup: (id: string) => Record<string, unknown> | undefined,
+  all?: () => Iterable<Record<string, unknown>>,
+): string[] {
   const failures: string[] = [];
   for (const expectation of plan.expectations) {
+    if (expectation.unheld) {
+      const holder = all ? [...all()].find((source) => links(source, expectation._id)) : undefined;
+      if (!all) failures.push(`${expectation._id}'s placement can't be checked`);
+      else if (holder) failures.push(`${expectation._id} is installed in ${String(holder["_id"])}`);
+    }
     const source = lookup(expectation._id);
     if (expectation.absent) {
       if (source !== undefined) failures.push(`${expectation._id} already exists`);
@@ -313,7 +334,10 @@ export function isInventoryPlan(value: unknown): value is InventoryPlan {
     listOf(creates, (c) => isObject(c["data"])) &&
     listOf(updates, (u) => isObject(u["set"])) &&
     listOf(deletes, (d) => isObject(d["data"])) &&
-    listOf(expectations, (e) => (e["absent"] === undefined || typeof e["absent"] === "boolean") && (e["values"] === undefined || isObject(e["values"]))) &&
+    listOf(expectations, (e) =>
+      (e["absent"] === undefined || typeof e["absent"] === "boolean") &&
+      (e["unheld"] === undefined || typeof e["unheld"] === "boolean") &&
+      (e["values"] === undefined || isObject(e["values"]))) &&
     isObject(summary)
   );
 }

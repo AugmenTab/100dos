@@ -49,6 +49,18 @@ test("a Weapon's sidebar has no Quantity, gives assembled figures in tooltips, a
   await expect(breakpoints.locator("[data-condition]")).toHaveText("Damaged");
 });
 
+test("every physical Item authors a free-form Faction, and nothing else about availability", async ({ page }) => {
+  await page.setContent(renderPage("items/shell/availability.hbs", { sheetId: "s", item: { system: { faction: "UNSC" } } }));
+  const faction = page.locator('input[name="system.faction"]');
+  await expect(faction).toHaveValue("UNSC");
+  await expect(faction).toHaveAttribute("placeholder", "None");
+  await expect(page.locator('label[for="s-faction"]')).toHaveText("Faction");
+  await expect(page.locator('input[name="system.civilian"], input[type="checkbox"]')).toHaveCount(0);
+
+  await page.setContent(renderPage("items/shell/availability.hbs", { sheetId: "s", item: { system: { faction: "" } } }));
+  await expect(page.locator('input[name="system.faction"]')).toHaveValue("");
+});
+
 const shotgun: WeaponSystem = {
   nickname: "",
   classification: { category: "firearm", type: "shotgun" },

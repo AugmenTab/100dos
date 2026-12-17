@@ -76,7 +76,8 @@ export function prepareAttacks(
       itemId,
       actionId,
       source: nickname || item.name,
-      name: action.attack!.name || action.name,
+      // The Action's own name is the attack's only name (ActionAttack).
+      name: action.name,
       type: action.type,
       equipped: collection.contributing.has(itemId),
       test,

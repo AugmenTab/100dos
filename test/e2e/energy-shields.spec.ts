@@ -313,6 +313,8 @@ test("stale views never write shield state: the Dashboard form, its Integrity fi
   const sheetId = await openPcSheet(page, actorId);
   const root = page.locator(`#${sheetId}`);
   const integrity = root.locator("input[data-shield-integrity]");
+  // The Dashboard's; Combat has its own.
+  const manage = root.locator('[data-tab="dashboard"] [data-action="manageEnergyShields"]');
   await expect(integrity).toHaveValue("30");
 
   // 1. Refilled elsewhere while this view shows 30: entering a value in
@@ -350,7 +352,7 @@ test("stale views never write shield state: the Dashboard form, its Integrity fi
     await dialog.locator('button[data-action="saveAndClose"]').click();
     await expect(dialog).toHaveCount(0);
   };
-  await root.locator('[data-action="manageEnergyShields"]').click();
+  await manage.click();
   await expect(field(s, "integrity")).toHaveValue("7");
   await page.evaluate(async (actorId) => { await (game.actors.get(actorId)! as unknown as { refreshEnergyShields(): Promise<string> }).refreshEnergyShields(); }, actorId);
   await field(o, "remainingDelay").fill("2");
@@ -361,7 +363,7 @@ test("stale views never write shield state: the Dashboard form, its Integrity fi
   // (the untouched radio still on the old one) is a conflict; the
   // selection isn't switched back and the edit isn't applied.
   await page.locator("#notifications").evaluate((element) => element.replaceChildren());
-  await root.locator('[data-action="manageEnergyShields"]').click();
+  await manage.click();
   await expect(field(o, "integrity")).toHaveValue("10");
   await page.evaluate(async ({ actorId, p }) => { await (game.actors.get(actorId)! as unknown as { selectPrimaryEnergyShield(id: string): Promise<string> }).selectPrimaryEnergyShield(p); }, { actorId, p });
   await field(o, "integrity").fill("4");
@@ -372,7 +374,7 @@ test("stale views never write shield state: the Dashboard form, its Integrity fi
 
   // 6. A source removed while it was open: its edit is a conflict too.
   await page.locator("#notifications").evaluate((element) => element.replaceChildren());
-  await root.locator('[data-action="manageEnergyShields"]').click();
+  await manage.click();
   await expect(field(o, "integrity")).toHaveValue("10");
   await page.evaluate(async ({ actorId, o }) => { await game.actors.get(actorId)!.items.get(o)!.update({ "system.active": false }); }, { actorId, o });
   await settled(page, actorId);

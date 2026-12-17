@@ -97,6 +97,38 @@ export function isSpecialRuleId(value: unknown): value is SpecialRuleId {
   return typeof value === "string" && Object.hasOwn(SPECIAL_RULES, value);
 }
 
+// ── Presentation ─────────────────────────────────────────────────────────
+// How a Special Rule reads everywhere (Combat and its comparison, the
+// Action editor, Ammunition, Magazine and outcome summaries): its
+// localized name, then any value in parentheses, "Acid (2)", "Kill (0)".
+// The value is a resolved number (zero included), "?" when it can't be
+// resolved, or an authored operation ("=X", "+X", "×X"), so a modifier
+// never reads as a resolved value. A rule without a value is its name.
+// `format` is game.i18n.format or its stand-in.
+export type SpecialRuleFormat = (key: string, data: Record<string, string>) => string;
+
+export function specialRuleText(format: SpecialRuleFormat, name: string, value: string | null): string {
+  return value === null ? name : format("DOS100.specialRule.withValue", { name, value });
+}
+
+// An authored override: enabled ("+ Name"), removed ("− Name"), or its
+// operation on the value. `display` shortens a long formula for a pill.
+export function authoredSpecialRuleText(format: SpecialRuleFormat, name: string, override: SpecialRuleOverride, display = (formula: string) => formula): string {
+  switch (override.mode) {
+    case "disabled":
+      return format("DOS100.specialRule.removed", { name });
+    case "override":
+      return override.formula ? specialRuleText(format, name, `=${display(override.formula)}`) : format("DOS100.specialRule.enabled", { name });
+    case "add": {
+      // A negative addend keeps its own sign rather than reading "+-1".
+      const shown = display(override.formula);
+      return specialRuleText(format, name, override.formula.trimStart().startsWith("-") ? shown : `+${shown}`);
+    }
+    case "scale":
+      return specialRuleText(format, name, `×${display(override.formula)}`);
+  }
+}
+
 // The editor's row modes: "inherit" is the absence of an override.
 export type SpecialRuleRowMode = "inherit" | SpecialRuleMode;
 

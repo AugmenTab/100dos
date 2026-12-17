@@ -24,8 +24,9 @@ const BODY = {
   rearRightLeg: { type: "leg", label: "Rear Right Leg", placement: "right", order: 1 },
 };
 
-const attack = (id: string, type: ActionData["type"], characteristic: "wfr" | "wfm", bonus = ""): Record<string, ActionData> => ({
-  [id]: { name: id, type, attack: { name: "", held: "default", characteristic, bonus, critical: { success: 0, failure: 0 } } } as unknown as ActionData,
+// `legacyName` is a retired attack-level name, as an old world may hold it.
+const attack = (id: string, type: ActionData["type"], characteristic: "wfr" | "wfm", bonus = "", legacyName?: string): Record<string, ActionData> => ({
+  [id]: { name: id, type, attack: { ...(legacyName === undefined ? {} : { name: legacyName }), held: "default", characteristic, bonus, critical: { success: 0, failure: 0 } } } as unknown as ActionData,
 });
 
 function representative(): CollectableItem[] {
@@ -49,7 +50,7 @@ function representative(): CollectableItem[] {
       chest: { location: BODY.torso, rating: { piercing: 12, slashing: 18, bludgeoning: 9 }, permutationHardpoints: 0 },
       fl: { location: BODY.frontLeftLeg, rating: { piercing: 4, slashing: 4, bludgeoning: 4 }, permutationHardpoints: 0 },
     } } }),
-    physicalView("rifle", "weapon", { name: "MA5", equipped: true, actual: 4, system: { nickname: "Bessie", actions: { pinned: false, items: attack("shoot", "rangedAttack", "wfr", "@per.mod") } } }),
+    physicalView("rifle", "weapon", { name: "MA5", equipped: true, actual: 4, system: { nickname: "Bessie", actions: { pinned: false, items: attack("shoot", "rangedAttack", "wfr", "@per.mod", "Attack") } } }),
     physicalView("blade", "weapon", { name: "Blade", equipped: false, actual: 1, system: { actions: { pinned: false, items: attack("slash", "meleeAttack", "wfm") } } }),
     physicalView("pack", "container", { name: "Pack", equipped: true, actual: 2 }),
     physicalView("pouch", "container", { name: "Pouch", in: "pack", actual: 0.5 }),
@@ -65,6 +66,8 @@ const authored = (): PcSource => ({
   characteristics: Object.fromEntries(CHARACTERISTIC_IDS.map((id) => [id, { creation: 0, advances: 0, temp: 0 }])) as CharacteristicsSource,
   mythicAdvances: { str: 0, tou: 0, agi: 0 },
   languages: {},
+  weaponTrainings: {},
+  factionTrainings: {},
   senses: { selected: null },
   wounds: { value: 20, temp: 0, upgrades: 0 },
   fatigue: { value: 0 },
@@ -103,9 +106,10 @@ describe("a representative PC", () => {
 
     // Attacks: the rifle by nickname, WFR 45 + PER mod 4 + Keen 5; the
     // unequipped blade is prepared but not in hand; the spent Flare's
-    // Attack isn't offered.
+    // Attack isn't offered. Each is named by its Action, never by a
+    // retired attack-level name ("Attack" here).
     const shoot = run.attacks.find((a) => a.actionId === "shoot")!;
-    expect(shoot).toMatchObject({ source: "Bessie", equipped: true, test: { value: 54 } });
+    expect(shoot).toMatchObject({ name: "shoot", source: "Bessie", equipped: true, test: { value: 54 } });
     expect(run.attacks.find((a) => a.actionId === "slash")).toMatchObject({ equipped: false, test: { value: 45 } });
     expect(run.attacks.some((a) => a.actionId === "throw")).toBe(false);
     expect(notesForTest(run.collection.conditionalNotes, shoot.test).map((n) => n.value)).toEqual(["+10 against prey"]);
