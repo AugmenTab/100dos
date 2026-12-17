@@ -2235,6 +2235,21 @@ limb by label or position. Repeated labels read numbered in anatomy order
 ("Leg 1", "Leg 2"); a blank label reads as its category. Existing Items
 default to non-medical.
 
+The Effect sheet's location selector writes only if the link it showed is
+still stored and the choice is None, Whole Body or a location of the
+Actor's anatomy now, by both keys (`planLocationWrite`). A sheet left open
+while the anatomy changed therefore can't bind a former limb, even one
+whose location id the new source reuses; the refusal says why and the
+sheet re-renders with the current choices. A stored unavailable link is
+kept until something else is chosen.
+
+The keys are unique only on their Actor. An Effect dropped on another
+Actor's sheet (`Dos100ActorSheet._onDropItem`) leaves a specific location
+behind (`clearCopiedLocation`), with a notification to choose it on the
+new character, since the same keys there could name a different limb.
+None and Whole Body copy as they are; a whole Actor's duplicate keeps
+its Effects' links, as its anatomy is the same copy.
+
 An Effect's duration (`items/effect-duration.ts`) has a kind:
 
 | Kind | Fields used | Reads as |
@@ -2274,8 +2289,6 @@ read) is their union (`status-grants.ts`, `actor-statuses.ts`):
   returns to Inactive, Conscious or Normal. Stabilized is an explicit
   Medical choice and supplies nothing. A redundant Unconscious enable on a
   Comatose character keeps Comatose. A toggle never clears another state;
-  a pre-Phase 18 native effect for a mapped Status is a manual source and
-  is removed when that Status is cleared;
 - *item*: an Effect that grants it while effectively active (on, and not
   held off by an inactive granting Item: the preparation's
   `contributing`).
@@ -2288,7 +2301,8 @@ whose user made the change (in the Item's own creation when it already
 grants something, or after the update that first gives it grants or
 first enters a mapped state), with `keepId`, so two clients racing make
 one and the loser ignores its refusal. Nothing is created while
-rendering or preparing. After that a tracker is never written: its
+preparing, and the only write opening a sheet can start is the one-time
+legacy hand-over below. After that a tracker is never written: its
 statuses, name and image are prepared from its source each time
 (`Dos100ActiveEffect.prepareBaseData`), and it is suppressed whenever its
 source supplies nothing (`isSuppressed`). Activation, deactivation, a
@@ -2309,6 +2323,27 @@ both it and the sheet palette call `toggleStatusEffect` with
 clearing removes every manual contribution, keeps Item grants and names
 them ("Blinded remains: granted by Flashbang and Smoke"). Toggles need
 ownership. Nothing enforces a Status's consequences.
+
+*Migration.* Before the controls, Bleeding Out, Unconscious and Choking
+were ordinary Statuses, so an older world can hold core's native
+single-Status effect for one. `reconcileLegacyControlStatuses` hands each
+enabled one to its control: the control enters the Status's state (with
+its episode rules and tracker; a state that already supplies it, such as
+Comatose, stays), and only then is the old effect deleted, so the Status
+never drops. Disabled effects, effects carrying other Statuses too,
+trackers and Item grants are untouched. It runs for every PC and unlinked
+token when the world loads (by the designated GM), when an owner first
+opens the sheet or records a control, and when an Actor is created
+(imported). Afterwards the control alone decides: resting it from Medical
+leaves nothing behind to hold the Status on. A second client running it
+at the same moment finds the effect already gone and stops.
+
+**Picking grants.** The Status picker opens on the stored grants and
+saves only if they are still the same (`planGrantWrite`): a grant
+another window saved meanwhile is never silently replaced, and a picker
+saved after its Effect was deleted writes nothing. Either is refused with
+a notification; reopening shows the current set. Stored ids this build
+doesn't register are kept.
 
 The Dashboard lists each active Status once per source with that
 source's own remaining time (an Effect's duration reading, a control's
