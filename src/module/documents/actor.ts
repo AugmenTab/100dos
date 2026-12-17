@@ -3,6 +3,11 @@ import { movementModeCorrection } from "../movement.js";
 import { collectableItems, gameText } from "../derivation/foundry-adapter.js";
 import { type PcDerivation, preparePc, publishPc } from "../derivation/prepare-pc.js";
 import { type ShieldOperationResult, reconcileCreatedActor, refreshEnergyShields, selectPrimaryEnergyShield } from "../energy-shield-reconciler.js";
+import { type ActorCollection, type CollectableItem, collectActorItems } from "../derivation/collect.js";
+import type { Diagnostics } from "../derivation/diagnostics.js";
+import { type StatusId, isStatusId } from "../status.js";
+import type { StatusSource } from "../status-grants.js";
+import { ensureControlTrackers, setMedicalState, statusSources, toggleStatus } from "../actor-statuses.js";
 
 export class Dos100Actor extends Actor {
   // The latest preparation's full result: indexes, resolved physical
@@ -12,8 +17,52 @@ export class Dos100Actor extends Actor {
   // its constructor, before class fields would be defined.
   declare derivation: PcDerivation | undefined;
 
+  // The Items that contribute this preparation, known before native
+  // effects apply so a Status tracker can tell whether its Effect Item
+  // contributes (documents/active-effect.ts). Collected once: the
+  // derivation reuses the same collection.
+  declare statusContributing: ReadonlySet<string> | undefined;
+  declare _collected: { items: CollectableItem[]; collection: ActorCollection; diagnostics: Diagnostics } | undefined;
+
   override prepareBaseData(): void {
     super.prepareBaseData();
+  }
+
+  override applyActiveEffects(phase: string): void {
+    if (phase === "initial" && this.type === "pc") {
+      const diagnostics: Diagnostics = [];
+      const items = Array.from(collectableItems(this.items, game.system.id));
+      const system = this.system as PcSystem;
+      const collection = collectActorItems(items, diagnostics, system.senses?.selected ?? null);
+      this._collected = { items, collection, diagnostics };
+      this.statusContributing = collection.contributing;
+    }
+    super.applyActiveEffects(phase);
+  }
+
+  // Status toggles from the palette and the Token HUD: a Status's
+  // membership is the union of its sources (actor-statuses.ts).
+  override async toggleStatusEffect(statusId: string, options: { active?: boolean; overlay?: boolean } = {}): Promise<unknown> {
+    if (this.type !== "pc" || !isStatusId(statusId)) return super.toggleStatusEffect(statusId, options);
+    return toggleStatus(this, statusId, options, (id, opts) => super.toggleStatusEffect(id, opts));
+  }
+
+  // The sources of every Status the Actor has (the Dashboard, the HUD).
+  statusSources(): Map<StatusId, StatusSource[]> {
+    return statusSources(this);
+  }
+
+  // Records a Medical control's state with its episode rules (medical.ts).
+  setMedicalState(control: "bleedout" | "consciousness" | "respiration", state: string): Promise<boolean> {
+    return setMedicalState(this, control, state);
+  }
+
+  // A control moved into a Status-supplying state by any path (a macro
+  // included) gets its tracker, made by the client that wrote it.
+  protected override _onUpdate(changed: object, options: object, userId: string): void {
+    super._onUpdate(changed, options, userId);
+    if (game.user?.id !== userId || this.type !== "pc") return;
+    if (foundry.utils.hasProperty(changed, "system.medical")) void ensureControlTrackers(this);
   }
 
   // A PC's current movement mode stays one it has, however the update
@@ -41,7 +90,9 @@ export class Dos100Actor extends Actor {
   // compendium, a duplicate) had no Item write to start its shield state.
   protected override _onCreate(data: object, options: object, userId: string): void {
     super._onCreate(data, options, userId);
-    if (game.user?.id === userId) reconcileCreatedActor(this);
+    if (game.user?.id !== userId) return;
+    reconcileCreatedActor(this);
+    if (this.type === "pc") void ensureControlTrackers(this);
   }
 
   override prepareDerivedData(): void {
@@ -63,7 +114,11 @@ export class Dos100Actor extends Actor {
   // documents between base and derived data), so Item totals are current.
   protected _preparePcData(): void {
     const system = this.system as PcSystem;
-    const derivation = preparePc({ items: collectableItems(this.items, game.system.id), source: system, text: gameText() });
+    const collected = this._collected;
+    this._collected = undefined;
+    const derivation = collected
+      ? preparePc({ items: collected.items, source: system, text: gameText(), collected })
+      : preparePc({ items: collectableItems(this.items, game.system.id), source: system, text: gameText() });
     publishPc(system, derivation);
     this.derivation = derivation;
   }

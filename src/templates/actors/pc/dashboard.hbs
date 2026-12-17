@@ -450,18 +450,19 @@
         <h3 class="pc-section-heading" aria-hidden="true">{{localize "DOS100.pc.dashboard.effects.label"}}</h3>
         {{#if (or activeStatuses.length activeEffects.length)}}
           <ul class="pc-dashboard-effects-list">
+            {{!-- One line per source of each Status: a manual toggle, a
+                  Medical control, each granting Effect, with that source's
+                  own remaining time. --}}
             {{#each activeStatuses}}
-              <li>
-                <img src="{{this.img}}" alt="" />
-                <span>{{this.label}}</span>
-                <span></span>
-                <span></span>
-                <span>
-                  {{#if this.duration}}
-                    {{localizeNumber this.duration.value}} {{localize (concat "DOS100.effect.duration.abbr." this.duration.unit)}}
-                  {{/if}}
-                </span>
-              </li>
+              {{#each this.sources}}
+                <li data-status-id="{{../id}}" data-status-source="{{this.kind}}"{{#if this.itemId}} data-item-id="{{this.itemId}}"{{/if}}>
+                  <img src="{{../img}}" alt="" />
+                  <span>{{../label}}</span>
+                  <span></span>
+                  <span>{{this.label}}</span>
+                  <span>{{durationReadingText this.remaining}}</span>
+                </li>
+              {{/each}}
             {{/each}}
             {{#each activeEffects}}
               <li>
@@ -482,11 +483,7 @@
                     {{localizeNumber this.uses.value}} / {{localizeNumber this.uses.max}}
                   {{/if}}
                 </span>
-                <span>
-                  {{#if this.item.system.duration.value}}
-                    {{localizeNumber this.item.system.duration.value}} {{localize (concat "DOS100.effect.duration.abbr." this.item.system.duration.unit)}}
-                  {{/if}}
-                </span>
+                <span>{{effectDurationText this.item.system.duration}}</span>
               </li>
             {{/each}}
           </ul>

@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+import { type AnatomyLocation, locationChoiceValue, locationFromChoice, locationOptions, resolveEffectLocation } from "./effect-location.js";
+
+const text = { category: (type: string) => `[${type}]`, repeated: (label: string, n: number) => `${label} ${n}` };
+
+const at = (sourceItemId: string, type: AnatomyLocation["type"], label: string, placement: AnatomyLocation["placement"], order: number): AnatomyLocation => ({
+  sourceItemId,
+  type,
+  label,
+  placement,
+  order,
+});
+
+// A centaur: nine locations, four legs sharing a label.
+const centaur: Record<string, AnatomyLocation> = {
+  head: at("race1", "head", "Head", "none", 0),
+  torso: at("race1", "torso", "Human Torso", "none", 0),
+  body: at("race1", "torso", "", "none", 1),
+  la: at("race1", "arm", "Left Arm", "left", 0),
+  ra: at("race1", "arm", "Right Arm", "right", 0),
+  hr: at("race1", "leg", "Leg", "right", 1),
+  fl: at("race1", "leg", "Leg", "left", 0),
+  fr: at("race1", "leg", "Leg", "right", 0),
+  hl: at("race1", "leg", "Leg", "left", 1),
+};
+
+describe("locationOptions", () => {
+  it("lists anatomy order, a blank label as its category, and numbers repeated labels in that order", () => {
+    expect(locationOptions(centaur, text).map((option) => [option.locationId, option.label])).toEqual([
+      ["head", "Head"],
+      ["torso", "Human Torso"],
+      ["body", "[torso]"],
+      ["la", "Left Arm"],
+      ["ra", "Right Arm"],
+      ["fl", "Leg 1"],
+      ["fr", "Leg 2"],
+      ["hl", "Leg 3"],
+      ["hr", "Leg 4"],
+    ]);
+  });
+
+  it("is empty with no anatomy", () => {
+    expect(locationOptions({}, text)).toEqual([]);
+  });
+});
+
+describe("resolveEffectLocation", () => {
+  const options = locationOptions(centaur, text);
+
+  it("resolves by both keys only", () => {
+    expect(resolveEffectLocation({ scope: "location", sourceItemId: "race1", locationId: "hl" }, options)).toEqual({ kind: "location", option: { sourceItemId: "race1", locationId: "hl", label: "Leg 3" } });
+    expect(resolveEffectLocation({ scope: "location", sourceItemId: "race2", locationId: "hl" }, options)).toEqual({ kind: "unavailable", sourceItemId: "race2", locationId: "hl" });
+    expect(resolveEffectLocation({ scope: "location", sourceItemId: "race1", locationId: "leftLeg" }, options)).toMatchObject({ kind: "unavailable" });
+  });
+
+  it("keeps whole body and none distinct", () => {
+    expect(resolveEffectLocation({ scope: "wholeBody", sourceItemId: null, locationId: null }, options)).toEqual({ kind: "wholeBody" });
+    expect(resolveEffectLocation({ scope: "none", sourceItemId: null, locationId: null }, [])).toEqual({ kind: "none" });
+  });
+});
+
+describe("location choices", () => {
+  it("round-trips every scope and rejects malformed values", () => {
+    for (const location of [
+      { scope: "none", sourceItemId: null, locationId: null },
+      { scope: "wholeBody", sourceItemId: null, locationId: null },
+      { scope: "location", sourceItemId: "race1", locationId: "hl" },
+    ] as const) {
+      expect(locationFromChoice(locationChoiceValue(location))).toEqual(location);
+    }
+    expect(locationFromChoice("location::")).toBeNull();
+    expect(locationFromChoice("elsewhere")).toBeNull();
+  });
+});

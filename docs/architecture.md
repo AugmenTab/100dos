@@ -2167,7 +2167,8 @@ actually happening, never set by a threshold:
   Normal clears them. It never edits another resource.
 
 `medicalStateUpdate` is the single place these episode rules live, so the
-Medical tab and the Status controls (18B) write the same thing.
+Medical tab and the Status toggles write the same thing
+(`Dos100Actor.setMedicalState`).
 
 **Body state** is described under Actor derivation, "Damage Resistance":
 condition, bone injury and splint per anatomy source and location,
@@ -2218,6 +2219,101 @@ must not undo it on reload. A synthetic token's delta keeps its `system`
 as a plain object Foundry never migrates, so `Dos100ActorDelta` migrates
 the delta's own body state before it is merged over the (migrated) base;
 the delta's condition then overrides the base's like any delta value.
+
+### Medical Effects and their durations
+
+Injuries and medical effects are Effect Items, not a new Item type.
+`system.medical` designates one (`enabled`), optionally as an Immediate
+Concern (`urgent`), with its treatment or end condition as written and the
+location it concerns: none, Whole Body, or a specific location named by
+both stable keys (`sourceItemId`, `locationId`; `effect-location.ts`). A
+world or compendium Effect never holds an Actor's ids (`Dos100Item`
+clears a specific location on an unowned creation); the location is bound
+on the owned copy. A link the current anatomy doesn't have stays, shown
+unavailable, until someone reassigns it, and is never matched to another
+limb by label or position. Repeated labels read numbered in anatomy order
+("Leg 1", "Leg 2"); a blank label reads as its category. Existing Items
+default to non-medical.
+
+An Effect's duration (`items/effect-duration.ts`) has a kind:
+
+| Kind | Fields used | Reads as |
+| --- | --- | --- |
+| `counted` | formula, value, unit, optional turn boundary | the occurrence's `remaining`, else `value`, else the formula unevaluated, else Unknown |
+| `event` | Start of Turn, End of Turn or End of Combat | "Until End of Combat" |
+| `indefinite` | — | Indefinite |
+| `treatment` | — | Until treated |
+
+Units are Half Actions, Turns, Rounds, Minutes, Hours and Days. A blank
+count (`null`) is unknown and 0 is a count of zero; neither is
+substituted for the other. `remaining` is edited on an owned Effect and
+never rewrites the formula or the configured value. Changing the kind
+hides the other kinds' fields without clearing them. Nothing evaluates a
+formula, applies stacking, ticks, expires or deletes in the alpha.
+
+*Migration.* A pre-Phase 18 duration has no kind and loads as `counted`
+with its value and unit exactly as stored: the field initial supplies
+the kind, the unit accepts any stored string as before, and the value
+becomes nullable. A legacy value of 0 (the old default, which the old
+editor never exposed) therefore reads as "0 rds"; an author blanks it to
+make it unknown. Nothing is rewritten in storage.
+
+### Statuses: one membership, many sources
+
+`system.statuses` on an Effect lists the registered Statuses it grants
+(`status.ts`), separate from its open `conditions` (which Defenses
+match): nothing converts one into the other, and nothing is inferred from
+names. A Status is on while any source supplies it, and
+`actor.statuses` (what the Token, the HUD, the palette and the Dashboard
+read) is their union (`status-grants.ts`, `actor-statuses.ts`):
+
+- *manual*: an ordinary Status toggled from the palette or the HUD owns
+  its native ActiveEffect, as in core;
+- *control*: Bleeding Out, Unconscious and Choking are the Medical
+  controls. Enabling one enters Active, Unconscious or Choking; clearing
+  returns to Inactive, Conscious or Normal. Stabilized is an explicit
+  Medical choice and supplies nothing. A redundant Unconscious enable on a
+  Comatose character keeps Comatose. A toggle never clears another state;
+  a pre-Phase 18 native effect for a mapped Status is a manual source and
+  is removed when that Status is cleared;
+- *item*: an Effect that grants it while effectively active (on, and not
+  held off by an inactive granting Item: the preparation's
+  `contributing`).
+
+**Trackers.** Item grants and controls are conveyed by managed native
+ActiveEffects with fixed ids: one per granting Effect Item, owned by the
+Item and transferred to the Actor (core's v14 transfer path), and one per
+control, owned by the Actor. A tracker is created once, by the client
+whose user made the change (in the Item's own creation when it already
+grants something, or after the update that first gives it grants or
+first enters a mapped state), with `keepId`, so two clients racing make
+one and the loser ignores its refusal. Nothing is created while
+rendering or preparing. After that a tracker is never written: its
+statuses, name and image are prepared from its source each time
+(`Dos100ActiveEffect.prepareBaseData`), and it is suppressed whenever its
+source supplies nothing (`isSuppressed`). Activation, deactivation, a
+grant edit, a granting Item's eligibility, a copy (a copied Item's
+tracker belongs to the copy), a transfer, an import or a reload therefore
+need no reconciliation write, and deleting an Item takes its tracker with
+it. A tracker carries no Changes and no duration, so world time never
+expires one; the Effect's own Changes apply once, through the derivation.
+`Dos100Actor.applyActiveEffects("initial")` collects the Items before
+core applies effects, so trackers know what contributes, and the
+derivation reuses that collection.
+
+Trackers refuse their own updates and deletions (HUD, palette, editor or
+macro) with a notification. The HUD (`token-hud.ts`) marks a Status
+active from the union, where core reads only single-Status Actor effects;
+both it and the sheet palette call `toggleStatusEffect` with
+`active: !shown`. Enabling adds a manual contribution unless one exists;
+clearing removes every manual contribution, keeps Item grants and names
+them ("Blinded remains: granted by Flashbang and Smoke"). Toggles need
+ownership. Nothing enforces a Status's consequences.
+
+The Dashboard lists each active Status once per source with that
+source's own remaining time (an Effect's duration reading, a control's
+recorded time or breath, a native effect's own duration), so two Effects
+granting one Status both show. Status Lost is unrelated to a Lost limb.
 
 ---
 

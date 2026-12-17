@@ -1,5 +1,7 @@
 import { ARMOR_RATING_DAMAGE_TYPES } from "./armor-rating.js";
 import type { DamageResistanceLocation } from "./damage-resistance.js";
+import { type DurationReading, type EffectDuration, durationReading } from "./items/effect-duration.js";
+import { durationText } from "./duration-text.js";
 
 // Lazily built and cached per language, matching Foundry's own idiom for
 // this exact problem (Localization#getListFormatter's `#formatters[key]
@@ -24,7 +26,16 @@ export function localizeNumber(value: number): string {
   return localizedNumberFormat().format(value);
 }
 
+function gameDurationText(reading: DurationReading | null): string {
+  return durationText(reading, { localize: (key) => game.i18n.localize(key), format: (key, data) => game.i18n.format(key, data), number: localizeNumber });
+}
+
 export function registerHandlebarsHelpers(): void {
+  // An Effect's duration as it reads now (items/effect.ts durationReading),
+  // and any other duration reading (a Status source's), as short text.
+  Handlebars.registerHelper("effectDurationText", (duration: unknown) => (duration && typeof duration === "object" ? gameDurationText(durationReading(duration as EffectDuration)) : ""));
+  Handlebars.registerHelper("durationReadingText", (reading: unknown) => gameDurationText((reading ?? null) as DurationReading | null));
+
   // Generic string-join helper for building a localization key from a fixed
   // prefix plus a dynamic document/schema key, e.g.
   // {{localize (concat "DOS100.characteristic." @key ".abbr")}}. Handlebars

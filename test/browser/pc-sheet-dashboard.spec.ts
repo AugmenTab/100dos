@@ -323,6 +323,55 @@ test("pinned Quick Use Items stay listed when unavailable, read depleted, and sa
   await expect(controls.nth(1)).toBeEnabled();
 });
 
+test("each active Status lists every source with its own remaining time, and Effect durations read by kind", async ({ page }) => {
+  const counted = (value: number, unit: string) => ({ kind: "counted", value, unit, boundary: null, remaining: true });
+  const activeStatuses = [
+    {
+      id: "blinded",
+      label: "Blinded",
+      img: "blind.svg",
+      sources: [
+        { kind: "manual", label: "Manual", itemId: null, remaining: counted(2, "round") },
+        { kind: "item", label: "Flashbang", itemId: "a", remaining: counted(3, "round") },
+        { kind: "item", label: "Flashbang", itemId: "c", remaining: { kind: "unknown", unit: "round" } },
+      ],
+    },
+    { id: "unconscious", label: "Unconscious", img: "ko.svg", sources: [{ kind: "control", label: "Comatose", itemId: null, remaining: counted(0, "hour") }] },
+  ];
+  const effect = (name: string, duration: Record<string, unknown>) => ({
+    item: { name, img: "e.svg", system: { duration: { kind: "counted", formula: "", value: null, unit: "round", expiration: null, event: null, remaining: null, ...duration } } },
+    hasActions: false,
+    uses: null,
+  });
+  const activeEffects = [
+    effect("Zero", { value: 0 }),
+    effect("Formula", { formula: "1d10", unit: "minute" }),
+    effect("Unknown", {}),
+    effect("Forever", { kind: "indefinite" }),
+    effect("Wound", { kind: "treatment" }),
+    effect("Brief", { kind: "event", event: "endOfTurn" }),
+    effect("Ticking", { value: 6, remaining: 1, unit: "day", expiration: "endOfTurn" }),
+  ];
+  await page.setContent(render(buildDashboardContext({ activeStatuses, activeEffects })));
+
+  const rows = page.locator(".pc-dashboard-effects-list > li[data-status-id]");
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(0)).toHaveAttribute("data-status-source", "manual");
+  await expect(rows.nth(0)).toContainText("Blinded");
+  await expect(rows.nth(0)).toContainText("2 rds");
+  await expect(rows.nth(1)).toHaveAttribute("data-item-id", "a");
+  await expect(rows.nth(1)).toContainText("Flashbang");
+  await expect(rows.nth(1)).toContainText("3 rds");
+  await expect(rows.nth(2)).toHaveAttribute("data-item-id", "c");
+  await expect(rows.nth(2)).toContainText("Unknown");
+  await expect(rows.nth(3)).toHaveAttribute("data-status-source", "control");
+  await expect(rows.nth(3)).toContainText("Comatose");
+  await expect(rows.nth(3)).toContainText("0 hrs");
+
+  const effectRows = page.locator(".pc-dashboard-effects-list > li:not([data-status-id]) > span:last-child");
+  await expect(effectRows).toHaveText(["0 rds", "1d10 mins", "Unknown", "Indefinite", "Until treated", "Until End of Turn", "1 days, End of Turn"]);
+});
+
 test("the Damage Resistance tooltip, kept for the Combat tab, explains each damage type, overlap, and a Lost or Destroyed location", async ({ page }) => {
   const location = (overrides: Partial<DamageResistanceLocation>): DamageResistanceLocation => ({
     key: "torso",

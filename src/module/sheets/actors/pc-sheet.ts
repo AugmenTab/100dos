@@ -35,6 +35,8 @@ import { MovementConfigDialog } from "./movement-config-dialog.js";
 import { MOVEMENT_GROUPS, type MovementGroup, movementGroupConflict, movementGroupContext, movementGroupSnapshot } from "./movement-config-context.js";
 import { settingsContext } from "./settings-context.js";
 import { worldVisionAutomation } from "../../documents/token.js";
+import type { StatusSource } from "../../status-grants.js";
+import type { DurationReading } from "../../items/effect-duration.js";
 
 // game.i18n.format, or localize when there's nothing to fill in.
 const i18nFormat = (key: string, data?: Record<string, unknown>): string => (data ? game.i18n.format(key, data as Record<string, string>) : game.i18n.localize(key));
@@ -109,6 +111,17 @@ type StatusButtonRow = {
   img: string;
   active: boolean;
 };
+
+// One source of an active Status on the Dashboard: what supplies it and
+// what remains of that source (status-grants.ts).
+type ActiveStatusSourceRow = {
+  kind: StatusSource["kind"];
+  label: string;
+  itemId: string | null;
+  remaining: DurationReading | null;
+};
+
+type ActiveStatusRow = { id: StatusId; label: string; img: string; sources: ActiveStatusSourceRow[] };
 
 // One row in any Actions-bearing Item table — Effects' Linked/Permanent/
 // Temporary tables, the Dashboard's Active Effect Items list, and
@@ -779,33 +792,25 @@ export class PcActorSheet extends Dos100ActorSheet {
     }));
   }
 
-  // The Dashboard's informational subset of the status palette: only
-  // statuses currently active, for display above the Active Effect Items
-  // list. Duration is read from the underlying ActiveEffect, not stored
-  // anywhere of our own.
-  private activeStatusRows(statuses: StatusButtonRow[]): {
-    id: StatusId;
-    label: string;
-    img: string;
-    duration: { value: number; unit: string } | null;
-  }[] {
+  // The Dashboard's informational subset of the status palette: the
+  // statuses the Actor has, each with every source supplying it (a manual
+  // toggle, a Medical control, each granting Effect) and that source's own
+  // remaining time, so two Effects granting one Status show both.
+  private activeStatusRows(statuses: StatusButtonRow[]): ActiveStatusRow[] {
+    const sources = (this.actor as Dos100Actor).statusSources();
     return statuses
       .filter((status) => status.active)
-      .map(({ id, label, img }) => ({ id, label, img, duration: this.statusDuration(id) }));
+      .map(({ id, label, img }) => ({ id, label, img, sources: (sources.get(id) ?? []).map((source) => this.statusSourceRow(source)) }));
   }
 
-  // Finds the single-status ActiveEffect backing a given status id, the
-  // same way Actor#toggleStatusEffect itself locates one to remove (no
-  // static _id is assigned to our CONFIG.statusEffects entries, so this
-  // matches on `statuses` containing exactly that one id). units comes
-  // back singularized ("rounds" -> "round") to reuse the same
-  // DOS100.effect.duration.abbr keys as our own Effect Item duration.
-  private statusDuration(id: StatusId): { value: number; unit: string } | null {
-    const effect = Array.from(this.actor.effects).find(
-      (effect) => effect.statuses.size === 1 && effect.statuses.has(id),
-    );
-    if (!effect || !Number.isFinite(effect.duration.value)) return null;
-    return { value: effect.duration.value as number, unit: effect.duration.units.replace(/s$/, "") };
+  private statusSourceRow(source: StatusSource): ActiveStatusSourceRow {
+    const label =
+      source.kind === "control"
+        ? game.i18n.localize(`DOS100.medical.${source.control}.state.${source.state}`)
+        : source.kind === "manual"
+          ? game.i18n.localize("DOS100.status.source.manual")
+          : source.label;
+    return { kind: source.kind, label, itemId: source.kind === "item" ? source.itemId : null, remaining: source.remaining };
   }
 
   // An Effect Item's lifecycle group — derived, never a stored category
@@ -1279,7 +1284,9 @@ export class PcActorSheet extends Dos100ActorSheet {
   private async onToggleStatus(event: PointerEvent, target: HTMLElement): Promise<void> {
     const statusId = target.dataset.statusId;
     if (!statusId) return;
-    await this.actor.toggleStatusEffect(statusId);
+    // The button's pressed state is the Status's effective membership:
+    // pressing a pressed one clears its manual sources (Item grants stay).
+    await this.actor.toggleStatusEffect(statusId, { active: target.getAttribute("aria-pressed") !== "true" });
   }
 
   // Shared by any Item-type row with an Actions.pinned control — currently

@@ -70,6 +70,10 @@ export type PcDerivationInput = {
   items: Iterable<CollectableItem>;
   source: PcSource;
   text?: DerivationText;
+  // The collection of these same Items, already made this preparation
+  // (the Actor collects before applying its native effects, which need to
+  // know which Effect Items contribute), with the diagnostics it raised.
+  collected?: { collection: ActorCollection; diagnostics: Diagnostics };
 };
 
 // Everything the run computed, for the Actor's own fields, the sheet, and
@@ -192,10 +196,10 @@ const consumed = (target: string) => CONSUMED_TARGETS.has(target) || CONSUMED_PR
 
 export function preparePc(input: PcDerivationInput): PcDerivation {
   const text = input.text ?? PLAIN_TEXT;
-  const diagnostics: Diagnostics = [];
+  const diagnostics: Diagnostics = [...(input.collected?.diagnostics ?? [])];
 
   // 1. Collection.
-  const collection = collectActorItems(input.items, diagnostics, input.source.senses?.selected ?? null);
+  const collection = input.collected?.collection ?? collectActorItems(input.items, diagnostics, input.source.senses?.selected ?? null);
 
   // 2. Independent of every statistic.
   const { problems: xpProblems, ...xp } = xpSummary(input.source.xp.ledger);

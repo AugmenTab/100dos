@@ -17,6 +17,7 @@ interface E2EItemDocument {
   readonly img: string;
   readonly system: Record<string, unknown> & E2EItemSystem;
   readonly actor: E2EActorDocument | null;
+  readonly effects: E2EEffects;
   readonly sheet: { id: string; rendered: boolean; render(force?: boolean): Promise<unknown>; close(): Promise<unknown> };
   getFlag(scope: string, key: string): unknown;
   toObject(): Record<string, unknown>;
@@ -30,8 +31,18 @@ interface E2EItemDocument {
 interface E2EActiveEffectDocument {
   readonly id: string;
   readonly statuses: Set<string>;
+  readonly disabled: boolean;
+  readonly flags: Record<string, Record<string, unknown> | undefined>;
   readonly duration: { value: number | null; units: string; expiry: string | null; expired: boolean };
   update(data: Record<string, unknown>): Promise<unknown>;
+  delete(): Promise<unknown>;
+}
+
+// An embedded ActiveEffect collection.
+interface E2EEffects {
+  readonly size: number;
+  readonly contents: E2EActiveEffectDocument[];
+  [Symbol.iterator](): Iterator<E2EActiveEffectDocument>;
 }
 
 interface E2EActorDocument {
@@ -48,6 +59,8 @@ interface E2EActorDocument {
     setPosition(position: { left?: number; top?: number; width?: number; height?: number }): unknown;
   };
   readonly statuses: Set<string>;
+  readonly effects: E2EEffects;
+  readonly isOwner: boolean;
   readonly prototypeToken: { flags: Record<string, Record<string, unknown> | undefined> };
   // A new, unplaced token built from the Prototype Token.
   getTokenDocument(): Promise<E2ETokenDocument>;
@@ -61,6 +74,7 @@ interface E2EActorDocument {
     map<T>(fn: (item: E2EItemDocument) => T): T[];
     filter(fn: (item: E2EItemDocument) => boolean): E2EItemDocument[];
     find(fn: (item: E2EItemDocument) => boolean): E2EItemDocument | undefined;
+    [Symbol.iterator](): Iterator<E2EItemDocument>;
   };
   getFlag(scope: string, key: string): unknown;
   update(data: Record<string, unknown>): Promise<unknown>;
@@ -77,7 +91,17 @@ interface E2EActorDocument {
     statusId: string,
     options?: { active?: boolean },
   ): Promise<E2EActiveEffectDocument | boolean | undefined>;
+  // Every Status the Actor has, with each one's sources (Phase 18).
+  statusSources(): Map<string, { kind: string; label?: string; itemId?: string }[]>;
+  // Records a Medical control's state with its episode rules.
+  setMedicalState(control: string, state: string): Promise<boolean>;
 }
+
+// Read from page.evaluate bodies: the configured document classes.
+declare const CONFIG: {
+  Token: { hudClass: new () => object };
+  Item: { documentClass: new (data: object, context?: object) => E2EItemDocument };
+};
 
 declare const Actor: {
   create(data: object): Promise<E2EActorDocument | undefined>;
@@ -229,6 +253,8 @@ interface E2ETokenDocument {
   readonly sheet: { id: string; render(force?: boolean): Promise<unknown> };
   readonly sight: { visionMode: string; range: number };
   readonly detectionModes: Record<string, { enabled: boolean; range: number }>;
+  // Its Actor: the synthetic one for an unlinked token.
+  readonly actor: E2EActorDocument | null;
   toObject(): unknown;
   update(data: Record<string, unknown>): Promise<unknown>;
 }
