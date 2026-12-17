@@ -2320,23 +2320,43 @@ macro) with a notification. The HUD (`token-hud.ts`) marks a Status
 active from the union, where core reads only single-Status Actor effects;
 both it and the sheet palette call `toggleStatusEffect` with
 `active: !shown`. Enabling adds a manual contribution unless one exists;
-clearing removes every manual contribution, keeps Item grants and names
-them ("Blinded remains: granted by Flashbang and Smoke"). Toggles need
+clearing removes the toggle's own contribution (a control's state, or
+core's single-Status effects; a mapped Status's authored effect stays,
+see *Migration*), keeps Item grants and names what remains ("Blinded
+remains: granted by Flashbang and Smoke"). Toggles need
 ownership. Nothing enforces a Status's consequences.
 
 *Migration.* Before the controls, Bleeding Out, Unconscious and Choking
-were ordinary Statuses, so an older world can hold core's native
-single-Status effect for one. `reconcileLegacyControlStatuses` hands each
-enabled one to its control: the control enters the Status's state (with
-its episode rules and tracker; a state that already supplies it, such as
-Comatose, stays), and only then is the old effect deleted, so the Status
-never drops. Disabled effects, effects carrying other Statuses too,
-trackers and Item grants are untouched. It runs for every PC and unlinked
-token when the world loads (by the designated GM), when an owner first
-opens the sheet or records a control, and when an Actor is created
-(imported). Afterwards the control alone decides: resting it from Medical
-leaves nothing behind to hold the Status on. A second client running it
-at the same moment finds the effect already gone and stops.
+were ordinary Statuses, so an older world can hold core's plain toggle
+for one. `reconcileLegacyControlStatuses` hands each such toggle to its
+control: the control enters the Status's state (with its episode rules
+and tracker; a state that already supplies it, such as Comatose, stays),
+and only then is the toggle deleted, so the Status never drops.
+
+Only a plain toggle is ever taken over or deleted
+(`legacyControlStatus`). That is the effect as core's toggle writes it
+(`ActiveEffect.fromStatusEffect`): enabled, exactly the one Status,
+named as the Status, with no Changes, no duration, no origin and no
+description, read from the stored source. Anything else was authored (a
+timed Knockout Gas with a Change, say), before or after the upgrade, and
+stays a separate manual source with its data intact. Disabled effects,
+effects carrying other Statuses too, trackers and Item grants are never
+candidates. Each candidate is checked again just before deletion, after
+the control writes it waited on, so one edited meanwhile stays.
+
+It runs for every PC and unlinked token when the world loads (by the
+designated GM), when an owner first opens the sheet or records a
+control, and when an Actor is created (imported). Afterwards resting the
+control from Medical leaves no toggle behind; an authored effect or an
+Item grant still holding the Status on is shown as its source. A second
+client running it at the same moment finds the toggle already gone and
+stops.
+
+Clearing a mapped Status from the palette or the HUD follows the same
+rule: the control rests, a plain toggle goes, and an authored effect
+stays and is named with the Item grants ("Unconscious remains: granted
+by Knockout Gas and Sedative"). Clearing an ordinary Status removes its
+single-Status effects, as core's toggle does.
 
 **Picking grants.** The Status picker opens on the stored grants and
 saves only if they are still the same (`planGrantWrite`): a grant
