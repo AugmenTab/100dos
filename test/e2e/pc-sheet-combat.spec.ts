@@ -1,15 +1,20 @@
 import { type Locator, type Page } from "@playwright/test";
 import { expect, test } from "./support/diagnostics.js";
 import { resetFixtures } from "./support/fixtures.js";
+import { e2ePlayerUserLabel } from "./support/e2e-users.js";
 import { openItemSheet } from "./support/item-sheet.js";
 import { openPcSheet } from "./support/pc-sheet.js";
+import { raw } from "./support/raw-socket.js";
+import { openPlayerClient } from "./support/second-client.js";
 
 // The Combat tab in a live world: Magazine operations and equipping write
 // through the inventory executor and keep a Weapon expanded across the
 // re-render; the Movement Mode chosen here is the Dashboard's; Armor
 // Fitting writes and clears explicit assignments, and writes nothing once
 // the anatomy changed under it; Weapon and Faction Training are purchased
-// by hand and by Stamp. Figures and markup are the unit and browser tiers'.
+// by hand and by Stamp; an Attack is named by its Action, an older stored
+// MA5C's included, from first load through a live rename. Figures and
+// markup are the unit and browser tiers'.
 
 const physical = { carried: true, equipped: false };
 const SWIM = { half: { formula: "" }, full: { formula: "" }, charge: { formula: "" }, run: { formula: "" }, sprint: null };
@@ -53,7 +58,7 @@ test("Magazines install, swap and eject, and each one's contents are managed fro
     const burst = {
       id: "burst00000000000", name: "Burst", type: "rangedAttack", ...stub,
       range: { type: "weapon" },
-      attack: { name: "", held: "default", characteristic: "wfr", bonus: "", critical: { success: 5, failure: 98 } },
+      attack: { held: "default", characteristic: "wfr", bonus: "", critical: { success: 5, failure: 98 } },
       damage: { dice: { count: "2", die: "d10" }, base: "8", pierce: "6", types: ["piercing"], specialDamageBonus: "" },
     };
     const box = (name: string) => ({ name, type: "magazine", system: { ...physical, family: "STANAG", caliber: "9mm", capacity: 10 } });
@@ -227,56 +232,9 @@ test("Magazines install, swap and eject, and each one's contents are managed fro
   await tube.locator('[data-action="unloadMagazine"]').click();
   await expect.poll(async () => (await stock()).loose).toBe(10);
   await tab.locator(`[data-weapon="${ids.shotgun}"] [data-action="toggleCombatExpanded"]`).click();
-
-  // ── Renaming the Attack with its editor open: each commit reaches the
-  // stored Action, the prepared Attack and the Combat row without closing
-  // the editor, which keeps the user's focus; the Weapon stays expanded
-  // and Combat keeps its scroll. A blank override falls back to the
-  // Action's name, which then follows the Action. ──
-  const attackName = tab.locator(`[data-attack="${ids.rifle}.${ids.burst}"] th`);
-  await expect(attackName).toHaveText("Burst");
-  const weaponSheet = page.locator(`#${await openItemSheet(page, actorId, ids.rifle)}`);
-  await weaponSheet.locator('[role="tab"][data-group="primary"][data-tab="details"]').click();
-  await weaponSheet.locator(`button[data-action="editAction"][data-identifier="${ids.burst}"]`).click();
-  const editor = page.locator(".action-sheet");
-  await editor.locator('[role="tab"][data-group="primary"][data-tab="action"]').click();
-  await page.evaluate((actorId) => game.actors.get(actorId)!.sheet.setPosition({ width: 800, height: 480 }), actorId);
-  const content = sheet.locator(".primary-tab-content");
-  await content.evaluate((el) => el.scrollTo(0, 120));
-  const scrolled = await content.evaluate((el) => el.scrollTop);
-  expect(scrolled).toBeGreaterThan(0);
-  const names = () => page.evaluate(({ actorId, rifle, burst }) => {
-    const actor = game.actors.get(actorId)!;
-    const action = (actor.items.get(rifle)!.system as unknown as { actions: { items: Record<string, { name: string; attack?: { name: string } }> } }).actions.items[burst]!;
-    const prepared = (actor as unknown as { derivation: { attacks: { itemId: string; actionId: string; name: string }[] } }).derivation.attacks.find((a) => a.itemId === rifle && a.actionId === burst)!;
-    return { action: action.name, attack: action.attack?.name ?? "", prepared: prepared.name };
-  }, { actorId, rifle: ids.rifle, burst: ids.burst });
-  const commit = async (field: string, value: string) => {
-    await editor.locator(`input[name="${field}"]`).fill(value);
-    await editor.locator(`input[name="${field}"]`).press("Tab");
-  };
-  await commit("attack.name", "Volley");
-  await expect.poll(names).toEqual({ action: "Burst", attack: "Volley", prepared: "Volley" });
-  await expect(attackName).toHaveText("Volley");
-  await expect(editor).toBeVisible();
-  // Tab moved focus within the editor; no re-render took it away.
-  await expect(editor.locator(":focus")).toHaveCount(1);
-  await expect(detail).toBeVisible();
-  expect(await content.evaluate((el) => el.scrollTop)).toBeCloseTo(scrolled, 0);
-  await commit("attack.name", "");
-  await expect.poll(names).toEqual({ action: "Burst", attack: "", prepared: "Burst" });
-  await expect(attackName).toHaveText("Burst");
-  await commit("name", "Spray");
-  await expect.poll(names).toEqual({ action: "Spray", attack: "", prepared: "Spray" });
-  await expect(attackName).toHaveText("Spray");
-  await expect(weaponSheet.locator(`[data-identifier="${ids.burst}"]`).first()).toBeVisible();
-  await expect(detail).toBeVisible();
-  await page.evaluate(async (rifle) => {
-    for (const app of [...foundry.applications.instances.values()]) {
-      if (app.element?.classList.contains("action-sheet") || (app as unknown as { document?: { id: string } }).document?.id === rifle) await app.close();
-    }
-  }, ids.rifle);
-  await page.evaluate((actorId) => game.actors.get(actorId)!.sheet.setPosition({ width: 800, height: 800 }), actorId);
+  // The Attack's row is named by its Action (the MA5C test below covers
+  // naming in full).
+  await expect(tab.locator(`[data-attack="${ids.rifle}.${ids.burst}"] th`)).toHaveText("Burst");
 
   // ── Equipping from the compact list ────────────────────────────────
   await tab.locator('[data-action="toggleCombatExpanded"][data-expand-key="unequipped"]').click();
@@ -288,6 +246,7 @@ test("Magazines install, swap and eject, and each one's contents are managed fro
   // expanded: the header tables keep their height and spacing, the page
   // scrolls instead, and the last section's control is reachable. ──
   const carbine = await page.evaluate((actorId) => game.actors.get(actorId)!.items.getName("Carbine")!.id, actorId);
+  const content = sheet.locator(".primary-tab-content");
   const headers = () => tab.evaluate((el) => {
     const box = (s: string) => el.querySelector(s)!.getBoundingClientRect();
     return { statistics: box("[data-combat-statistics]").height, movement: box("[data-movement]").height, gap: box("[data-movement]").top - box("[data-combat-statistics]").bottom };
@@ -375,6 +334,166 @@ test("Magazines install, swap and eject, and each one's contents are managed fro
   }, { actorId, human: ids.human, elite: ids.elite });
   await answer(fitting, "saveAndClose");
   expect(await assignments()).toEqual({ ...elsewhere, [ids.human]: { [ids.plate]: { chest: "torso" } } });
+});
+
+// An MA5C from an older build, stored exactly as that build wrote it: its
+// Action "Fire Weapon" still carries the retired attack-level name
+// "Attack". No magazine, so its Attack isn't ready.
+const MA5C = "legacyMa5c000001";
+const FIRE = "fireWeapon000001";
+const legacyMa5c = {
+  _id: MA5C,
+  name: "MA5C",
+  type: "weapon",
+  system: {
+    ...physical,
+    equipped: true,
+    ammunition: { type: "detachable", families: ["ma5"], caliber: "7.62x51mm", magazineId: null },
+    actions: {
+      items: {
+        [FIRE]: {
+          id: FIRE, name: "Fire Weapon", identifier: "fireWeapon", type: "rangedAttack", ...ACTION_STUB,
+          range: { type: "weapon" },
+          attack: { name: "Attack", held: "twoHanded", characteristic: "wfr", bonus: "5", critical: { success: 5, failure: 98 } },
+          damage: { dice: { count: "2", die: "d10" }, base: "8", pierce: "6", types: ["piercing"], specialDamageBonus: "" },
+        },
+      },
+    },
+  },
+};
+
+test("an existing MA5C's Attack is named by its Action from first load, through a live rename, and a new Action has no second name", async ({ foundryPage: page, fixtureLane, browser }) => {
+  const { actorId } = await resetFixtures(page, fixtureLane);
+  const playerId = await page.evaluate(async ({ actorId, name }) => {
+    const player = game.users.find((u) => u.name === name)!;
+    await game.actors.get(actorId)!.update({ ownership: { default: 0, [player.id]: 3 } });
+    return player.id;
+  }, { actorId, name: e2ePlayerUserLabel(fixtureLane) });
+  expect(playerId).toBeTruthy();
+  // Written past every client, so no system code touches it on the way in.
+  await raw(page, { type: "Item", action: "create", operation: { parentUuid: `Actor.${actorId}`, data: [legacyMa5c], keepId: true, modifiedTime: Date.now(), render: false, renderSheet: false } });
+  type StoredItem = { _id: string; system: { actions: { items: Record<string, { name: string; attack: Record<string, unknown> }> } } };
+  const storedItem = async () => {
+    const [actor] = await raw(page, { type: "Actor", action: "get", operation: { query: { _id: actorId } } });
+    return (actor!["items"] as StoredItem[]).find((i) => i._id === MA5C)!;
+  };
+  const storedAction = async () => (await storedItem()).system.actions.items[FIRE]!;
+  expect(await storedAction()).toMatchObject({ name: "Fire Weapon", attack: { name: "Attack", held: "twoHanded", bonus: "5" } });
+  // A raw request's response isn't applied to the requesting client, so
+  // this one takes the Item as world load would (constructed from the
+  // stored source) and can follow the player's later writes.
+  await page.evaluate(({ actorId, source }) => {
+    const actor = game.actors.get(actorId)!;
+    const ItemClass = (globalThis as unknown as { CONFIG: { Item: { documentClass: new (data: object, context: object) => object } } }).CONFIG.Item.documentClass;
+    (actor.items as unknown as { set(id: string, doc: unknown): void }).set(source._id, new ItemClass(source, { parent: actor }));
+    (actor as unknown as { reset(): void }).reset();
+  }, { actorId, source: await storedItem() });
+
+  // A fresh client loads the world: the MA5C is constructed from what is
+  // stored, as on any first open.
+  const player = await openPlayerClient(browser, fixtureLane);
+  try {
+    const client = player.page;
+    const errors: string[] = [];
+    client.on("pageerror", (error) => errors.push(error.message));
+    const names = () => client.evaluate(({ actorId, item, action }) => {
+      const actor = game.actors.get(actorId)!;
+      const stored = (actor.items.get(item)!.system as unknown as { actions: { items: Record<string, { name: string; attack: Record<string, unknown> }> } }).actions.items[action]!;
+      const prepared = (actor as unknown as { derivation: { attacks: { itemId: string; actionId: string; name: string }[] } }).derivation.attacks.find((a) => a.itemId === item && a.actionId === action);
+      return { action: stored.name, nested: "name" in stored.attack, held: stored.attack["held"], bonus: stored.attack["bonus"], prepared: prepared?.name };
+    }, { actorId, item: MA5C, action: FIRE });
+    const loaded = { action: "Fire Weapon", nested: false, held: "twoHanded", bonus: "5", prepared: "Fire Weapon" };
+
+    // The expanded MA5C on Combat: the generic column heading, and the
+    // Action's name in the row beside its figures, unclipped, not ready.
+    const showCombat = async () => {
+      const sheet = client.locator(`#${await openPcSheet(client, actorId)}`);
+      await openTab(sheet, "combat");
+      const tab = combatTab(sheet);
+      const toggle = tab.locator(`[data-action="toggleCombatExpanded"][data-expand-key="weapon:${MA5C}"]`);
+      if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+      const detail = tab.locator(`[data-weapon-detail="${MA5C}"]`);
+      await expect(detail).toBeVisible();
+      const row = detail.locator(`[data-attack="${MA5C}.${FIRE}"]`);
+      await expect(detail.locator("[data-attack-table] thead th").first()).toHaveText("Attack");
+      await expect(row.locator("th")).toHaveText("Fire Weapon");
+      await expect(row).toHaveAttribute("data-not-ready", "");
+      await expect(row.locator("th span.depleted")).toBeVisible();
+      expect(await row.locator("th").evaluate((th) => th.scrollWidth <= th.clientWidth)).toBe(true);
+      await expect(row.locator("[data-attack-test]")).not.toBeEmpty();
+      return { sheet, tab, detail, row };
+    };
+    const closeAll = () => client.evaluate(async () => {
+      for (const app of [...foundry.applications.instances.values()]) if (app.element?.classList.contains("sheet") || app.element?.classList.contains("action-sheet")) await app.close();
+    });
+
+    // First open, closed and reopened, then after a reload: no edit between.
+    expect(await names()).toEqual(loaded);
+    await showCombat();
+    await closeAll();
+    await showCombat();
+    await closeAll();
+    expect(errors).toEqual([]);
+    await player.reload();
+    expect(await names()).toEqual(loaded);
+    const { sheet, tab, detail, row } = await showCombat();
+    // Nothing was written: the world still holds the older shape.
+    expect(await storedAction()).toMatchObject({ name: "Fire Weapon", attack: { name: "Attack" } });
+
+    // ── Renaming the Action with Combat expanded and its editor open: the
+    // stored Action, the prepared Attack and the row follow at once, the
+    // editor stays open with focus, and Combat keeps its expansion and
+    // scroll. Nothing else authored changes. ──
+    await client.evaluate((actorId) => game.actors.get(actorId)!.sheet.setPosition({ width: 800, height: 420 }), actorId);
+    const content = sheet.locator(".primary-tab-content");
+    await content.evaluate((el) => el.scrollTo(0, 120));
+    const scrolled = await content.evaluate((el) => el.scrollTop);
+    expect(scrolled).toBeGreaterThan(0);
+    const weaponSheet = client.locator(`#${await openItemSheet(client, actorId, MA5C)}`);
+    await weaponSheet.locator('[role="tab"][data-group="primary"][data-tab="details"]').click();
+    await weaponSheet.locator(`button[data-action="editAction"][data-identifier="${FIRE}"]`).click();
+    const editor = client.locator(".action-sheet");
+    await editor.locator('[role="tab"][data-group="primary"][data-tab="action"]').click();
+    // One name: the Action's. The Attack section has none of its own.
+    const name = editor.locator('.dos100-item-header input[name="name"]');
+    await expect(name).toHaveValue("Fire Weapon");
+    await expect(editor.locator('[name="attack.name"]')).toHaveCount(0);
+    await name.fill("Full Auto");
+    await name.press("Tab");
+    await expect.poll(names).toEqual({ ...loaded, action: "Full Auto", prepared: "Full Auto" });
+    await expect(row.locator("th")).toHaveText("Full Auto");
+    await expect(client.locator(".action-sheet")).toBeVisible();
+    await expect(editor.locator(":focus")).toHaveCount(1);
+    await expect(detail).toBeVisible();
+    await expect(tab.locator(`[data-action="toggleCombatExpanded"][data-expand-key="weapon:${MA5C}"]`)).toHaveAttribute("aria-expanded", "true");
+    expect(await content.evaluate((el) => el.scrollTop)).toBeCloseTo(scrolled, 0);
+    await expect(row.locator("[data-attack-test]")).not.toBeEmpty();
+
+    // ── A new Action has no attack-level name, stored or shown ──
+    await closeAll();
+    const reopened = client.locator(`#${await openItemSheet(client, actorId, MA5C)}`);
+    await reopened.locator('[role="tab"][data-group="primary"][data-tab="details"]').click();
+    const edits = reopened.locator('button[data-action="editAction"]');
+    await expect(edits).toHaveCount(1);
+    await reopened.locator('thead button[data-action="addAction"]').click();
+    await expect(edits).toHaveCount(2);
+    const added = await client.evaluate(({ actorId, item, existing }) => {
+      const actions = (game.actors.get(actorId)!.items.get(item)!.toObject().system as { actions: { items: Record<string, { attack?: Record<string, unknown> }> } }).actions.items;
+      const [id, action] = Object.entries(actions).find(([key]) => key !== existing)!;
+      return { id, attack: action.attack ?? null };
+    }, { actorId, item: MA5C, existing: FIRE });
+    expect(added.attack).not.toBeNull();
+    expect(added.attack).not.toHaveProperty("name");
+    await reopened.locator(`button[data-action="editAction"][data-identifier="${added.id}"]`).click();
+    await editor.locator('[role="tab"][data-group="primary"][data-tab="action"]').click();
+    await editor.locator('select[name="type"]').selectOption("meleeAttack");
+    await expect(editor.locator(".dos100-attack-section")).toBeVisible();
+    await expect(editor.locator('[name="attack.name"]')).toHaveCount(0);
+    await expect(editor.locator('.dos100-attack-section [name$=".name"], .dos100-attack-section [name="name"]')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  } finally {
+    await player.close();
+  }
 });
 
 test("Weapon and Faction Training are purchased and refunded from Combat, and a Faction Training Stamp acquires the same record", async ({ foundryPage: page, fixtureLane }) => {

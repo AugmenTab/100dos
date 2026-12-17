@@ -49,6 +49,8 @@ type ActionData = {
 };
 ```
 
+An attack has no name of its own: the Action's `name` is the attack's only name, wherever it is shown. An earlier build stored an attack-level `attack.name`; it is dropped on load (`migrateActionSource`).
+
 `src/module/items/action.ts` is the authoritative definition. All of these fields are edited through the Action editor (`ActionSheet`). Apart from `uses` and `activation`, they are **authored data only**: nothing yet executes an attack, damage, special rule, or opposed test.
 
 ---

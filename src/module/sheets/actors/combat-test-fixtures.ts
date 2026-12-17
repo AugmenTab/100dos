@@ -26,7 +26,7 @@ export const attackAction = (type: ActionData["type"], extra: Record<string, unk
     name: type,
     type,
     range: { type: "weapon" },
-    attack: { name: "", held: "default", characteristic: type === "rangedAttack" ? "wfr" : "wfm", bonus: "", critical: { success: 0, failure: 0 } },
+    attack: { held: "default", characteristic: type === "rangedAttack" ? "wfr" : "wfm", bonus: "", critical: { success: 0, failure: 0 } },
     damage: { dice: { count: "2", die: "d10" }, base: "15", pierce: "5", types: ["piercing"], specialDamageBonus: "0" },
     specialRules: {},
     ...extra,

@@ -26,7 +26,7 @@ const CLEAN_JOIN_ATTEMPTS = 5;
  * counts only if it is still missing on a second look a moment later —
  * genuine damage persists for the life of the page. Damage means reload.
  */
-async function ensureCleanJoin(page: Page, join: () => Promise<void>): Promise<void> {
+export async function ensureCleanJoin(page: Page, join: () => Promise<void>): Promise<void> {
   for (let attempt = 1; ; attempt++) {
     let replayed = 0;
     const onConsole = (msg: ConsoleMessage): void => {

@@ -23,7 +23,8 @@ const ATTACK_IDENTITY_FIELDS = [
 export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications.api.ApplicationV2) {
   #item: Dos100Item;
   #actionId: string;
-  #updateHookId: number | undefined;
+  // The document hooks this editor follows while open, by hook name.
+  #hooks: [string, number][] = [];
 
   static override DEFAULT_OPTIONS = {
     classes: ["dos100", "sheet", "action-sheet"],
@@ -120,7 +121,6 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
     const parentPoolUnlimited = system.actions.uses.per === "unlimited";
 
     const attackData: ActionAttack = {
-      name: action.attack?.name ?? "",
       held: action.attack?.held ?? "default",
       characteristic: action.attack?.characteristic ?? (ATTACK_CHARACTERISTIC_DEFAULTS[action.type as ActionType] ?? "wfm"),
       bonus: action.attack?.bonus ?? "",
@@ -264,7 +264,6 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       ? { [path]: next }
       : {
           [`system.actions.items.${this.#actionId}.attack`]: {
-            name: "",
             held: "default",
             characteristic: ATTACK_CHARACTERISTIC_DEFAULTS[action.type] ?? "wfm",
             bonus: "",
@@ -351,12 +350,19 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
     // restores it to the new panels (PARTS.form.scrollable), clamped by the
     // browser when the content got shorter. No position is cached here: a
     // cached one can only be older than the view it would overwrite.
-    if (this.#updateHookId !== undefined) Hooks.off("updateItem", this.#updateHookId);
-    this.#updateHookId = Hooks.on("updateItem", (doc: unknown, _changes: unknown, options: unknown) => {
+    this.#unhook();
+    this.#hooks.push(["updateItem", Hooks.on("updateItem", (doc: unknown, _changes: unknown, options: unknown) => {
       if ((doc as { id: string }).id !== this.#item.id) return;
       if ((options as { render?: boolean }).render === false) return;
       void this.render(true);
-    });
+    })]);
+    // Deleting the Item, or the Actor holding it, renders nothing here, so
+    // the editor closes itself rather than stay open on a deleted Action.
+    for (const hook of ["deleteItem", "deleteActor"]) {
+      this.#hooks.push([hook, Hooks.on(hook, () => {
+        if (this.#liveAction() === null) void this.close();
+      })]);
+    }
 
     // Already applied to this render's content before its view was
     // restored (_preSyncPartState); here for the first render, which has
@@ -439,9 +445,14 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
   }
 
   override async close(options?: Record<string, unknown>): Promise<this> {
-    if (this.#updateHookId !== undefined) Hooks.off("updateItem", this.#updateHookId);
+    this.#unhook();
     this.#refreshDependents();
     return super.close(options);
+  }
+
+  #unhook(): void {
+    for (const [hook, id] of this.#hooks) Hooks.off(hook, id);
+    this.#hooks = [];
   }
 
   override _onDrop(event: DragEvent): void | Promise<void> {
@@ -628,10 +639,14 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
   }
 
   // The Action this editor edits, read from the live Item, or null once
-  // the Item or the Action has been deleted (by another window or client).
+  // the Item, the Actor holding it or the Action has been deleted (by
+  // another window or client).
   #liveAction(): ActionData | null {
-    const collection = this.#item.collection as { has?: (id: string) => boolean } | null;
-    if (collection?.has && !collection.has(this.#item.id)) return null;
+    const live = (doc: { id: string; collection?: unknown } | null | undefined) => {
+      const collection = doc?.collection as { has?: (id: string) => boolean } | null | undefined;
+      return !collection?.has || collection.has(doc!.id);
+    };
+    if (!live(this.#item) || !live(this.#item.actor as { id: string; collection?: unknown } | null)) return null;
     return (this.#item.system as { actions: Actions }).actions.items[this.#actionId] ?? null;
   }
 

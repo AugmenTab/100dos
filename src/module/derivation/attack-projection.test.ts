@@ -21,7 +21,7 @@ const action = (id: string, type: ActionData["type"], extra: Partial<ActionData>
     name: id,
     type,
     range: { type: "weapon" },
-    attack: { name: "", held: "default", characteristic: type === "rangedAttack" ? "wfr" : "wfm", bonus: "", critical: { success: 0, failure: 0 } },
+    attack: { held: "default", characteristic: type === "rangedAttack" ? "wfr" : "wfm", bonus: "", critical: { success: 0, failure: 0 } },
     damage: { dice: { count: "2", die: "d10" }, base: "15", pierce: "5", types: ["piercing"], specialDamageBonus: "0" },
     specialRules: { headshot: { mode: "override" } },
     ...extra,
@@ -44,7 +44,7 @@ function rifle(storage: AmmunitionStorage | null, extra: { ammunition?: unknown;
         range: extra.range ?? { optimal: { min: "20", max: "80" }, reach: "1" },
         ammunition: extra.ammunition ?? { type: "detachable", families: ["ma5"], caliber: "7.62", magazineId: storage ? "mag" : null },
         reloadTime: { type: "time", base: "3" },
-        actions: { pinned: false, items: extra.actions ?? { shoot: action("shoot", "rangedAttack", { attack: { name: "Fire", held: "default", characteristic: "wfr", bonus: "", critical: { success: 0, failure: 0 }, firingModes: [{ id: "auto", firing: { type: "automatic", rate: "6" }, charge: null }] } } as Partial<ActionData>), butt: action("butt", "meleeAttack", { damage: { dice: { count: "1", die: "d5" }, base: "@str.mod", pierce: "0", types: ["bludgeoning"], specialDamageBonus: "0" } }) } },
+        actions: { pinned: false, items: extra.actions ?? { shoot: action("shoot", "rangedAttack", { name: "Fire", attack: { held: "default", characteristic: "wfr", bonus: "", critical: { success: 0, failure: 0 }, firingModes: [{ id: "auto", firing: { type: "automatic", rate: "6" }, charge: null }] } } as Partial<ActionData>), butt: action("butt", "meleeAttack", { damage: { dice: { count: "1", die: "d5" }, base: "@str.mod", pierce: "0", types: ["bludgeoning"], specialDamageBonus: "0" } }) } },
       },
     }),
   ];

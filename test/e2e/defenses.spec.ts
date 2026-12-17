@@ -374,4 +374,23 @@ test("identities and Defenses are authored on Items, shown on Basics, and withdr
   await expect(defenses.locator(".dos100-hint")).toHaveText("No Defenses.");
   expect(await actorSource()).toBe(before);
   expect(((await systemOf(page, actorId, ids.trait))["defenses"] as unknown[]).length).toBe(1);
+
+  // Deleting the Item, or the Actor holding it, renders nothing in an open
+  // Action editor: it closes itself rather than stay on a deleted Action.
+  const openEditor = async (itemSheet: Locator, itemId: string) => {
+    const id = await page.evaluate(async ({ actorId, itemId, stub }) => {
+      const id = foundry.utils.randomID();
+      await game.actors.get(actorId)!.items.get(itemId)!.update({ [`system.actions.items.${id}`]: { id, name: "Howl", type: "other", range: { type: "none" }, ...stub } });
+      return id;
+    }, { actorId, itemId, stub: ACTION_STUB });
+    // The control's own click: the PC sheet is over this one now.
+    await itemSheet.locator(`button[data-action="editAction"][data-identifier="${id}"]`).evaluate((button: HTMLElement) => button.click());
+    await expect(actionSheet).toHaveCount(1);
+  };
+  await openEditor(weaponSheet, ids.weapon);
+  await page.evaluate(async ({ actorId, weapon }) => { await game.actors.get(actorId)!.items.get(weapon)!.delete(); }, { actorId, weapon: ids.weapon });
+  await expect(actionSheet).toHaveCount(0);
+  await openEditor(traitSheet, ids.trait);
+  await page.evaluate(async (actorId) => { await game.actors.get(actorId)!.delete(); }, actorId);
+  await expect(actionSheet).toHaveCount(0);
 });

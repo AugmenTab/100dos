@@ -1909,7 +1909,6 @@
       },
       "attack": {
         "label": "ATTACK",
-        "name": "Attack Name",
         "characteristic": "Attack Characteristic",
         "bonus": "Attack Bonus",
         "held": {

@@ -114,7 +114,7 @@ describe("Weapons", () => {
       { id: "a", firing: { type: "flintlock" }, charge: null },
       { id: "b", firing: { type: "burst", rate: "3" }, charge: "2" },
     ];
-    const items = actor().map((item) => (item.id === "psi" ? active("psi", "trait", { name: "Psionics", system: { actions: { pinned: false, items: { blast: attackAction("rangedAttack", { range: { type: "meters", value: "20" }, attack: { name: "", held: "default", characteristic: "wfr", bonus: "", critical: { success: 0, failure: 0 }, firingModes: modes } }) } } } }) : item));
+    const items = actor().map((item) => (item.id === "psi" ? active("psi", "trait", { name: "Psionics", system: { actions: { pinned: false, items: { blast: attackAction("rangedAttack", { range: { type: "meters", value: "20" }, attack: { held: "default", characteristic: "wfr", bonus: "", critical: { success: 0, failure: 0 }, firingModes: modes } }) } } } }) : item));
     const firing = context([], items).otherAttacks[0]!.details.find((d) => d.labelKey === "DOS100.action.firing.label")!;
     expect(firing.text).toBe("Flintlock, Burst (3, Charge 2)");
   });

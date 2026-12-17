@@ -1687,7 +1687,9 @@ of the shared draft-list editor (`ListEditorDialog`,
   Action, or the Action's attack is gone (deleted, or retyped to a
   non-attack, from another window or client), the sheet warns and discards
   the draft, never recreating what was deleted. An Action editor whose
-  Action is gone closes instead of rendering (`_canRender`).
+  Action is gone closes instead of rendering (`_canRender`). Deleting its
+  Item, or the Actor holding it, renders nothing, so the editor also
+  closes itself on `deleteItem` and `deleteActor`.
 
 **Where they are authored.** Weapons and Ammunition carry `materials` and
 `attackProperties`; an Action's attack may carry its own (`materials`,
@@ -1862,6 +1864,11 @@ diagnosed `notFinite`.
 **Static Attack projection** (`derivation/attack-projection.ts`). Every
 prepared Attack (`attacks.ts`, Phase 12) gains a projection in
 `actor.derivation.attacks`:
+- Its name is the Action's own name. An Action defines one attack: a
+  firing mode, a cost or a target count changes how it resolves, never
+  what it is called. The attack-level name an earlier build stored
+  (`attack.name`) is retired: `migrateActionSource` drops it on load, and
+  nothing reads it.
 - The Test target with `toHit` overrides after it.
 - Damage (dice count, die, Base, Pierce, Special Damage, types). Base,
   Pierce and Special Damage are optional terms like the Test bonus: blank,
@@ -1981,7 +1988,7 @@ unit tests and the browser tier share one fixture
 - **The Action editor refreshes the views it changes.** It writes every
   edit with `render: false` (`#write`) and re-renders itself only where
   its sections change. Without a refresh, an open Combat tab kept showing
-  the old Attack name after a rename. `#write` now re-renders the owning
+  an Action's old name after a rename. `#write` now re-renders the owning
   Item's sheet and its Actor's sheet. Those keep their own view state:
   expansion, scroll and tabs.
 - **Every sheet's view is kept by Foundry's own part sync.** Each render
