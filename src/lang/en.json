@@ -2786,10 +2786,6 @@
       "purchaseWeaponTraining": "Purchase Weapon Training",
       "factionTraining": "Faction Training: {name}",
       "acquireFactionTraining": "Purchase Faction Training",
-      "default": {
-        "purchase": "Standard cost: {cost} XP",
-        "refund": "Standard refund: {cost} XP"
-      },
       "amount": {
         "purchase": "XP spent",
         "refund": "XP refunded"

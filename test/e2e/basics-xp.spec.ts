@@ -85,7 +85,8 @@ test("Basics purchases and refunds through the sheet: one write each with its le
   // Cancel writes nothing.
   await strPlus.click();
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("Standard cost: 800 XP");
+  await expect(dialog.locator('input[name="amount"]')).toHaveValue("800");
+  await expect(dialog).not.toContainText("Standard cost");
   await dialog.locator('button[data-action="cancelDialog"]').click();
   await expect(dialog).toHaveCount(0);
   expect((await system(page, actorId)).ledger).toHaveLength(1);
@@ -106,7 +107,8 @@ test("Basics purchases and refunds through the sheet: one write each with its le
 
   // A refund defaults to the removed tier's cost.
   await strMinus.click();
-  await expect(dialog).toContainText("Standard refund: 800 XP");
+  await expect(dialog.locator('input[name="amount"]')).toHaveValue("800");
+  await expect(dialog).not.toContainText("Standard refund");
   await confirm();
   await expect.poll(async () => (await system(page, actorId)).strAdvances).toBe(0);
   expect((await system(page, actorId)).ledger.at(-1)).toEqual({ type: "refund", description: "Strength: advancement 3 (Intermediate)", value: 800 });
@@ -125,10 +127,10 @@ test("Basics purchases and refunds through the sheet: one write each with its le
   // Upgrades raise maxima only: current Wounds and Luck are untouched.
   const before = await system(page, actorId);
   await basics.locator('[data-advance-control="wounds"] [data-xp-direction="purchase"]').click();
-  await expect(dialog).toContainText("Standard cost: 500 XP");
+  await expect(dialog.locator('input[name="amount"]')).toHaveValue("500");
   await confirm();
   await basics.locator('[data-advance-control="luck"] [data-xp-direction="purchase"]').click();
-  await expect(dialog).toContainText("Standard cost: 1,500 XP");
+  await expect(dialog.locator('input[name="amount"]')).toHaveValue("1500");
   await confirm();
   await expect.poll(async () => (await system(page, actorId)).luck.purchased).toBe(1);
   state = await system(page, actorId);
@@ -153,7 +155,7 @@ test("Basics purchases and refunds through the sheet: one write each with its le
   // The limit is 1 + INT modifier (4).
   await expect(basics.getByLabel("Language limit")).toHaveText("5");
   await basics.getByRole("button", { name: "Remove Sangheili" }).click();
-  await expect(dialog).toContainText("Standard refund: 0 XP");
+  await expect(dialog.locator('input[name="amount"]')).toHaveValue("0");
   await confirm();
   await expect(basics.locator("[data-basics-languages] li")).toHaveCount(0);
   state = await system(page, actorId);

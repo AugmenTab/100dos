@@ -15,11 +15,9 @@ export type XpOperationDialogOptions = {
   subject: string;
   detail: string;
   direction: "purchase" | "refund";
+  // The amount's starting value (a standard cost, or what was paid for a
+  // refund). It is the editable field's value; no separate row states it.
   defaultCost: number;
-  // Whether the amount's starting value is a standard cost worth stating
-  // (default true). Not for a choice that fills the amount itself, nor
-  // for an acquisition with no standard price.
-  showDefaultCost?: boolean;
   // Asks a name first, checked by `nameProblem` (a localized warning).
   name?: { value: string; label: string; nameProblem: (name: string) => string | null };
   // Asks which of several things to acquire; choosing one sets the amount.
@@ -28,8 +26,8 @@ export type XpOperationDialogOptions = {
 
 export type XpOperationDialogResult = { action: "confirm"; amount: number; name: string; choice: string } | { action: "cancel" };
 
-export function xpOperationDialogContext(options: XpOperationDialogOptions, format: (key: string, data?: Record<string, string>) => string, lang = "en"): Record<string, unknown> {
-  const { subject, detail, direction, defaultCost, name, choice, showDefaultCost = true } = options;
+export function xpOperationDialogContext(options: XpOperationDialogOptions, format: (key: string, data?: Record<string, string>) => string): Record<string, unknown> {
+  const { subject, detail, direction, defaultCost, name, choice } = options;
   const empty = choice !== undefined && choice.options.length === 0;
   return {
     subject,
@@ -40,7 +38,6 @@ export function xpOperationDialogContext(options: XpOperationDialogOptions, form
     choice: choice ? { ...choice, options: choice.options.map((option, i) => ({ ...option, selected: i === 0 })) } : null,
     empty,
     defaultCost,
-    defaultCostLabel: empty || !showDefaultCost ? "" : format(`DOS100.xpOperation.default.${direction}`, { cost: defaultCost.toLocaleString(lang) }),
     amountLabel: format(`DOS100.xpOperation.amount.${direction}`),
     confirmLabel: format(`DOS100.xpOperation.confirm.${direction}`),
   };
