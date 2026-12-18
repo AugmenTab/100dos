@@ -385,9 +385,9 @@ In rough order of how much they block:
 ### Medical (Phase 18)
 
 - Body Location state per anatomy source: Condition (Healthy, Broken,
-  Useless, Destroyed, Lost), Bone Injury and Splinted. Older `destroyed`
-  flags load as conditions, and Combat's Damage Resistance reads the
-  condition.
+  Useless, Destroyed, Lost), Bone Injury and Splinted. Combat's Damage
+  Resistance reads the condition. Nothing migrates pre-Phase 18 data:
+  only disposable dev and test data predates the schema.
 - The Bleedout, Consciousness and Respiration controls, with their
   episode rules, and eleven derived medical statistics with Changes
   targets and threshold warnings.
@@ -518,7 +518,7 @@ special rule or opposed test (see §4).
 ### Infrastructure
 
 - Vite build, strict TypeScript, ESLint and Prettier.
-- 1156 Vitest unit tests (as of Phase 18).
+- 1147 Vitest unit tests (as of Phase 18).
 - Two Playwright tiers: 201 browser-tier template tests, and 133
   live-Foundry tests (e2e and player simulations), including a
   second-client race and a Phase 01 world-migration fixture.

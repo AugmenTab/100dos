@@ -1205,8 +1205,7 @@ For each Body Location of the resolved anatomy, and each damage type
   for it. A Lost or Destroyed location shows no operational DR (null,
   `operational: false`) but keeps its Armor assignment, which protects
   again once the condition changes; every other condition prepares DR
-  normally. Preparation never heals, deletes or refits anything. Before
-  Phase 18 a location stored only `destroyed`; see Medical, "Migration".
+  normally. Preparation never heals, deletes or refits anything.
 - **Armor fitting.** Only worn Armor counts: equipped, carried, and not
   in a Container. Each protective region fits one location: an explicit
   assignment (`system.armorAssignments`: anatomy source Item id → Armor
@@ -2207,18 +2206,10 @@ unconsciousness. Temporary Wounds are ignored. A warning never changes a
 state, a status or a resource, so Stabilized at −80 Wounds stays
 Stabilized.
 
-**Migration.** Before Phase 18 each location stored only `destroyed`.
-`PcDataModel.migrateData` converts on load (the repo's load-time
-convention; no world script): true becomes Destroyed, false or missing
-Healthy, for every anatomy source, current or not, and for sources that
-no longer exist. Only recorded locations are touched, and a second load
-changes nothing. A recorded condition is authoritative: nothing rewrites
-a stored record wholesale, so editing one field of a never-rewritten
-legacy location stores the new field beside the old flag, and the flag
-must not undo it on reload. A synthetic token's delta keeps its `system`
-as a plain object Foundry never migrates, so `Dos100ActorDelta` migrates
-the delta's own body state before it is merged over the (migrated) base;
-the delta's condition then overrides the base's like any delta value.
+**No compatibility migration.** Only disposable development and test
+data predates the Phase 18 schema, so nothing converts older body state,
+durations or Status effects. The schema's own field defaults fill what a
+source lacks.
 
 ### Medical Effects and their durations
 
@@ -2266,13 +2257,6 @@ never rewrites the formula or the configured value. Changing the kind
 hides the other kinds' fields without clearing them. Nothing evaluates a
 formula, applies stacking, ticks, expires or deletes in the alpha.
 
-*Migration.* A pre-Phase 18 duration has no kind and loads as `counted`
-with its value and unit exactly as stored: the field initial supplies
-the kind, the unit accepts any stored string as before, and the value
-becomes nullable. A legacy value of 0 (the old default, which the old
-editor never exposed) therefore reads as "0 rds"; an author blanks it to
-make it unknown. Nothing is rewritten in storage.
-
 ### Statuses: one membership, many sources
 
 `system.statuses` on an Effect lists the registered Statuses it grants
@@ -2301,8 +2285,7 @@ whose user made the change (in the Item's own creation when it already
 grants something, or after the update that first gives it grants or
 first enters a mapped state), with `keepId`, so two clients racing make
 one and the loser ignores its refusal. Nothing is created while
-preparing, and the only write opening a sheet can start is the one-time
-legacy hand-over below. After that a tracker is never written: its
+preparing or by opening a sheet, and once made a tracker is never written: its
 statuses, name and image are prepared from its source each time
 (`Dos100ActiveEffect.prepareBaseData`), and it is suppressed whenever its
 source supplies nothing (`isSuppressed`). Activation, deactivation, a
@@ -2320,43 +2303,18 @@ macro) with a notification. The HUD (`token-hud.ts`) marks a Status
 active from the union, where core reads only single-Status Actor effects;
 both it and the sheet palette call `toggleStatusEffect` with
 `active: !shown`. Enabling adds a manual contribution unless one exists;
-clearing removes the toggle's own contribution (a control's state, or
-core's single-Status effects; a mapped Status's authored effect stays,
-see *Migration*), keeps Item grants and names what remains ("Blinded
-remains: granted by Flashbang and Smoke"). Toggles need
-ownership. Nothing enforces a Status's consequences.
+clearing removes the toggle's own contribution, keeps Item grants and
+names what remains ("Blinded remains: granted by Flashbang and Smoke").
+Toggles need ownership. Nothing enforces a Status's consequences.
 
-*Migration.* Before the controls, Bleeding Out, Unconscious and Choking
-were ordinary Statuses, so an older world can hold core's plain toggle
-for one. `reconcileLegacyControlStatuses` hands each such toggle to its
-control: the control enters the Status's state (with its episode rules
-and tracker; a state that already supplies it, such as Comatose, stays),
-and only then is the toggle deleted, so the Status never drops.
-
-Only a plain toggle is ever taken over or deleted
-(`legacyControlStatus`). That is the effect as core's toggle writes it
-(`ActiveEffect.fromStatusEffect`): enabled, exactly the one Status,
-named as the Status, with no Changes, no duration, no origin and no
-description, read from the stored source. Anything else was authored (a
-timed Knockout Gas with a Change, say), before or after the upgrade, and
-stays a separate manual source with its data intact. Disabled effects,
-effects carrying other Statuses too, trackers and Item grants are never
-candidates. Each candidate is checked again just before deletion, after
-the control writes it waited on, so one edited meanwhile stays.
-
-It runs for every PC and unlinked token when the world loads (by the
-designated GM), when an owner first opens the sheet or records a
-control, and when an Actor is created (imported). Afterwards resting the
-control from Medical leaves no toggle behind; an authored effect or an
-Item grant still holding the Status on is shown as its source. A second
-client running it at the same moment finds the toggle already gone and
-stops.
-
-Clearing a mapped Status from the palette or the HUD follows the same
-rule: the control rests, a plain toggle goes, and an authored effect
-stays and is named with the Item grants ("Unconscious remains: granted
-by Knockout Gas and Sedative"). Clearing an ordinary Status removes its
-single-Status effects, as core's toggle does.
+Clearing an ordinary Status removes its single-Status effects, as core's
+toggle does. A mapped Status is never stored as a native toggle
+(enabling one records its control), so clearing it only rests the
+control. A native effect carrying the Status is an independent source,
+whatever its name, timer, Changes or flags: a timed Knockout Gas with a
+Change, or a module's effect named exactly "Unconscious". It is never
+deleted, and the notice names it with the Item grants ("Unconscious
+remains: granted by Knockout Gas and Sedative").
 
 **Picking grants.** The Status picker opens on the stored grants and
 saves only if they are still the same (`planGrantWrite`): a grant
