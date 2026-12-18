@@ -110,6 +110,21 @@ test("Settings: formula overrides, validation, movement configuration and the Pr
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect.poll(async () => (await prepared(page, actorId)).movement.fly?.half).toEqual(expect.objectContaining({ formula: "5", value: 5 }));
   await expect(panel.locator('[data-movement-row="fly"] td').first()).toHaveText("Available");
+  // With Flight available, both tabs offer the selector, and a choice on
+  // either one moves the other (Phase 18-R.2 verification).
+  await openTab(sheet, "dashboard");
+  const dashboardMode = sheet.locator('[data-tab="dashboard"] select[data-movement-mode]');
+  await expect(dashboardMode).toHaveValue("land");
+  await dashboardMode.selectOption("fly");
+  await expect.poll(async () => (await prepared(page, actorId)).movement.mode).toBe("fly");
+  await openTab(sheet, "combat");
+  const combatMode = sheet.locator('[data-tab="combat"] select[data-movement-mode]');
+  await expect(combatMode).toHaveValue("fly");
+  await combatMode.selectOption("land");
+  await expect.poll(async () => (await prepared(page, actorId)).movement.mode).toBe("land");
+  await openTab(sheet, "dashboard");
+  await expect(dashboardMode).toHaveValue("land");
+  await openTab(sheet, "settings");
   await page.evaluate((actorId) => game.actors.get(actorId)!.update({ "system.movement.mode": "fly" }), actorId);
   await expect(panel.locator('[data-movement-row="fly"] td').first()).toHaveText("Current mode");
   await panel.getByRole("button", { name: "Edit Fly movement" }).click();
