@@ -178,6 +178,7 @@ interface E2EEnergyShieldsApi {
     actor: E2EActorDocument,
     request: { shownPrimary: string | null; primary: string | null; edits: { itemId: string; field: "integrity" | "remainingDelay"; from: number; to: number }[] },
   ): Promise<string>;
+  rest(actor: E2EActorDocument): Promise<string>;
   testing: { setCommitBarrier(barrier: (() => Promise<void>) | null): void };
 }
 

@@ -14,7 +14,8 @@
 //   Energy Shields    every currently applied source (primary and
 //                     Overshields) with a positive Recharge Rate returns
 //                     to its maximum; zero and negative Rates stay as
-//                     they are
+//                     they are (restEnergyShields: the Rate is read in
+//                     the shield lane, at the refresh's own turn)
 //
 // Healing never raises Wounds above the maximum, and never lowers Wounds
 // already above it. Nothing here writes: the sheet applies the plan once,
@@ -41,11 +42,6 @@ export function healedWounds(current: number, max: number | null, amount: number
   if (amount === null || max === null || amount <= 0) return current;
   if (current >= max) return current;
   return Math.min(max, current + amount);
-}
-
-// The shield sources a Rest recharges: applied ones with a positive Rate.
-export function rechargeableShieldIds(sources: readonly { itemId: string; rechargeRate: { value: number } }[]): string[] {
-  return sources.filter((source) => source.rechargeRate.value > 0).map((source) => source.itemId);
 }
 
 // A dialog's submitted fields as a choice, or null when the healing choice

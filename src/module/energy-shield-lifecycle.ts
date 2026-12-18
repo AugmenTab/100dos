@@ -152,14 +152,22 @@ export function selectPrimaryShield(input: Omit<ShieldPlanningInput, "introduced
 // A participating source's resolved figures, as refresh needs them.
 export type RefreshableShield = { itemId: string; maximum: number; rechargeRate: number };
 
-// The manual refresh: every participating source whose Recharge Rate
-// isn't zero (decaying ones included) returns to its resolved maximum with
-// no remaining delay. A zero-Rate source (non-recharging Overshield) is
-// left as it is. Nothing is selected, activated or authored.
-export function refreshShields(state: EnergyShieldsSource, participants: readonly RefreshableShield[]): EnergyShieldsSource {
+// Which Recharge Rates a refresh restores: the manual refresh any nonzero
+// Rate (decaying sources included); a Rest (rest.ts) only a positive one.
+export type ShieldRefreshPolicy = "nonzero" | "positive";
+
+export function refreshesAt(rechargeRate: number, policy: ShieldRefreshPolicy): boolean {
+  return policy === "positive" ? rechargeRate > 0 : rechargeRate !== 0;
+}
+
+// A refresh: every participating source whose Recharge Rate the policy
+// restores returns to its resolved maximum with no remaining delay. A
+// zero-Rate source (non-recharging Overshield) is always left as it is.
+// Nothing is selected, activated or authored.
+export function refreshShields(state: EnergyShieldsSource, participants: readonly RefreshableShield[], policy: ShieldRefreshPolicy = "nonzero"): EnergyShieldsSource {
   const sources = { ...state.sources };
   for (const { itemId, maximum, rechargeRate } of participants) {
-    if (rechargeRate === 0 || !sources[itemId]) continue;
+    if (!refreshesAt(rechargeRate, policy) || !sources[itemId]) continue;
     sources[itemId] = { integrity: maximum, remainingDelay: 0 };
   }
   return { primarySourceId: state.primarySourceId, sources };

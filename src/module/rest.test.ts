@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { healedWounds, parseRestChoice, rechargeableShieldIds } from "./rest.js";
+import { healedWounds, parseRestChoice } from "./rest.js";
 
 describe("healedWounds", () => {
   it("adds the day's healing up to the maximum", () => {
@@ -15,13 +15,6 @@ describe("healedWounds", () => {
     expect(healedWounds(10, null, 2)).toBe(10);
     expect(healedWounds(10, 60, null)).toBe(10);
     expect(healedWounds(10, 60, 0)).toBe(10);
-  });
-});
-
-describe("rechargeableShieldIds", () => {
-  it("keeps only applied sources with a positive Recharge Rate", () => {
-    const source = (itemId: string, rate: number) => ({ itemId, rechargeRate: { value: rate } });
-    expect(rechargeableShieldIds([source("a", 5), source("b", 0), source("c", -2), source("d", 1)])).toEqual(["a", "d"]);
   });
 });
 

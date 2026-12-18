@@ -463,32 +463,66 @@ test("only effectively active Effects appear in the active-Effects Dashboard reg
 
 test("Rest asks first, then applies one day's healing, daily Action uses and positive-Recharge shields once; Cancel changes nothing", async ({ foundryPage: page, fixtureLane }) => {
   const { actorId } = await resetFixtures(page, fixtureLane);
-  await page.evaluate(async (actorId) => {
+  const strike = "restaction000001";
+  await page.evaluate(async ({ actorId, strike }) => {
     const actor = game.actors.get(actorId)!;
     const lineup = Object.fromEntries(["str", "tou", "agi", "wfr", "wfm", "int", "per", "crg", "cha", "ldr"].map((id) => [id, id === "tou" ? 50 : 30]));
     const pool = (per: string, value: number, max: number) => ({ actions: { uses: { per, value, max, formula: "" } } });
+    const action = {
+      id: strike,
+      name: "Strike",
+      type: "other",
+      range: { type: "none" },
+      activation: { type: "full", cost: null },
+      uses: { per: "day", value: 0, max: 2, formula: "", itemCost: { value: 0, formula: "", perAttack: false }, actionCost: { value: 1, formula: "", perAttack: false } },
+    };
+    const shield = (stacking: string, integrity: number, rechargeRate: number) => ({ energyShield: { stacking, integrity, rechargeDelay: 0, rechargeRate } });
     await actor.createEmbeddedDocuments("Item", [
       { name: "Human", type: "race", system: { active: true, baseCharacteristics: lineup, baseMythicCharacteristics: { str: null, tou: null, agi: null }, baseSize: "normal", bodyLocations: {} } },
       { name: "Daily", type: "ability", system: { active: true, ...pool("day", 0, 3) } },
       { name: "Hourly", type: "ability", system: { active: true, ...pool("hour", 1, 2) } },
       { name: "Battery", type: "ability", system: { active: true, ...pool("charges", 0, 4) } },
+      // An individual Action's own daily pool (the Item's shared pool unused).
+      { name: "Fighter", type: "ability", system: { active: true, actions: { items: { [strike]: action } } } },
       { name: "Harness", type: "gear", system: { equipped: true, energyShield: { stacking: "exclusive", integrity: 50, rechargeDelay: 2, rechargeRate: 5 } } },
-      { name: "Decaying", type: "trait", system: { active: true, energyShield: { stacking: "overshieldOnly", integrity: 8, rechargeDelay: 0, rechargeRate: -1 } } },
+      { name: "Decaying", type: "trait", system: { active: true, ...shield("overshieldOnly", 8, -1) } },
+      { name: "Booster", type: "trait", system: { active: true, ...shield("overshieldOnly", 12, 2) } },
+      { name: "Spent", type: "trait", system: { active: true, ...shield("overshieldOnly", 6, 0) } },
     ]);
     await game.dos100.energyShields.settled(actor);
-    const harness = actor.items.getName("Harness")!.id;
-    const decaying = actor.items.getName("Decaying")!.id;
-    await actor.update({ "system.wounds.value": 10, [`system.energyShields.sources.${harness}`]: { integrity: 20, remainingDelay: 1 }, [`system.energyShields.sources.${decaying}`]: { integrity: 3, remainingDelay: 0 } });
-  }, actorId);
+  }, { actorId, strike });
+  // Sets Wounds, the Strike's uses and each shield's Integrity directly.
+  const seed = (values: { wounds?: number; daily?: number; strike?: number; shields?: Record<string, number> }) =>
+    page.evaluate(async ({ actorId, strike, values }) => {
+      const actor = game.actors.get(actorId)!;
+      const update: Record<string, unknown> = {};
+      if (values.wounds !== undefined) update["system.wounds.value"] = values.wounds;
+      for (const [name, integrity] of Object.entries(values.shields ?? {})) update[`system.energyShields.sources.${actor.items.getName(name)!.id}`] = { integrity, remainingDelay: 1 };
+      if (Object.keys(update).length > 0) await actor.update(update);
+      if (values.daily !== undefined) await actor.items.getName("Daily")!.update({ "system.actions.uses.value": values.daily });
+      if (values.strike !== undefined) await actor.items.getName("Fighter")!.update({ [`system.actions.items.${strike}.uses.value`]: values.strike });
+    }, { actorId, strike, values });
+  await seed({ wounds: 10, shields: { Harness: 20, Decaying: 3, Booster: 4, Spent: 1 } });
   const read = () =>
-    page.evaluate((actorId) => {
+    page.evaluate(({ actorId, strike }) => {
       const actor = game.actors.get(actorId)!;
       const uses = (name: string) => (actor.items.getName(name)!.system as unknown as { actions: { uses: { value: number } } }).actions.uses.value;
       const shields = (actor.toObject().system as unknown as { energyShields: { sources: Record<string, { integrity: number }> } }).energyShields.sources;
       const integrity = (name: string) => shields[actor.items.getName(name)!.id]?.integrity;
-      return { wounds: (actor.system as unknown as { wounds: { value: number } }).wounds.value, daily: uses("Daily"), hourly: uses("Hourly"), battery: uses("Battery"), harness: integrity("Harness"), decaying: integrity("Decaying") };
-    }, actorId);
-  const before = { wounds: 10, daily: 0, hourly: 1, battery: 0, harness: 20, decaying: 3 };
+      const fighter = actor.items.getName("Fighter")!.system as unknown as { actions: { items: Record<string, { uses: { value: number } }> } };
+      return {
+        wounds: (actor.system as unknown as { wounds: { value: number } }).wounds.value,
+        daily: uses("Daily"),
+        hourly: uses("Hourly"),
+        battery: uses("Battery"),
+        strike: fighter.actions.items[strike]!.uses.value,
+        harness: integrity("Harness"),
+        decaying: integrity("Decaying"),
+        booster: integrity("Booster"),
+        spent: integrity("Spent"),
+      };
+    }, { actorId, strike });
+  const before = { wounds: 10, daily: 0, hourly: 1, battery: 0, strike: 0, harness: 20, decaying: 3, booster: 4, spent: 1 };
   await expect.poll(read).toEqual(before);
 
   const sheetId = await openPcSheet(page, actorId);
@@ -504,20 +538,84 @@ test("Rest asks first, then applies one day's healing, daily Action uses and pos
   await expect(dialog).toHaveCount(0);
   expect(await read()).toEqual(before);
 
-  // Assisted, everything restored: once, within maximums.
+  // Assisted, everything restored: once, within maximums. The positive
+  // Overshield refills; zero and negative Rates stay as they are.
   await sheet.getByRole("button", { name: "Rest", exact: true }).click();
   await dialog.getByRole("radio", { name: "Assisted Healing (+5 Wounds)" }).check();
   await dialog.getByRole("button", { name: "Rest", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect.poll(read).toEqual({ wounds: 15, daily: 3, hourly: 2, battery: 0, harness: 50, decaying: 3 });
+  const rested = { wounds: 15, daily: 3, hourly: 2, battery: 0, strike: 2, harness: 50, decaying: 3, booster: 12, spent: 1 };
+  await expect.poll(read).toEqual(rested);
 
-  // Natural, with both restorations unchecked: healing alone.
-  await page.evaluate((actorId) => game.actors.get(actorId)!.items.getName("Daily")!.update({ "system.actions.uses.value": 1 }), actorId);
-  await sheet.getByRole("button", { name: "Rest", exact: true }).click();
-  await dialog.getByRole("checkbox", { name: "Restore Action Charges" }).uncheck();
-  await dialog.getByRole("checkbox", { name: "Recharge Energy Shields" }).uncheck();
-  await dialog.getByRole("button", { name: "Rest", exact: true }).click();
-  await expect.poll(read).toEqual({ wounds: 16, daily: 1, hourly: 2, battery: 0, harness: 50, decaying: 3 });
+  // Each restoration alone. Shields only: the Action pools stay spent.
+  const rest = async (options: { actions: boolean; shields: boolean }) => {
+    await sheet.getByRole("button", { name: "Rest", exact: true }).click();
+    await dialog.getByRole("checkbox", { name: "Restore Action Charges" }).setChecked(options.actions);
+    await dialog.getByRole("checkbox", { name: "Recharge Energy Shields" }).setChecked(options.shields);
+    await dialog.getByRole("button", { name: "Rest", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+  };
+  await seed({ daily: 1, strike: 0, shields: { Harness: 20, Booster: 4 } });
+  await rest({ actions: false, shields: true });
+  await expect.poll(read).toEqual({ ...rested, wounds: 16, daily: 1, strike: 0 });
+  // Actions only: the shields stay depleted.
+  await seed({ shields: { Harness: 20, Booster: 4 } });
+  await rest({ actions: true, shields: false });
+  await expect.poll(read).toEqual({ ...rested, wounds: 17, harness: 20, booster: 4 });
+  // Neither: healing alone.
+  await seed({ daily: 1 });
+  await rest({ actions: false, shields: false });
+  await expect.poll(read).toEqual({ ...rested, wounds: 18, daily: 1, harness: 20, booster: 4 });
+
+  // The manual refresh keeps its own rule: every nonzero Rate, decaying
+  // sources included; zero still untouched.
+  await sheet.locator('.pc-dashboard [data-action="refreshEnergyShields"]').click();
+  await expect.poll(read).toEqual({ ...rested, wounds: 18, daily: 1, decaying: 8 });
+
+  // Rest decides eligibility at its turn in the shield lane. With a shield
+  // write held at the executor, Rest queues behind it; meanwhile the
+  // Booster turns decaying and the Spent cell starts recharging. On release
+  // Rest refills the Spent cell and leaves the Booster as it is.
+  await seed({ shields: { Harness: 20, Booster: 4 } });
+  const ids = await page.evaluate((actorId) => {
+    const actor = game.actors.get(actorId)!;
+    return { harness: actor.items.getName("Harness")!.id, decaying: actor.items.getName("Decaying")!.id };
+  }, actorId);
+  try {
+    await page.evaluate(() => {
+      const gate = window as unknown as { __arrived?: boolean; __release?: () => void };
+      gate.__arrived = false;
+      const held = new Promise<void>((resolve) => (gate.__release = resolve));
+      game.dos100.energyShields.testing.setCommitBarrier(async () => {
+        if (gate.__arrived) return;
+        gate.__arrived = true;
+        await held;
+      });
+    });
+    const outcomes = page.evaluate(async ({ actorId, ids }) => {
+      const actor = game.actors.get(actorId)!;
+      const held = game.dos100.energyShields.manage(actor, { shownPrimary: ids.harness, primary: null, edits: [{ itemId: ids.decaying, field: "integrity", from: 8, to: 7 }] });
+      await new Promise<void>((resolve) => {
+        const wait = () => ((window as unknown as { __arrived?: boolean }).__arrived ? resolve() : setTimeout(wait, 10));
+        wait();
+      });
+      const rest = game.dos100.energyShields.rest(actor);
+      (window as unknown as { __restQueued?: boolean }).__restQueued = true;
+      return Promise.all([held, rest]);
+    }, { actorId, ids });
+    await page.waitForFunction(() => (window as unknown as { __restQueued?: boolean }).__restQueued === true);
+    await page.evaluate(async (actorId) => {
+      const actor = game.actors.get(actorId)!;
+      await actor.items.getName("Booster")!.update({ "system.energyShield.rechargeRate": -2 });
+      await actor.items.getName("Spent")!.update({ "system.energyShield.rechargeRate": 3 });
+    }, actorId);
+    await page.evaluate(() => (window as unknown as { __release: () => void }).__release());
+    expect(await outcomes).toEqual(["applied", "applied"]);
+    await page.evaluate((actorId) => game.dos100.energyShields.settled(game.actors.get(actorId)!), actorId);
+    await expect.poll(read).toEqual({ ...rested, wounds: 18, daily: 1, decaying: 7, booster: 4, spent: 6 });
+  } finally {
+    await page.evaluate(() => game.dos100.energyShields.testing.setCommitBarrier(null)).catch(() => {});
+  }
 });
 
 test("Dashboard remains usable, without overlap or overflow, at representative sheet widths", async ({ foundryPage: page, fixtureLane }) => {

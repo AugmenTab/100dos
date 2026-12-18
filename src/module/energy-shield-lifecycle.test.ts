@@ -6,6 +6,7 @@ import {
   promotionCandidate,
   reconcileShields,
   refreshShields,
+  refreshesAt,
   selectPrimaryShield,
   shieldDecision,
   shieldStateDiff,
@@ -183,6 +184,33 @@ describe("refresh", () => {
 
   it("never adds a source or changes the selection", () => {
     expect(refreshShields(none, [{ itemId: "x", maximum: 10, rechargeRate: 5 }])).toEqual(none);
+  });
+
+  it("under a Rest's positive policy, refills only positive Rates from the figures it is given", () => {
+    const state: EnergyShieldsSource = { primarySourceId: "p", sources: { p: { integrity: 10, remainingDelay: 2 }, decay: { integrity: 1, remainingDelay: 1 }, temp: { integrity: 0, remainingDelay: 3 }, over: { integrity: 2, remainingDelay: 0 } } };
+    const participants = [
+      { itemId: "p", maximum: 100, rechargeRate: 15 },
+      { itemId: "decay", maximum: 40, rechargeRate: -5 },
+      { itemId: "temp", maximum: 50, rechargeRate: 0 },
+      { itemId: "over", maximum: 20, rechargeRate: 1 },
+    ];
+    expect(refreshShields(state, participants, "positive").sources).toEqual({
+      p: { integrity: 100, remainingDelay: 0 },
+      decay: { integrity: 1, remainingDelay: 1 },
+      temp: { integrity: 0, remainingDelay: 3 },
+      over: { integrity: 20, remainingDelay: 0 },
+    });
+    // Eligibility is the Rate in the plan, not an earlier list: the same
+    // source turned decaying is left as it is, and one turned positive is
+    // refilled.
+    const changed = [
+      { itemId: "p", maximum: 100, rechargeRate: -1 },
+      { itemId: "decay", maximum: 40, rechargeRate: 3 },
+    ];
+    expect(refreshShields(state, changed, "positive").sources).toMatchObject({ p: { integrity: 10, remainingDelay: 2 }, decay: { integrity: 40, remainingDelay: 0 } });
+    expect(refreshShields(state, changed).sources).toMatchObject({ p: { integrity: 100, remainingDelay: 0 }, decay: { integrity: 40, remainingDelay: 0 } });
+    expect([refreshesAt(5, "positive"), refreshesAt(-5, "positive"), refreshesAt(0, "positive")]).toEqual([true, false, false]);
+    expect([refreshesAt(5, "nonzero"), refreshesAt(-5, "nonzero"), refreshesAt(0, "nonzero")]).toEqual([true, true, false]);
   });
 });
 

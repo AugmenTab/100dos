@@ -69,12 +69,12 @@ import { quickUseRows } from "./quick-use-context.js";
 import { duplicateTree, hasTreeToCopy, moveToContainer, placeDroppedItem } from "../../items/container-operations.js";
 import { deleteItem } from "../delete-item.js";
 import { shieldDashboard } from "../energy-shield-context.js";
-import { adjustPrimaryIntegrity, manageEnergyShields, refreshEnergyShields } from "../../energy-shield-reconciler.js";
+import { adjustPrimaryIntegrity, manageEnergyShields, refreshEnergyShields, restEnergyShields } from "../../energy-shield-reconciler.js";
 import { reportShieldOperation } from "../energy-shield-notifications.js";
 import { EnergyShieldSourcesDialog } from "./energy-shield-sources-dialog.js";
 import { RestDialog } from "./rest-dialog.js";
 import { sizeTooltipRows } from "../../size.js";
-import { healedWounds, rechargeableShieldIds } from "../../rest.js";
+import { healedWounds } from "../../rest.js";
 import { ammunitionRows, armorRows, duplicateData, gearRows, magazineRows, weaponRows } from "./weapon-inventory-context.js";
 import { type GearStacking, adjustedQuantity } from "../../items/gear-stacking.js";
 import { combatContext } from "./combat-context.js";
@@ -516,11 +516,9 @@ export class PcActorSheet extends Dos100ActorSheet {
       });
       if (updates.length > 0) await this.actor.updateEmbeddedDocuments("Item", updates);
     }
-    if (choice.rechargeShields) {
-      const stage = this.derivation.energyShields;
-      const ids = rechargeableShieldIds([...(stage.primary ? [stage.primary] : []), ...stage.overshields]);
-      if (ids.length > 0) reportShieldOperation(await refreshEnergyShields(this.actor, ids));
-    }
+    // Which sources recharge (a positive Rate) is decided in the shield
+    // lane, from the Actor as it is at its turn.
+    if (choice.rechargeShields) reportShieldOperation(await restEnergyShields(this.actor));
   }
 
   // The manual Energy Shield refresh: one Actor update; nothing else.

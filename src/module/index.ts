@@ -1,6 +1,6 @@
 import { debug } from "./logger.js";
 import { registerHandlebarsHelpers } from "./handlebars-helpers.js";
-import { manageEnergyShields, registerShieldDecisionPrompt, shieldReconciliationSettled } from "./energy-shield-reconciler.js";
+import { manageEnergyShields, registerShieldDecisionPrompt, restEnergyShields, shieldReconciliationSettled } from "./energy-shield-reconciler.js";
 import { setShieldCommitBarrier } from "./energy-shield-commit.js";
 import { setXpOperationBarrier, submitXpOperation } from "./xp-operation-commit.js";
 import { setLedgerBarrier, submitLedgerPlan } from "./ledger-commit.js";
@@ -89,6 +89,8 @@ interface Dos100System {
     settled: typeof shieldReconciliationSettled;
     // A manual adjustment, checked against what the user was shown.
     manage: typeof manageEnergyShields;
+    // A Rest's recharge: positive-Rate sources only, read at its turn.
+    rest: typeof restEnergyShields;
     // Seams for reproducing concurrency under test; not for play.
     testing: { setCommitBarrier: typeof setShieldCommitBarrier };
   };
@@ -364,6 +366,7 @@ Hooks.once("init", (): void => {
     energyShields: {
       settled: shieldReconciliationSettled,
       manage: manageEnergyShields,
+      rest: restEnergyShields,
       testing: { setCommitBarrier: setShieldCommitBarrier },
     },
     xp: {
