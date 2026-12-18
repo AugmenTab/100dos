@@ -96,6 +96,7 @@ test("PC sheet shows the primary tab shell, defaults to Dashboard, and switches 
     } else if (
       tabId !== "record" &&
       tabId !== "combat" &&
+      tabId !== "medical" &&
       tabId !== "skills" &&
       tabId !== "effects" &&
       tabId !== "features" &&

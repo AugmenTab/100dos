@@ -203,8 +203,8 @@ old Race's racial Traits without removing them.
 Shared structures each live in their own module with a schema-field
 constructor: `advances.ts`, `base-characteristics.ts`,
 `base-mythic-characteristics.ts`, `size.ts`, and `body-location.ts`. Damage
-Resistance composes `BodyLocation` with its per-Actor state (`destroyed`,
-`value`, `contributions`).
+Resistance composes `BodyLocation` with its per-Actor state (`condition`,
+`operational`, `value`, `contributions`).
 
 **Absence is never zero.** A zero Characteristic is real (usually an injured
 character), so `baseCharacteristics` is null until it is first authored, even
@@ -963,7 +963,7 @@ is never a profile of zeroes or an assumed humanoid.
 source Item's id together with each location's author-entered identifier.
 Per-Actor medical state (Phase 10) is keyed by both, so switching away
 from a Race and back restores its limbs, and a different anatomy never
-inherits another's destroyed locations. Location ids repeat across
+inherits another's injured locations. Location ids repeat across
 sources (a duplicated Race keeps them), so everything that names one
 location is scoped the same way: an exact-location Change targets
 `drLocation:<sourceItemId>.<locationId>`, and Armor assignments are
@@ -1183,23 +1183,29 @@ For each Body Location of the resolved anatomy, and each damage type
   current anatomy doesn't have is diagnosed (see Body Location identity).
 - **Universal** is the weakest of the three, never authored. The
   `drTooltipHtml` helper gives one breakdown when the tracks agree, one
-  per type when they differ, and names overlap and destruction.
+  per type when they differ, and names overlap and a Lost or Destroyed
+  location's condition.
 - **Presentation** belongs to the Combat tab, not the Dashboard (removed
   in Phase 13: three types per location didn't fit a compact table). The
   Combat tab's DR design must:
   - show Bludgeoning, Piercing and Slashing together for every location;
   - handle any anatomy and any number of locations;
   - keep each figure's breakdown in a tooltip (`drTooltipHtml`);
-  - tell a destroyed location apart from an intact one with 0
-    protection;
+  - tell a Lost or Destroyed location (named by its condition) apart
+    from an intact one with 0 protection, and from an unavailable figure;
   - give a place to inspect and manage Armor fitting
     (`system.armorAssignments`).
 - **What's stored.** `system.dr` is entirely derived. The authored body
   state lives in `system.bodyState`, keyed by the anatomy source's Item id
-  and then the location id. Today that is only `destroyed`, so a
-  different Race never inherits another's injuries. A destroyed location
-  shows no operational DR (null), and preparation never heals or deletes
-  it.
+  and then the location id (`body-state.ts`), so a different Race never
+  inherits another's injuries. Each location records three independent
+  fields: a condition (Healthy, Broken, Useless, Destroyed, Lost), a bone
+  injury (None, Fracture, Shatter) and whether it is splinted. The map is
+  sparse: an unrecorded location reads as healthy and nothing is written
+  for it. A Lost or Destroyed location shows no operational DR (null,
+  `operational: false`) but keeps its Armor assignment, which protects
+  again once the condition changes; every other condition prepares DR
+  normally. Preparation never heals, deletes or refits anything.
 - **Armor fitting.** Only worn Armor counts: equipped, carried, and not
   in a Container. Each protective region fits one location: an explicit
   assignment (`system.armorAssignments`: anatomy source Item id → Armor
@@ -2126,6 +2132,323 @@ already carry and compare. A pre-alpha build briefly stored a `civilian`
 flag in snapshots. `canonicalDefinition` drops it as retired rather than
 passing it through as an unknown field, so it can't keep otherwise
 identical rounds apart. No migration rewrites stored data.
+
+---
+
+## Medical
+
+Phase 18 records what is happening to a character's body and derives the
+thresholds and recovery figures the rules give, without automating
+damage, death, treatment or time. The alpha's scope is the five Medical
+sections; Implantation, sublocations, Fast Healing, Regeneration, death
+prevention, clocks, rolls, treatment automation, rest and expiry are
+post-alpha.
+
+**One Wounds pool.** Wounds keep `value`, `temp` and `upgrades`, Fatigue
+its `value`; there is no second pool or Damage Taken figure. Current
+values are never clamped, and editing them never changes a medical state.
+
+**The three controls** (`medical.ts`, `system.medical`) record what is
+actually happening, never set by a threshold:
+
+- *Bleedout*: Inactive (default), Active or Stabilized, and an optional
+  rate override (Wounds per Turn, nonnegative; null uses the derived
+  `bleedoutRate`). Ending the episode (back to Inactive) clears the
+  override; Stabilized stays until changed. Positive Wounds can bleed out.
+- *Consciousness*: Conscious (default), Unconscious or Comatose, which
+  counts as unconscious. An optional cause and time remaining with its
+  unit (Rounds, Minutes, Hours); unknown (null) is not zero. Nothing
+  wakes a character automatically. Back to Conscious clears the cause and
+  time; moving between Unconscious and Comatose keeps them.
+- *Respiration*: Normal, Holding Breath, Suffocating or Choking, and the
+  Turns of breath left (editable, possibly 0). Leaving Normal with none
+  recorded starts them at the breath capacity when it is known; back to
+  Normal clears them. It never edits another resource.
+
+`medicalStateUpdate` is the single place these episode rules live, so the
+Medical tab and the Status toggles write the same thing
+(`Dos100Actor.setMedicalState`).
+
+**Body state** is described under Actor derivation, "Damage Resistance":
+condition, bone injury and splint per anatomy source and location,
+independent of each other where the category takes them.
+
+**Which fields apply** depends on the location's category (Mythic CU1
+pp. 41–44), from one rule in `body-state.ts` (`allowedConditions`,
+`bodyFieldUse`) that both Medical's controls and its write check use:
+
+| Category | Conditions | Bone Injury | Splinted |
+| --- | --- | --- | --- |
+| Head | Healthy, Destroyed, Lost | — | — |
+| Torso | Healthy, Destroyed, Lost | None, Fracture, Shatter | — |
+| Arm, Leg, Wing, Tail | all five | None, Fracture, Shatter | yes |
+
+A field the category doesn't take reads as a dash. A Lost part's bone
+injury and splint are disabled, whatever the category, but kept as
+stored, so correcting the condition restores them; Destroyed keeps the
+category's usual fields. Within a category the fields stay independent: a
+Torso can have a Shatter without any limb condition, and a limb can be
+Broken with no bone injury. Damage Resistance reads only the condition,
+as before.
+
+### Death
+
+Dead is Foundry's own Dead Status (`CONFIG.specialStatusEffects.DEFEATED`,
+`"dead"`), the one source of truth. `registerStatusEffects` keeps core's
+entry in `CONFIG.statusEffects`, first as in core, so the token HUD offers
+it and the stock Combat Tracker's skull sets it; the sheet palette doesn't
+list it. A combatant's own `defeated` flag stays separate, as in core. No
+Actor flag records death and nothing synchronizes combat.
+
+Changing Dead in either direction changes only that Status: Wounds
+(negative and temporary included), Fatigue, the controls, body state,
+injuries, other effects and their remaining durations stay as recorded.
+Clearing Dead restores nothing; a future revival Spell or Effect applies
+its own recovery.
+
+Nothing kills a character automatically or spends Luck. Medical offers to
+mark one dead when a lethal cause is entered while alive (`death.ts`):
+
+- Wounds at or below the effective Death Threshold (the Wounds death
+  warning, so an unavailable threshold is no cause);
+- at least one Head, and every Head Lost or Destroyed;
+- at least one Torso, and every Torso Lost or Destroyed.
+
+From the resolved anatomy: a mix of Lost and Destroyed counts; no anatomy
+or no location of the category doesn't. The prompt is per client, in
+memory (`death-prompts.ts`), updated by each preparation: a cause prompts
+only on entry, so the first preparation a client sees (a load, a sheet
+opened later), a re-render, Dismiss and reviving with the injuries
+unchanged don't prompt. A cause rearms only once it clears. While the
+prompt carries the Wounds cause, the Vitals warning isn't repeated; once
+dismissed the warning stays as a passive line.
+
+**Medical statistics** (`derivation/medical.ts`) are eleven Change
+targets in the Health category, each applied once through the ordinary
+pipeline after the resource maxima:
+
+| Target | Baseline |
+| --- | --- |
+| `deathThreshold` | effective max Wounds as a magnitude, then Changes, then negated |
+| `unconsciousThreshold` | ½ effective max Fatigue (not rounded) |
+| `comaThreshold` | effective max Fatigue |
+| `naturalHealing` | 1 Wound per day |
+| `assistedHealing` | TOU mod Wounds per day (Extended Medical care) |
+| `bleedoutRate` | 5 Wounds per Turn |
+| `breathCapacity` | 2 × TOU mod Turns |
+| `loomingDeathBonus` | TOU mod + Mythic TOU Rounds |
+| `unconsciousDuration` | 10 − TOU mod − Mythic TOU minutes, at least 1 |
+| `fatigueRecovery` | 1 level per hour of ordinary rest |
+| `fullFatigueRecovery` | 8 hours of ordinary rest |
+
+They publish as `system.medical.statistics` with their Contributions. An
+absent Mythic TOU adds nothing; a value built on an unavailable input is
+unavailable (null), never 0, and isn't diagnosed again (the maxima
+already are).
+
+**Warnings** (`system.medical.warnings`) compare current values only, one
+per resource, the most severe: Wounds at or below the death threshold
+warn of death, otherwise at or below 0 of unconsciousness (which holds
+even when the threshold is unavailable); Fatigue strictly above the coma
+threshold warns of coma, otherwise at or above the unconsciousness
+threshold (compared directly: 5.5 first triggers at 6) of
+unconsciousness. Temporary Wounds are ignored. A warning never changes a
+state, a status or a resource, so Stabilized at −80 Wounds stays
+Stabilized.
+
+**No compatibility migration.** Only disposable development and test
+data predates the Phase 18 schema, so nothing converts older body state,
+durations or Status effects. The schema's own field defaults fill what a
+source lacks.
+
+### Medical Effects and their durations
+
+Injuries and medical effects are Effect Items, not a new Item type.
+`system.medical` designates one (`enabled`), optionally as an Immediate
+Concern (`urgent`), with its treatment or end condition as written and the
+location it concerns: none, Whole Body, or a specific location named by
+both stable keys (`sourceItemId`, `locationId`; `effect-location.ts`). A
+world or compendium Effect never holds an Actor's ids (`Dos100Item`
+clears a specific location on an unowned creation); the location is bound
+on the owned copy. A link the current anatomy doesn't have stays, shown
+unavailable, until someone reassigns it, and is never matched to another
+limb by label or position. Repeated labels read numbered in anatomy order
+("Leg 1", "Leg 2"); a blank label reads as its category. Existing Items
+default to non-medical.
+
+The Effect sheet's location selector writes only if the link it showed is
+still stored and the choice is None, Whole Body or a location of the
+Actor's anatomy now, by both keys (`planLocationWrite`). A sheet left open
+while the anatomy changed therefore can't bind a former limb, even one
+whose location id the new source reuses; the refusal says why and the
+sheet re-renders with the current choices. A stored unavailable link is
+kept until something else is chosen.
+
+The keys are unique only on their Actor. An Effect dropped on another
+Actor's sheet (`Dos100ActorSheet._onDropItem`) leaves a specific location
+behind (`clearCopiedLocation`), with a notification to choose it on the
+new character, since the same keys there could name a different limb.
+None and Whole Body copy as they are; a whole Actor's duplicate keeps
+its Effects' links, as its anatomy is the same copy.
+
+An Effect's duration (`items/effect-duration.ts`) has a kind:
+
+| Kind | Fields used | Reads as |
+| --- | --- | --- |
+| `counted` | formula, value, unit, optional turn boundary | the occurrence's `remaining`, else `value`, else the formula unevaluated, else Unknown |
+| `event` | Start of Turn, End of Turn or End of Combat | "Until End of Combat" |
+| `indefinite` | — | Indefinite |
+| `treatment` | — | Until treated |
+
+Units are Half Actions, Turns, Rounds, Minutes, Hours and Days. A blank
+count (`null`) is unknown and 0 is a count of zero; neither is
+substituted for the other. `remaining` is edited on an owned Effect and
+never rewrites the formula or the configured value. Changing the kind
+hides the other kinds' fields without clearing them. Nothing evaluates a
+formula, applies stacking, ticks, expires or deletes in the alpha.
+
+### Statuses: one membership, many sources
+
+`system.statuses` on an Effect lists the registered Statuses it grants
+(`status.ts`), separate from its open `conditions` (which Defenses
+match): nothing converts one into the other, and nothing is inferred from
+names. A Status is on while any source supplies it, and
+`actor.statuses` (what the Token, the HUD, the palette and the Dashboard
+read) is their union (`status-grants.ts`, `actor-statuses.ts`):
+
+- *manual*: an ordinary Status toggled from the palette or the HUD owns
+  its native ActiveEffect, as in core;
+- *control*: Bleeding Out, Unconscious and Choking are the Medical
+  controls. Enabling one enters Active, Unconscious or Choking; clearing
+  returns to Inactive, Conscious or Normal. Stabilized is an explicit
+  Medical choice and supplies nothing. A redundant Unconscious enable on a
+  Comatose character keeps Comatose. A toggle never clears another state;
+- *item*: an Effect that grants it while effectively active (on, and not
+  held off by an inactive granting Item: the preparation's
+  `contributing`).
+
+**Trackers.** Item grants and controls are conveyed by managed native
+ActiveEffects with fixed ids: one per granting Effect Item, owned by the
+Item and transferred to the Actor (core's v14 transfer path), and one per
+control, owned by the Actor. A tracker is created once, by the client
+whose user made the change (in the Item's own creation when it already
+grants something, or after the update that first gives it grants or
+first enters a mapped state), with `keepId`, so two clients racing make
+one and the loser ignores its refusal. Nothing is created while
+preparing or by opening a sheet, and once made a tracker is never written: its
+statuses, name and image are prepared from its source each time
+(`Dos100ActiveEffect.prepareBaseData`), and it is suppressed whenever its
+source supplies nothing (`isSuppressed`). Activation, deactivation, a
+grant edit, a granting Item's eligibility, a copy (a copied Item's
+tracker belongs to the copy), a transfer, an import or a reload therefore
+need no reconciliation write, and deleting an Item takes its tracker with
+it. A tracker carries no Changes and no duration, so world time never
+expires one; the Effect's own Changes apply once, through the derivation.
+`Dos100Actor.applyActiveEffects("initial")` collects the Items before
+core applies effects, so trackers know what contributes, and the
+derivation reuses that collection.
+
+Trackers refuse their own updates and deletions (HUD, palette, editor or
+macro) with a notification. The HUD (`token-hud.ts`) marks a Status
+active from the union, where core reads only single-Status Actor effects;
+both it and the sheet palette call `toggleStatusEffect` with
+`active: !shown`. Enabling adds a manual contribution unless one exists;
+clearing removes the toggle's own contribution, keeps Item grants and
+names what remains ("Blinded remains: granted by Flashbang and Smoke").
+Toggles need ownership. Nothing enforces a Status's consequences.
+
+Clearing an ordinary Status removes its single-Status effects, as core's
+toggle does. A mapped Status is never stored as a native toggle
+(enabling one records its control), so clearing it only rests the
+control. A native effect carrying the Status is an independent source,
+whatever its name, timer, Changes or flags: a timed Knockout Gas with a
+Change, or a module's effect named exactly "Unconscious". It is never
+deleted, and the notice names it with the Item grants ("Unconscious
+remains: granted by Knockout Gas and Sedative").
+
+**Picking grants.** The Status picker opens on the stored grants and
+saves only if they are still the same (`planGrantWrite`): a grant
+another window saved meanwhile is never silently replaced, and a picker
+saved after its Effect was deleted writes nothing. Either is refused with
+a notification; reopening shows the current set. Stored ids this build
+doesn't register are kept.
+
+The Dashboard lists each active Status once per source with that
+source's own remaining time (an Effect's duration reading, a control's
+recorded time or breath, a native effect's own duration), so two Effects
+granting one Status both show. Status Lost is unrelated to a Lost limb.
+
+### The Medical tab
+
+The PC sheet's Medical tab (`templates/actors/pc/medical.hbs`) lays out
+everything above, prepared by `medical-context.ts`. The template computes
+nothing, and nothing on the page writes during rendering. Its five
+sections:
+
+- **Vitals.** While Dead, a compact Dead line, with Revive for a user who
+  can edit; while alive, only on entering a lethal cause, the prompt
+  naming it with Mark Dead and Dismiss (see Death). No death control
+  otherwise. Then the Wounds and Fatigue tables, the three thresholds
+  with their comparisons (≤ Death, ≥ Unconscious, > Coma), and each
+  warning as a line of text. A warning sets no Status.
+- **Immediate Concerns.** The three controls, always shown. A state
+  reveals only the fields it uses, each with its unit, beside the derived
+  default it falls back on. Then the active, effective urgent medical
+  Effects, each opening its own Effect.
+- **Body Locations.** The current anatomy in display order. Repeated
+  labels are told apart by side when each location has its own side,
+  and numbered otherwise. Condition, Bone Injury and Splinted are
+  separate controls, offered as the category allows (a dash where it
+  doesn't; disabled, value kept, on a Lost part). A Lost or Destroyed
+  location reads as depleted and its condition stays editable. Each
+  location links to its active injuries.
+- **Injuries and Medical Effects.** Every medical Effect, inactive ones
+  included. These are the same Items the Effects tab lists, toggled,
+  added, edited and deleted through the same actions.
+- **Treatment and Recovery.** The four rates, each with its
+  Contributions, or unavailable. Recovery is applied by hand; the rules
+  themselves stay in the reference documentation.
+
+**One set of resources.** The Dashboard and Medical include one partial
+(`shared/resources.hbs`), with element ids unique per surface. Its inputs,
+like every Medical control, have no `name`. The sheet's form therefore
+never holds or resubmits two copies of a value. A form submission never
+writes Wounds, Fatigue or medical state at all.
+
+**Targeted, checked writes.** Each control writes its one path from its
+own change listener, and stops the form's handler. `medical-writes.ts`
+plans the write:
+
+- A number must be a whole number. A blank becomes null only where null
+  means something ("Default" rate, "Unknown" time or breath). A blank or
+  malformed value is otherwise refused, never read as 0.
+- `data-shown` records what the control displayed. If the stored value
+  no longer matches (another window, the other surface or another
+  client wrote since), the edit is refused with a warning, and the sheet
+  re-renders with the stored value.
+- A control's state goes through `setMedicalState`, so its episode rules
+  apply, and it is refused the same way if the state moved since.
+- A Body Location write is refused if the anatomy's source Item or the
+  location is no longer current, as invalid if the category doesn't take
+  the field or value (a Broken Head, a splinted Torso), and as stale if
+  the part is now Lost. It writes one field of one location, so other
+  fields, other sources' state and Armor fittings are untouched.
+
+Writes follow the sheet's `isEditable`, and a view-only sheet disables
+the controls as core does for every form field.
+
+**View state.** Focus survives re-renders because every control has a
+unique id. Scroll position is kept by the sheet's scrollable parts.
+
+**Layout.** The tab is a size container, so its own width decides the
+layout:
+
+- The Vitals sit three across; below 46rem the thresholds take their own
+  row under the two resources.
+- The three concerns sit side by side, and stack below 31.5rem.
+- Treatment text gives way below 46rem; it stays on the Effect's sheet.
+- Names, treatments and injury lists wrap within their columns, so no
+  table scrolls sideways at 560, 760 or 1000 pixels.
 
 ---
 

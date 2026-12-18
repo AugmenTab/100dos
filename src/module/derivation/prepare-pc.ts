@@ -12,6 +12,7 @@ import { CHARACTERISTIC_STAGE_TARGETS, type CharacteristicStage, absentCharacter
 import { type DerivationText, PLAIN_TEXT, derivationLabels } from "./labels.js";
 import { CHARACTERISTIC_IDS } from "../characteristic.js";
 import { RESOURCE_STAGE_TARGETS, type ResourceStage, prepareResources } from "./resources.js";
+import { MEDICAL_STAGE_TARGETS, type MedicalStage, prepareMedical } from "./medical.js";
 import { LOAD_STAGE_TARGETS, type LoadStage, prepareLoad } from "./load.js";
 import { MOVEMENT_STAGE_TARGETS, type PreparedMovement, type Speed, prepareMovement } from "./movement.js";
 import { DR_STAGE_TARGETS, type DrStage, prepareDamageResistance } from "./damage-resistance.js";
@@ -37,7 +38,9 @@ import { type DefenseStage, prepareDefenses } from "./defenses.js";
 //   3. composition  — Race/Soldier Type/Template profile (composition.ts)
 //   4. characteristics — values, modifiers, Mythic, Size and reach
 //   5. resources    — Wounds/Fatigue/Luck maxima, Initiative, Perceptive
-//                     Range, Education limit, Test modifiers
+//                     Range, Education limit, Test modifiers; then the
+//                     medical statistics and threshold warnings built on
+//                     those maxima (medical.ts)
 //   6. load         — Carry Weight, thresholds, load bands (load.ts)
 //   7. movement     — speeds after Changes and load (movement.ts)
 //   8. damage resistance — per location and damage type, with Armor
@@ -67,6 +70,10 @@ export type PcDerivationInput = {
   items: Iterable<CollectableItem>;
   source: PcSource;
   text?: DerivationText;
+  // The collection of these same Items, already made this preparation
+  // (the Actor collects before applying its native effects, which need to
+  // know which Effect Items contribute), with the diagnostics it raised.
+  collected?: { collection: ActorCollection; diagnostics: Diagnostics };
 };
 
 // Everything the run computed, for the Actor's own fields, the sheet, and
@@ -82,6 +89,7 @@ export type PcDerivation = {
   composition: Composition;
   characteristics: CharacteristicStage;
   resources: ResourceStage;
+  medical: MedicalStage;
   load: LoadStage;
   movement: PreparedMovement;
   damageResistance: DrStage;
@@ -135,6 +143,8 @@ export function publishPc(system: PcSystem, derivation: PcDerivation): void {
   system.fatigue.max = resources.fatigueMax.value;
   system.fatigue.contributions = resources.fatigueMax.contributions;
   system.fatigue.penalty = resources.tests.fatigue.value;
+  system.medical.statistics = derivation.medical.statistics;
+  system.medical.warnings = derivation.medical.warnings;
   // Luck needs no Characteristic: only a custom baseline formula that
   // can't be calculated leaves it unavailable.
   system.luck.max = resources.luckMax.value;
@@ -169,6 +179,7 @@ function publishMovement(movement: PcSystem["movement"], prepared: PreparedMovem
 const CONSUMED_TARGETS: ReadonlySet<string> = new Set([
   ...CHARACTERISTIC_STAGE_TARGETS,
   ...RESOURCE_STAGE_TARGETS,
+  ...MEDICAL_STAGE_TARGETS,
   ...LOAD_STAGE_TARGETS,
   ...MOVEMENT_STAGE_TARGETS,
   ...DR_STAGE_TARGETS,
@@ -185,10 +196,10 @@ const consumed = (target: string) => CONSUMED_TARGETS.has(target) || CONSUMED_PR
 
 export function preparePc(input: PcDerivationInput): PcDerivation {
   const text = input.text ?? PLAIN_TEXT;
-  const diagnostics: Diagnostics = [];
+  const diagnostics: Diagnostics = [...(input.collected?.diagnostics ?? [])];
 
   // 1. Collection.
-  const collection = collectActorItems(input.items, diagnostics, input.source.senses?.selected ?? null);
+  const collection = input.collected?.collection ?? collectActorItems(input.items, diagnostics, input.source.senses?.selected ?? null);
 
   // 2. Independent of every statistic.
   const { problems: xpProblems, ...xp } = xpSummary(input.source.xp.ledger);
@@ -213,6 +224,7 @@ export function preparePc(input: PcDerivationInput): PcDerivation {
     diagnostics,
     input.source.formulas,
   );
+  const medical = prepareMedical(characteristics, resources, { wounds: input.source.wounds.value, fatigue: input.source.fatigue.value }, collection.changes, labels, diagnostics);
 
   // 6–7. Load, then movement.
   const movementSource = input.source.movement;
@@ -264,6 +276,7 @@ export function preparePc(input: PcDerivationInput): PcDerivation {
     composition,
     characteristics,
     resources,
+    medical,
     load,
     movement,
     pendingTargets,

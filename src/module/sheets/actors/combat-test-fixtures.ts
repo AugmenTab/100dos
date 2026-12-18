@@ -113,16 +113,17 @@ export function combatActor(): CollectableItem[] {
   ];
 }
 
-export const combatSource = (): PcSource =>
+export const combatSource = (overrides: Partial<PcSource> = {}): PcSource =>
   blankPcSource({
     weaponTrainings: { melee: { xpCost: 150 }, basic: { xpCost: 0 } },
     factionTrainings: { UNSC: { name: "UNSC", xpCost: 50 } },
     energyShields: { primarySourceId: "vest", sources: { vest: { integrity: 40, remainingDelay: 1 }, bubble: { integrity: 10, remainingDelay: 0 } } },
+    ...overrides,
   });
 
 // The prepared Actor and its Combat context, as the sheet builds them.
-export function combatFixture(text: CombatText, expanded: string[] = [], items = combatActor()) {
-  const source = combatSource();
+export function combatFixture(text: CombatText, expanded: string[] = [], items = combatActor(), overrides: Partial<PcSource> = {}) {
+  const source = combatSource(overrides);
   const run = preparePc({ items, source });
   const context = combatContext(
     {

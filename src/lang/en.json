@@ -636,7 +636,9 @@
         "placeholder": "This feature is not yet implemented."
       },
       "damageTypeDialog": {
-        "title": "Damage Type",
+        "title": "Damage Type"
+      },
+      "choiceSetDialog": {
         "save": "Save"
       },
       "specialRulesDialog": {
@@ -770,6 +772,17 @@
         "energyShieldRechargeRate": "Energy Shield Recharge Rate",
         "wounds": "Wounds",
         "fatigue": "Fatigue",
+        "deathThreshold": "Death Threshold",
+        "unconsciousThreshold": "Fatigue Unconsciousness Threshold",
+        "comaThreshold": "Coma Threshold",
+        "naturalHealing": "Natural Healing (Wounds/day)",
+        "assistedHealing": "Base Assisted Healing (Wounds/day)",
+        "bleedoutRate": "Bleedout Rate (Wounds/Turn)",
+        "breathCapacity": "Breath Capacity (Turns)",
+        "loomingDeathBonus": "Looming Death Bonus (Rounds)",
+        "unconsciousDuration": "Base Unconsciousness Duration (minutes)",
+        "fatigueRecovery": "Fatigue Recovery (levels/hour)",
+        "fullFatigueRecovery": "Full Fatigue Recovery (hours)",
         "luck": "Luck",
         "size": "Size",
         "reach": "Reach",
@@ -942,25 +955,83 @@
       "endTiming": "End Timing",
       "duration": {
         "label": "Duration",
+        "kindLabel": "Ends",
+        "kind": {
+          "counted": "After a Duration",
+          "indefinite": "Indefinite",
+          "treatment": "Until Treated",
+          "event": "At an Event"
+        },
+        "formula": "Formula",
+        "value": "Value",
+        "valueHint": "Leave blank when unknown; 0 is a duration of zero.",
+        "unit": "Unit",
+        "event": {
+          "label": "Event",
+          "startOfTurn": "Start of Turn",
+          "endOfTurn": "End of Turn",
+          "endOfCombat": "End of Combat"
+        },
+        "remaining": "Remaining",
+        "remainingHint": "Time left on this occurrence. Leave blank to read the configured value; the formula and value are kept.",
         "units": {
+          "halfAction": "Half Action",
+          "turn": "Turn",
           "round": "Round",
           "minute": "Minute",
-          "hour": "Hour"
+          "hour": "Hour",
+          "day": "Day"
         },
         "abbr": {
+          "halfAction": "half",
+          "turn": "turns",
           "round": "rds",
           "minute": "mins",
-          "hour": "hrs"
+          "hour": "hrs",
+          "day": "days"
         },
         "expiration": {
           "startOfTurn": "Start of Turn",
           "endOfTurn": "End of Turn"
-        }
+        },
+        "countedBoundary": "{count}, {boundary}",
+        "unknown": "Unknown",
+        "untilTreated": "Until treated",
+        "until": "Until {event}"
       },
       "stackingRule": {
         "label": "Stacking",
         "replace": "Replace",
         "extend": "Extend"
+      },
+      "statuses": {
+        "label": "Grants Statuses",
+        "none": "None",
+        "edit": "Edit granted Statuses",
+        "dialogTitle": "Granted Statuses",
+        "errors": {
+          "stale": "{name}'s granted Statuses changed while the picker was open; nothing was saved. Open it again to see the current set.",
+          "deleted": "{name} was deleted while the picker was open; nothing was saved."
+        }
+      },
+      "medical": {
+        "label": "Medical",
+        "enabled": "Medical Effect",
+        "urgent": "Immediate Concern",
+        "treatment": "Treatment or End Condition",
+        "location": {
+          "label": "Location",
+          "none": "None",
+          "wholeBody": "Whole Body",
+          "unavailable": "{name} (unavailable)",
+          "unbound": "Bound on an Actor's copy",
+          "unboundHint": "A specific Body Location is chosen on the Effect owned by an Actor.",
+          "cleared": "{name} came from another character, so its Body Location was cleared. Choose its location on this character.",
+          "errors": {
+            "stale": "{name}'s Body Location changed since the sheet showed it; nothing was saved. Check the current location and try again.",
+            "unavailable": "That Body Location is no longer part of the character's anatomy; nothing was saved. Choose from the current list."
+          }
+        }
       }
     },
     "energyShield": {
@@ -1176,6 +1247,13 @@
           "flightDoubled": "2 × {source}",
           "toughnessModifier": "Toughness modifier",
           "mythicToughness": "Mythic Toughness",
+          "maximumWounds": "Maximum Wounds",
+          "halfMaximumFatigue": "½ × Maximum Fatigue",
+          "maximumFatigue": "Maximum Fatigue",
+          "naturalHealing": "Natural healing",
+          "bleedoutRate": "Bleedout",
+          "unconsciousBase": "Base",
+          "ordinaryRest": "Ordinary rest",
           "naturalArmor": "Natural Armor",
           "naturalArmorHalved": "Natural Armor (halved under Armor)",
           "attackBonus": "Attack Bonus",
@@ -1250,9 +1328,31 @@
       "age": "Age",
       "gender": "Gender"
     },
+    "bodyState": {
+      "condition": {
+        "label": "Condition",
+        "healthy": "Healthy",
+        "broken": "Broken",
+        "useless": "Useless",
+        "destroyed": "Destroyed",
+        "lost": "Lost"
+      },
+      "bone": {
+        "label": "Bone Injury",
+        "none": "None",
+        "fracture": "Fracture",
+        "shatter": "Shatter"
+      },
+      "splinted": "Splinted",
+      "repeated": "{label} {n}",
+      "sided": {
+        "left": "Left {label}",
+        "right": "Right {label}"
+      }
+    },
     "damageResistance": {
       "label": "Damage Resistance",
-      "destroyed": "Destroyed: no Damage Resistance",
+      "disabled": "{condition}: no Damage Resistance",
       "overlap": "Overlapping Armor (highest used)",
       "categories": {
         "head": "Head",
@@ -1446,7 +1546,124 @@
       "visionLoss": "Vision Loss",
       "weakened": "Weakened",
       "whiplash": "Whiplash",
-      "winded": "Winded"
+      "winded": "Winded",
+      "source": {
+        "manual": "Manual"
+      },
+      "grantedBy": "{status} remains: granted by {sources}.",
+      "errors": {
+        "managedTracker": "{name} follows its source and can't be changed or removed on its own."
+      }
+    },
+    "medical": {
+      "vitals": "Vitals",
+      "unknown": "Unknown",
+      "default": "Default",
+      "grantedBy": "{status} also granted by {sources}",
+      "thresholds": {
+        "label": "Thresholds",
+        "death": "Death",
+        "unconscious": "Unconscious",
+        "coma": "Coma",
+        "atMost": "≤ {value}",
+        "atLeast": "≥ {value}",
+        "above": "> {value}"
+      },
+      "warnings": {
+        "death": "Wounds {wounds} are at or below the death threshold ({threshold}).",
+        "woundsUnconscious": "Wounds {wounds} are at or below 0: unconsciousness applies.",
+        "coma": "Fatigue {fatigue} is above the coma threshold ({threshold}).",
+        "fatigueUnconscious": "Fatigue {fatigue} has reached the unconsciousness threshold ({threshold})."
+      },
+      "death": {
+        "dead": "Dead",
+        "revive": "Revive",
+        "reviveHint": "Clear the Dead Status. Wounds, injuries and every other record stay as they are.",
+        "markDead": "Mark Dead",
+        "markDeadHint": "Set the Dead Status. Nothing else changes.",
+        "dismiss": "Dismiss",
+        "prompt": "Possible death",
+        "causes": {
+          "head": "Every Head is Lost or Destroyed.",
+          "torso": "Every Torso is Lost or Destroyed."
+        }
+      },
+      "concerns": {
+        "label": "Immediate Concerns",
+        "urgent": "Urgent medical Effects"
+      },
+      "reference": {
+        "bleedoutRate": "Default rate",
+        "unconsciousDuration": "Base duration",
+        "breathCapacity": "Capacity",
+        "loomingDeathBonus": "Looming Death bonus"
+      },
+      "values": {
+        "woundsPerTurn": "{value} / Turn",
+        "minutes": "{value} min",
+        "turns": "{value} Turns",
+        "rounds": "+{value} Rounds",
+        "perDay": "{value} / day",
+        "perHour": "{value} / hr",
+        "hours": "{value} hr"
+      },
+      "units": {
+        "woundsPerTurn": "Wounds / Turn",
+        "turns": "Turns"
+      },
+      "bleedout": {
+        "label": "Bleedout",
+        "rate": "Rate",
+        "state": {
+          "inactive": "Inactive",
+          "active": "Active",
+          "stabilized": "Stabilized"
+        }
+      },
+      "consciousness": {
+        "label": "Consciousness",
+        "cause": "Cause",
+        "remaining": "Remaining",
+        "unit": "Unit",
+        "state": {
+          "conscious": "Conscious",
+          "unconscious": "Unconscious",
+          "comatose": "Comatose"
+        }
+      },
+      "respiration": {
+        "label": "Respiration",
+        "turns": "Breath left",
+        "state": {
+          "normal": "Normal",
+          "holdingBreath": "Holding Breath",
+          "suffocating": "Suffocating",
+          "choking": "Choking"
+        }
+      },
+      "locations": {
+        "label": "Body Locations",
+        "injuries": "Injuries",
+        "fieldOf": "{location} {field}",
+        "empty": "No anatomy: select a Race or Soldier Type that supplies Body Locations. Whole-body Effects still apply."
+      },
+      "effects": {
+        "label": "Injuries and Medical Effects",
+        "add": "Add Medical Effect",
+        "newName": "New Injury",
+        "empty": "No medical Effects."
+      },
+      "recovery": {
+        "label": "Treatment and Recovery",
+        "natural": "Natural",
+        "assisted": "Assisted",
+        "fatigue": "Fatigue",
+        "fullRest": "Full Rest"
+      },
+      "errors": {
+        "invalid": "That isn't a valid value here; nothing was changed.",
+        "stale": "This changed since the sheet showed it; nothing was saved. Check the current value and try again."
+      }
     },
     "effects": {
       "statuses": {
@@ -2508,7 +2725,6 @@
         "piercingFull": "Piercing",
         "slashingFull": "Slashing",
         "empty": "No anatomy: select a Race or Soldier Type with Body Locations.",
-        "destroyed": "Destroyed",
         "openSource": "Open {name}"
       },
       "fitting": {

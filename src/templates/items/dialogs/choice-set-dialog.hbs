@@ -1,15 +1,16 @@
-<div class="damage-type-dialog">
+<div class="choice-set-dialog">
   <ul>
-    {{#each damageTypeOptions}}
+    {{#each choices}}
       <li>
         <label>
           <input type="checkbox" value="{{value}}" {{#if selected}}checked{{/if}} />
+          {{#if img}}<img src="{{img}}" alt="" />{{/if}}
           {{localize label}} {{tag}}
         </label>
       </li>
     {{/each}}
   </ul>
   <footer>
-    <button type="button" data-action="saveAndClose">{{localize "DOS100.item.damageTypeDialog.save"}}</button>
+    <button type="button" data-action="saveAndClose">{{localize "DOS100.item.choiceSetDialog.save"}}</button>
   </footer>
 </div>

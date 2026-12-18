@@ -113,18 +113,38 @@ interface Collection<T> extends Iterable<T> {
 
 declare class ActiveEffect {
   readonly id: string;
+  // Prepared from `statuses` each time the effect is initialized; a
+  // subclass may adjust it during preparation (never stored).
   readonly statuses: Set<string>;
+  name: string;
+  img: string;
+  readonly disabled: boolean;
+  readonly transfer: boolean;
+  readonly flags: Record<string, Record<string, unknown> | undefined>;
+  // The Actor or Item it is embedded in.
+  readonly parent: Actor | Item | null;
+  // The Actor it applies to: its parent, or its parent Item's Actor.
+  readonly actor: Actor | null;
+  // !disabled && !isSuppressed.
+  readonly active: boolean;
+  get isSuppressed(): boolean;
   readonly duration: {
     value: number | null;
     units: string;
     expiry: string | null;
     expired: boolean;
   };
+  prepareBaseData(): void;
+  protected _preUpdate(changes: Record<string, unknown>, options: Record<string, unknown>, user: unknown): Promise<boolean | void>;
+  protected _preDelete(options: Record<string, unknown>, user: unknown): Promise<boolean | void>;
+  delete(options?: Record<string, unknown>): Promise<unknown>;
 }
 
 declare class Actor {
   readonly id: string;
   readonly uuid: string;
+  // The compendium it is in, if any.
+  readonly pack: string | null;
   readonly isOwner: boolean;
   readonly type: string;
   readonly name: string;
@@ -143,12 +163,15 @@ declare class Actor {
   prepareData(): void;
   prepareBaseData(): void;
   prepareDerivedData(): void;
+  // Applies native ActiveEffects for one phase ("initial", then "final").
+  applyActiveEffects(phase: string): void;
+  protected _onUpdate(changed: object, options: object, userId: string): void;
   createEmbeddedDocuments(type: string, data: object[], options?: Record<string, unknown>): Promise<Item[]>;
   updateEmbeddedDocuments(type: string, data: object[], options?: Record<string, unknown>): Promise<Item[]>;
   deleteEmbeddedDocuments(type: string, ids: string[], options?: Record<string, unknown>): Promise<Item[]>;
   readonly sheet: { render(force?: boolean): unknown } | null;
   update(data: Record<string, unknown>, options?: { render?: boolean }): Promise<unknown>;
-  toggleStatusEffect(statusId: string, options?: { active?: boolean }): Promise<unknown>;
+  toggleStatusEffect(statusId: string, options?: { active?: boolean; overlay?: boolean }): Promise<unknown>;
   toObject(): Record<string, unknown>;
   updateSource(changes: Record<string, unknown>, options?: { recursive?: boolean }): object;
   protected _preCreate(data: Record<string, unknown>, options: object, user: unknown): Promise<boolean | void>;
@@ -168,6 +191,9 @@ declare class Item {
   // compendiumSource: set when made from a compendium entry (import, drop).
   readonly _stats: { duplicateSource: string | null; compendiumSource?: string | null };
   readonly actor: Actor | null;
+  // Its own embedded ActiveEffects.
+  readonly effects: Collection<ActiveEffect>;
+  createEmbeddedDocuments(type: string, data: object[], options?: Record<string, unknown>): Promise<unknown[]>;
   readonly sheet: { render(force?: boolean): unknown } | null;
   prepareData(): void;
   prepareBaseData(): void;
@@ -256,11 +282,19 @@ declare const CONFIG: {
     // Extra fields kept in every Item compendium's index.
     compendiumIndexFields: string[];
   };
+  ActiveEffect: {
+    documentClass: typeof ActiveEffect;
+  };
   Token: {
     documentClass: typeof foundry.documents.TokenDocument;
+    // The Token HUD's application class.
+    hudClass: unknown;
   };
   ui: Record<string, unknown>;
   statusEffects: { id: string; name: string; img: string }[];
+  // Status ids core gives a meaning: DEFEATED ("dead") is the Dead Status
+  // the Combat Tracker toggles (client/config.mjs).
+  specialStatusEffects: Record<string, string> & { DEFEATED: string };
   // Handlers for User#query, by name; `user` is the querying User.
   queries: Record<string, (data: unknown, context: { user: User; timeout?: number }) => Promise<unknown>>;
 };
@@ -396,6 +430,22 @@ declare namespace foundry {
   namespace applications {
     // Every open ApplicationV2, by id.
     const instances: Map<string, api.ApplicationV2>;
+    namespace hud {
+      // One Status palette choice (client/applications/hud/token-hud.mjs).
+      interface StatusEffectChoice {
+        id: string;
+        isActive: boolean;
+        isOverlay: boolean;
+        cssClass: string;
+      }
+      class TokenHUD extends api.ApplicationV2 {
+        // The Actor of the Token the HUD is over.
+        readonly actor: Actor | null;
+        // Marks each choice active from the Actor's own single-Status
+        // effects only.
+        protected _getStatusEffectChoices(): Record<string, StatusEffectChoice>;
+      }
+    }
     namespace sidebar {
       // A node of a directory's folder tree; entries are documents, or a
       // compendium's index entries.
@@ -500,6 +550,7 @@ declare namespace foundry {
       class ActorSheetV2 extends api.ApplicationV2 {
         get actor(): Actor;
         get document(): Actor;
+        get isEditable(): boolean;
         _prepareContext(options: Record<string, unknown>): Promise<Record<string, unknown>>;
         _onDrop(event: DragEvent): void | Promise<void>;
         _onDropItem(event: DragEvent, item: Item): Promise<Item | null>;

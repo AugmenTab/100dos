@@ -4,6 +4,7 @@
 import type { PcSource } from "../actors/pc.js";
 import { CHARACTERISTIC_IDS, type CharacteristicsSource } from "../characteristic.js";
 import { blankStatisticFormulas } from "../statistic-formulas.js";
+import { healthyMedical } from "../medical.js";
 import type { ChangeData, ConditionalChangeData } from "../change.js";
 import type { CollectableItem } from "./collect.js";
 import type { MovementSource } from "./movement.js";
@@ -104,6 +105,7 @@ export function blankPcSource(overrides: Partial<PcSource> = {}): PcSource {
     movement: landOnly(),
     bodyState: {},
     armorAssignments: {},
+    medical: healthyMedical(),
     energyShields: { primarySourceId: null, sources: {} },
     skills: {},
     educations: {},

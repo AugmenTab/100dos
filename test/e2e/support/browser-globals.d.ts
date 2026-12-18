@@ -17,6 +17,7 @@ interface E2EItemDocument {
   readonly img: string;
   readonly system: Record<string, unknown> & E2EItemSystem;
   readonly actor: E2EActorDocument | null;
+  readonly effects: E2EEffects;
   readonly sheet: { id: string; rendered: boolean; render(force?: boolean): Promise<unknown>; close(): Promise<unknown> };
   getFlag(scope: string, key: string): unknown;
   toObject(): Record<string, unknown>;
@@ -29,9 +30,21 @@ interface E2EItemDocument {
 
 interface E2EActiveEffectDocument {
   readonly id: string;
+  readonly name: string;
   readonly statuses: Set<string>;
+  readonly disabled: boolean;
+  readonly flags: Record<string, Record<string, unknown> | undefined>;
   readonly duration: { value: number | null; units: string; expiry: string | null; expired: boolean };
+  toObject(): Record<string, unknown>;
   update(data: Record<string, unknown>): Promise<unknown>;
+  delete(): Promise<unknown>;
+}
+
+// An embedded ActiveEffect collection.
+interface E2EEffects {
+  readonly size: number;
+  readonly contents: E2EActiveEffectDocument[];
+  [Symbol.iterator](): Iterator<E2EActiveEffectDocument>;
 }
 
 interface E2EActorDocument {
@@ -45,9 +58,13 @@ interface E2EActorDocument {
     rendered: boolean;
     render(force?: boolean): Promise<unknown>;
     _onDrop(event: object): unknown;
+    // The drop of an Item already resolved from its drag data.
+    _onDropItem(event: object, item: E2EItemDocument): Promise<E2EItemDocument | null>;
     setPosition(position: { left?: number; top?: number; width?: number; height?: number }): unknown;
   };
   readonly statuses: Set<string>;
+  readonly effects: E2EEffects;
+  readonly isOwner: boolean;
   readonly prototypeToken: { flags: Record<string, Record<string, unknown> | undefined> };
   // A new, unplaced token built from the Prototype Token.
   getTokenDocument(): Promise<E2ETokenDocument>;
@@ -61,6 +78,7 @@ interface E2EActorDocument {
     map<T>(fn: (item: E2EItemDocument) => T): T[];
     filter(fn: (item: E2EItemDocument) => boolean): E2EItemDocument[];
     find(fn: (item: E2EItemDocument) => boolean): E2EItemDocument | undefined;
+    [Symbol.iterator](): Iterator<E2EItemDocument>;
   };
   getFlag(scope: string, key: string): unknown;
   update(data: Record<string, unknown>): Promise<unknown>;
@@ -69,15 +87,31 @@ interface E2EActorDocument {
     type: "Item",
     data: object[],
   ): Promise<E2EItemDocument[]>;
+  createEmbeddedDocuments(
+    type: "ActiveEffect",
+    data: object[],
+  ): Promise<E2EActiveEffectDocument[]>;
   deleteEmbeddedDocuments(
     type: "Item",
     ids: string[],
   ): Promise<E2EItemDocument[]>;
   toggleStatusEffect(
     statusId: string,
-    options?: { active?: boolean },
+    options?: { active?: boolean; overlay?: boolean },
   ): Promise<E2EActiveEffectDocument | boolean | undefined>;
+  // Every Status the Actor has, with each one's sources (Phase 18).
+  statusSources(): Map<string, { kind: string; label?: string; itemId?: string }[]>;
+  // Records a Medical control's state with its episode rules.
+  setMedicalState(control: string, state: string): Promise<boolean>;
 }
+
+// Read from page.evaluate bodies: the configured document classes.
+declare const CONFIG: {
+  Token: { hudClass: new () => object };
+  statusEffects: { id: string; name: string; img: string }[];
+  specialStatusEffects: { DEFEATED: string };
+  Item: { documentClass: new (data: object, context?: object) => E2EItemDocument };
+};
 
 declare const Actor: {
   create(data: object): Promise<E2EActorDocument | undefined>;
@@ -186,7 +220,13 @@ declare const CompendiumCollection: {
 declare const game: {
   ready: boolean;
   system: { id: string };
-  dos100: { inventory: E2EInventoryApi; containers: E2EContainersApi; energyShields: E2EEnergyShieldsApi; xp: E2EXpApi; senses: E2ESensesApi };
+  dos100: {
+    inventory: E2EInventoryApi;
+    containers: E2EContainersApi;
+    energyShields: E2EEnergyShieldsApi;
+    xp: E2EXpApi;
+    senses: E2ESensesApi;
+  };
   packs: { get(id: string): E2ECompendium | undefined };
   settings: { get(scope: string, key: string): unknown; set(scope: string, key: string, value: unknown): Promise<unknown> };
   user?: { id: string; isGM: boolean; name: string };
@@ -210,6 +250,15 @@ declare const game: {
   };
 };
 
+// A Combatant, as core's Combat Tracker handler takes it.
+interface E2ECombatantDocument {
+  readonly id: string;
+  readonly defeated: boolean;
+  // Its own defeated flag, or its Actor's Defeated (Dead) Status.
+  readonly isDefeated: boolean;
+  update(data: Record<string, unknown>): Promise<unknown>;
+}
+
 interface E2ECombatDocument {
   readonly id: string;
   getFlag(scope: string, key: string): unknown;
@@ -229,6 +278,8 @@ interface E2ETokenDocument {
   readonly sheet: { id: string; render(force?: boolean): Promise<unknown> };
   readonly sight: { visionMode: string; range: number };
   readonly detectionModes: Record<string, { enabled: boolean; range: number }>;
+  // Its Actor: the synthetic one for an unlinked token.
+  readonly actor: E2EActorDocument | null;
   toObject(): unknown;
   update(data: Record<string, unknown>): Promise<unknown>;
 }
@@ -247,6 +298,8 @@ declare const Scene: {
 
 declare const ui: {
   notifications: { clear(): void };
+  // Core's Combat Tracker; its skull control's handler.
+  combat: { _onToggleDefeatedStatus(combatant: E2ECombatantDocument): Promise<void> };
 };
 
 interface E2EApplication {

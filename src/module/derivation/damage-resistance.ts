@@ -3,7 +3,8 @@ import { type BodyLocation, type BodyLocationType, orderedBodyLocations } from "
 import type { ChangeTarget } from "../change.js";
 import { drLocationTarget, parseDrLocationTarget } from "../change-targets.js";
 import type { Contribution } from "../contribution.js";
-import type { ArmorAssignmentsSource as ArmorAssignments, BodyStateSource as BodyState } from "../damage-resistance.js";
+import type { ArmorAssignmentsSource as ArmorAssignments } from "../damage-resistance.js";
+import { type BodyStateSource as BodyState, type LocationCondition, isOperational, locationState } from "../body-state.js";
 import type { ArmorProtections } from "../items/armor-protection.js";
 import type { ChangeIndex, CollectableItem } from "./collect.js";
 import { applyChanges, changesFor } from "./changes.js";
@@ -39,9 +40,11 @@ import type { DerivationLabels } from "./labels.js";
 // them, never their sum, and the overlap is reported with the source of
 // each track.
 //
-// Destroyed state is authored per anatomy source and location (see
-// body-state.ts). A destroyed location shows no operational DR (null);
-// nothing heals or deletes it here.
+// A location's condition is authored per anatomy source and location (see
+// body-state.ts). A Lost or Destroyed location has no operational DR
+// (null, never 0) but keeps its Armor assignment, which applies again once
+// the condition changes; every other condition prepares DR normally.
+// Nothing heals, deletes or unfits anything here.
 //
 // Natural Armor (p.87): one rating for every location and damage
 // type, from `naturalArmor` Changes (typically on a Race or Trait), whole
@@ -58,7 +61,11 @@ export type PreparedDrLocation = BodyLocation & {
   // The anatomy source Item this location belongs to; with `key`, its
   // identity (see drLocationTarget).
   sourceItemId: string;
-  destroyed: boolean;
+  // The recorded condition, and whether it leaves the location any
+  // operational DR (not Lost or Destroyed). An operational location whose
+  // `value` is null is unavailable (no TOU), which is a different thing.
+  condition: LocationCondition;
+  operational: boolean;
   piercing: DrTrack;
   slashing: DrTrack;
   bludgeoning: DrTrack;
@@ -158,7 +165,6 @@ export function prepareDamageResistance(
   const touMod = stage.characteristics.tou.mod.value;
   const mythicTou = stage.mythic.tou?.value ?? null;
   if (touMod === null) diagnostics.push({ code: "unavailableInput", target: "allDamageResistance", detail: "tou" });
-  const sourceState = bodyState[sourceItemId] ?? {};
   const naturalArmor = applyChanges({ value: 0, contributions: [] }, changesFor(changes, ["naturalArmor"]), {
     scope: stage.scope,
     labels: labels.changes,
@@ -169,13 +175,14 @@ export function prepareDamageResistance(
 
   for (const location of orderedBodyLocations(anatomy.locations)) {
     const { key, ...shape } = location;
-    const destroyed = sourceState[key]?.destroyed ?? false;
+    const { condition } = locationState(bodyState, sourceItemId, key);
+    const operational = isOperational(condition);
     const armor = covering.get(key) ?? [];
     if (armor.length > 1) diagnostics.push({ code: "armorOverlap", target: shape.label || key, detail: armor.map((entry) => entry.label).join(", ") });
     const locationChanges = changesFor(changes, ["allDamageResistance", CATEGORY_TARGETS[shape.type], drLocationTarget(sourceItemId, key)]);
 
     const track = (type: ArmorRatingDamageType): DrTrack => {
-      if (destroyed || touMod === null) return { value: null, contributions: [] };
+      if (!operational || touMod === null) return { value: null, contributions: [] };
       // Keyed, so the three tracks line up by source (Combat's DR table).
       const contributions: Contribution[] = [{ label: labels.term("toughnessModifier"), value: touMod, key: "toughnessModifier" }];
       if (mythicTou !== null && mythicTou !== 0) contributions.push({ label: labels.term("mythicToughness"), value: mythicTou, key: "mythicToughness" });
@@ -203,7 +210,8 @@ export function prepareDamageResistance(
       ...shape,
       key,
       sourceItemId,
-      destroyed,
+      condition,
+      operational,
       ...tracks,
       value: values.some((value) => value === null) ? null : Math.min(...(values as number[])),
       armorSources: armor.map(({ itemId, regionId, label }) => ({ itemId, regionId, label })),

@@ -303,10 +303,11 @@ test("stale views never write shield state: the Dashboard form, its Integrity fi
       const expanded = Object.fromEntries(Object.entries(data).map(([key, value]) => [key, value === "DELETE" ? new operators.ForcedDeletion() : value]));
       await (game.actors.get(actorId)! as unknown as { update(data: object, options: object): Promise<unknown> }).update(expanded, { render: false });
     }, { actorId, data });
-  const editWounds = async (value: string) => {
-    await root.locator('input[name="system.wounds.value"]').fill(value);
-    await root.locator('input[name="system.wounds.value"]').press("Tab");
-    await expect.poll(async () => ((await page.evaluate((actorId) => game.actors.get(actorId)!.toObject().system, actorId)) as { wounds: { value: number } }).wounds.value).toBe(Number(value));
+  // An unrelated edit that submits the sheet's form.
+  const editLuck = async (value: string) => {
+    await root.locator('input[name="system.luck.value"]').fill(value);
+    await root.locator('input[name="system.luck.value"]').press("Tab");
+    await expect.poll(async () => ((await page.evaluate((actorId) => game.actors.get(actorId)!.toObject().system, actorId)) as { luck: { value: number } }).luck.value).toBe(Number(value));
   };
   const conflictNotice = page.getByText("The Energy Shields changed since they were shown");
 
@@ -327,7 +328,7 @@ test("stale views never write shield state: the Dashboard form, its Integrity fi
   await expect(conflictNotice.first()).toBeVisible();
   await expect(integrity).toHaveValue("80");
   await unseen({ [`system.energyShields.sources.${p}.integrity`]: 50 });
-  await editWounds("11");
+  await editLuck("3");
   expect(await stored(page, actorId)).toEqual({ primarySourceId: p, sources: { [p]: state(50), [s]: state(25), [o]: state(10) } });
 
   // 2. The primary replaced elsewhere while this view shows the old one:
@@ -336,7 +337,7 @@ test("stale views never write shield state: the Dashboard form, its Integrity fi
   await integrity.fill("7");
   await integrity.press("Tab");
   await expect(integrity).toHaveValue("25");
-  await editWounds("12");
+  await editLuck("4");
   expect(await stored(page, actorId)).toEqual({ primarySourceId: s, sources: { [s]: state(25), [o]: state(10) } });
 
   // 3. A current view writes its one field.

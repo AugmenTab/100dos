@@ -11,7 +11,7 @@ import { renderFragment, renderPage } from "./support/render.js";
 
 const CHARACTERISTIC_IDS = ["str", "tou", "agi", "wfr", "wfm", "int", "per", "crg", "cha", "ldr"];
 
-const render = (context: Record<string, unknown>) => renderPage("actors/pc/dashboard.hbs", context, { wrapperClass: "pc-sheet-body", partials: ["actors/pc/shared/movement.hbs"] });
+const render = (context: Record<string, unknown>) => renderPage("actors/pc/dashboard.hbs", context, { wrapperClass: "pc-sheet-body", partials: ["actors/pc/shared/movement.hbs", "actors/pc/shared/resources.hbs"] });
 
 test("Dashboard renders identity, resources, Movement, Initiative, Perceptive Range and empty pinned sections, and no Damage Resistance", async ({
   page,
@@ -37,9 +37,14 @@ test("Dashboard renders identity, resources, Movement, Initiative, Perceptive Ra
   const luckGroup = page.getByRole("group", { name: "Luck" });
   await expect(luckGroup.locator('input[name="system.luck.value"]')).toHaveValue("0");
   const woundsGroup = page.getByRole("group", { name: "Wounds" });
-  await expect(woundsGroup.locator('input[name="system.wounds.value"]')).toHaveValue("0");
-  await expect(woundsGroup.locator('input[name="system.wounds.temp"]')).toHaveValue("0");
-  await expect(page.getByRole("group", { name: "Fatigue" }).locator('input[name="system.fatigue.value"]')).toHaveValue("0");
+  // The shared resources (shared/resources.hbs): unnamed, so the form never
+  // resubmits them, each with the value it shows to check against.
+  await expect(woundsGroup.locator('input[data-medical-field="system.wounds.value"]')).toHaveValue("0");
+  await expect(woundsGroup.locator('input[data-medical-field="system.wounds.value"]')).toHaveAttribute("data-shown", "0");
+  await expect(woundsGroup.locator('input[data-medical-field="system.wounds.temp"]')).toHaveValue("0");
+  await expect(page.getByRole("group", { name: "Fatigue" }).locator('input[data-medical-field="system.fatigue.value"]')).toHaveValue("0");
+  await expect(page.locator('input[name^="system.wounds"], input[name^="system.fatigue"]')).toHaveCount(0);
+  await expect(woundsGroup.locator('input[data-medical-field="system.wounds.value"]')).toHaveAttribute("id", /-dashboard-wounds-value$/);
 
   // The resource row holds only resources; Initiative and Perceptive Range
   // sit with Movement.
@@ -323,7 +328,56 @@ test("pinned Quick Use Items stay listed when unavailable, read depleted, and sa
   await expect(controls.nth(1)).toBeEnabled();
 });
 
-test("the Damage Resistance tooltip, kept for the Combat tab, explains each damage type, overlap and destruction", async ({ page }) => {
+test("each active Status lists every source with its own remaining time, and Effect durations read by kind", async ({ page }) => {
+  const counted = (value: number, unit: string) => ({ kind: "counted", value, unit, boundary: null, remaining: true });
+  const activeStatuses = [
+    {
+      id: "blinded",
+      label: "Blinded",
+      img: "blind.svg",
+      sources: [
+        { kind: "manual", label: "Manual", itemId: null, remaining: counted(2, "round") },
+        { kind: "item", label: "Flashbang", itemId: "a", remaining: counted(3, "round") },
+        { kind: "item", label: "Flashbang", itemId: "c", remaining: { kind: "unknown", unit: "round" } },
+      ],
+    },
+    { id: "unconscious", label: "Unconscious", img: "ko.svg", sources: [{ kind: "control", label: "Comatose", itemId: null, remaining: counted(0, "hour") }] },
+  ];
+  const effect = (name: string, duration: Record<string, unknown>) => ({
+    item: { name, img: "e.svg", system: { duration: { kind: "counted", formula: "", value: null, unit: "round", expiration: null, event: null, remaining: null, ...duration } } },
+    hasActions: false,
+    uses: null,
+  });
+  const activeEffects = [
+    effect("Zero", { value: 0 }),
+    effect("Formula", { formula: "1d10", unit: "minute" }),
+    effect("Unknown", {}),
+    effect("Forever", { kind: "indefinite" }),
+    effect("Wound", { kind: "treatment" }),
+    effect("Brief", { kind: "event", event: "endOfTurn" }),
+    effect("Ticking", { value: 6, remaining: 1, unit: "day", expiration: "endOfTurn" }),
+  ];
+  await page.setContent(render(buildDashboardContext({ activeStatuses, activeEffects })));
+
+  const rows = page.locator(".pc-dashboard-effects-list > li[data-status-id]");
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(0)).toHaveAttribute("data-status-source", "manual");
+  await expect(rows.nth(0)).toContainText("Blinded");
+  await expect(rows.nth(0)).toContainText("2 rds");
+  await expect(rows.nth(1)).toHaveAttribute("data-item-id", "a");
+  await expect(rows.nth(1)).toContainText("Flashbang");
+  await expect(rows.nth(1)).toContainText("3 rds");
+  await expect(rows.nth(2)).toHaveAttribute("data-item-id", "c");
+  await expect(rows.nth(2)).toContainText("Unknown");
+  await expect(rows.nth(3)).toHaveAttribute("data-status-source", "control");
+  await expect(rows.nth(3)).toContainText("Comatose");
+  await expect(rows.nth(3)).toContainText("0 hrs");
+
+  const effectRows = page.locator(".pc-dashboard-effects-list > li:not([data-status-id]) > span:last-child");
+  await expect(effectRows).toHaveText(["0 rds", "1d10 mins", "Unknown", "Indefinite", "Until treated", "Until End of Turn", "1 days, End of Turn"]);
+});
+
+test("the Damage Resistance tooltip, kept for the Combat tab, explains each damage type, overlap, and a Lost or Destroyed location", async ({ page }) => {
   const location = (overrides: Partial<DamageResistanceLocation>): DamageResistanceLocation => ({
     key: "torso",
     type: "torso",
@@ -331,7 +385,8 @@ test("the Damage Resistance tooltip, kept for the Combat tab, explains each dama
     placement: "none",
     order: 0,
     sourceItemId: "race",
-    destroyed: false,
+    condition: "healthy",
+    operational: true,
     value: 16,
     piercing: { value: 19, contributions: [{ label: "Toughness modifier", value: 5 }, { label: "Vest", value: 14 }] },
     slashing: { value: 25, contributions: [{ label: "Toughness modifier", value: 5 }, { label: "Mail", value: 20 }] },
@@ -354,7 +409,12 @@ test("the Damage Resistance tooltip, kept for the Combat tab, explains each dama
   const uniform = await tooltip(location({ value: 7, piercing: uniformTrack, slashing: uniformTrack, bludgeoning: uniformTrack, armorSources: [] }));
   expect(uniform).not.toContain("Piercing");
 
-  expect(await tooltip(location({ value: null, destroyed: true, armorSources: [] }))).toContain("Destroyed: no Damage Resistance");
+  expect(await tooltip(location({ value: null, condition: "destroyed", operational: false, armorSources: [] }))).toContain("Destroyed: no Damage Resistance");
+  // Lost is named as Lost, and its fitted Armor isn't listed as protecting.
+  const lost = await tooltip(location({ value: null, condition: "lost", operational: false }));
+  expect(lost).toContain("Lost: no Damage Resistance");
+  expect(lost).not.toContain("Destroyed");
+  expect(lost).not.toContain("Overlapping Armor");
 });
 
 // "Dashboard remains usable, without overlap or overflow, at

@@ -3,6 +3,7 @@
 // active defaulting to false (Effect's schema default), and a grantSource
 // field that may be null or { name, typeLabel }.
 import { type EffectData } from "../../../src/module/items/effect.js";
+import { DURATION_EVENTS, DURATION_KINDS, DURATION_UNITS, EFFECT_EXPIRATIONS } from "../../../src/module/items/effect-duration.js";
 import { type LinkedItemFixture } from "./ability-context.js";
 import { type DeepPartial } from "./deep-partial.js";
 
@@ -16,6 +17,9 @@ export type EffectItemFixture = {
   grantSource?: GrantSourceFixture | null;
   childItems?: LinkedItemFixture[];
   supplementItems?: LinkedItemFixture[];
+  // Sheet context: whether an Actor owns the Effect, and its location select.
+  owned?: boolean;
+  medicalLocation?: { value: string; choices: { value: string; label: string }[]; unavailable: boolean; owned: boolean };
 };
 
 export function buildEffectContext(
@@ -65,11 +69,26 @@ export function buildEffectContext(
         identifier: item.system?.identifier ?? "",
         deleteOnExpire: item.system?.deleteOnExpire ?? false,
         duration: {
+          kind: item.system?.duration?.kind ?? "counted",
           formula: item.system?.duration?.formula ?? "",
+          value: item.system?.duration?.value ?? null,
           unit: item.system?.duration?.unit ?? "round",
           expiration: item.system?.duration?.expiration ?? null,
+          event: item.system?.duration?.event ?? null,
+          remaining: item.system?.duration?.remaining ?? null,
         },
         stackingRule: item.system?.stackingRule ?? "replace",
+        statuses: item.system?.statuses ?? [],
+        medical: {
+          enabled: item.system?.medical?.enabled ?? false,
+          urgent: item.system?.medical?.urgent ?? false,
+          treatment: item.system?.medical?.treatment ?? "",
+          location: {
+            scope: item.system?.medical?.location?.scope ?? "none",
+            sourceItemId: item.system?.medical?.location?.sourceItemId ?? null,
+            locationId: item.system?.medical?.location?.locationId ?? null,
+          },
+        },
         description: item.system?.description ?? "",
         changes: {
           computed: item.system?.changes?.computed ?? [],
@@ -85,14 +104,23 @@ export function buildEffectContext(
     hasActions: true,
     typeDetailsPartial: "systems/100dos/templates/items/effect-details-fields.hbs",
     grantSource: item.grantSource ?? null,
-    durationUnits: {
-      round: "DOS100.effect.duration.units.round",
-      minute: "DOS100.effect.duration.units.minute",
-      hour: "DOS100.effect.duration.units.hour",
-    },
-    effectExpirations: {
-      startOfTurn: "DOS100.effect.duration.expiration.startOfTurn",
-      endOfTurn: "DOS100.effect.duration.expiration.endOfTurn",
+    durationKinds: DURATION_KINDS,
+    durationUnits: DURATION_UNITS,
+    durationEvents: DURATION_EVENTS,
+    effectExpirations: EFFECT_EXPIRATIONS,
+    durationValue: item.system?.duration?.value ?? "",
+    durationRemaining: item.system?.duration?.remaining ?? "",
+    owned: item.owned ?? false,
+    // Localized by the sheet; the fixture gives the English names.
+    grantedStatuses: (item.system?.statuses ?? []).map((id) => ({ id, label: `${id!.charAt(0).toUpperCase()}${id!.slice(1)}`, img: "" })),
+    medicalLocation: item.medicalLocation ?? {
+      value: "none",
+      choices: [
+        { value: "none", label: "None" },
+        { value: "wholeBody", label: "Whole Body" },
+      ],
+      unavailable: false,
+      owned: item.owned ?? false,
     },
     stackingRules: {
       replace: "DOS100.effect.stackingRule.replace",

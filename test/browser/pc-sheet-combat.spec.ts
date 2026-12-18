@@ -11,6 +11,7 @@ import { buildDashboardContext } from "./support/dashboard-context.js";
 import { formatLang, renderPage } from "./support/render.js";
 import { expectCanonicalPills, expectCentredPills, inPcShell, reachable } from "./support/sheet-shell.js";
 import { type WeaponTrainings, acquiredWeaponTrainings } from "../../src/module/weapon-training.js";
+import type { PcSource } from "../../src/module/actors/pc.js";
 import { type FactionTrainings, sortedFactionTrainings } from "../../src/module/faction-training.js";
 
 const PARTIALS = ["actors/pc/shared/movement.hbs", "actors/pc/combat/attack-table.hbs", "actors/pc/combat/weapon-detail.hbs", "actors/pc/combat/loaded-sequence.hbs"];
@@ -21,8 +22,8 @@ const twoWeapons = () => combatActor().map((item) => (item.id === "carbine" ? we
 
 type Trainings = { weapon: WeaponTrainings; faction: FactionTrainings };
 
-function render(expanded: string[] = [], items = combatActor(), shell?: { width: number; height: number }, trainings?: Trainings) {
-  const { context: fixture } = combatFixture(text, expanded, items);
+function render(expanded: string[] = [], items = combatActor(), shell?: { width: number; height: number }, trainings?: Trainings, source: Partial<PcSource> = {}) {
+  const { context: fixture } = combatFixture(text, expanded, items, source);
   const combat = trainings
     ? { ...fixture, weaponTrainings: acquiredWeaponTrainings(trainings.weapon), factionTrainings: sortedFactionTrainings(trainings.faction) }
     : fixture;
@@ -274,6 +275,22 @@ test("Natural and Other Attacks name their source; Damage Resistance expands int
   await expect(page.locator("[data-combat-weapon-training] li")).toHaveText(["Basic", "Melee"]);
   await expect(page.getByRole("button", { name: "Refund Melee" })).toHaveAttribute("data-training-id", "melee");
   await expect(page.locator("[data-combat-faction-training] li")).toHaveText(["UNSC"]);
+});
+
+test("a Lost or Destroyed location names its condition instead of figures, while Broken and an unavailable figure stay distinct", async ({ page }) => {
+  const location = (condition: string) => ({ condition, bone: "fracture", splinted: true }) as PcSource["bodyState"][string][string];
+  await page.setContent(render([], combatActor(), undefined, undefined, { bodyState: { race: { leftArm: location("lost"), torso: location("destroyed"), head: location("broken") } } }));
+  const dr = page.locator("[data-combat-dr]");
+  await expect(dr.locator("tr[data-dr-location='leftArm']")).toHaveAttribute("data-dr-disabled", "lost");
+  await expect(dr.locator("tr[data-dr-location='leftArm'] [data-dr-condition]")).toHaveText("Lost");
+  await expect(dr.locator("tr[data-dr-location='leftArm'] td[data-dr-track]")).toHaveCount(0);
+  // The torso keeps its Vest fitted, but shows only its condition.
+  await expect(dr.locator("tr[data-dr-location='torso'] [data-dr-condition]")).toHaveText("Destroyed");
+  await expect(dr.locator("tr[data-dr-location='torso'] .depleted")).toHaveCount(1);
+  // A Broken head still has its figures.
+  await expect(dr.locator("tr[data-dr-location='head']")).not.toHaveAttribute("data-dr-disabled");
+  await expect(dr.locator("tr[data-dr-location='head'] td[data-dr-track]")).toHaveCount(3);
+  await expect(dr.locator("tr[data-dr-location='head'] td[data-dr-track]", { hasText: "—" })).toHaveCount(0);
 });
 
 for (const size of [{ width: 800, height: 700 }, { width: 400, height: 700 }]) {

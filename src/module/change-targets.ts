@@ -88,7 +88,12 @@ const STATIC_CATEGORY_DEFS: readonly StaticCategoryDef[] = [
   {
     id: "health",
     labelKey: "DOS100.item.changeTargetCategory.health",
-    targets: ["wounds", "fatigue"],
+    targets: [
+      "wounds", "fatigue",
+      "deathThreshold", "unconsciousThreshold", "comaThreshold",
+      "naturalHealing", "assistedHealing", "bleedoutRate", "breathCapacity",
+      "loomingDeathBonus", "unconsciousDuration", "fatigueRecovery", "fullFatigueRecovery",
+    ],
   },
   {
     id: "miscellaneous",

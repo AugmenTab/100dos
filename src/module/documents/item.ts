@@ -6,6 +6,8 @@ import type { Dos100Actor } from "./actor.js";
 import type { GearData } from "../items/gear.js";
 import { type GearStacking, exhaustionAdjustment, gearJointErrors, stackingConversionError } from "../items/gear-stacking.js";
 import { displayName } from "../display-name.js";
+import { type EffectData, grantedStatuses } from "../items/effect.js";
+import { ensureItemTracker, hasItemTracker, itemTrackerCreateData } from "../actor-statuses.js";
 import { CHARACTERISTIC_IDS } from "../characteristic.js";
 import { uniqueIdentifier } from "../identifier.js";
 import { EXCLUSIVE_ITEM_TYPES, exclusiveActivationUpdates } from "../exclusive-activation.js";
@@ -167,10 +169,26 @@ export class Dos100Item extends Item {
   // copy of it starts clean too. Authored grants are kept.
   protected override async _preCreate(data: Record<string, unknown>, options: object, user: unknown): Promise<boolean | void> {
     if ((await super._preCreate(data, options, user)) === false) return false;
+    if (this.type === "effect") this._preCreateEffect();
     if (this.parent) return;
     const source = this.toObject();
     if (!hasGrantRelationships(source, game.system.id)) return;
     this.updateSource({ flags: independentItemCopy(source, game.system.id)["flags"] ?? {} }, { recursive: false });
+  }
+
+  // An Effect that grants Statuses is created holding its tracker, in the
+  // same write (status-grants.ts); a copy already holding one keeps it as
+  // its own. A world or compendium Effect names no Actor's Body Location:
+  // a specific location is bound on the owned copy.
+  private _preCreateEffect(): void {
+    const system = this.system as EffectData;
+    if (grantedStatuses(system).length && !hasItemTracker(this)) {
+      const effects = (this.toObject()["effects"] as object[] | undefined) ?? [];
+      this.updateSource({ effects: [...effects, itemTrackerCreateData(this.name, this.img)] });
+    }
+    if (!this.parent && system.medical.location.scope === "location") {
+      this.updateSource({ "system.medical.location": { scope: "none", sourceItemId: null, locationId: null } });
+    }
   }
 
   // Seeds a missing system.identifier before the creation is written, so
@@ -406,7 +424,10 @@ export class Dos100Item extends Item {
 
   protected override _onUpdate(data: object, options: object, userId: string): void {
     super._onUpdate(data, options, userId);
-    if (game.user?.id !== userId || !this.actor) return;
+    if (game.user?.id !== userId) return;
+    // An Effect given its first Status grants gets its tracker.
+    if (this.type === "effect" && foundry.utils.hasProperty(data, "system.statuses")) void ensureItemTracker(this);
+    if (!this.actor) return;
     this._propagateActivation(data);
   }
 

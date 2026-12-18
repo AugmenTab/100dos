@@ -35,6 +35,9 @@ import { MovementConfigDialog } from "./movement-config-dialog.js";
 import { MOVEMENT_GROUPS, type MovementGroup, movementGroupConflict, movementGroupContext, movementGroupSnapshot } from "./movement-config-context.js";
 import { settingsContext } from "./settings-context.js";
 import { worldVisionAutomation } from "../../documents/token.js";
+import type { StatusSource } from "../../status-grants.js";
+import type { DurationReading } from "../../items/effect-duration.js";
+import { deadStatusId, dismissDeath, pendingDeathCauses } from "../../death-prompts.js";
 
 // game.i18n.format, or localize when there's nothing to fill in.
 const i18nFormat = (key: string, data?: Record<string, unknown>): string => (data ? game.i18n.format(key, data as Record<string, string>) : game.i18n.localize(key));
@@ -49,8 +52,10 @@ import {
   createActorEducationFromDefinition,
 } from "../../education.js";
 import { type Actions } from "../../items/action.js";
-import { type EffectData } from "../../items/effect.js";
-import { type StatusId, STATUS_IDS } from "../../status.js";
+import { type EffectData, isMedicalEffect } from "../../items/effect.js";
+import { type MedicalContext, medicalContext } from "./medical-context.js";
+import { type WriteRefusal, planBodyWrite, planFieldWrite, planStateWrite } from "./medical-writes.js";
+import { type ControlStatusId, type StatusId, STATUS_IDS, isControlStatus } from "../../status.js";
 import { EXCLUSIVE_ITEM_TYPES, exclusiveActivationUpdates, selectedItemId } from "../../exclusive-activation.js";
 import { type WeaponAmmunition } from "../../items/weapon-ammunition.js";
 import { independentItemCopy } from "../../items/grant-relationships.js";
@@ -109,6 +114,17 @@ type StatusButtonRow = {
   img: string;
   active: boolean;
 };
+
+// One source of an active Status on the Dashboard: what supplies it and
+// what remains of that source (status-grants.ts).
+type ActiveStatusSourceRow = {
+  kind: StatusSource["kind"];
+  label: string;
+  itemId: string | null;
+  remaining: DurationReading | null;
+};
+
+type ActiveStatusRow = { id: StatusId; label: string; img: string; sources: ActiveStatusSourceRow[] };
 
 // One row in any Actions-bearing Item table — Effects' Linked/Permanent/
 // Temporary tables, the Dashboard's Active Effect Items list, and
@@ -240,6 +256,9 @@ export class PcActorSheet extends Dos100ActorSheet {
       rechargeMagazine: PcActorSheet.prototype.onRechargeMagazine,
       fitArmor: PcActorSheet.prototype.onFitArmor,
       selectPrimaryShield: PcActorSheet.prototype.onSelectPrimaryShield,
+      markDead: PcActorSheet.prototype.onMarkDead,
+      reviveActor: PcActorSheet.prototype.onReviveActor,
+      dismissDeathPrompt: PcActorSheet.prototype.onDismissDeathPrompt,
     },
   };
 
@@ -617,6 +636,7 @@ export class PcActorSheet extends Dos100ActorSheet {
         },
         { format: i18nFormat, number: localizeNumber },
       ),
+      medical: this.medicalContext(derivation, items.get("effect") ?? []),
       basics: basicsContext(this.system, {
         races: this.ownedComposition(items, "race"),
         soldierTypes: this.ownedComposition(items, "soldierType"),
@@ -768,7 +788,8 @@ export class PcActorSheet extends Dos100ActorSheet {
   // flagged active via Actor#statuses — a live Set Foundry derives from
   // this Actor's embedded ActiveEffects. CONFIG.statusEffects (built from
   // the same STATUS_IDS list, see status.ts) is the img source, so the
-  // palette and Token HUD never disagree.
+  // palette and Token HUD never disagree. Core's Dead, kept in that
+  // registry, isn't ours: Medical shows it (death.ts).
   private statusButtonRows(): StatusButtonRow[] {
     const imgById = new Map(CONFIG.statusEffects.map((status) => [status.id, status.img]));
     return STATUS_IDS.map((id) => ({
@@ -779,33 +800,25 @@ export class PcActorSheet extends Dos100ActorSheet {
     }));
   }
 
-  // The Dashboard's informational subset of the status palette: only
-  // statuses currently active, for display above the Active Effect Items
-  // list. Duration is read from the underlying ActiveEffect, not stored
-  // anywhere of our own.
-  private activeStatusRows(statuses: StatusButtonRow[]): {
-    id: StatusId;
-    label: string;
-    img: string;
-    duration: { value: number; unit: string } | null;
-  }[] {
+  // The Dashboard's informational subset of the status palette: the
+  // statuses the Actor has, each with every source supplying it (a manual
+  // toggle, a Medical control, each granting Effect) and that source's own
+  // remaining time, so two Effects granting one Status show both.
+  private activeStatusRows(statuses: StatusButtonRow[]): ActiveStatusRow[] {
+    const sources = (this.actor as Dos100Actor).statusSources();
     return statuses
       .filter((status) => status.active)
-      .map(({ id, label, img }) => ({ id, label, img, duration: this.statusDuration(id) }));
+      .map(({ id, label, img }) => ({ id, label, img, sources: (sources.get(id) ?? []).map((source) => this.statusSourceRow(source)) }));
   }
 
-  // Finds the single-status ActiveEffect backing a given status id, the
-  // same way Actor#toggleStatusEffect itself locates one to remove (no
-  // static _id is assigned to our CONFIG.statusEffects entries, so this
-  // matches on `statuses` containing exactly that one id). units comes
-  // back singularized ("rounds" -> "round") to reuse the same
-  // DOS100.effect.duration.abbr keys as our own Effect Item duration.
-  private statusDuration(id: StatusId): { value: number; unit: string } | null {
-    const effect = Array.from(this.actor.effects).find(
-      (effect) => effect.statuses.size === 1 && effect.statuses.has(id),
-    );
-    if (!effect || !Number.isFinite(effect.duration.value)) return null;
-    return { value: effect.duration.value as number, unit: effect.duration.units.replace(/s$/, "") };
+  private statusSourceRow(source: StatusSource): ActiveStatusSourceRow {
+    const label =
+      source.kind === "control"
+        ? game.i18n.localize(`DOS100.medical.${source.control}.state.${source.state}`)
+        : source.kind === "manual"
+          ? game.i18n.localize("DOS100.status.source.manual")
+          : source.label;
+    return { kind: source.kind, label, itemId: source.kind === "item" ? source.itemId : null, remaining: source.remaining };
   }
 
   // An Effect Item's lifecycle group — derived, never a stored category
@@ -1035,6 +1048,26 @@ export class PcActorSheet extends Dos100ActorSheet {
 
   override _onRender(context: Record<string, unknown>, options: Record<string, unknown>): void {
     super._onRender(context, options);
+    // Medical's controls (and the resources it shares with the Dashboard)
+    // write one value each, never through the sheet's form.
+    for (const control of Array.from(this.element.querySelectorAll<HTMLInputElement | HTMLSelectElement>("[data-medical-field]"))) {
+      control.addEventListener("change", (event) => {
+        event.stopImmediatePropagation();
+        void this._onMedicalFieldChange(control);
+      });
+    }
+    for (const select of Array.from(this.element.querySelectorAll<HTMLSelectElement>("select[data-medical-control]"))) {
+      select.addEventListener("change", (event) => {
+        event.stopImmediatePropagation();
+        void this._onMedicalControlChange(select);
+      });
+    }
+    for (const control of Array.from(this.element.querySelectorAll<HTMLInputElement | HTMLSelectElement>("[data-body-field]"))) {
+      control.addEventListener("change", (event) => {
+        event.stopImmediatePropagation();
+        void this._onBodyFieldChange(control);
+      });
+    }
     for (const input of Array.from(this.element.querySelectorAll<HTMLInputElement>("input[data-shield-integrity]"))) {
       input.addEventListener("change", (event) => {
         event.stopImmediatePropagation();
@@ -1279,7 +1312,9 @@ export class PcActorSheet extends Dos100ActorSheet {
   private async onToggleStatus(event: PointerEvent, target: HTMLElement): Promise<void> {
     const statusId = target.dataset.statusId;
     if (!statusId) return;
-    await this.actor.toggleStatusEffect(statusId);
+    // The button's pressed state is the Status's effective membership:
+    // pressing a pressed one clears its manual sources (Item grants stay).
+    await this.actor.toggleStatusEffect(statusId, { active: target.getAttribute("aria-pressed") !== "true" });
   }
 
   // Shared by any Item-type row with an Actions.pinned control — currently
@@ -1688,9 +1723,18 @@ export class PcActorSheet extends Dos100ActorSheet {
   // Permanent/Temporary Effects each get their own manual Add control —
   // the group determines the created Effect's initial deleteOnExpire,
   // which is what actually drives its table placement on the next render
-  // (see effectGroup() above).
+  // (see effectGroup() above). Medical's Add makes a medical Effect (a
+  // permanent one, like any other until authored otherwise), active, since
+  // it records something happening, and opens it for authoring.
   private async onCreateEffect(event: PointerEvent, target: HTMLElement): Promise<void> {
     const group = target.dataset.group;
+    if (group === "medical") {
+      const [created] = await this.actor.createEmbeddedDocuments("Item", [
+        { name: game.i18n.localize("DOS100.medical.effects.newName"), type: "effect", system: { active: true, medical: { enabled: true } } },
+      ]);
+      created?.sheet?.render(true);
+      return;
+    }
     if (group !== "permanent" && group !== "temporary") return;
     await this.actor.createEmbeddedDocuments("Item", [
       {
@@ -1699,5 +1743,121 @@ export class PcActorSheet extends Dos100ActorSheet {
         system: { deleteOnExpire: group === "temporary" },
       },
     ]);
+  }
+
+  // ── Medical ───────────────────────────────────────────────────────────
+
+  private medicalContext(derivation: PcDerivation, effects: Dos100Item[]): MedicalContext {
+    const system = this.system;
+    const grants: Record<ControlStatusId, string[]> = { bleedingOut: [], unconscious: [], choking: [] };
+    for (const [status, sources] of (this.actor as Dos100Actor).statusSources()) {
+      if (!isControlStatus(status)) continue;
+      grants[status] = sources.flatMap((source) => (source.kind === "item" ? [source.label] : []));
+    }
+    const contributing = derivation.collection.contributing;
+    return medicalContext(
+      {
+        medical: system.medical,
+        stage: derivation.medical,
+        wounds: system.wounds,
+        fatigue: system.fatigue,
+        bodyState: system.bodyState,
+        anatomy: derivation.composition.anatomy,
+        effects: effects
+          .filter((item) => isMedicalEffect(item.system as EffectData))
+          .map((item) => {
+            const data = item.system as EffectData;
+            return {
+              id: item.id,
+              name: item.name,
+              img: item.img,
+              active: data.active,
+              effective: contributing.has(item.id),
+              urgent: data.medical.urgent,
+              treatment: data.medical.treatment,
+              location: data.medical.location,
+              duration: data.duration,
+            };
+          }),
+        grants,
+        death: {
+          dead: this.actor.statuses.has(deadStatusId()),
+          pending: this.isEditable ? pendingDeathCauses(this.actor.uuid) : [],
+          editable: this.isEditable,
+        },
+      },
+      { format: i18nFormat, number: localizeNumber },
+    );
+  }
+
+  // Dead is the native Status and nothing more (death.ts): marking or
+  // reviving changes only that, and the prompt is this client's alone.
+  private async onMarkDead(): Promise<void> {
+    if (this.isEditable) await (this.actor as Dos100Actor).setDead(true);
+  }
+
+  private async onReviveActor(): Promise<void> {
+    if (this.isEditable) await (this.actor as Dos100Actor).setDead(false);
+  }
+
+  private onDismissDeathPrompt(): void {
+    dismissDeath(this.actor.uuid);
+    void this.render();
+  }
+
+  // A refused Medical edit says why and shows what is stored again.
+  private refuseMedicalWrite(reason: WriteRefusal): void {
+    if (reason === "invalid") ui.notifications?.warn(game.i18n.localize("DOS100.medical.errors.invalid"));
+    if (reason === "stale") ui.notifications?.warn(game.i18n.localize("DOS100.medical.errors.stale"));
+    void this.render();
+  }
+
+  // One resource or control field (medical-writes.ts), against the stored
+  // source, so a value another window wrote since is never overwritten.
+  private async _onMedicalFieldChange(control: HTMLInputElement | HTMLSelectElement): Promise<void> {
+    if (!this.isEditable) return;
+    const path = control.dataset.medicalField ?? "";
+    const stored = foundry.utils.getProperty(this.actor.toObject(), path);
+    const plan = planFieldWrite(path, control.value, control.dataset.shown ?? "", stored);
+    if (!plan.ok) {
+      if (plan.reason !== "unchanged") this.refuseMedicalWrite(plan.reason);
+      return;
+    }
+    await this.actor.update(plan.update);
+  }
+
+  // A control's state, with its episode rules (Dos100Actor.setMedicalState).
+  private async _onMedicalControlChange(select: HTMLSelectElement): Promise<void> {
+    if (!this.isEditable) return;
+    const control = select.dataset.medicalControl as "bleedout" | "consciousness" | "respiration" | undefined;
+    if (control !== "bleedout" && control !== "consciousness" && control !== "respiration") return;
+    const plan = planStateWrite(select.dataset.shown ?? "", this.system.medical[control].state, select.value);
+    if (!plan.ok) {
+      if (plan.reason !== "unchanged") this.refuseMedicalWrite(plan.reason);
+      return;
+    }
+    await (this.actor as Dos100Actor).setMedicalState(control, select.value);
+  }
+
+  // One field of one Body Location, against the current anatomy.
+  private async _onBodyFieldChange(control: HTMLInputElement | HTMLSelectElement): Promise<void> {
+    if (!this.isEditable) return;
+    const anatomy = this.derivation.composition.anatomy;
+    const plan = planBodyWrite(
+      { sourceItemId: anatomy?.source.itemId ?? null, locations: new Map(Object.entries(anatomy?.locations ?? {}).map(([id, location]) => [id, location.type])) },
+      this.system.bodyState,
+      {
+        sourceItemId: control.dataset.sourceItemId ?? "",
+        locationId: control.dataset.locationId ?? "",
+        field: control.dataset.bodyField ?? "",
+        raw: control instanceof HTMLInputElement && control.type === "checkbox" ? control.checked : control.value,
+        shown: control.dataset.shown ?? "",
+      },
+    );
+    if (!plan.ok) {
+      if (plan.reason !== "unchanged") this.refuseMedicalWrite(plan.reason);
+      return;
+    }
+    await this.actor.update(plan.update);
   }
 }

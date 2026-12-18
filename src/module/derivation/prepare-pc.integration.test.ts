@@ -8,6 +8,7 @@ import { notesForTest } from "./skills.js";
 import { active, change, countingIterable, landOnly, note, physicalView, view } from "./test-items.js";
 import type { CollectableItem } from "./collect.js";
 import { blankStatisticFormulas } from "../statistic-formulas.js";
+import { healthyMedical } from "../medical.js";
 
 // One representative character through every stage, and the bounds the
 // whole run keeps as the inventory grows.
@@ -73,8 +74,9 @@ const authored = (): PcSource => ({
   fatigue: { value: 0 },
   luck: { value: 0, purchased: 0, burnt: 0 },
   movement: landOnly(),
-  bodyState: { race: { rearRightLeg: { destroyed: true } } },
+  bodyState: { race: { rearRightLeg: { condition: "lost", bone: "none", splinted: false }, frontLeftLeg: { condition: "broken", bone: "fracture", splinted: true } } },
   armorAssignments: {},
+  medical: healthyMedical(),
   energyShields: { primarySourceId: "barding", sources: { barding: { integrity: 45, remainingDelay: 2 }, keen: { integrity: 20, remainingDelay: 0 } } },
   skills: {
     survival: { name: "Survival", difficulty: "basic", type: ["fieldcraft"], training: "trained", characteristic: "per", characteristics: ["per", "int"], pinned: true, description: "", cost: { trained: 0, plus10: 0, plus20: 0 } },
@@ -97,7 +99,12 @@ describe("a representative PC", () => {
 
     // DR: TOU mod 5 + Mythic TOU 1; the barding's torso 12/18/9.
     expect([run.damageResistance.locations["torso"]!.value, run.damageResistance.locations["frontLeftLeg"]!.value, run.damageResistance.locations["rearLeftLeg"]!.value]).toEqual([15, 10, 6]);
-    expect(run.damageResistance.locations["rearRightLeg"]).toMatchObject({ destroyed: true, value: null });
+    expect(run.damageResistance.locations["rearRightLeg"]).toMatchObject({ condition: "lost", operational: false, value: null });
+    expect(run.damageResistance.locations["frontLeftLeg"]).toMatchObject({ condition: "broken", operational: true });
+
+    // Medical: Wounds max from TOU mod 5 + Mythic TOU 1; 20 current.
+    expect(run.medical.statistics.deathThreshold.value).toBe(-run.resources.woundsMax.value!);
+    expect(run.medical.warnings).toEqual({ wounds: null, fatigue: null });
 
     // Skills: PER 45 trained + Keen 5; the inactive Trait adds nothing.
     expect(run.tests.skills["survival"]!.value).toBe(50);

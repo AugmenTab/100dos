@@ -21,11 +21,7 @@
       <span{{#if (eq this.item.system.active false)}} class="depleted"{{/if}}>{{this.item.name}}</span>
     </div>
   </td>
-  <td>
-    {{#if this.item.system.duration.value}}
-      {{localizeNumber this.item.system.duration.value}} {{localize (concat "DOS100.effect.duration.abbr." this.item.system.duration.unit)}}
-    {{/if}}
-  </td>
+  <td>{{effectDurationText this.item.system.duration}}</td>
   <td>
     {{#if this.hasActions}}
       {{!-- TODO: not wired up yet — no roll resolution exists. --}}

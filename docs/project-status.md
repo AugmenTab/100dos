@@ -382,6 +382,35 @@ In rough order of how much they block:
   and core same-Actor sorting.
 - Biography and Notes as full-page rich text fields.
 
+### Medical (Phase 18)
+
+- Body Location state per anatomy source: Condition (Healthy, Broken,
+  Useless, Destroyed, Lost), Bone Injury and Splinted, as each category
+  takes them (a Head only Healthy, Destroyed or Lost; a Torso also a
+  Bone Injury; limbs everything; a Lost part's other fields disabled but
+  kept). Combat's Damage Resistance reads the condition. Nothing migrates
+  pre-Phase 18 data: only disposable dev and test data predates the
+  schema.
+- Death is core's Dead Status, kept in the registry for the token HUD
+  and the Combat Tracker. Medical shows it with Revive, and offers Mark
+  Dead only on entering a lethal cause (Wounds at the Death Threshold,
+  every Head or every Torso Lost or Destroyed). Either changes only the
+  Status. Nothing dies automatically.
+- The Bleedout, Consciousness and Respiration controls, with their
+  episode rules, and eleven derived medical statistics with Changes
+  targets and threshold warnings.
+- Medical Effects: an urgent flag, treatment text and a Body Location,
+  plus duration kinds (counted, formula, indefinite, until treated, until
+  an event). Effects and the controls grant Statuses. Each Status is one
+  membership with many sources, shown per source on the Dashboard and
+  token HUD.
+- The Medical tab: Vitals, Immediate Concerns, Body Locations, Injuries
+  and Medical Effects, and Treatment and Recovery. Every control makes a
+  targeted write and refuses blank or stale input. Wounds and Fatigue are
+  one partial shared with the Dashboard.
+- Still manual: applying recovery, timing episodes and expiring durations
+  against world time, and every Status consequence.
+
 ### Skills and Educations (the most complete Actor feature)
 
 - Both are Actor records under `system.skills` and `system.educations`, not
@@ -497,8 +526,8 @@ special rule or opposed test (see §4).
 ### Infrastructure
 
 - Vite build, strict TypeScript, ESLint and Prettier.
-- 1062 Vitest unit tests (as of Phase 17).
-- Two Playwright tiers: 184 browser-tier template tests, and 123
+- 1165 Vitest unit tests (as of Phase 18).
+- Two Playwright tiers: 203 browser-tier template tests, and 134
   live-Foundry tests (e2e and player simulations), including a
   second-client race and a Phase 01 world-migration fixture.
 - Three typecheck configs: `typecheck`, `typecheck:e2e` and
@@ -516,7 +545,7 @@ special rule or opposed test (see §4).
 | Record → Basics | Placeholder page. |
 | Record → XP / Finances | Add opens a transaction dialog (type, description, whole positive amount) and the summaries derive from the ledger. There's no delete. |
 | Combat | Attack Roll buttons (no roll engine). |
-| Medical, Spells | Placeholder pages ("This page doesn't have any content yet"). `spellSources` is an empty tab group extension point. |
+| Spells | Placeholder page ("This page doesn't have any content yet"). `spellSources` is an empty tab group extension point. |
 | Features | Templates, Abilities, Traits and Miscellaneous tables render owned Items. The Template Add button creates a blank Template and opens it; the Ability, Trait and Miscellaneous Add buttons are inert (no add flow, no Miscellaneous Item type). Row roll icons are inert. |
 | Inventory | The Miscellaneous table renders permanently empty (no such Item type). Row roll buttons are inert. There is no gift control; gifting is a possible future feature. |
 | Skills / Educations | Description popups and roll buttons are inert. |
@@ -567,8 +596,8 @@ should be derived, with no derivation anywhere in `src/`.
 - ~~**Damage Resistance.**~~ Derived per location and damage type (Phase
   10), with worn Armor fitted to the anatomy and a provisional
   highest-rating overlap preview. Still open:
-  - No page yet authors destroyed state (`bodyState`); the Medical page
-    is unstarted. Combat's Armor Fitting authors `armorAssignments`
+  - The Medical tab authors each location's condition (`bodyState`,
+    Phase 18). Combat's Armor Fitting authors `armorAssignments`
     (Phase 17).
   - Natural Armor has no authored source.
   - Layering, shields, called shots and degradation are out of scope.

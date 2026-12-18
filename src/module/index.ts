@@ -4,6 +4,8 @@ import { manageEnergyShields, registerShieldDecisionPrompt, shieldReconciliation
 import { setShieldCommitBarrier } from "./energy-shield-commit.js";
 import { setXpOperationBarrier, submitXpOperation } from "./xp-operation-commit.js";
 import { planXpOperation } from "./sheets/actors/xp-operation-flow.js";
+import { Dos100ActiveEffect } from "./documents/active-effect.js";
+import { registerTokenHud } from "./token-hud.js";
 import { Dos100TokenDocument, registerSenseTokenRefresh, registerVisionAutomationSetting } from "./documents/token.js";
 import { registerTokenVisionConfig } from "./token-vision-config.js";
 // Registers the stale Sense selection's cleanup at operation end.
@@ -130,6 +132,7 @@ Hooks.once("init", (): void => {
     "systems/100dos/templates/shared/pill.hbs",
     "systems/100dos/templates/shared/list-editor.hbs",
     "systems/100dos/templates/actors/pc/shared/movement.hbs",
+    "systems/100dos/templates/actors/pc/shared/resources.hbs",
     "systems/100dos/templates/actors/dialogs/armor-fitting.hbs",
     "systems/100dos/templates/actors/pc/medical.hbs",
     "systems/100dos/templates/actors/pc/inventory.hbs",
@@ -153,7 +156,7 @@ Hooks.once("init", (): void => {
     "systems/100dos/templates/items/dialogs/tags-editor.hbs",
     "systems/100dos/templates/items/dialogs/change-editor.hbs",
     "systems/100dos/templates/items/dialogs/change-target-picker.hbs",
-    "systems/100dos/templates/items/dialogs/damage-type-dialog.hbs",
+    "systems/100dos/templates/items/dialogs/choice-set-dialog.hbs",
     "systems/100dos/templates/items/dialogs/base-characteristics.hbs",
     "systems/100dos/templates/items/dialogs/base-mythic-characteristics.hbs",
     "systems/100dos/templates/items/dialogs/body-location.hbs",
@@ -231,6 +234,9 @@ Hooks.once("init", (): void => {
 
   CONFIG.Actor.documentClass = Dos100Actor;
   CONFIG.Actor.dataModels["pc"] = PcDataModel;
+  // Status trackers (status-grants.ts) and the HUD that reads every source.
+  CONFIG.ActiveEffect.documentClass = Dos100ActiveEffect;
+  registerTokenHud();
   foundry.documents.collections.Actors.registerSheet(game.system.id, PcActorSheet, {
     types: ["pc"],
     makeDefault: true,

@@ -65,6 +65,33 @@ Five resource types appear on actor sheets.
 
 ---
 
+## Medical
+
+The system shows these figures and records state. It applies none of the consequences: the table does. (Formulas and their Changes: `docs/architecture.md`, "Medical".)
+
+| Figure | Rule |
+|---|---|
+| **Death threshold** | Death at Wounds **≤** the negative of maximum Wounds. |
+| **Unconsciousness** | From Wounds at or below 0, or Fatigue **≥** half maximum Fatigue. |
+| **Coma** | Fatigue strictly **above** maximum Fatigue. |
+| **Bleedout** | 5 Wounds per Turn by default. |
+| **Breath capacity** | 2 × TOU mod Turns. |
+| **Looming Death** | TOU mod + Mythic TOU Rounds. |
+| **Unconscious time** | 10 − TOU mod − Mythic TOU minutes, at least 1. |
+| **Natural healing** | 1 Wound per day of normal rest. |
+| **Assisted healing** | TOU mod Wounds per day under Extended Medical care, replacing natural healing. |
+| **Fatigue** | 1 level per hour of normal rest; 8 consecutive hours clear it. |
+
+**Extended Medical Test.** It takes four hours. Each Degree of Success restores 2 Wounds immediately and adds 1 to the assisted daily rate while the patient rests. Both are tripled aboard a ship or at a stocked medical facility. Field treatment benefits a patient once per day. The increased rate ends at full Wounds, or on losing more than 5 Wounds in one Turn (exactly 5 does not end it).
+
+Example: TOU mod 5 with 3 Degrees. In the field, 6 Wounds immediately and 8 per day (5 + 3). At a facility, 18 immediately and 24 per day.
+
+**Rest.** Normal rest excludes unconsciousness and strenuous activity. A coma has its own recovery rule.
+
+**Body Locations.** Each location has a Condition (Healthy, Broken, Useless, Destroyed or Lost), a Bone Injury (None, Fracture or Shatter) and whether it is Splinted. A Destroyed or Lost location provides no Damage Resistance; its Armor stays fitted.
+
+---
+
 ## Actor Types
 
 ### PC

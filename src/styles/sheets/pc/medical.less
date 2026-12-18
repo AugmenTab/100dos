@@ -1,0 +1,139 @@
+/* Medical page: a page stack (pc-shell.less) of the shared stat tables and
+   dense tables. Its own width, not the window's, decides the layout: the
+   tab is a size container. Only what the shared components don't already
+   do lives here: the Vitals and Immediate Concerns grids, the warning and
+   urgent lists, and the in-cell link buttons. */
+
+.pc-sheet-body section.tab[data-tab="medical"] {
+  container-type: inline-size;
+
+  /* Wounds, Fatigue and the thresholds side by side, the thresholds a
+     little wider for their three figures. Below 46rem they go under the
+     two resources, at full width. */
+  .pc-medical-vitals {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1.52fr;
+    gap: var(--spacer-8, 0.5rem);
+
+    @container (width < 46rem) {
+      grid-template-columns: 1fr 1fr;
+
+      > [data-medical-thresholds] {
+        grid-column: 1 / -1;
+      }
+    }
+  }
+
+  /* The three controls, side by side, then stacked when there's no room. */
+  .pc-medical-concerns {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--spacer-8, 0.5rem);
+
+    @container (width < 31.5rem) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    /* A control's body is a column of fields, not a row of stat cells. */
+    > .simple-stat-table > div {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.25rem;
+      padding: 0.375rem 0.5rem;
+
+      > p {
+        margin: 0;
+      }
+
+      /* A revealed field: its label, control and unit on one wrapping
+         line. */
+      > label {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.25rem 0.375rem;
+        font-size: var(--font-size-12, 0.75rem);
+
+        > input,
+        > select {
+          flex: 1 1 4rem;
+          min-width: 0;
+        }
+
+        > input[type="number"] {
+          flex: 0 0 4rem;
+          text-align: center;
+        }
+      }
+    }
+  }
+
+  /* Warnings, urgent Effects, Dead and the death prompt: text first, then
+     emphasis. Its own actions keep the shared button look. */
+  .pc-medical-alerts {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    margin: 0.375rem 0 0;
+    padding: 0.375rem 0.5rem;
+    list-style: none;
+    border-left: 3px solid var(--color-level-error, #952e22);
+    background: color-mix(in srgb, var(--color-level-error, #952e22) 12%, transparent);
+    font-size: var(--font-size-13, 0.8125rem);
+
+    button:not(.simple-button) {
+      .bare-button();
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0 0.5rem;
+      width: 100%;
+
+      > :last-child {
+        margin-left: auto;
+      }
+    }
+  }
+
+  /* An injury or Effect name that opens its Effect reads as a link; a
+     location's several injuries wrap within their cell instead of
+     widening the table. */
+  .dense-table td button:not(.icon-button) {
+    .bare-button();
+    display: inline;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    white-space: normal;
+  }
+
+  /* Names, treatments and injury lists are prose: they wrap within the
+     columns that absorb the row's width, so a long one never widens the
+     table past the page. */
+  .dense-table .dense-table-flexible {
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+
+  [data-location-injuries] {
+    min-width: 6rem;
+
+    > button + button::before {
+      content: "·";
+      display: inline-block;
+      margin-inline: 0.375rem;
+      text-decoration: none;
+    }
+  }
+
+  [data-location-unavailable] {
+    font-style: italic;
+  }
+
+  /* Secondary text (an Effect's treatment) gives way when narrow; it's in
+     the Effect's own sheet. */
+  @container (width < 46rem) {
+    [data-medical-secondary] {
+      display: none;
+    }
+  }
+}
