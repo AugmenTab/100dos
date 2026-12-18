@@ -230,6 +230,8 @@ test("Energy Shields join the resource row only while a source protects: the pri
   await expect(shields).toContainText("-5");
   await expect(shields.getByRole("button", { name: "Refresh Energy Shields" })).toHaveAttribute("data-action", "refreshEnergyShields");
   await expect(shields.getByRole("button", { name: "Manage Energy Shields" })).toHaveAttribute("data-action", "manageEnergyShields");
+  // Manage, then Refresh, as on Combat.
+  expect(await shields.locator("button[data-action$='EnergyShields']").evaluateAll((els) => els.map((el) => el.getAttribute("data-action")))).toEqual(["manageEnergyShields", "refreshEnergyShields"]);
   const header = await shields.locator("h3 [data-tooltip-html]").getAttribute("data-tooltip-html");
   for (const text of ["Mjolnir Shield (Primary)", "45 / 100", "1 / 2", "-5", "Halo (Overshield)", "20 / 25", "0 / 0", "+5"]) expect(header).toContain(text);
   const maxTooltip = await shields.locator("span[data-tooltip-html]", { hasText: "100" }).first().getAttribute("data-tooltip-html");

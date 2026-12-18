@@ -277,6 +277,8 @@ test("Natural and Other Attacks name their source; Damage Resistance expands int
   await expect(shields.getByRole("button", { name: "Make Bubble the primary" })).toHaveAttribute("data-action", "selectPrimaryShield");
   // Never named fields of the sheet's form.
   await expect(shields.locator("input[name]")).toHaveCount(0);
+  // Manage, then Refresh, as on the Dashboard.
+  expect(await shields.locator("thead button").evaluateAll((els) => els.map((el) => el.getAttribute("data-action")))).toEqual(["manageEnergyShields", "refreshEnergyShields"]);
 
   await expect(page.locator("[data-combat-weapon-training] li")).toHaveText(["Basic", "Melee"]);
   await expect(page.getByRole("button", { name: "Refund Melee" })).toHaveAttribute("data-training-id", "melee");
