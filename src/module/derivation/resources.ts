@@ -6,7 +6,6 @@ import { type Statistic, applyChanges, changesFor, formulaFailure } from "./chan
 import type { CharacteristicStage } from "./characteristics.js";
 import type { Diagnostics } from "./diagnostics.js";
 import type { DerivationLabels } from "./labels.js";
-import { STARTING_LANGUAGES } from "../languages.js";
 import { type StatisticFormulaTarget, type StatisticFormulas, statisticOverride } from "../statistic-formulas.js";
 import { type FormulaScope, evaluateFormula } from "./formula.js";
 
@@ -24,8 +23,9 @@ import { type FormulaScope, evaluateFormula } from "./formula.js";
 //                `initiative` Changes; the modifier only, never a roll
 //   Perceptive Range  2 × PER metres (pp.8, 26), then `perceptiveRange`
 //   Education limit   2 × INT mod (p.105), then `educationLimit`
-//   Language limit    1 starting Language + INT mod (p.9), then
-//                     `languageLimit`
+//   Language limit    INT mod, then `languageLimit` (owner ruling,
+//                     Phase 18-R: the free starting Language is a 0 XP
+//                     acquisition that takes one of these slots)
 //
 // Each maximum, Initiative, Perceptive Range and both limits may have a
 // per-Actor custom baseline (statistic-formulas.ts). It replaces only the
@@ -65,7 +65,7 @@ export type ResourceStage = {
   initiative: Maximum;
   perceptiveRange: Maximum;
   educationLimit: Maximum;
-  // 1 starting Language + INT mod (Mythic CU1 p.9), then `languageLimit`.
+  // INT mod, then `languageLimit`; the free starting Language counts in it.
   languageLimit: Maximum;
   tests: {
     // −5 per Fatigue level: applies once to any ordinary Test.
@@ -225,7 +225,7 @@ export function prepareResources(
   const languageLimit = resolve("languageLimit", [], finishLanguage, () =>
     intMod === null
       ? missing("languageLimit", "int")
-      : finishLanguage({ value: STARTING_LANGUAGES + intMod, contributions: [{ label: term("startingLanguage"), value: STARTING_LANGUAGES }, { label: term("intellectModifier"), value: intMod }] }),
+      : finishLanguage({ value: intMod, contributions: [{ label: term("intellectModifier"), value: intMod }] }),
   );
 
   const characteristicTests = Object.fromEntries(

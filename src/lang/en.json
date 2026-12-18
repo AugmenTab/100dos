@@ -1209,7 +1209,6 @@
           "twicePerception": "2 × Perception",
           "twiceIntellectModifier": "2 × Intellect modifier",
           "intellectModifier": "Intellect modifier",
-          "startingLanguage": "Starting Language",
           "halfStrength": "Strength ÷ 2",
           "halfToughness": "Toughness ÷ 2",
           "mythicStrengthCarry": "Mythic Strength × 5",
@@ -1948,7 +1947,7 @@
             },
             "languageLimit": {
               "label": "Language Limit",
-              "default": "1 + INT mod",
+              "default": "INT mod (the free starting Language takes one)",
               "retained": "Changes"
             }
           }

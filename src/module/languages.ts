@@ -1,12 +1,14 @@
 // ── Languages ────────────────────────────────────────────────────────────
 //
 // Personally acquired Actor records, not embedded Items (Mythic CU1 p.9:
-// every character begins with one Language free and can learn up to their
-// Intellect Modifier more, at 150 XP each). The record key is the stable
-// identity; the name is unrestricted authored text, so the system assumes
-// no setting's vocabulary. `xpCost` is what was actually paid at
-// acquisition (0 for a starting Language), the default refund on removal,
-// never a cost inferred later.
+// every character begins with one Language free, others at 150 XP each).
+// By owner ruling (Phase 18-R) the limit is the Intellect modifier, and
+// the free starting Language is an ordinary acquisition costing 0 XP that
+// takes one of those slots like any other (derivation/resources.ts). The
+// record key is the stable identity; the name is unrestricted authored
+// text, so the system assumes no setting's vocabulary. `xpCost` is what
+// was actually paid at acquisition (0 for a starting Language), the
+// default refund on removal, never a cost inferred later.
 
 export type Language = {
   name: string;
@@ -16,9 +18,6 @@ export type Language = {
 export type Languages = Record<string, Language>;
 
 export const STANDARD_LANGUAGE_COST = 150;
-
-// The Language every character starts with, counted in the limit.
-export const STARTING_LANGUAGES = 1;
 
 // The comparison form of a Language name: case, surrounding whitespace and
 // runs of inner whitespace ignored, Unicode-normalized, so "Trade  cant"

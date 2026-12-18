@@ -168,6 +168,11 @@ test("Size is read-only and Languages are pills under a count / limit header wit
   const languages = page.locator("[data-basics-languages]");
   await expect(languages.getByLabel("Languages known")).toHaveText("2");
   await expect(languages.getByLabel("Language limit")).toHaveText("3");
+  // The whole "2 / 3" reading carries the limit's breakdown; Add is outside it.
+  const capacity = languages.locator("[data-capacity]");
+  await expect(capacity).toHaveText(/2\s*\/\s*3/);
+  await expect(capacity).toHaveAttribute("data-tooltip-html", /Language limit/);
+  await expect(capacity.locator('[data-action="acquireLanguage"]')).toHaveCount(0);
   await expect(languages.locator('[data-action="acquireLanguage"]')).toHaveAttribute("aria-label", "Acquire a Language");
   await expect(languages.locator("li")).toHaveText(["English", "Sangheili"]);
   await expect(languages.getByRole("button", { name: "Remove English" })).toHaveAttribute("data-language-key", "b");

@@ -138,16 +138,20 @@
     <h3 class="pc-section-heading pc-section-heading-value">
       <span aria-hidden="true">{{localize "DOS100.languages.label"}}</span>
       <span>
-        <span aria-label="{{localize "DOS100.languages.count"}}">{{localizeNumber basics.language.value}}</span>
-        <span aria-hidden="true"> / </span>
-        {{#if (eq basics.language.max null)}}
-          <span aria-label="{{localize "DOS100.languages.limit"}}" data-tooltip="{{localize "DOS100.derivation.unavailableCharacteristic"}}">—</span>
-        {{else}}
-          <span
-            aria-label="{{localize "DOS100.languages.limit"}}"
+        {{!-- The whole current/maximum reading carries the limit's
+             breakdown; the Add control beside it stays its own target. --}}
+        <span
+          data-capacity
+          {{#if (eq basics.language.max null)}}
+            data-tooltip="{{localize "DOS100.derivation.unavailableCharacteristic"}}"
+          {{else}}
             data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.languages.limit") (localizeNumber basics.language.max) basics.language.contributions}}"
-          >{{localizeNumber basics.language.max}}</span>
-        {{/if}}
+          {{/if}}
+        >
+          <span aria-label="{{localize "DOS100.languages.count"}}">{{localizeNumber basics.language.value}}</span>
+          <span aria-hidden="true"> / </span>
+          <span aria-label="{{localize "DOS100.languages.limit"}}">{{#if (eq basics.language.max null)}}—{{else}}{{localizeNumber basics.language.max}}{{/if}}</span>
+        </span>
         {{#if basics.language.overLimit}}
           <i class="fa-solid fa-triangle-exclamation" data-tooltip="{{localize "DOS100.languages.overLimit"}}" aria-label="{{localize "DOS100.languages.overLimit"}}"></i>
         {{/if}}

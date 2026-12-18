@@ -37,6 +37,16 @@ test("a representative Education renders its stored schema data", async ({ page 
   await expect(row.locator("button.simple-button")).toHaveText("55");
 });
 
+test("the whole current/maximum Education reading carries the limit's breakdown", async ({ page }) => {
+  await page.setContent(renderSkills({ education: { value: 2, max: 6, contributions: [{ label: "2 × Intellect modifier", value: 6 }] } }));
+  const capacity = page.locator("[data-capacity]");
+  await expect(capacity).toHaveText(/2\s*\/\s*6/);
+  await expect(capacity).toHaveAttribute("data-tooltip-html", /2 × Intellect modifier/);
+  await page.setContent(renderSkills({ education: { value: 1, max: null, contributions: [] } }));
+  await expect(page.locator("[data-capacity]")).toHaveText(/1\s*\/\s*—/);
+  await expect(page.locator("[data-capacity]")).toHaveAttribute("data-tooltip", /.+/);
+});
+
 test("the header row has no textual label for Pinned, Name spans both columns, and the final column's header is the inert Add control", async ({
   page,
 }) => {

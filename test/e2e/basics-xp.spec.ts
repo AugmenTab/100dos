@@ -152,8 +152,8 @@ test("Basics purchases and refunds through the sheet: one write each with its le
   await expect(dialog).toBeVisible();
   await dialog.locator('button[data-action="cancelDialog"]').click();
   await expect(dialog).toHaveCount(0);
-  // The limit is 1 + INT modifier (4).
-  await expect(basics.getByLabel("Language limit")).toHaveText("5");
+  // The limit is the INT modifier (4); the free Language takes a slot.
+  await expect(basics.getByLabel("Language limit")).toHaveText("4");
   await basics.getByRole("button", { name: "Remove Sangheili" }).click();
   await expect(dialog.locator('input[name="amount"]')).toHaveValue("0");
   await confirm();

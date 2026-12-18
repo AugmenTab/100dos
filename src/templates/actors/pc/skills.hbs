@@ -108,19 +108,20 @@
     <h3 class="pc-section-heading pc-section-heading-value">
       <span aria-hidden="true">{{localize "DOS100.educations.label"}}</span>
       <span>
-        <span aria-label="{{localize "DOS100.educations.value"}}">{{localizeNumber actor.system.education.value}}</span>
-        <span aria-hidden="true"> / </span>
-        {{#if (eq actor.system.education.max null)}}
-          <span
-            aria-label="{{localize "DOS100.educations.max"}}"
+        {{!-- The whole current/maximum reading carries the limit's
+             breakdown. --}}
+        <span
+          data-capacity
+          {{#if (eq actor.system.education.max null)}}
             data-tooltip="{{localize "DOS100.derivation.unavailableCharacteristic"}}"
-          >—</span>
-        {{else}}
-          <span
-            aria-label="{{localize "DOS100.educations.max"}}"
+          {{else}}
             data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.educations.max") (localizeNumber actor.system.education.max) actor.system.education.contributions}}"
-          >{{localizeNumber actor.system.education.max}}</span>
-        {{/if}}
+          {{/if}}
+        >
+          <span aria-label="{{localize "DOS100.educations.value"}}">{{localizeNumber actor.system.education.value}}</span>
+          <span aria-hidden="true"> / </span>
+          <span aria-label="{{localize "DOS100.educations.max"}}">{{#if (eq actor.system.education.max null)}}—{{else}}{{localizeNumber actor.system.education.max}}{{/if}}</span>
+        </span>
       </span>
     </h3>
 

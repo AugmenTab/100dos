@@ -231,17 +231,34 @@ describe("preparePc: diagnostics name a missing composition once", () => {
 });
 
 describe("preparePc: Languages", () => {
-  it("derives the count and a limit of one starting Language plus the Intellect modifier, with Changes", () => {
-    const race = active("r", "race", {
-      system: { baseCharacteristics: Object.fromEntries(CHARACTERISTIC_IDS.map((id) => [id, id === "int" ? 34 : 30])), baseMythicCharacteristics: null, baseSize: "normal", bodyLocations: {} },
+  const raceWithInt = (int: number) =>
+    active("r", "race", {
+      system: { baseCharacteristics: Object.fromEntries(CHARACTERISTIC_IDS.map((id) => [id, id === "int" ? int : 30])), baseMythicCharacteristics: null, baseSize: "normal", bodyLocations: {} },
     });
-    const languages = { a: { name: "English", xpCost: 0 }, b: { name: "Sangheili", xpCost: 150 }, c: { name: "Trade Cant", xpCost: 150 }, d: { name: "Kig-Yar", xpCost: 150 }, e: { name: "Latin", xpCost: 150 } };
-    const run = preparePc({ items: [race, active("m", "ability", { changes: [change("languageLimit", "1")] })], source: source({ languages }) });
-    expect(run.resources.languageLimit.value).toBe(1 + 3 + 1);
-    expect(run.resources.languageLimit.contributions.map((c) => c.value)).toEqual([1, 3, 1]);
+  const published = (run: ReturnType<typeof preparePc>, languages: Record<string, { name: string; xpCost: number }>) => {
     const system = { languages, characteristics: structuredClone(source().characteristics) } as unknown as PcSystem;
     publishPc(Object.assign(system, { xp: {}, finances: {}, movement: landOnly(), energyShields: {}, wounds: {}, fatigue: {}, luck: {}, medical: {}, skills: {}, educations: {} }) as PcSystem, run);
+    return system;
+  };
+
+  it("derives the count and a limit of the Intellect modifier, the free starting Language taking a slot, with Changes", () => {
+    const languages = { a: { name: "English", xpCost: 0 }, b: { name: "Sangheili", xpCost: 150 }, c: { name: "Trade Cant", xpCost: 150 }, d: { name: "Kig-Yar", xpCost: 150 }, e: { name: "Latin", xpCost: 150 } };
+    const run = preparePc({ items: [raceWithInt(34), active("m", "ability", { changes: [change("languageLimit", "1")] })], source: source({ languages }) });
+    expect(run.resources.languageLimit.value).toBe(3 + 1);
+    expect(run.resources.languageLimit.contributions.map((c) => c.value)).toEqual([3, 1]);
     // Over the limit is informative: nothing is removed.
-    expect(system.language).toMatchObject({ value: 5, max: 5 });
+    expect(published(run, languages).language).toMatchObject({ value: 5, max: 4 });
+  });
+
+  it("reads 3/3 for Sable-like INT mod 3 with the free starting Language and two purchases", () => {
+    const languages = { a: { name: "English", xpCost: 0 }, b: { name: "Hungarian", xpCost: 150 }, c: { name: "Sangheili", xpCost: 150 } };
+    const run = preparePc({ items: [raceWithInt(34)], source: source({ languages }) });
+    expect(published(run, languages).language).toMatchObject({ value: 3, max: 3 });
+  });
+
+  it("keeps the Language and Education limits as separate Change targets", () => {
+    const run = preparePc({ items: [raceWithInt(34), active("m", "ability", { changes: [change("languageLimit", "2"), change("educationLimit", "5")] })], source: source() });
+    expect(run.resources.languageLimit.value).toBe(3 + 2);
+    expect(run.resources.educationLimit.value).toBe(6 + 5);
   });
 });
