@@ -181,6 +181,15 @@ interface E2EEnergyShieldsApi {
   testing: { setCommitBarrier(barrier: (() => Promise<void>) | null): void };
 }
 
+// The system's ledger row API (game.dos100.ledger).
+type E2ELedgerPlan =
+  | { op: "delete"; kind: "xp" | "finances"; id: string }
+  | { op: "append"; kind: "finances"; entry: { id: string; type: string; description: string; value: number; recordedBy: string | null; worldTime: number | null; realTime: number } };
+interface E2ELedgerApi {
+  submit(actor: E2EActorDocument, plan: E2ELedgerPlan): Promise<E2EPlanResult>;
+  testing: { setCommitBarrier(barrier: (() => Promise<void>) | null): void };
+}
+
 // The system's XP operation API (game.dos100.xp).
 interface E2EXpApi {
   plan(actor: E2EActorDocument, op: object, amount: number, description: string): E2EPlanResult;
@@ -225,6 +234,7 @@ declare const game: {
     containers: E2EContainersApi;
     energyShields: E2EEnergyShieldsApi;
     xp: E2EXpApi;
+    ledger: E2ELedgerApi;
     senses: E2ESensesApi;
   };
   packs: { get(id: string): E2ECompendium | undefined };

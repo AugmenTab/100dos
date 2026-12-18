@@ -14,7 +14,9 @@ import { type EncumbranceBand, encumbranceBands } from "../../encumbrance.js";
 import { EXPERIENCE_TRANSACTION_TYPES, type ExperienceLedgerItem, type ExperienceTransactionType } from "../../xp.js";
 import { FINANCE_TRANSACTION_TYPES, type FinanceLedgerItem, type FinanceTransactionType } from "../../finances.js";
 import { LedgerTransactionDialog } from "./ledger-transaction-dialog.js";
-import { LEDGER_KINDS, type LedgerKind, type LedgerOrder, isLedgerKind, ledgerWithout, nextLedgerOrder, orderedLedger } from "../../ledger-view.js";
+import { LEDGER_KINDS, type LedgerKind, type LedgerOrder, isLedgerKind, nextLedgerOrder, orderedLedger } from "../../ledger-view.js";
+import type { LedgerPlan } from "../../ledger-operations.js";
+import { submitLedgerPlan } from "../../ledger-commit.js";
 import {
   type ActorSkill,
   type ActorSkillDefinition,
@@ -1254,16 +1256,22 @@ export class PcActorSheet extends Dos100ActorSheet {
     await this.render();
   }
 
-  // A row's Delete: the transaction with that id, from the ledger as
-  // stored now (never the displayed order), in one update; the summary
-  // follows on the next preparation. An id already gone writes nothing.
+  // A ledger plan through the executor (ledger-commit.ts), reporting a
+  // refusal; the summary follows on the next preparation.
+  private async submitLedger(plan: LedgerPlan): Promise<void> {
+    const outcome = await submitLedgerPlan(this.actor, plan);
+    if (!outcome.ok) ui.notifications?.error(game.i18n.format("DOS100.ledger.failed", { detail: outcome.error.detail ?? outcome.error.reason }));
+  }
+
+  // A row's Delete: the transaction with that id (never a displayed
+  // position), removed from the ledger as stored at the executor's turn,
+  // in the Actor's queue with every XP append. An id already gone is a
+  // no-op.
   private async onDeleteLedgerTransaction(_event: PointerEvent, target: HTMLElement): Promise<void> {
     const kind = target.dataset.ledger;
     const id = target.dataset.entryId;
     if (!isLedgerKind(kind) || !id) return;
-    const source = this.actor.toObject().system as unknown as { xp: { ledger: ExperienceLedgerItem[] }; finances: { ledger: FinanceLedgerItem[] } };
-    const next = ledgerWithout<{ id: string }>(source[kind].ledger, id);
-    if (next !== null) await this.actor.update({ [`system.${kind}.ledger`]: next });
+    await this.submitLedger({ op: "delete", kind, id });
   }
 
   // A manual ledger entry (an XP reward, a purchase made outside the
@@ -1290,7 +1298,8 @@ export class PcActorSheet extends Dos100ActorSheet {
       worldTime: null,
       realTime: Date.now(),
     };
-    await this.actor.update({ "system.finances.ledger": [...this.system.finances.ledger, entry] });
+    // Also through the executor, so it never races a deletion.
+    await this.submitLedger({ op: "append", kind: "finances", entry });
   }
 
   private async onTogglePinnedSkill(event: PointerEvent, target: HTMLElement): Promise<void> {

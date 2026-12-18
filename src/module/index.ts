@@ -3,6 +3,7 @@ import { registerHandlebarsHelpers } from "./handlebars-helpers.js";
 import { manageEnergyShields, registerShieldDecisionPrompt, shieldReconciliationSettled } from "./energy-shield-reconciler.js";
 import { setShieldCommitBarrier } from "./energy-shield-commit.js";
 import { setXpOperationBarrier, submitXpOperation } from "./xp-operation-commit.js";
+import { setLedgerBarrier, submitLedgerPlan } from "./ledger-commit.js";
 import { planXpOperation } from "./sheets/actors/xp-operation-flow.js";
 import { Dos100ActiveEffect } from "./documents/active-effect.js";
 import { registerTokenHud } from "./token-hud.js";
@@ -97,6 +98,12 @@ interface Dos100System {
     submit: typeof submitXpOperation;
     // Seams for reproducing concurrency under test; not for play.
     testing: { setCommitBarrier: typeof setXpOperationBarrier };
+  };
+  // Ledger row deletion and Finance appends (see ledger-operations.ts).
+  ledger: {
+    submit: typeof submitLedgerPlan;
+    // Seams for reproducing concurrency under test; not for play.
+    testing: { setCommitBarrier: typeof setLedgerBarrier };
   };
   // The sensory mode (see sense-selection.ts).
   senses: {
@@ -363,6 +370,10 @@ Hooks.once("init", (): void => {
       plan: planXpOperation,
       submit: submitXpOperation,
       testing: { setCommitBarrier: setXpOperationBarrier },
+    },
+    ledger: {
+      submit: submitLedgerPlan,
+      testing: { setCommitBarrier: setLedgerBarrier },
     },
     senses: {
       testing: { setSubmitObserver: setSenseSubmitObserver },

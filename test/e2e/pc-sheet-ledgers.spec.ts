@@ -81,21 +81,30 @@ test.describe("XP ledger page", () => {
     const stored = await page.evaluate((actorId) => game.actors.get(actorId)!.toObject().system["xp"], actorId);
     expect(Object.keys(stored as object)).toEqual(["ledger"]);
 
-    // Newest first, then Delete on the middle row removes that transaction
-    // (not the one at its index in stored order), and the totals follow.
+    // Newest first, then Delete on the top row: the newest transaction,
+    // last in stored order (the first row by index there is another one),
+    // and the totals follow.
     await page.locator(`#${sheetId} [role="tab"][data-group="primary"][data-tab="record"]`).click();
     const descriptions = () => panel.locator("tbody tr td.dense-table-flexible").allTextContents();
     expect(await descriptions()).toEqual(["Completed Investigation", "Training", "Changed mind"]);
     await panel.locator('[data-action="toggleLedgerOrder"]').click();
     await expect.poll(descriptions).toEqual(["Changed mind", "Training", "Completed Investigation"]);
-    await panel.getByRole("button", { name: "Delete transaction: Training" }).click();
-    await expect.poll(descriptions).toEqual(["Changed mind", "Completed Investigation"]);
-    await expect(summaryCells.nth(1)).toContainText("-100");
-    await expect(summaryCells.nth(2)).toContainText("1,300");
+    await panel.getByRole("button", { name: "Delete transaction: Changed mind" }).click();
+    await expect.poll(descriptions).toEqual(["Training", "Completed Investigation"]);
+    await expect(summaryCells.nth(1)).toContainText("300");
+    await expect(summaryCells.nth(2)).toContainText("900");
     const remaining = await page.evaluate((actorId) => (game.actors.get(actorId)!.toObject().system["xp"] as { ledger: { description: string }[] }).ledger.map((e) => e.description), actorId);
-    expect(remaining).toEqual(["Completed Investigation", "Changed mind"]);
-    await panel.locator('[data-action="toggleLedgerOrder"]').click();
-    await expect.poll(descriptions).toEqual(["Completed Investigation", "Changed mind"]);
+    expect(remaining).toEqual(["Completed Investigation", "Training"]);
+
+    // Persisted: a reopened sheet (the same sheet instance, so still newest
+    // first until toggled) shows the stored rows.
+    await page.evaluate((sheetId) => foundry.applications.instances.get(sheetId)?.close(), sheetId);
+    const reopened = await openRecordTab(page, await openPcSheet(page, actorId), "xp");
+    const reopenedRows = () => reopened.locator("tbody tr td.dense-table-flexible").allTextContents();
+    await expect.poll(reopenedRows).toEqual(["Training", "Completed Investigation"]);
+    await reopened.locator('[data-action="toggleLedgerOrder"]').click();
+    await expect.poll(reopenedRows).toEqual(["Completed Investigation", "Training"]);
+    await expect(reopened.locator(".simple-stat-table > div > div").nth(2)).toContainText("900");
   });
 
   test("an unresolved recorder falls back to a neutral label", async ({ foundryPage: page, fixtureLane }) => {

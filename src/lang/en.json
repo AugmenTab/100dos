@@ -1168,7 +1168,8 @@
         "oldest": "Oldest first (as recorded). Click for newest first.",
         "newest": "Newest first. Click for oldest first (as recorded)."
       },
-      "invalidAmount": "Enter a whole amount greater than zero. The transaction type says whether it adds or takes away."
+      "invalidAmount": "Enter a whole amount greater than zero. The transaction type says whether it adds or takes away.",
+      "failed": "The ledger could not be saved: {detail}"
     },
     "derivation": {
       "label": "Calculation Notices",
