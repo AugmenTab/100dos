@@ -1,5 +1,6 @@
-import { BONE_INJURIES, type BodyStateSource, LOCATION_CONDITIONS, locationState } from "../../body-state.js";
+import { BONE_INJURIES, type BodyFieldUse, type BodyStateSource, allowedConditions, bodyFieldUse, locationState } from "../../body-state.js";
 import type { Contributions } from "../../contribution.js";
+import type { LethalCause } from "../../death.js";
 import type { Anatomy } from "../../derivation/composition.js";
 import type { MedicalStage, MedicalStatisticId } from "../../derivation/medical.js";
 import { durationText } from "../../duration-text.js";
@@ -43,6 +44,10 @@ export type MedicalInput = {
   effects: MedicalEffectInput[];
   // The Items granting each control's Status (status-grants.ts).
   grants: Record<ControlStatusId, string[]>;
+  // The effective Dead Status, the lethal causes this client is offering to
+  // act on (death.ts; none for a user who can't edit), and whether the
+  // user may revive.
+  death: { dead: boolean; pending: readonly LethalCause[]; editable: boolean };
 };
 
 type Choice = { value: string; label: string; selected: boolean };
@@ -82,16 +87,24 @@ function thresholds(stage: MedicalStage, text: MedicalText): Figure[] {
   ];
 }
 
-// The warnings, as text below the figures; nothing is set by them.
+function thresholdText(stage: MedicalStage, id: MedicalStatisticId, text: MedicalText): string {
+  const value = statistic(stage, id).value;
+  return value === null ? "—" : text.number(value);
+}
+
+const deathWarning = (input: MedicalInput, text: MedicalText) =>
+  text.format(`${P}.warnings.death`, { wounds: text.number(input.wounds.value), threshold: thresholdText(input.stage, "deathThreshold", text) });
+
+// The warnings, as text below the figures; nothing is set by them. While
+// the death prompt offers the Wounds cause, it carries that warning, so it
+// isn't shown twice; dismissed, the warning stays here.
 function warnings(input: MedicalInput, text: MedicalText): string[] {
   const out: string[] = [];
   const { wounds, fatigue } = input.stage.warnings;
-  const value = (id: MedicalStatisticId) => {
-    const v = statistic(input.stage, id).value;
-    return v === null ? "—" : text.number(v);
-  };
-  if (wounds === "death") out.push(text.format(`${P}.warnings.death`, { wounds: text.number(input.wounds.value), threshold: value("deathThreshold") }));
-  else if (wounds === "unconscious") out.push(text.format(`${P}.warnings.woundsUnconscious`, { wounds: text.number(input.wounds.value) }));
+  const value = (id: MedicalStatisticId) => thresholdText(input.stage, id, text);
+  if (wounds === "death") {
+    if (!offered(input).includes("wounds")) out.push(deathWarning(input, text));
+  } else if (wounds === "unconscious") out.push(text.format(`${P}.warnings.woundsUnconscious`, { wounds: text.number(input.wounds.value) }));
   if (fatigue === "coma") out.push(text.format(`${P}.warnings.coma`, { fatigue: text.number(input.fatigue.value), threshold: value("comaThreshold") }));
   else if (fatigue === "unconscious") out.push(text.format(`${P}.warnings.fatigueUnconscious`, { fatigue: text.number(input.fatigue.value), threshold: value("unconsciousThreshold") }));
   return out;
@@ -209,11 +222,27 @@ export type LocationRow = {
   splinted: boolean;
   conditions: Choice[];
   bones: Choice[];
+  boneUse: BodyFieldUse;
+  splintUse: BodyFieldUse;
   inoperative: boolean;
   injuries: { id: string; name: string }[];
 };
 
+// Dead, with Revive for a user who may; or, while alive, the causes just
+// entered, each as a line, for Mark Dead or Dismiss. Neither otherwise.
+export type DeathContext = { dead: boolean; canRevive: boolean; prompt: string[] };
+
+// The causes the prompt offers: none while Dead or to a user who can't act.
+const offered = ({ death }: MedicalInput): readonly LethalCause[] => (death.dead || !death.editable ? [] : death.pending);
+
+function death(input: MedicalInput, text: MedicalText): DeathContext {
+  const { dead, editable } = input.death;
+  const line = (cause: LethalCause) => (cause === "wounds" ? deathWarning(input, text) : text.format(`${P}.death.causes.${cause}`));
+  return { dead, canRevive: dead && editable, prompt: offered(input).map(line) };
+}
+
 export type MedicalContext = {
+  death: DeathContext;
   thresholds: Figure[];
   warnings: string[];
   concerns: ConcernContext[];
@@ -273,6 +302,7 @@ export function medicalContext(input: MedicalInput, text: MedicalText): MedicalC
 
   const locations: LocationRow[] = options.map((option) => {
     const state = locationState(input.bodyState, option.sourceItemId, option.locationId);
+    const type = input.anatomy!.locations[option.locationId]!.type;
     return {
       sourceItemId: option.sourceItemId,
       locationId: option.locationId,
@@ -280,8 +310,11 @@ export function medicalContext(input: MedicalInput, text: MedicalText): MedicalC
       condition: state.condition,
       bone: state.bone,
       splinted: state.splinted,
-      conditions: choices(LOCATION_CONDITIONS, state.condition, (c) => `DOS100.bodyState.condition.${c}`, text),
+      // What the category takes, and what Lost disables (bodyFieldUse).
+      conditions: choices(allowedConditions(type), state.condition, (c) => `DOS100.bodyState.condition.${c}`, text),
       bones: choices(BONE_INJURIES, state.bone, (b) => `DOS100.bodyState.bone.${b}`, text),
+      boneUse: bodyFieldUse(type, state.condition, "bone"),
+      splintUse: bodyFieldUse(type, state.condition, "splinted"),
       // Lost or Destroyed reads as not operational; it stays editable.
       inoperative: state.condition === "lost" || state.condition === "destroyed",
       injuries: injuriesAt.get(`${option.sourceItemId}\u0000${option.locationId}`) ?? [],
@@ -290,6 +323,7 @@ export function medicalContext(input: MedicalInput, text: MedicalText): MedicalC
 
   const { stage } = input;
   return {
+    death: death(input, text),
     thresholds: thresholds(stage, text),
     warnings: warnings(input, text),
     concerns: concerns(input, text),

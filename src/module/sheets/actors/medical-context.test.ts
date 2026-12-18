@@ -56,6 +56,7 @@ function input(overrides: Partial<MedicalInput> = {}): MedicalInput {
     anatomy: humanoid,
     effects: [],
     grants: { bleedingOut: [], unconscious: [], choking: [] },
+    death: { dead: false, pending: [], editable: true },
     ...overrides,
   };
 }
@@ -123,6 +124,41 @@ describe("medicalContext", () => {
       ["ra", 'DOS100.bodyState.sided.right{"label":"Arm"}', "healthy", false, []],
     ]);
     expect(context.anatomySourceId).toBe("race1");
+  });
+
+  it("offers each field as the location's category and condition allow, keeping a Lost part's values", () => {
+    const anatomy = {
+      source: { itemId: "race1", label: "Wyvern" },
+      locations: { head: at("head", "Head", "none", 0), torso: at("torso", "Torso", "none", 0), la: at("arm", "Arm", "left", 0) },
+    } as unknown as Anatomy;
+    const context = medicalContext(input({ anatomy, bodyState: { race1: { torso: { condition: "healthy", bone: "shatter", splinted: false }, la: { condition: "lost", bone: "fracture", splinted: true } } } }), text);
+    const row = (id: string) => context.locations.find((location) => location.locationId === id)!;
+    expect(row("head").conditions.map((choice) => choice.value)).toEqual(["healthy", "destroyed", "lost"]);
+    expect([row("head").boneUse, row("head").splintUse]).toEqual(["inapplicable", "inapplicable"]);
+    // A Shatter with no limb condition.
+    expect(row("torso")).toMatchObject({ condition: "healthy", bone: "shatter", boneUse: "editable", splintUse: "inapplicable" });
+    expect(row("la").conditions.map((choice) => choice.value)).toEqual(["healthy", "broken", "useless", "destroyed", "lost"]);
+    expect(row("la")).toMatchObject({ condition: "lost", bone: "fracture", splinted: true, boneUse: "disabled", splintUse: "disabled" });
+  });
+
+  it("shows Dead with Revive for an editor, and nothing to revive for anyone else", () => {
+    expect(medicalContext(input(), text).death).toEqual({ dead: false, canRevive: false, prompt: [] });
+    expect(medicalContext(input({ death: { dead: true, pending: [], editable: true } }), text).death).toEqual({ dead: true, canRevive: true, prompt: [] });
+    expect(medicalContext(input({ death: { dead: true, pending: [], editable: false } }), text).death.canRevive).toBe(false);
+  });
+
+  it("prompts with each cause entered, carrying the Wounds warning rather than repeating it, which returns once dismissed", () => {
+    const deadly = { wounds: { value: -54 }, stage: stage({ deathThreshold: -54 }, { wounds: "death", fatigue: null }) };
+    const warning = 'DOS100.medical.warnings.death{"wounds":"-54","threshold":"-54"}';
+    const prompting = medicalContext(input({ ...deadly, death: { dead: false, pending: ["wounds", "head"], editable: true } }), text);
+    expect(prompting.death.prompt).toEqual([warning, "DOS100.medical.death.causes.head"]);
+    expect(prompting.warnings).toEqual([]);
+    const dismissed = medicalContext(input({ ...deadly, death: { dead: false, pending: [], editable: true } }), text);
+    expect(dismissed.death.prompt).toEqual([]);
+    expect(dismissed.warnings).toEqual([warning]);
+    // No prompt while Dead, nor for a user who can't act on it.
+    expect(medicalContext(input({ ...deadly, death: { dead: true, pending: ["wounds"], editable: true } }), text).death.prompt).toEqual([]);
+    expect(medicalContext(input({ ...deadly, death: { dead: false, pending: ["wounds"], editable: false } }), text).death.prompt).toEqual([]);
   });
 
   it("has no locations without anatomy, while whole-body Effects still read", () => {

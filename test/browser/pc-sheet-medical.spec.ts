@@ -80,7 +80,16 @@ const injuries: MedicalEffectInput[] = [
   effect("lost", "Wing Graze", { location: { scope: "location", sourceItemId: "race0", locationId: "wing" } }),
 ];
 
-type Options = { medical?: MedicalSource; anatomy?: Anatomy | null; effects?: MedicalEffectInput[]; wounds?: number; fatigue?: number; warnings?: MedicalStage["warnings"] };
+type Options = {
+  medical?: MedicalSource;
+  anatomy?: Anatomy | null;
+  effects?: MedicalEffectInput[];
+  wounds?: number;
+  fatigue?: number;
+  warnings?: MedicalStage["warnings"];
+  death?: MedicalInput["death"];
+  bodyState?: MedicalInput["bodyState"];
+};
 
 function render(options: Options = {}, shell = { width: 1000, height: 1400 }): string {
   const input: MedicalInput = {
@@ -88,10 +97,11 @@ function render(options: Options = {}, shell = { width: 1000, height: 1400 }): s
     stage: stage(options.warnings),
     wounds: { value: options.wounds ?? 40 },
     fatigue: { value: options.fatigue ?? 0 },
-    bodyState: { race1: { la: { condition: "destroyed", bone: "shatter", splinted: true } } },
+    bodyState: options.bodyState ?? { race1: { la: { condition: "destroyed", bone: "shatter", splinted: true } } },
     anatomy: options.anatomy === undefined ? centaur : options.anatomy,
     effects: options.effects ?? injuries,
     grants: { bleedingOut: [], unconscious: [], choking: [] },
+    death: options.death ?? { dead: false, pending: [], editable: true },
   };
   const base = buildDashboardContext();
   const actor = {
@@ -162,8 +172,77 @@ test("Medical lays out its five sections from the prepared context, with no form
   await expect(tab.locator("tr[data-item-id='lost'] [data-location-unavailable]")).toContainText("unavailable");
   await expect(tab.locator("[data-medical-effects] button[data-action='createEffect']")).toHaveAttribute("data-group", "medical");
 
+  // Treatment and Recovery: the four figures, explained; no rules text.
   await expect(tab.locator("[data-recovery] > :last-child")).toHaveText(["1 / day", "5 / day", "1 / hr", "8 hr"]);
-  await expect(tab.locator("details[data-medical-rules]")).not.toHaveAttribute("open", /.*/);
+  await expect(tab.locator("[data-recovery] [data-tooltip-html]")).toHaveCount(4);
+  await expect(tab.locator("[data-medical-recovery] details")).toHaveCount(0);
+});
+
+test("Body Locations offer only what each category takes: a dash where a field doesn't apply, a Lost part's kept values disabled", async ({ page }) => {
+  await page.setContent(
+    render({
+      bodyState: {
+        race1: {
+          torso: { condition: "healthy", bone: "shatter", splinted: false },
+          la: { condition: "lost", bone: "fracture", splinted: true },
+          body: { condition: "lost", bone: "shatter", splinted: false },
+        },
+      },
+    }),
+  );
+  const row = (id: string) => page.locator(`tr[data-location='${id}']`);
+  const options = (id: string) => row(id).locator("select[data-body-field='condition'] option").evaluateAll((els) => els.map((el) => (el as HTMLOptionElement).value));
+  // Head: three conditions, no bone or splint.
+  expect(await options("head")).toEqual(["healthy", "destroyed", "lost"]);
+  await expect(row("head").locator("[data-body-inapplicable]")).toHaveText(["—", "—"]);
+  await expect(row("head").locator("[data-body-field='bone'], [data-body-field='splinted']")).toHaveCount(0);
+  // Torso: a Shatter with no limb condition; no splint.
+  expect(await options("torso")).toEqual(["healthy", "destroyed", "lost"]);
+  await expect(row("torso").locator("select[data-body-field='bone']")).toHaveValue("shatter");
+  await expect(row("torso").locator("select[data-body-field='bone']")).toBeEnabled();
+  await expect(row("torso").locator("[data-body-inapplicable='splinted']")).toHaveText("—");
+  // A Lost torso keeps its bone injury, disabled.
+  await expect(row("body").locator("select[data-body-field='bone']")).toHaveValue("shatter");
+  await expect(row("body").locator("select[data-body-field='bone']")).toBeDisabled();
+  // A Lost arm keeps both, disabled; its condition stays editable.
+  expect(await options("la")).toEqual(["healthy", "broken", "useless", "destroyed", "lost"]);
+  await expect(row("la").locator("select[data-body-field='condition']")).toBeEnabled();
+  await expect(row("la").locator("select[data-body-field='bone']")).toHaveValue("fracture");
+  await expect(row("la").locator("select[data-body-field='bone']")).toBeDisabled();
+  await expect(row("la").locator("input[data-body-field='splinted']")).toBeChecked();
+  await expect(row("la").locator("input[data-body-field='splinted']")).toBeDisabled();
+  // A healthy leg takes everything.
+  await expect(row("fl").locator("select[data-body-field='bone'], input[data-body-field='splinted']")).toHaveCount(2);
+  await expect(row("fl").locator("[data-body-inapplicable]")).toHaveCount(0);
+});
+
+test("Dead shows compactly with Revive; a cause entered while alive prompts once, carrying its warning; otherwise neither", async ({ page }) => {
+  const deadly = { wounds: -54, warnings: { wounds: "death", fatigue: null } as MedicalStage["warnings"] };
+  // Well: no death control at all.
+  await page.setContent(render());
+  await expect(page.locator("[data-medical-dead], [data-medical-death-prompt], [data-action='markDead'], [data-action='reviveActor']")).toHaveCount(0);
+  // At the threshold, dismissed or seen on opening: only the passive warning.
+  await page.setContent(render(deadly));
+  await expect(page.locator("[data-medical-death-prompt]")).toHaveCount(0);
+  await expect(page.locator("[data-medical-warnings] li")).toHaveText(["Wounds -54 are at or below the death threshold (-54)."]);
+  // Just entered: the prompt carries the cause, the warning isn't repeated.
+  await page.setContent(render({ ...deadly, death: { dead: false, pending: ["wounds", "head"], editable: true } }));
+  const prompt = page.getByRole("alert", { name: "Possible death" });
+  await expect(prompt.locator("li:not(.dos100-button-row)")).toHaveText(["Wounds -54 are at or below the death threshold (-54).", "Every Head is Lost or Destroyed."]);
+  await expect(prompt.getByRole("button")).toHaveText(["Mark Dead", "Dismiss"]);
+  await expect(page.locator("[data-medical-warnings]")).toHaveCount(0);
+  await expect(prompt.locator("button.simple-button")).toHaveCount(2);
+  // Dead: the indicator, Revive for an editor, no prompt; the warning stays.
+  await page.setContent(render({ ...deadly, death: { dead: true, pending: [], editable: true } }));
+  const dead = page.getByRole("status").filter({ hasText: "Dead" });
+  await expect(dead.locator("strong")).toHaveText("Dead");
+  await expect(dead.getByRole("button")).toHaveText("Revive");
+  await expect(page.locator("[data-medical-death-prompt]")).toHaveCount(0);
+  await expect(page.locator("[data-medical-warnings] li")).toHaveCount(1);
+  // Dead, seen by a user who can't edit: the indicator alone.
+  await page.setContent(render({ ...deadly, death: { dead: true, pending: [], editable: false } }));
+  await expect(page.locator("[data-medical-dead]")).toHaveText("Dead");
+  await expect(page.locator("[data-action='reviveActor']")).toHaveCount(0);
 });
 
 test("each control state reveals its labelled fields, a blank value reading as unknown", async ({ page }) => {

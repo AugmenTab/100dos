@@ -97,7 +97,7 @@ interface E2EActorDocument {
   ): Promise<E2EItemDocument[]>;
   toggleStatusEffect(
     statusId: string,
-    options?: { active?: boolean },
+    options?: { active?: boolean; overlay?: boolean },
   ): Promise<E2EActiveEffectDocument | boolean | undefined>;
   // Every Status the Actor has, with each one's sources (Phase 18).
   statusSources(): Map<string, { kind: string; label?: string; itemId?: string }[]>;
@@ -108,6 +108,8 @@ interface E2EActorDocument {
 // Read from page.evaluate bodies: the configured document classes.
 declare const CONFIG: {
   Token: { hudClass: new () => object };
+  statusEffects: { id: string; name: string; img: string }[];
+  specialStatusEffects: { DEFEATED: string };
   Item: { documentClass: new (data: object, context?: object) => E2EItemDocument };
 };
 
@@ -248,6 +250,15 @@ declare const game: {
   };
 };
 
+// A Combatant, as core's Combat Tracker handler takes it.
+interface E2ECombatantDocument {
+  readonly id: string;
+  readonly defeated: boolean;
+  // Its own defeated flag, or its Actor's Defeated (Dead) Status.
+  readonly isDefeated: boolean;
+  update(data: Record<string, unknown>): Promise<unknown>;
+}
+
 interface E2ECombatDocument {
   readonly id: string;
   getFlag(scope: string, key: string): unknown;
@@ -287,6 +298,8 @@ declare const Scene: {
 
 declare const ui: {
   notifications: { clear(): void };
+  // Core's Combat Tracker; its skull control's handler.
+  combat: { _onToggleDefeatedStatus(combatant: E2ECombatantDocument): Promise<void> };
 };
 
 interface E2EApplication {

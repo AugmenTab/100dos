@@ -1,4 +1,5 @@
-import { type BodyStateSource, type LocationState, isBoneInjury, isLocationCondition, locationState } from "../../body-state.js";
+import type { BodyLocationType } from "../../body-location.js";
+import { type BodyStateSource, type LocationState, allowedConditions, bodyFieldUse, isBoneInjury, isLocationCondition, locationState } from "../../body-state.js";
 import { MEDICAL_TIME_UNITS } from "../../medical.js";
 
 // The Medical tab's (and the Dashboard's resource) edits: each control
@@ -83,21 +84,29 @@ export type BodyField = keyof LocationState;
 
 // One field of one Body Location's state: refused if the current anatomy
 // is no longer the one the row was rendered for, the location is gone, or
-// the field changed since. Writes only that field, so the others (and any
-// other source's state) are kept.
+// the field changed since; refused as invalid if the location's category
+// doesn't take that field or value (bodyFieldUse). Writes only that field, so
+// the others (and any other source's state) are kept.
 export function planBodyWrite(
-  current: { sourceItemId: string | null; locationIds: ReadonlySet<string> },
+  current: { sourceItemId: string | null; locations: ReadonlyMap<string, BodyLocationType> },
   bodyState: BodyStateSource | undefined,
   edit: { sourceItemId: string; locationId: string; field: string; raw: string | boolean; shown: string },
 ): WritePlan {
   const { sourceItemId, locationId, field, raw, shown } = edit;
-  if (current.sourceItemId !== sourceItemId || !current.locationIds.has(locationId)) return { ok: false, reason: "stale" };
+  const type = current.locations.get(locationId);
+  if (current.sourceItemId !== sourceItemId || type === undefined) return { ok: false, reason: "stale" };
   let value: string | boolean;
-  if (field === "condition" && typeof raw === "string" && isLocationCondition(raw)) value = raw;
+  if (field === "condition" && typeof raw === "string" && isLocationCondition(raw) && allowedConditions(type).includes(raw)) value = raw;
   else if (field === "bone" && typeof raw === "string" && isBoneInjury(raw)) value = raw;
   else if (field === "splinted" && typeof raw === "boolean") value = raw;
   else return { ok: false, reason: "invalid" };
-  const stored = locationState(bodyState, sourceItemId, locationId)[field as BodyField];
+  const state = locationState(bodyState, sourceItemId, locationId);
+  // A field the category never takes is invalid; one the stored condition
+  // disables (Lost) means the condition changed since the row was shown.
+  const use = bodyFieldUse(type, state.condition, field as BodyField);
+  if (use === "inapplicable") return { ok: false, reason: "invalid" };
+  if (use === "disabled") return { ok: false, reason: "stale" };
+  const stored = state[field as BodyField];
   if (String(stored) !== shown) return { ok: false, reason: "stale" };
   if (stored === value) return { ok: false, reason: "unchanged" };
   return { ok: true, update: { [`system.bodyState.${sourceItemId}.${locationId}.${field}`]: value } };

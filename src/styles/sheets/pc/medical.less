@@ -68,7 +68,8 @@
     }
   }
 
-  /* Warnings and urgent Effects: text first, then emphasis. */
+  /* Warnings, urgent Effects, Dead and the death prompt: text first, then
+     emphasis. Its own actions keep the shared button look. */
   .pc-medical-alerts {
     display: flex;
     flex-direction: column;
@@ -80,7 +81,7 @@
     background: color-mix(in srgb, var(--color-level-error, #952e22) 12%, transparent);
     font-size: var(--font-size-13, 0.8125rem);
 
-    button {
+    button:not(.simple-button) {
       .bare-button();
       display: flex;
       flex-wrap: wrap;
@@ -133,19 +134,6 @@
   @container (width < 46rem) {
     [data-medical-secondary] {
       display: none;
-    }
-  }
-
-  details[data-medical-rules] {
-    > summary {
-      cursor: pointer;
-      font-size: var(--font-size-12, 0.75rem);
-      font-weight: bold;
-    }
-
-    > p {
-      margin: 0.25rem 0 0.375rem 1rem;
-      font-size: var(--font-size-13, 0.8125rem);
     }
   }
 }

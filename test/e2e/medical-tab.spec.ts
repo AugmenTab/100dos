@@ -10,8 +10,8 @@ import { collectPageErrors, openPlayerClient } from "./support/second-client.js"
 // since it was shown; the Dashboard shows the same resources; the controls
 // keep their episode rules and Statuses; Body Location fields write one
 // field each, a destroyed part included; Effects open, toggle, add and
-// delete through the ordinary Item flow; the rules reference stays open
-// across re-renders; and a second client sees and keeps it all.
+// delete through the ordinary Item flow; and a second client sees and
+// keeps it all.
 
 const at = (type: string, label: string, placement: string, order: number) => ({ type, label, placement, order });
 // Nine locations; four legs share a label.
@@ -188,9 +188,48 @@ test("Medical writes one checked value per control, through the ordinary Item fl
   await tab.locator("tr[data-location='hl'] select[data-body-field='condition']").selectOption("broken");
   await expect.poll(async () => (await source(page, actorId)).bodyState[ids.race1]?.["hl"]?.condition).toBe("broken");
   expect((await source(page, actorId)).bodyState[ids.race1]?.["fl"]).toBeUndefined();
-  // Combat reads the same state.
+  // By category: a Head has no Broken, bone injury or splint; a Torso
+  // takes a Shatter with no limb condition, and no splint.
+  const head = tab.locator("tr[data-location='head']");
+  await expect(head.locator("select[data-body-field='condition'] option")).toHaveText(["Healthy", "Destroyed", "Lost"]);
+  await expect(head.locator("[data-body-inapplicable]")).toHaveText(["—", "—"]);
+  const torso = tab.locator("tr[data-location='torso']");
+  await torso.locator("select[data-body-field='bone']").selectOption("shatter");
+  await expect.poll(async () => (await source(page, actorId)).bodyState[ids.race1]?.["torso"]).toEqual({ condition: "healthy", bone: "shatter", splinted: false });
+  await expect(torso.locator("[data-body-inapplicable='splinted']")).toHaveText("—");
+  // A forged Broken Head is refused, and nothing written.
+  await head.locator("select[data-body-field='condition']").evaluate((select: HTMLSelectElement) => {
+    select.add(new Option("Broken", "broken"));
+    select.value = "broken";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect(page.getByText("That isn't a valid value here").first()).toBeVisible();
+  expect((await source(page, actorId)).bodyState[ids.race1]?.["head"]).toBeUndefined();
+  await expect(head.locator("select[data-body-field='condition'] option")).toHaveCount(3);
+  // Lost disables the arm's bone injury and splint, keeping them; a write
+  // to either is refused; Destroyed again restores them as they were.
+  const leftArmCondition = leftArm.locator("select[data-body-field='condition']");
+  await leftArmCondition.selectOption("lost");
+  await expect(leftArm.locator("select[data-body-field='bone']")).toBeDisabled();
+  await expect(leftArm.locator("select[data-body-field='bone']")).toHaveValue("fracture");
+  await expect(leftArm.locator("input[data-body-field='splinted']")).toBeDisabled();
+  await expect(leftArm.locator("input[data-body-field='splinted']")).toBeChecked();
+  await leftArm.locator("select[data-body-field='bone']").evaluate((select: HTMLSelectElement) => {
+    select.disabled = false;
+    select.value = "none";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect(page.getByText("This changed since the sheet showed it").first()).toBeVisible();
+  expect((await source(page, actorId)).bodyState[ids.race1]?.["leftArm"]).toEqual({ condition: "lost", bone: "fracture", splinted: true });
+  await leftArmCondition.selectOption("destroyed");
+  await expect.poll(async () => (await source(page, actorId)).bodyState[ids.race1]?.["leftArm"]).toEqual({ condition: "destroyed", bone: "fracture", splinted: true });
+  await expect(leftArm.locator("select[data-body-field='bone']")).toBeEnabled();
+  await expect(leftArm.locator("input[data-body-field='splinted']")).toBeEnabled();
+  // Combat reads the same state: Damage Resistance as before, the
+  // shattered Torso still counted.
   await sheet.locator('[role="tab"][data-group="primary"][data-tab="combat"]').click();
   await expect(sheet.locator("[data-combat-dr] tr[data-dr-location='leftArm']")).toHaveAttribute("data-dr-disabled", "destroyed");
+  await expect(sheet.locator("[data-combat-dr] tr[data-dr-location='torso']")).not.toHaveAttribute("data-dr-disabled");
   await sheet.locator('[role="tab"][data-group="primary"][data-tab="medical"]').click();
   // The two injuries on the arm link to their own Effects, not a copy.
   await expect(leftArm.locator("[data-location-injuries] button")).toHaveCount(2);
@@ -239,11 +278,6 @@ test("Medical writes one checked value per control, through the ordinary Item fl
   await created.locator('header [data-action="close"]').click();
   await expect(tab.locator("[data-medical-effects] tbody tr")).toHaveCount(4);
 
-  // 9. The rules reference stays open through re-renders.
-  await tab.locator("details[data-medical-rules] > summary").click();
-  await enter(fatigue, "2");
-  await expect.poll(async () => (await source(page, actorId)).fatigue.value).toBe(2);
-  await expect(tab.locator("details[data-medical-rules]")).toHaveAttribute("open", "");
   expect(errors).toEqual([]);
   await page.evaluate(async (actorId) => { await game.actors.get(actorId)?.delete(); }, actorId);
 });
@@ -291,6 +325,171 @@ test("a second client sees and keeps Medical edits, and without ownership can't 
   } finally {
     await player.close();
     await page.evaluate(async (actorId) => { await game.actors.get(actorId)?.delete(); }, actorId);
+  }
+});
+
+test("Dead is core's Status: a lethal entry prompts once, Mark Dead and Revive change only that Status, and the HUD and Combat Tracker set it as in any system", async ({ foundryPage: page, fixtureLane }) => {
+  const ids = await setUp(page, fixtureLane, false);
+  const { actorId } = ids;
+  const errors = collectPageErrors(page);
+  // Core's Dead stays in the registry, first, for the token HUD.
+  const registry = await page.evaluate(() => ({ defeated: CONFIG.specialStatusEffects.DEFEATED, ids: CONFIG.statusEffects.map((status) => status.id) }));
+  expect(registry.defeated).toBe("dead");
+  expect(registry.ids[0]).toBe("dead");
+  expect(registry.ids.filter((id) => id === "dead")).toHaveLength(1);
+
+  // Temporary Wounds and an unrelated native effect, to see kept.
+  await page.evaluate(async (actorId) => {
+    const actor = game.actors.get(actorId)!;
+    await actor.update({ "system.wounds.temp": 4 });
+    await actor.createEmbeddedDocuments("ActiveEffect", [{ name: "Blinded", img: "icons/svg/blind.svg", statuses: ["blinded"] }]);
+  }, actorId);
+  const { sheet, tab } = await openMedical(page, actorId);
+  const wounds = tab.getByRole("group", { name: "Wounds" }).getByRole("spinbutton", { name: "Current Wounds" });
+  const prompt = tab.locator("[data-medical-death-prompt]");
+  const causes = prompt.locator("li:not(.dos100-button-row)");
+  const warnings = tab.locator("[data-medical-warnings]");
+  const bodyPart = (locationId: string, condition: string) =>
+    page.evaluate(async ({ actorId, race1, locationId, condition }) => { await game.actors.get(actorId)!.update({ [`system.bodyState.${race1}.${locationId}.condition`]: condition }); }, { actorId, race1: ids.race1, locationId, condition });
+  const dismiss = async () => {
+    await prompt.getByRole("button", { name: "Dismiss" }).click();
+    await expect(prompt).toHaveCount(0);
+  };
+
+  // 1. Alive and well: no death control at all.
+  await expect(tab.locator("[data-medical-dead], [data-medical-death-prompt], [data-action='markDead'], [data-action='reviveActor']")).toHaveCount(0);
+
+  // 2. One above the threshold (−50): nothing. At it: the prompt, carrying
+  // the Wounds warning, which isn't repeated below.
+  await enter(wounds, "-49");
+  await expect(warnings).toContainText("unconsciousness");
+  await expect(prompt).toHaveCount(0);
+  await enter(wounds, "-50");
+  await expect(causes).toHaveText([/^Wounds [−-]50 are at or below the death threshold \([−-]50\)\.$/]);
+  await expect(prompt.getByRole("button")).toHaveText(["Mark Dead", "Dismiss"]);
+  await expect(tab.getByText("death threshold")).toHaveCount(1);
+  await expect(warnings).toHaveCount(0);
+
+  // 3. Dismissed, it stays dismissed through a re-render and a reopened
+  // sheet; the passive warning remains.
+  await dismiss();
+  await expect(warnings).toContainText("death threshold");
+  await page.evaluate(async (actorId) => { await game.actors.get(actorId)!.sheet.render(); }, actorId);
+  await sheet.locator('header [data-action="close"]').click();
+  const reopened = await openMedical(page, actorId);
+  await expect(reopened.tab.locator("[data-medical-death-prompt]")).toHaveCount(0);
+  await expect(reopened.tab.locator("[data-medical-warnings]")).toContainText("death threshold");
+
+  // 4. Cleared, then entered again: it prompts again.
+  const again = reopened.tab.getByRole("group", { name: "Wounds" }).getByRole("spinbutton", { name: "Current Wounds" });
+  const prompt2 = reopened.tab.locator("[data-medical-death-prompt]");
+  await enter(again, "-49");
+  await enter(again, "-50");
+  await expect(prompt2).toHaveCount(1);
+  await prompt2.getByRole("button", { name: "Dismiss" }).click();
+  await expect(prompt2).toHaveCount(0);
+
+  // 5. Every Head Lost: a new cause, alone in the prompt. Every Torso: one
+  // Lost is not enough; one Lost and one Destroyed is.
+  const causes2 = prompt2.locator("li:not(.dos100-button-row)");
+  await bodyPart("head", "lost");
+  await expect(causes2).toHaveText(["Every Head is Lost or Destroyed."]);
+  await prompt2.getByRole("button", { name: "Dismiss" }).click();
+  await bodyPart("torso", "lost");
+  await expect(prompt2).toHaveCount(0);
+  await bodyPart("body", "destroyed");
+  await expect(causes2).toHaveText(["Every Torso is Lost or Destroyed."]);
+  await prompt2.getByRole("button", { name: "Dismiss" }).click();
+
+  // 6. No anatomy, no Head or Torso to have lost: nothing offered. The
+  // causes cleared, so the anatomy's return enters them again. (The Race
+  // also carries TOU, so the Wounds threshold may go and return with it.)
+  const race = (active: boolean) => page.evaluate(async ({ actorId, race1, active }) => { await game.actors.get(actorId)!.items.get(race1)!.update({ "system.active": active }); }, { actorId, race1: ids.race1, active });
+  await race(false);
+  await expect(reopened.tab.locator("[data-medical-locations] tbody")).toContainText("No anatomy");
+  await expect(prompt2).toHaveCount(0);
+  await race(true);
+  await expect(causes2.filter({ hasText: "Every Head is Lost or Destroyed." })).toHaveCount(1);
+  await expect(causes2.filter({ hasText: "Every Torso is Lost or Destroyed." })).toHaveCount(1);
+
+  // 7. Mark Dead: the Status, and nothing else. Negative and temporary
+  // Wounds, the body, the controls, the injuries (active and timed) and
+  // the unrelated effect stay exactly as recorded.
+  const record = () => page.evaluate((actorId) => {
+    const actor = game.actors.get(actorId)!;
+    const plain = (value: unknown) => JSON.parse(JSON.stringify(value)) as unknown;
+    const strip = (source: Record<string, unknown>) => {
+      delete source["_stats"];
+      return source;
+    };
+    return plain({
+      system: actor.toObject().system,
+      items: actor.items.map((item) => strip(item.toObject())),
+      effects: [...actor.effects].filter((effect) => !effect.statuses.has("dead")).map((effect) => strip(effect.toObject())),
+      statuses: [...actor.statuses].filter((id) => id !== "dead").sort(),
+    });
+  }, actorId);
+  const before = await record();
+  expect(before).toMatchObject({ system: { wounds: { value: -50, temp: 4 } }, statuses: ["blinded"] });
+  await prompt2.getByRole("button", { name: "Mark Dead" }).click();
+  const dead2 = reopened.tab.locator("[data-medical-dead]");
+  await expect(dead2.locator("strong")).toHaveText("Dead");
+  await expect(prompt2).toHaveCount(0);
+  expect(await page.evaluate((actorId) => game.actors.get(actorId)!.statuses.has("dead"), actorId)).toBe(true);
+  expect(await record()).toEqual(before);
+
+  // 8. Revive: the Status goes, nothing returns, and the unchanged causes
+  // don't prompt again.
+  await dead2.getByRole("button", { name: "Revive" }).click();
+  await expect(dead2).toHaveCount(0);
+  await expect(prompt2).toHaveCount(0);
+  expect(await page.evaluate((actorId) => game.actors.get(actorId)!.statuses.has("dead"), actorId)).toBe(false);
+  expect(await record()).toEqual(before);
+
+  // 9. Set elsewhere (the token HUD's and a macro's call), Medical follows.
+  const toggleDead = (active: boolean) => page.evaluate(async ({ actorId, active }) => { await game.actors.get(actorId)!.toggleStatusEffect("dead", { active, overlay: true }); }, { actorId, active });
+  await toggleDead(true);
+  await expect(dead2).toHaveCount(1);
+  await toggleDead(false);
+  await expect(dead2).toHaveCount(0);
+  await expect(prompt2).toHaveCount(0);
+
+  // 10. The stock Combat Tracker: core's skull handler and isDefeated, run
+  // on a Combatant of this Actor. It is kept in this page's memory, its
+  // update applied to its own source, because a world Combat would reach
+  // every lane's clients. A combatant's own Defeated flag is not Dead; the
+  // skull sets both, and clears both.
+  const tracker = (step: "defeat" | "undefeat" | "skull" | "read") =>
+    page.evaluate(async ({ actorId, step }) => {
+      type Probe = E2ECombatantDocument & { updateSource(data: object): unknown };
+      const holder = window as unknown as { e2eCombatant?: Probe };
+      if (!holder.e2eCombatant) {
+        const Combatant = (CONFIG as unknown as { Combatant: { documentClass: new (data: object) => Probe } }).Combatant.documentClass;
+        const combatant = new Combatant({ actorId });
+        combatant.update = async (data: Record<string, unknown>) => combatant.updateSource(data);
+        holder.e2eCombatant = combatant;
+      }
+      const combatant = holder.e2eCombatant;
+      if (step === "defeat") await combatant.update({ defeated: true });
+      if (step === "undefeat") await combatant.update({ defeated: false });
+      if (step === "skull") await ui.combat._onToggleDefeatedStatus(combatant);
+      return { defeated: combatant.defeated, isDefeated: combatant.isDefeated, dead: game.actors.get(actorId)!.statuses.has("dead") };
+    }, { actorId, step });
+  try {
+    expect(await tracker("defeat")).toEqual({ defeated: true, isDefeated: true, dead: false });
+    await expect(dead2).toHaveCount(0);
+    expect(await tracker("undefeat")).toEqual({ defeated: false, isDefeated: false, dead: false });
+    expect(await tracker("skull")).toEqual({ defeated: true, isDefeated: true, dead: true });
+    await expect(dead2).toHaveCount(1);
+    expect(await tracker("skull")).toEqual({ defeated: false, isDefeated: false, dead: false });
+    await expect(dead2).toHaveCount(0);
+    expect(await record()).toEqual(before);
+    expect(errors).toEqual([]);
+  } finally {
+    await page.evaluate(async (actorId) => {
+      delete (window as unknown as { e2eCombatant?: unknown }).e2eCombatant;
+      await game.actors.get(actorId)?.delete();
+    }, actorId);
   }
 });
 

@@ -8,6 +8,8 @@ import type { Diagnostics } from "../derivation/diagnostics.js";
 import { type StatusId, isStatusId } from "../status.js";
 import type { StatusSource } from "../status-grants.js";
 import { ensureControlTrackers, setMedicalState, statusSources, toggleStatus } from "../actor-statuses.js";
+import { locationState } from "../body-state.js";
+import { deadStatusId, observeDeath } from "../death-prompts.js";
 
 export class Dos100Actor extends Actor {
   // The latest preparation's full result: indexes, resolved physical
@@ -123,6 +125,21 @@ export class Dos100Actor extends Actor {
       : preparePc({ items: collectableItems(this.items, game.system.id), source: system, text: gameText() });
     publishPc(system, derivation);
     this.derivation = derivation;
+    // The lethal causes this client sees, for Medical's death prompt
+    // (death.ts). Statuses are known by now (the "initial" effect phase).
+    if (this.id && !this.pack) {
+      const anatomy = derivation.composition.anatomy;
+      const locations = anatomy
+        ? Object.entries(anatomy.locations).map(([id, location]) => ({ type: location.type, condition: locationState(system.bodyState, anatomy.source.itemId, id).condition }))
+        : null;
+      observeDeath(this.uuid, { woundsWarning: derivation.medical.warnings.wounds, locations }, this.statuses.has(deadStatusId()));
+    }
+  }
+
+  // Marks the character dead or alive: Foundry's Dead Status and nothing
+  // else (death.ts), as the token HUD and the Combat Tracker set it.
+  setDead(dead: boolean): Promise<unknown> {
+    return this.toggleStatusEffect(deadStatusId(), { active: dead, overlay: true });
   }
 
   // The manual Energy Shield refresh, for the sheet's control and macros

@@ -143,6 +143,8 @@ declare class ActiveEffect {
 declare class Actor {
   readonly id: string;
   readonly uuid: string;
+  // The compendium it is in, if any.
+  readonly pack: string | null;
   readonly isOwner: boolean;
   readonly type: string;
   readonly name: string;
@@ -290,6 +292,9 @@ declare const CONFIG: {
   };
   ui: Record<string, unknown>;
   statusEffects: { id: string; name: string; img: string }[];
+  // Status ids core gives a meaning: DEFEATED ("dead") is the Dead Status
+  // the Combat Tracker toggles (client/config.mjs).
+  specialStatusEffects: Record<string, string> & { DEFEATED: string };
   // Handlers for User#query, by name; `user` is the querying User.
   queries: Record<string, (data: unknown, context: { user: User; timeout?: number }) => Promise<unknown>>;
 };

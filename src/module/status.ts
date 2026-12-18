@@ -1,10 +1,10 @@
-// The sheet-facing status palette. Fully replaces Foundry's default
+// The sheet-facing status palette. Replaces Foundry's default
 // CONFIG.statusEffects rather than appending to it — core's ~34 defaults
-// include categories deliberately excluded here (dead, fly, hover, burrow
-// among them), so leaving them in place would leak those statuses onto
-// both the Token HUD and the sheet palette, which both read from this
-// same registry. Confirmed against PF1e's own Buffs tab, which does the
-// same wholesale replacement.
+// include categories deliberately excluded here (fly, hover, burrow among
+// them), so leaving them in place would leak those statuses onto the Token
+// HUD, which reads this registry. Confirmed against PF1e's own Buffs tab,
+// which does the same wholesale replacement. Dead alone is kept (see
+// registerStatusEffects).
 export type StatusId =
   | "asleep"
   | "blinded"
@@ -106,10 +106,18 @@ export const STATUS_ICONS: Record<StatusId, string> = {
   winded: "icons/svg/degen.svg",
 };
 
+// Core's own Dead entry is kept, first as in core: Dead is the native
+// Status the token HUD and the Combat Tracker set (CONFIG.specialStatusEffects
+// .DEFEATED; death.ts), and Medical reads it. It isn't one of ours, so the
+// sheet palette (STATUS_IDS) doesn't list it.
 export function registerStatusEffects(): void {
-  CONFIG.statusEffects = STATUS_IDS.map((id) => ({
-    id,
-    name: `DOS100.status.${id}`,
-    img: STATUS_ICONS[id],
-  }));
+  const dead = CONFIG.statusEffects.find((status) => status.id === CONFIG.specialStatusEffects.DEFEATED);
+  CONFIG.statusEffects = [
+    ...(dead ? [dead] : []),
+    ...STATUS_IDS.map((id) => ({
+      id,
+      name: `DOS100.status.${id}`,
+      img: STATUS_ICONS[id],
+    })),
+  ];
 }

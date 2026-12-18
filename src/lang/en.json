@@ -1575,6 +1575,19 @@
         "coma": "Fatigue {fatigue} is above the coma threshold ({threshold}).",
         "fatigueUnconscious": "Fatigue {fatigue} has reached the unconsciousness threshold ({threshold})."
       },
+      "death": {
+        "dead": "Dead",
+        "revive": "Revive",
+        "reviveHint": "Clear the Dead Status. Wounds, injuries and every other record stay as they are.",
+        "markDead": "Mark Dead",
+        "markDeadHint": "Set the Dead Status. Nothing else changes.",
+        "dismiss": "Dismiss",
+        "prompt": "Possible death",
+        "causes": {
+          "head": "Every Head is Lost or Destroyed.",
+          "torso": "Every Torso is Lost or Destroyed."
+        }
+      },
       "concerns": {
         "label": "Immediate Concerns",
         "urgent": "Urgent medical Effects"
@@ -1645,14 +1658,7 @@
         "natural": "Natural",
         "assisted": "Assisted",
         "fatigue": "Fatigue",
-        "fullRest": "Full Rest",
-        "rulesLabel": "Extended Medical and rest rules",
-        "rules": {
-          "extended": "A successful four-hour Extended Medical Test restores 2 Wounds per Degree of Success immediately, and adds 1 per Degree to the assisted daily rate while the patient rests.",
-          "facility": "Triple both aboard a ship or at a properly stocked medical facility. Field benefits apply once per day.",
-          "ends": "The increase ends at full Wounds, or on losing more than 5 Wounds in a single Turn (exactly 5 does not end it).",
-          "rest": "Ordinary rest excludes unconsciousness and strenuous activity; a coma has its own recovery rule. Apply recovery by hand."
-        }
+        "fullRest": "Full Rest"
       },
       "errors": {
         "invalid": "That isn't a valid value here; nothing was changed.",

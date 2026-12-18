@@ -37,6 +37,7 @@ import { settingsContext } from "./settings-context.js";
 import { worldVisionAutomation } from "../../documents/token.js";
 import type { StatusSource } from "../../status-grants.js";
 import type { DurationReading } from "../../items/effect-duration.js";
+import { deadStatusId, dismissDeath, pendingDeathCauses } from "../../death-prompts.js";
 
 // game.i18n.format, or localize when there's nothing to fill in.
 const i18nFormat = (key: string, data?: Record<string, unknown>): string => (data ? game.i18n.format(key, data as Record<string, string>) : game.i18n.localize(key));
@@ -255,6 +256,9 @@ export class PcActorSheet extends Dos100ActorSheet {
       rechargeMagazine: PcActorSheet.prototype.onRechargeMagazine,
       fitArmor: PcActorSheet.prototype.onFitArmor,
       selectPrimaryShield: PcActorSheet.prototype.onSelectPrimaryShield,
+      markDead: PcActorSheet.prototype.onMarkDead,
+      reviveActor: PcActorSheet.prototype.onReviveActor,
+      dismissDeathPrompt: PcActorSheet.prototype.onDismissDeathPrompt,
     },
   };
 
@@ -784,7 +788,8 @@ export class PcActorSheet extends Dos100ActorSheet {
   // flagged active via Actor#statuses — a live Set Foundry derives from
   // this Actor's embedded ActiveEffects. CONFIG.statusEffects (built from
   // the same STATUS_IDS list, see status.ts) is the img source, so the
-  // palette and Token HUD never disagree.
+  // palette and Token HUD never disagree. Core's Dead, kept in that
+  // registry, isn't ours: Medical shows it (death.ts).
   private statusButtonRows(): StatusButtonRow[] {
     const imgById = new Map(CONFIG.statusEffects.map((status) => [status.id, status.img]));
     return STATUS_IDS.map((id) => ({
@@ -1775,9 +1780,29 @@ export class PcActorSheet extends Dos100ActorSheet {
             };
           }),
         grants,
+        death: {
+          dead: this.actor.statuses.has(deadStatusId()),
+          pending: this.isEditable ? pendingDeathCauses(this.actor.uuid) : [],
+          editable: this.isEditable,
+        },
       },
       { format: i18nFormat, number: localizeNumber },
     );
+  }
+
+  // Dead is the native Status and nothing more (death.ts): marking or
+  // reviving changes only that, and the prompt is this client's alone.
+  private async onMarkDead(): Promise<void> {
+    if (this.isEditable) await (this.actor as Dos100Actor).setDead(true);
+  }
+
+  private async onReviveActor(): Promise<void> {
+    if (this.isEditable) await (this.actor as Dos100Actor).setDead(false);
+  }
+
+  private onDismissDeathPrompt(): void {
+    dismissDeath(this.actor.uuid);
+    void this.render();
   }
 
   // A refused Medical edit says why and shows what is stored again.
@@ -1819,7 +1844,7 @@ export class PcActorSheet extends Dos100ActorSheet {
     if (!this.isEditable) return;
     const anatomy = this.derivation.composition.anatomy;
     const plan = planBodyWrite(
-      { sourceItemId: anatomy?.source.itemId ?? null, locationIds: new Set(Object.keys(anatomy?.locations ?? {})) },
+      { sourceItemId: anatomy?.source.itemId ?? null, locations: new Map(Object.entries(anatomy?.locations ?? {}).map(([id, location]) => [id, location.type])) },
       this.system.bodyState,
       {
         sourceItemId: control.dataset.sourceItemId ?? "",

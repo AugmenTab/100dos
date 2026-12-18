@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { BONE_INJURIES, LOCATION_CONDITIONS, type BodyStateSource, bodyStateField, isOperational, locationState } from "./body-state.js";
+import { BONE_INJURIES, LOCATION_CONDITIONS, type BodyStateSource, type LocationCondition, allowedConditions, bodyFieldUse, bodyStateField, isOperational, locationState } from "./body-state.js";
+import { BODY_LOCATION_TYPES, type BodyLocationType } from "./body-location.js";
 import { FakeElementField, FakeSchemaField, fake, installFakeFoundryFields } from "../test-support/fake-fields.js";
 
 beforeAll(installFakeFoundryFields);
@@ -36,5 +37,34 @@ describe("locationState", () => {
 describe("isOperational", () => {
   it("is false only for Lost and Destroyed", () => {
     expect(LOCATION_CONDITIONS.filter((condition) => !isOperational(condition))).toEqual(["destroyed", "lost"]);
+  });
+});
+
+describe("applicability by category", () => {
+  const limbs: BodyLocationType[] = ["arm", "leg", "wing", "tail"];
+  const uses = (type: BodyLocationType, condition: LocationCondition) => [bodyFieldUse(type, condition, "condition"), bodyFieldUse(type, condition, "bone"), bodyFieldUse(type, condition, "splinted")];
+
+  it("gives a Head and a Torso Healthy, Destroyed and Lost, and every limb all five, in the usual order", () => {
+    expect(allowedConditions("head")).toEqual(["healthy", "destroyed", "lost"]);
+    expect(allowedConditions("torso")).toEqual(["healthy", "destroyed", "lost"]);
+    for (const type of limbs) expect(allowedConditions(type)).toEqual(LOCATION_CONDITIONS);
+  });
+
+  it("takes no bone injury or splint on a Head, a bone injury but no splint on a Torso, and both on a limb", () => {
+    for (const condition of ["healthy", "destroyed"] as const) {
+      expect(uses("head", condition)).toEqual(["editable", "inapplicable", "inapplicable"]);
+      expect(uses("torso", condition)).toEqual(["editable", "editable", "inapplicable"]);
+    }
+    for (const type of limbs) for (const condition of ["healthy", "broken", "useless", "destroyed"] as const) expect(uses(type, condition)).toEqual(["editable", "editable", "editable"]);
+  });
+
+  it("disables the bone injury and splint of a Lost part, whatever its category, leaving inapplicable fields so", () => {
+    expect(uses("head", "lost")).toEqual(["editable", "inapplicable", "inapplicable"]);
+    expect(uses("torso", "lost")).toEqual(["editable", "disabled", "inapplicable"]);
+    for (const type of limbs) expect(uses(type, "lost")).toEqual(["editable", "disabled", "disabled"]);
+  });
+
+  it("covers every category", () => {
+    expect([...BODY_LOCATION_TYPES].sort()).toEqual(["head", "torso", ...limbs].sort());
   });
 });
