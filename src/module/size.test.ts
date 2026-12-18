@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { SIZES, isSize, sizeField } from "./size.js";
+import { SIZES, isSize, sizeField, sizeTooltipRows } from "./size.js";
 import { FakeField, fake, installFakeFoundryFields } from "../test-support/fake-fields.js";
 
 beforeAll(installFakeFoundryFields);
@@ -47,5 +47,26 @@ describe("sizeField", () => {
 
   it("a nullable Size defaults to null", () => {
     expect(fake<FakeField>(sizeField({ nullable: true })).options).toMatchObject({ nullable: true, initial: null });
+  });
+});
+
+describe("sizeTooltipRows", () => {
+  const text = {
+    localize: (key: string) => key.replace("DOS100.size.", ""),
+    format: (_key: string, data: Record<string, string>) => `${data.source} (Base)`,
+    signed: (value: number) => (value > 0 ? `+${value}` : String(value)),
+  };
+
+  it("lists the base category and its source, then each signed step", () => {
+    const rows = sizeTooltipRows({ base: { value: "large", source: "Spartan-II" }, contributions: [{ label: "Mjolnir", value: 1 }, { label: "Shrink", value: -2 }] }, text);
+    expect(rows).toEqual([
+      { label: "Spartan-II (Base)", value: "large" },
+      { label: "Mjolnir", value: "+1" },
+      { label: "Shrink", value: "-2" },
+    ]);
+  });
+
+  it("is empty when nothing supplies a Size", () => {
+    expect(sizeTooltipRows({ base: null, contributions: [] }, text)).toEqual([]);
   });
 });

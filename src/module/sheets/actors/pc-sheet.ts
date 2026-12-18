@@ -71,6 +71,7 @@ import { adjustPrimaryIntegrity, manageEnergyShields, refreshEnergyShields } fro
 import { reportShieldOperation } from "../energy-shield-notifications.js";
 import { EnergyShieldSourcesDialog } from "./energy-shield-sources-dialog.js";
 import { RestDialog } from "./rest-dialog.js";
+import { sizeTooltipRows } from "../../size.js";
 import { healedWounds, rechargeableShieldIds } from "../../rest.js";
 import { ammunitionRows, armorRows, duplicateData, gearRows, magazineRows, weaponRows } from "./weapon-inventory-context.js";
 import { type GearStacking, adjustedQuantity } from "../../items/gear-stacking.js";
@@ -677,6 +678,12 @@ export class PcActorSheet extends Dos100ActorSheet {
       }),
       basicsSenses: basicsSenses(derivation.senses, derivation.collection.selectedSense, i18nFormat),
       basicsDefenses: basicsDefenses(derivation.defenses, i18nFormat),
+      // Basics' and Combat's Size breakdown: the base and its source, then signed steps.
+      sizeTooltipRows: sizeTooltipRows(this.system.size, {
+        localize: (key) => game.i18n.localize(key),
+        format: (key, data) => game.i18n.format(key, data),
+        signed: (value) => (value > 0 ? `+${localizeNumber(value)}` : localizeNumber(value)),
+      }),
       xpLedger: orderedLedger(this.xpLedger(), this.ledgerOrder.xp),
       financesLedger: orderedLedger(this.financesLedger(), this.ledgerOrder.finances),
       ledgerOrder: Object.fromEntries(

@@ -106,7 +106,7 @@
         <span class="eyebrow-label">{{localize "DOS100.size.label"}}</span>
         <span data-basics-size>
           {{#if basics.size.value}}
-            <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.size.label") (localize (concat "DOS100.size." basics.size.value)) basics.size.contributions}}">{{localize (concat "DOS100.size." basics.size.value)}}</span>
+            <span data-tooltip-html="{{contributionTooltipHtml (localize "DOS100.size.label") (localize (concat "DOS100.size." basics.size.value)) sizeTooltipRows}}">{{localize (concat "DOS100.size." basics.size.value)}}</span>
           {{else}}
             <span data-tooltip="{{localize "DOS100.basics.secondary.sizeUnavailable"}}">—</span>
           {{/if}}
