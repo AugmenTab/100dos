@@ -13,7 +13,7 @@ import { expectCanonicalPills, expectCentredPills, inPcShell, reachable } from "
 import { type WeaponTrainings, acquiredWeaponTrainings } from "../../src/module/weapon-training.js";
 import type { PcSource } from "../../src/module/actors/pc.js";
 import { type FactionTrainings, sortedFactionTrainings } from "../../src/module/faction-training.js";
-import { sizeTooltipRows } from "../../src/module/size.js";
+import { type ActorSize, sizeTooltipRows } from "../../src/module/size.js";
 
 const PARTIALS = ["actors/pc/shared/movement.hbs", "actors/pc/combat/attack-table.hbs", "actors/pc/combat/weapon-detail.hbs", "actors/pc/combat/loaded-sequence.hbs"];
 const text = { format: formatLang, number: (value: number) => String(value) };
@@ -34,7 +34,7 @@ function render(expanded: string[] = [], items = combatActor(), shell?: { width:
       { value: "swim", label: "Swim" },
     ],
   });
-  const size = { value: "normal", base: { value: "large", source: "Spartan-II" }, contributions: [{ label: "Shrink Ray", value: -1 }], reach: { value: 1, contributions: [{ label: "Normal", value: 1 }] } } as const;
+  const size: ActorSize = { value: "normal", base: { value: "large", source: "Spartan-II" }, contributions: [{ label: "Shrink Ray", value: -1 }], reach: { value: 1, contributions: [{ label: "Normal", value: 1 }] } };
   const actor = { ...base.actor, system: { ...base.actor.system, size } };
   const sizeRows = sizeTooltipRows(size, { localize: (key) => formatLang(key), format: formatLang, signed: (value) => (value > 0 ? `+${value}` : String(value)) });
   const html = renderPage("actors/pc/combat.hbs", { ...base, actor, sizeTooltipRows: sizeRows, tabs: { primary: { combat: { active: true } } }, combat }, { partials: PARTIALS, wrapperClass: "pc-sheet-body" });
