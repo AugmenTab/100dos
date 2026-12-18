@@ -1937,8 +1937,8 @@
             },
             "carryWeight": {
               "label": "Carry Capacity",
-              "default": "(STR + TOU + 10 × Mythic STR + 10 × Mythic TOU) ÷ 2, rounded down",
-              "retained": "Changes, the load thresholds built on it, and Strength 0's restriction"
+              "default": "(STR + TOU + 10 × Mythic STR + 10 × Mythic TOU) ÷ 2",
+              "retained": "Changes, rounding down once after them, the load thresholds built on it, and Strength 0's restriction"
             },
             "educationLimit": {
               "label": "Education Limit",
