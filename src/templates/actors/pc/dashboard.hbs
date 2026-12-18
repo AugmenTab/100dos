@@ -94,8 +94,8 @@
               </div>
             </div>
           {{/each}}
-          {{!-- TODO: not wired up yet — no replenishment system exists to trigger. --}}
-          <button type="button" class="simple-button">{{localize "DOS100.pc.dashboard.rest"}}</button>
+          {{!-- One day's recovery, confirmed in a dialog (rest.ts). --}}
+          <button type="button" class="simple-button" data-action="rest" data-tooltip="{{localize "DOS100.pc.dashboard.restHint"}}">{{localize "DOS100.pc.dashboard.rest"}}</button>
         </div>
       </div>
     </header>

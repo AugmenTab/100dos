@@ -69,6 +69,8 @@ import { shieldDashboard } from "../energy-shield-context.js";
 import { adjustPrimaryIntegrity, manageEnergyShields, refreshEnergyShields } from "../../energy-shield-reconciler.js";
 import { reportShieldOperation } from "../energy-shield-notifications.js";
 import { EnergyShieldSourcesDialog } from "./energy-shield-sources-dialog.js";
+import { RestDialog } from "./rest-dialog.js";
+import { healedWounds, rechargeableShieldIds } from "../../rest.js";
 import { ammunitionRows, armorRows, duplicateData, gearRows, magazineRows, weaponRows } from "./weapon-inventory-context.js";
 import { type GearStacking, adjustedQuantity } from "../../items/gear-stacking.js";
 import { combatContext } from "./combat-context.js";
@@ -231,6 +233,7 @@ export class PcActorSheet extends Dos100ActorSheet {
       createEffect: PcActorSheet.prototype.onCreateEffect,
       adjustQuantity: PcActorSheet.prototype.onAdjustQuantity,
       addLedgerTransaction: PcActorSheet.prototype.onAddLedgerTransaction,
+      rest: PcActorSheet.prototype.onRest,
       refreshEnergyShields: PcActorSheet.prototype.onRefreshEnergyShields,
       manageEnergyShields: PcActorSheet.prototype.onManageEnergyShields,
       xpOperation: PcActorSheet.prototype.onXpOperation,
@@ -499,6 +502,34 @@ export class PcActorSheet extends Dos100ActorSheet {
   private async onRefundFactionTraining(_event: PointerEvent, target: HTMLElement): Promise<void> {
     const key = target.dataset.trainingKey;
     if (key) await runXpOperation(this.actor, { kind: "factionTraining", direction: "refund", key });
+  }
+
+  // The Dashboard's Rest (rest.ts): one day's recovery, chosen in a
+  // dialog and applied once on confirmation; Cancel writes nothing. The
+  // amounts and sources are read again after the dialog closes, so the
+  // recovery follows the Actor as it is then.
+  private async onRest(_event: PointerEvent, _target: HTMLElement): Promise<void> {
+    const amounts = () => {
+      const statistics = this.derivation.medical.statistics;
+      return { natural: statistics.naturalHealing.value, assisted: statistics.assistedHealing.value };
+    };
+    const choice = await RestDialog.prompt(amounts(), this.actor.name ?? "");
+    if (!choice) return;
+    const wounds = this.system.wounds;
+    const healed = healedWounds(wounds.value, wounds.max, amounts()[choice.healing]);
+    if (healed !== wounds.value) await this.actor.update({ "system.wounds.value": healed });
+    if (choice.restoreActions) {
+      const updates = Array.from(this.actor.items).flatMap((item) => {
+        const changes = (item as Dos100Item).rechargeUpdates("day");
+        return changes === null ? [] : [{ _id: item.id, ...changes }];
+      });
+      if (updates.length > 0) await this.actor.updateEmbeddedDocuments("Item", updates);
+    }
+    if (choice.rechargeShields) {
+      const stage = this.derivation.energyShields;
+      const ids = rechargeableShieldIds([...(stage.primary ? [stage.primary] : []), ...stage.overshields]);
+      if (ids.length > 0) reportShieldOperation(await refreshEnergyShields(this.actor, ids));
+    }
   }
 
   // The manual Energy Shield refresh: one Actor update; nothing else.

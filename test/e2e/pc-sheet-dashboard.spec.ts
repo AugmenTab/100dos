@@ -461,6 +461,65 @@ test("only effectively active Effects appear in the active-Effects Dashboard reg
   await expect(stimmed).not.toHaveAttribute("data-unavailable");
 });
 
+test("Rest asks first, then applies one day's healing, daily Action uses and positive-Recharge shields once; Cancel changes nothing", async ({ foundryPage: page, fixtureLane }) => {
+  const { actorId } = await resetFixtures(page, fixtureLane);
+  await page.evaluate(async (actorId) => {
+    const actor = game.actors.get(actorId)!;
+    const lineup = Object.fromEntries(["str", "tou", "agi", "wfr", "wfm", "int", "per", "crg", "cha", "ldr"].map((id) => [id, id === "tou" ? 50 : 30]));
+    const pool = (per: string, value: number, max: number) => ({ actions: { uses: { per, value, max, formula: "" } } });
+    await actor.createEmbeddedDocuments("Item", [
+      { name: "Human", type: "race", system: { active: true, baseCharacteristics: lineup, baseMythicCharacteristics: { str: null, tou: null, agi: null }, baseSize: "normal", bodyLocations: {} } },
+      { name: "Daily", type: "ability", system: { active: true, ...pool("day", 0, 3) } },
+      { name: "Hourly", type: "ability", system: { active: true, ...pool("hour", 1, 2) } },
+      { name: "Battery", type: "ability", system: { active: true, ...pool("charges", 0, 4) } },
+      { name: "Harness", type: "gear", system: { equipped: true, energyShield: { stacking: "exclusive", integrity: 50, rechargeDelay: 2, rechargeRate: 5 } } },
+      { name: "Decaying", type: "trait", system: { active: true, energyShield: { stacking: "overshieldOnly", integrity: 8, rechargeDelay: 0, rechargeRate: -1 } } },
+    ]);
+    await game.dos100.energyShields.settled(actor);
+    const harness = actor.items.getName("Harness")!.id;
+    const decaying = actor.items.getName("Decaying")!.id;
+    await actor.update({ "system.wounds.value": 10, [`system.energyShields.sources.${harness}`]: { integrity: 20, remainingDelay: 1 }, [`system.energyShields.sources.${decaying}`]: { integrity: 3, remainingDelay: 0 } });
+  }, actorId);
+  const read = () =>
+    page.evaluate((actorId) => {
+      const actor = game.actors.get(actorId)!;
+      const uses = (name: string) => (actor.items.getName(name)!.system as unknown as { actions: { uses: { value: number } } }).actions.uses.value;
+      const shields = (actor.toObject().system as unknown as { energyShields: { sources: Record<string, { integrity: number }> } }).energyShields.sources;
+      const integrity = (name: string) => shields[actor.items.getName(name)!.id]?.integrity;
+      return { wounds: (actor.system as unknown as { wounds: { value: number } }).wounds.value, daily: uses("Daily"), hourly: uses("Hourly"), battery: uses("Battery"), harness: integrity("Harness"), decaying: integrity("Decaying") };
+    }, actorId);
+  const before = { wounds: 10, daily: 0, hourly: 1, battery: 0, harness: 20, decaying: 3 };
+  await expect.poll(read).toEqual(before);
+
+  const sheetId = await openPcSheet(page, actorId);
+  const sheet = page.locator(`#${sheetId}`);
+  const dialog = page.locator("[data-rest-dialog]");
+  // Each healing option shows its daily amount: 1 natural, TOU mod 5 assisted.
+  await sheet.getByRole("button", { name: "Rest", exact: true }).click();
+  await expect(dialog.getByRole("radio", { name: "Natural Healing (+1 Wounds)" })).toBeChecked();
+  await expect(dialog.getByRole("radio", { name: "Assisted Healing (+5 Wounds)" })).not.toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: "Restore Action Charges" })).toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: "Recharge Energy Shields" })).toBeChecked();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await read()).toEqual(before);
+
+  // Assisted, everything restored: once, within maximums.
+  await sheet.getByRole("button", { name: "Rest", exact: true }).click();
+  await dialog.getByRole("radio", { name: "Assisted Healing (+5 Wounds)" }).check();
+  await dialog.getByRole("button", { name: "Rest", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(read).toEqual({ wounds: 15, daily: 3, hourly: 2, battery: 0, harness: 50, decaying: 3 });
+
+  // Natural, with both restorations unchecked: healing alone.
+  await page.evaluate((actorId) => game.actors.get(actorId)!.items.getName("Daily")!.update({ "system.actions.uses.value": 1 }), actorId);
+  await sheet.getByRole("button", { name: "Rest", exact: true }).click();
+  await dialog.getByRole("checkbox", { name: "Restore Action Charges" }).uncheck();
+  await dialog.getByRole("checkbox", { name: "Recharge Energy Shields" }).uncheck();
+  await dialog.getByRole("button", { name: "Rest", exact: true }).click();
+  await expect.poll(read).toEqual({ wounds: 16, daily: 1, hourly: 2, battery: 0, harness: 50, decaying: 3 });
+});
+
 test("Dashboard remains usable, without overlap or overflow, at representative sheet widths", async ({ foundryPage: page, fixtureLane }) => {
   const { actorId } = await resetFixtures(page, fixtureLane);
   // Populated enough to stress the rows that wrap: Mythic joins the

@@ -2022,6 +2022,24 @@
           }
         },
         "rest": "Rest",
+        "restHint": "Rest for one day: heal, restore daily Action uses and recharge Energy Shields.",
+        "restDialog": {
+          "title": "Rest: {name}",
+          "intro": "One day's rest. Choose how {name} heals, and what else recovers.",
+          "healing": "Healing",
+          "natural": "Natural Healing",
+          "assisted": "Assisted Healing",
+          "option": "{option} ({amount})",
+          "amount": "+{amount} Wounds",
+          "unavailable": "Unavailable",
+          "restoreActions": "Restore Action Charges",
+          "restoreActionsHint": "Uses that recharge each day or sooner. Longer periods are left as they are.",
+          "rechargeShields": "Recharge Energy Shields",
+          "rechargeShieldsHint": "Applied shields with a positive Recharge return to full.",
+          "confirm": "Rest",
+          "cancel": "Cancel",
+          "noHealing": "Choose a healing option."
+        },
         "rollInitiative": "Roll Initiative",
         "quickUse": {
           "label": "Pinned Attacks & Abilities",

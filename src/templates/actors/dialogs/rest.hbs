@@ -1,0 +1,35 @@
+{{!-- One day's Rest (rest.ts): one healing option, each labelled with its
+     daily amount, and two independent restorations, checked by default.
+     The rows reuse the Movement dialog's label/control form groups. --}}
+<form class="dos100-foundation-form" data-rest-dialog>
+  <p class="dos100-hint">{{localize "DOS100.pc.dashboard.restDialog.intro" name=actorName}}</p>
+  <div role="radiogroup" aria-label="{{localize "DOS100.pc.dashboard.restDialog.healing"}}">
+    {{#each healing}}
+      <div class="dos100-form-group" data-rest-healing="{{this.value}}">
+        <label for="{{../sheetId}}-healing-{{this.value}}">{{this.label}}</label>
+        <input
+          type="radio"
+          id="{{../sheetId}}-healing-{{this.value}}"
+          name="healing"
+          value="{{this.value}}"
+          {{#if this.checked}}checked{{/if}}
+          {{#if this.disabled}}disabled{{/if}}
+        />
+      </div>
+    {{/each}}
+  </div>
+  <div class="dos100-form-group">
+    <label for="{{sheetId}}-restore-actions">{{localize "DOS100.pc.dashboard.restDialog.restoreActions"}}</label>
+    <input type="checkbox" id="{{sheetId}}-restore-actions" name="restoreActions" checked />
+  </div>
+  <p class="dos100-hint">{{localize "DOS100.pc.dashboard.restDialog.restoreActionsHint"}}</p>
+  <div class="dos100-form-group">
+    <label for="{{sheetId}}-recharge-shields">{{localize "DOS100.pc.dashboard.restDialog.rechargeShields"}}</label>
+    <input type="checkbox" id="{{sheetId}}-recharge-shields" name="rechargeShields" checked />
+  </div>
+  <p class="dos100-hint">{{localize "DOS100.pc.dashboard.restDialog.rechargeShieldsHint"}}</p>
+  <footer>
+    <button type="button" data-action="confirm">{{localize "DOS100.pc.dashboard.restDialog.confirm"}}</button>
+    <button type="button" data-action="cancelDialog">{{localize "DOS100.pc.dashboard.restDialog.cancel"}}</button>
+  </footer>
+</form>
