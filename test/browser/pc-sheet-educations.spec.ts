@@ -47,6 +47,39 @@ test("the whole current/maximum Education reading carries the limit's breakdown"
   await expect(page.locator("[data-capacity]")).toHaveAttribute("data-tooltip", /.+/);
 });
 
+test("Test buttons share one width across Skills and Educations, and every control answers hover and press", async ({ page }) => {
+  await page.setContent(
+    renderSkills({
+      skillRows: [{ identifier: "a", name: "Athletics", value: 5 }, { identifier: "b", name: "Evasion", value: 105 }],
+      educationRows: [{ identifier: "e", name: "Engineering", value: 55 }, { identifier: "h", name: "History", value: null as unknown as number }],
+    }),
+  );
+  const tests = page.locator("td > .simple-button");
+  const widths = await tests.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().width)));
+  expect(widths).toHaveLength(4);
+  expect(new Set(widths).size).toBe(1);
+
+  // The shared feedback (control-feedback.less): an outlined button washes
+  // on hover and more while held; an icon button dims, then shrinks.
+  const background = (el: Element) => getComputedStyle(el).backgroundColor;
+  const button = tests.first();
+  // Read once each state's short transition settles.
+  await expect.poll(() => button.evaluate(background)).toBe("rgba(0, 0, 0, 0)");
+  await button.hover();
+  await expect.poll(() => button.evaluate(background)).toMatch(/ 0\.1\)$/);
+  await page.mouse.down();
+  await expect.poll(() => button.evaluate(background)).toMatch(/ 0\.2\)$/);
+  await page.mouse.move(0, 0);
+  await page.mouse.up();
+  const icon = page.locator('[data-action="editSkill"]').first();
+  await icon.hover();
+  expect(await icon.evaluate((el) => getComputedStyle(el).opacity)).toBe("0.7");
+  await page.mouse.down();
+  expect(await icon.evaluate((el) => getComputedStyle(el).transform)).not.toBe("none");
+  await page.mouse.move(0, 0);
+  await page.mouse.up();
+});
+
 test("the header row has no textual label for Pinned, Name spans both columns, and the final column's header is the inert Add control", async ({
   page,
 }) => {
