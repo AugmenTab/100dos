@@ -219,6 +219,8 @@ character doesn't have it, which is different from `0`.
 most one Race and at most one Soldier Type are active, independently of each
 other. Any number of Templates may be active. The Item's `system.active` is
 the only record of the selection; there is no reference field on the Actor.
+A Template is activated from its own Item sheet; the Features table lists
+it (dimmed when inactive) with no Active column of its own (Phase 18-R).
 `Dos100Item` enforces the rule however an Item is activated (Dashboard
 selector, Item sheet checkbox, acquisition, duplicate): the most recently
 activated one wins, and its siblings are deactivated, so their child links
@@ -1012,7 +1014,11 @@ diagnosed. Unscalable can't step. Reach starts from Mythic p.8's table
 (Mini 0, Small and Normal 1, Large 2, Huge and Hulking 3, Giant and
 Immense 4, Massive 5, Great 6, Monumental 7, Colossal 10, Vast 25), then
 `reach` Changes apply. Unscalable has no baseline: reach stays null unless
-a `set` Change supplies it. Both are published as `system.size`.
+a `set` Change supplies it. Both are published as `system.size`, with
+`base`: the category the composition supplies and the Race or Soldier
+Type supplying it. The Size tooltip (Basics, Combat; `sizeTooltipRows`)
+reads the resulting category's name, then "<source> (Base)" with the
+base category, then each step, signed, with its source.
 
 **Formulas** (`derivation/formula.ts`). Change formulas are evaluated by
 a restricted recursive-descent parser, not a roll engine, `eval` or
@@ -1036,6 +1042,15 @@ division by zero, or a non-finite result is diagnosed with the owning
 Item and Change. That Change then contributes nothing. There is no
 fallback to zero or to a stale value. Dice and Action cost formulas are
 untouched.
+
+Phase 18-R probed Foundry's `Roll` (v14.365, `evaluateSync({ strict:
+true })`) as a replacement and kept this evaluator. Roll is fast enough
+(≈14 µs per evaluation), but it turns missing and `null` references into
+0, evaluates `0 / 0` to 0, rejects leading-dot decimals, and accepts
+`random()` and pools. Its errors are untyped messages, and it can't run
+in the unit or browser tiers. Its only gain, `floor()`/`ceil()`, would
+be better served by a small function allow-list in this grammar, to
+revisit with the `@`-reference redesign.
 
 **Applying Changes** (`derivation/changes.ts`):
 - Changes apply in the order of owning Item id, then Change id.
@@ -1084,10 +1099,15 @@ adds Fatigue once, not twice.
 **Carrying capacity and load** (`derivation/load.ts`, Mythic pp.16–17,
 51, 87). Encumbrance is entirely derived; nothing about it is stored.
 
-    C = floor((STR + TOU + 10 × Mythic STR + 10 × Mythic TOU) / 2)
+    C = floor((STR + TOU + 10 × Mythic STR + 10 × Mythic TOU) / 2 + Changes)
 
-`carryWeight` Changes apply to C (minimum 0), and every threshold derives
-from the resolved C. Load is the carried Felt Weight:
+The baseline (the rule's, or a custom formula from Settings) stays exact;
+`carryWeight` Changes apply to it, and C is rounded down once, after
+them (Phase 18-R), then floored at 0. Intermediate halves are never
+rounded, so two halves from odd sums still add up. The breakdown lists
+"Mythic Strength × 5" and "Mythic Toughness × 5", with no Rounding row.
+Every threshold derives from the resolved C. Load is the carried Felt
+Weight:
 
 | Load | State | Effect |
 |---|---|---|
@@ -1566,6 +1586,17 @@ clients' appends never overwrite each other's ledger. The executor
 validates each record path against what it may hold; anything else is
 refused.
 
+Ledger rows are deleted by stable id from the Record pages
+(`ledger-view.ts` `ledgerWithout`, one Actor update of that ledger; a
+missing id writes nothing). That write isn't routed through the XP
+executor: deleting is the owner's correction, made on one client.
+Both ledgers keep creation order in storage; the Game Date header's
+arrow switches the open sheet's view between oldest and newest first
+(`orderedLedger`), view state only, so editing a row never moves it.
+The XP operation dialog shows only its editable amount, defaulting to
+the standard cost (or what was paid, for a refund); it has no separate
+Standard Cost or Standard Refund row.
+
 Default amounts (Mythic CU1): ordinary Characteristic tiers 200, 400,
 800, 1,200 and 1,600 XP, the tier following the applied count, granted
 advancements included (p. 51); Mythic 400 and 800 (p. 70, generalized);
@@ -1577,9 +1608,11 @@ Language's to what was paid for it.
 key, an unrestricted name, and `xpCost`, what was actually paid (0 for a
 starting Language). Names compare normalized (case, spacing, Unicode), so
 "Trade  cant" and "trade cant" are one Language; display keeps the
-authored text. The limit is 1 + the Intellect modifier + `languageLimit`
-Changes, shown as count / limit; a count over the limit is marked on that
-header, never prevented. Adding and removing go through XP operations.
+authored text. By owner ruling (Phase 18-R) the limit is the Intellect
+modifier + `languageLimit` Changes; the free starting Language costs 0 XP
+but takes one of those slots. It reads as count / limit, the whole
+reading carrying the limit's breakdown on hover (as Educations' does);
+a count over the limit is marked on that header, never prevented. Adding and removing go through XP operations.
 
 ---
 
@@ -1818,6 +1851,11 @@ formula the save writes was edited, nothing is written and the user is
 asked to reopen the dialog. Edits to formulas the save doesn't write are
 kept. Two saves landing at the same instant aren't serialized; that alpha
 limit is shared with the sheet's own form.
+
+**Prototype Token.** The sheet has no utility button for it (removed in
+Phase 18-R as a duplicate): Foundry's ActorSheetV2 header control opens
+it, running core's own `configurePrototypeToken` action, which the sheet
+no longer overrides.
 
 **Future Settings content.** Declaring and managing Spellbooks will live
 on Settings once the spellcasting subsystem exists; there is no
@@ -2189,7 +2227,12 @@ stored, so correcting the condition restores them; Destroyed keeps the
 category's usual fields. Within a category the fields stay independent: a
 Torso can have a Shatter without any limb condition, and a limb can be
 Broken with no bone injury. Damage Resistance reads only the condition,
-as before.
+as before. The one coupling: setting a location to Healthy heals it whole,
+writing Bone Injury None and Splinted off with the condition in one update
+to that location alone (`planBodyWrite`, Phase 18-R).
+
+Medical's banners (Dead, the death prompt) read message first, with their
+actions together on one row beneath it.
 
 ### Death
 

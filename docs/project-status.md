@@ -211,8 +211,8 @@ Languages", "Senses", "Open identities and Defenses"):
   writes are serialized and both entries kept. Every other XP ledger
   append (manual entries, paid training, Ability and Education
   acquisition, Education refunds) goes through the same queue.
-- **Languages** are Actor records with a 1 + INT mod + `languageLimit`
-  limit.
+- **Languages** are Actor records with an INT mod + `languageLimit`
+  limit; the free starting Language takes one slot (Phase 18-R ruling).
 - **Senses** are authored on any Item in the Sense Builder (passive or
   selectable; vision, detection, their own Changes), chosen on Basics as
   the sensory mode, and applied to tokens' vision and Foundry 14
@@ -233,12 +233,11 @@ Languages", "Senses", "Open identities and Defenses"):
 
 **Update (2026-12-13, `phase-16`): PC Settings.** The Settings tab is
 complete (see docs/architecture.md, "PC Settings"):
-- **Utility Functions.** Prototype Token opens Foundry's own token
-  configuration (a synthetic token's own sheet on an unlinked token's
-  Actor). Validate Actor opens a read-only dialog of every calculation
+- **Utility Functions.** Validate Actor opens a read-only dialog of every calculation
   problem, grouped by category, naming each one's target, detail and
   originating Item (with Open) or selected Race / Soldier Type. It follows
-  the Actor while open and never writes.
+  the Actor while open and never writes. (A Prototype Token button was
+  removed in Phase 18-R: Foundry's own header control opens it.)
 - **Statistic Formula Overrides.** Per-Actor baseline formulas for Wounds,
   Fatigue, Luck, Initiative, Perceptive Range, Carry Capacity, Education
   Limit and Language Limit (`system.formulas`). An override replaces only
@@ -411,6 +410,31 @@ In rough order of how much they block:
 - Still manual: applying recovery, timing episodes and expiring durations
   against world time, and every Status consequence.
 
+### Phase 18-R: Actor sheet validation and remediation (2026-12-18)
+
+Corrections from the owner's walkthrough of the whole sheet
+(`.local/plans/phase-18r.md`):
+- Carry Weight rounds down once, after Changes (the baseline stays
+  exact). It has no Rounding row; its labels are "Mythic Strength × 5" and
+  "Mythic Toughness × 5". Foundry's Roll engine was probed and not
+  adopted (see docs/architecture.md, "Formulas").
+- Rest (Dashboard) opens a confirmation: Natural or Assisted healing, and
+  whether to restore daily Action Charges and recharge Energy Shields.
+  It then applies one day's recovery.
+- XP and Finances rows delete by id. Both ledgers have an oldest/newest
+  view toggle; storage keeps creation order. XP dialogs drop the
+  Standard Cost/Refund row.
+- The Language limit is the INT modifier (the free Language takes a
+  slot). Languages and Educations show the limit's breakdown over the
+  whole count / limit reading.
+- The Size tooltip names who supplies the base. Combat's shield controls
+  read Manage, then Refresh. Medical banners put their actions beneath
+  the message. Healthy clears a location's Bone Injury and splint. The
+  Medical labels read "Full Recovery" and "Maximum Fatigue ÷ 2".
+- The Templates table has no Active column. The duplicate Prototype
+  Token button is gone. Every outlined and icon control shares one hover
+  and pressed style (`control-feedback.less`). Test buttons are one width.
+
 ### Skills and Educations (the most complete Actor feature)
 
 - Both are Actor records under `system.skills` and `system.educations`, not
@@ -526,8 +550,8 @@ special rule or opposed test (see §4).
 ### Infrastructure
 
 - Vite build, strict TypeScript, ESLint and Prettier.
-- 1165 Vitest unit tests (as of Phase 18).
-- Two Playwright tiers: 203 browser-tier template tests, and 134
+- 1187 Vitest unit tests (as of Phase 18-R).
+- Two Playwright tiers: 206 browser-tier template tests, and 135
   live-Foundry tests (e2e and player simulations), including a
   second-client race and a Phase 01 world-migration fixture.
 - Three typecheck configs: `typecheck`, `typecheck:e2e` and
