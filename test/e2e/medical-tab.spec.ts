@@ -237,6 +237,15 @@ test("Medical writes one checked value per control, through the ordinary Item fl
   const burnSheet = await itemSheet(page, actorId, "Burn");
   await expect(burnSheet).toBeVisible();
   await burnSheet.locator('header [data-action="close"]').click();
+  // Healthy heals the arm whole in one write: Bone Injury None, splint off;
+  // the broken Leg and the shattered Torso are untouched.
+  const before = (await source(page, actorId)).bodyState[ids.race1]!;
+  await leftArmCondition.selectOption("healthy");
+  await expect.poll(async () => (await source(page, actorId)).bodyState[ids.race1]?.["leftArm"]).toEqual({ condition: "healthy", bone: "none", splinted: false });
+  const after = (await source(page, actorId)).bodyState[ids.race1]!;
+  expect([after["hl"], after["torso"]]).toEqual([before["hl"], before["torso"]]);
+  await expect(leftArm.locator("select[data-body-field='bone']")).toHaveValue("none");
+  await expect(leftArm.locator("input[data-body-field='splinted']")).not.toBeChecked();
 
   // 6. Urgent: listed while active; deactivated here, it leaves the list
   // and stays in the table; reactivated from the Effects tab, it returns.

@@ -86,7 +86,8 @@ export type BodyField = keyof LocationState;
 // is no longer the one the row was rendered for, the location is gone, or
 // the field changed since; refused as invalid if the location's category
 // doesn't take that field or value (bodyFieldUse). Writes only that field, so
-// the others (and any other source's state) are kept.
+// the others (and any other source's state) are kept, except that Healthy
+// also resets the location's Bone Injury and Splinted.
 export function planBodyWrite(
   current: { sourceItemId: string | null; locations: ReadonlyMap<string, BodyLocationType> },
   bodyState: BodyStateSource | undefined,
@@ -109,5 +110,9 @@ export function planBodyWrite(
   const stored = state[field as BodyField];
   if (String(stored) !== shown) return { ok: false, reason: "stale" };
   if (stored === value) return { ok: false, reason: "unchanged" };
-  return { ok: true, update: { [`system.bodyState.${sourceItemId}.${locationId}.${field}`]: value } };
+  const path = `system.bodyState.${sourceItemId}.${locationId}`;
+  // A location made Healthy is healed whole: its Bone Injury clears and
+  // its splint comes off, in the same write.
+  if (field === "condition" && value === "healthy") return { ok: true, update: { [`${path}.condition`]: value, [`${path}.bone`]: "none", [`${path}.splinted`]: false } };
+  return { ok: true, update: { [`${path}.${field}`]: value } };
 }
