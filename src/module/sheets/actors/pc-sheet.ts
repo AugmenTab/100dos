@@ -36,7 +36,6 @@ import { MOVEMENT_GROUPS, type MovementGroup, movementGroupConflict, movementGro
 import { settingsContext } from "./settings-context.js";
 import { worldVisionAutomation } from "../../documents/token.js";
 import type { StatusSource } from "../../status-grants.js";
-import { reconcileLegacyControlStatuses } from "../../actor-statuses.js";
 import type { DurationReading } from "../../items/effect-duration.js";
 
 // game.i18n.format, or localize when there's nothing to fill in.
@@ -974,8 +973,6 @@ export class PcActorSheet extends Dos100ActorSheet {
   override async _onFirstRender(context: Record<string, unknown>, options: Record<string, unknown>): Promise<void> {
     await super._onFirstRender(context, options);
     this.element.addEventListener("keydown", (event) => this.onTabListKeyDown(event));
-    // First use: a pre-Phase 18 manual control Status joins its control.
-    if (this.isEditable) void reconcileLegacyControlStatuses(this.actor);
   }
 
   private syncTabAccessibility(group: string): void {

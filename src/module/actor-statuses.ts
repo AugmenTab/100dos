@@ -13,12 +13,8 @@ import {
   controlTransition,
   groupStatusSources,
   itemTrackerData,
-  legacyControlStatus,
-  type NativeEffect,
   nativeRemaining,
   planClear,
-  planLegacyReconcile,
-  type StatusName,
   trackerFlag,
 } from "./status-grants.js";
 
@@ -63,103 +59,10 @@ export function statusSources(actor: Actor): Map<StatusId, StatusSource[]> {
   return groupStatusSources(entries);
 }
 
-// An Actor's own native effect as stored, for telling core's plain toggle
-// from an authored effect (legacyControlStatus). Read from the source, so
-// nothing a preparation adds or suppresses is mistaken for what was saved.
-function nativeEffect(effect: ActiveEffect): NativeEffect {
-  const source = effect.toObject() as {
-    name?: string;
-    disabled?: boolean;
-    statuses?: string[];
-    system?: { changes?: unknown[] };
-    duration?: { value?: number | null };
-    origin?: string | null;
-    description?: string | null;
-  };
-  return {
-    id: effect.id,
-    name: source.name ?? "",
-    disabled: source.disabled === true,
-    statuses: [...new Set(source.statuses ?? [])],
-    tracker: trackerFlag(effect, systemId()) !== null,
-    changes: source.system?.changes?.length ?? 0,
-    duration: typeof source.duration?.value === "number" ? source.duration.value : null,
-    origin: source.origin || null,
-    description: source.description ?? "",
-  };
-}
-
-const statusNames: StatusName = (status) => [game.i18n.localize(`DOS100.status.${status}`), `DOS100.status.${status}`];
-
-// Whether this effect is core's plain toggle for a mapped Status, the only
-// kind the controls take over or clear (legacyControlStatus).
-function isLegacyToggle(effect: ActiveEffect | undefined): boolean {
-  return effect !== undefined && legacyControlStatus(nativeEffect(effect), statusNames) !== null;
-}
-
-// Hands a pre-Phase 18 manual Bleeding Out, Unconscious or Choking toggle
-// to its control (planLegacyReconcile): the control's state, with its
-// episode rules and tracker, is written before the old toggle is deleted,
-// so the Status never drops in between. An authored effect carrying the
-// Status is never a toggle and stays its own source. Run for every PC when
-// the world loads (by the designated GM), and by an owner on first use:
-// opening the sheet, or recording a control. Returns whether anything was
-// written.
-export async function reconcileLegacyControlStatuses(actor: Actor): Promise<boolean> {
-  if (actor.type !== "pc" || !actor.isOwner) return false;
-  const effects = Array.from(actor.effects).map(nativeEffect);
-  const system = actor.system as PcSystem;
-  const plan = planLegacyReconcile(effects, system.medical, statusNames);
-  if (!plan) return false;
-  let medical: MedicalSource = system.medical;
-  const update: Record<string, unknown> = {};
-  for (const { control, state } of plan.states) {
-    const changes = medicalStateUpdate(medical, control, state, system.medical.statistics?.breathCapacity?.value ?? null);
-    if (!changes) continue;
-    medical = { ...medical, [control]: { ...medical[control], state } } as MedicalSource;
-    for (const [path, value] of Object.entries(changes)) update[`system.medical.${path}`] = value;
-  }
-  await ensureControlTrackers(actor, medical);
-  if (Object.keys(update).length) await actor.update(update);
-  await deleteLegacyToggles(actor, plan.deletions);
-  return true;
-}
-
-// Deletes the listed toggles that are still plain toggles now, after the
-// writes awaited before it: one edited meanwhile (given a timer, a Change
-// or a new name) has become an authored effect and stays. Another client
-// deleting the same toggle at the same moment is no failure.
-async function deleteLegacyToggles(actor: Actor, ids: readonly string[]): Promise<void> {
-  const present = ids.filter((id) => isLegacyToggle(actor.effects.get(id)));
-  if (!present.length) return;
-  try {
-    await actor.deleteEmbeddedDocuments("ActiveEffect", present);
-  } catch (error) {
-    if (present.some((id) => actor.effects.get(id))) throw error;
-  }
-}
-
-// The world's PCs and the unlinked tokens of every Scene (a synthetic
-// Actor holds its own effects), reconciled once when the world loads.
-export async function reconcileWorldLegacyControlStatuses(): Promise<number> {
-  const actors: Actor[] = [...game.actors];
-  for (const scene of game.scenes ?? []) {
-    for (const token of scene.tokens) {
-      if (!token.actorLink && token.actor) actors.push(token.actor);
-    }
-  }
-  let reconciled = 0;
-  for (const actor of actors) {
-    if (await reconcileLegacyControlStatuses(actor)) reconciled += 1;
-  }
-  return reconciled;
-}
-
 // Records a new state on one Medical control, with its episode rules
 // (medicalStateUpdate), making the control's tracker first if its Status
 // needs one. Returns whether anything was written.
 export async function setMedicalState(actor: Actor, control: Control, state: string): Promise<boolean> {
-  await reconcileLegacyControlStatuses(actor);
   const system = actor.system as PcSystem;
   const update = medicalStateUpdate(system.medical, control, state, system.medical.statistics?.breathCapacity?.value ?? null);
   if (!update) return false;
@@ -225,10 +128,10 @@ type CoreToggle = (statusId: string, options: { active?: boolean; overlay?: bool
 // manual contribution unless one exists (a mapped Status enters its
 // control's state; Comatose already counts as Unconscious). Clearing
 // removes the toggle's own contribution: the control's state, or core's
-// single-Status effects for an ordinary Status. A mapped Status's
-// authored effect (a timer, a Change, a name of its own; see
-// legacyControlStatus) is its own source, and stays with Item grants; the
-// notice names whatever keeps the Status on.
+// single-Status effects for an ordinary Status. A mapped Status is never
+// stored as a native toggle (enabling it records the control), so any
+// native effect carrying one is authored: it is its own source and stays,
+// with Item grants; the notice names whatever keeps the Status on.
 export async function toggleStatus(actor: Actor, statusId: StatusId, options: { active?: boolean; overlay?: boolean }, core: CoreToggle): Promise<unknown> {
   if (!actor.isOwner) return undefined;
   const sources = statusSources(actor).get(statusId) ?? [];
@@ -248,15 +151,10 @@ export async function toggleStatus(actor: Actor, statusId: StatusId, options: { 
   const kept: string[] = [];
   let removed = false;
   if (isControlStatus(statusId)) {
-    // The control rests (recording a control first hands any plain toggle
-    // to it); only a plain toggle of the Status is deleted, after
-    // checking it again. An authored effect stays a source.
+    // The control rests; nothing native is deleted.
     const transition = controlTransition(statusId, false, medical);
     if (transition) removed = await setMedicalState(actor, transition.control, transition.state);
-    const toggles = manualEffects.filter((source) => isLegacyToggle(actor.effects.get(source.effectId)));
-    await deleteLegacyToggles(actor, toggles.map((source) => source.effectId));
-    removed ||= toggles.length > 0;
-    for (const source of manualEffects) if (actor.effects.get(source.effectId)) kept.push(source.label);
+    for (const source of manualEffects) kept.push(source.label);
   } else {
     // The Actor's own single-Status effects for it, which core's toggle
     // makes and clears; an effect carrying other Statuses too is left

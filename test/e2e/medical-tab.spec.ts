@@ -294,81 +294,79 @@ test("a second client sees and keeps Medical edits, and without ownership can't 
   }
 });
 
-test("existing worlds and open windows: legacy control Statuses join their controls, stale grant and location edits are refused, a copied injury leaves its location", async ({ foundryPage: page, fixtureLane, browser }) => {
+test("open windows and independent sources: authored control-Status effects survive the control, stale grant and location edits are refused, a copied injury leaves its location", async ({ foundryPage: page, fixtureLane, browser }) => {
   const ids = await setUp(page, fixtureLane, true);
   const { actorId } = ids;
   const errors = collectPageErrors(page);
   const notifications = page.locator("#notifications");
   const statusState = (target: Page) => target.evaluate((actorId) => {
     const actor = game.actors.get(actorId)!;
-    const medical = (actor.system as unknown as { medical: { consciousness: { state: string }; respiration: { state: string } } }).medical;
+    const medical = (actor.system as unknown as { medical: { consciousness: { state: string } } }).medical;
     const sources: Record<string, string[]> = {};
-    for (const [id, list] of actor.statusSources()) sources[id] = list.map((source) => (source.kind === "item" ? `item:${source.label}` : source.kind));
-    const own: string[] = [];
-    let gas: object | null = null;
+    for (const [id, list] of actor.statusSources()) sources[id] = list.map((source) => (source.kind === "control" ? "control" : `${source.kind}:${source.label}`)).sort();
+    const own: Record<string, object> = {};
     for (const effect of actor.effects) {
       if (effect.flags["100dos"]?.["statusTracker"]) continue;
-      own.push(effect.name);
-      if (effect.name !== "Knockout Gas") continue;
-      const source = effect.toObject() as { duration: { value: number | null; units: string }; system: { changes: { key: string; value: unknown }[] }; statuses: string[] };
-      gas = { id: effect.id, duration: [source.duration.value, source.duration.units], changes: source.system.changes.map((change) => [change.key, change.value]), statuses: source.statuses };
+      const source = effect.toObject() as { duration: { value: number | null; units: string }; system: { changes: { key: string; value: unknown }[] }; statuses: string[]; flags: Record<string, unknown> };
+      own[effect.name] = { id: effect.id, duration: [source.duration.value, source.duration.units], changes: source.system.changes.map((change) => [change.key, change.value]), statuses: source.statuses, flags: Object.keys(source.flags) };
     }
-    return { consciousness: medical.consciousness.state, respiration: medical.respiration.state, statuses: [...actor.statuses].sort(), sources, own: own.sort(), gas };
+    return { consciousness: medical.consciousness.state, statuses: [...actor.statuses].sort(), sources, own };
   }, actorId);
 
-  // 1. A world from before the controls: a plain Unconscious toggle made
-  // by core's toggle, an unrelated Blinded one, an authored Knockout Gas
-  // effect carrying only Unconscious with a two-round timer and a Change,
-  // and an Item granting Unconscious too. Loading hands only the toggle to
-  // the control; the Gas stays its own source, intact.
-  const gasId = await page.evaluate(async (actorId) => {
+  // 1. Independent sources of Unconscious: an authored Knockout Gas effect
+  // with a timer and a Change (two years, so another lane's world-time
+  // advance, status-grants.spec.ts, can't expire it mid-test, as core's
+  // designated GM would); a module's effect carrying only
+  // Unconscious, named exactly as the Status, with nothing but its own
+  // flags; and an Item granting it. Blinded is unrelated.
+  const own = await page.evaluate(async (actorId) => {
     const actor = game.actors.get(actorId)!;
     await actor.createEmbeddedDocuments("Item", [{ name: "Sedative", type: "effect", system: { active: true, statuses: ["unconscious"], duration: { kind: "treatment" } } }]);
     const created = await actor.createEmbeddedDocuments("ActiveEffect", [
-      { name: "Unconscious", img: "icons/svg/unconscious.svg", statuses: ["unconscious"] },
+      { name: "Unconscious", img: "icons/svg/unconscious.svg", statuses: ["unconscious"], flags: { e2eModule: { applied: true } } },
       { name: "Blinded", img: "icons/svg/blind.svg", statuses: ["blinded"] },
-      { name: "Knockout Gas", img: "icons/svg/poison.svg", statuses: ["unconscious"], duration: { value: 2, units: "rounds" }, system: { changes: [{ key: "flags.100dos.e2eGas", type: "override", value: 1 }] } },
+      { name: "Knockout Gas", img: "icons/svg/poison.svg", statuses: ["unconscious"], duration: { value: 2, units: "years" }, system: { changes: [{ key: "flags.100dos.e2eGas", type: "override", value: 1 }] } },
     ]);
-    return created.find((effect) => effect.name === "Knockout Gas")!.id;
+    return Object.fromEntries(created.map((effect) => [effect.name, effect.id]));
   }, actorId);
-  const gas = { id: gasId, duration: [2, "rounds"], changes: [["flags.100dos.e2eGas", 1]], statuses: ["unconscious"] };
-  await expect.poll(async () => (await statusState(page)).sources["unconscious"]).toEqual(["manual", "manual", "item:Sedative"]);
-  await page.evaluate(() => game.dos100.medical.reconcileWorldLegacyStatuses());
-  expect(await statusState(page)).toMatchObject({ consciousness: "unconscious", sources: { blinded: ["manual"], unconscious: ["control", "manual", "item:Sedative"] }, own: ["Blinded", "Knockout Gas"], gas });
-
-  // 2. First use: a toggle arriving later is taken over when the sheet
-  // opens; the Gas is still left alone.
-  await page.evaluate(async (actorId) => {
-    await game.actors.get(actorId)!.createEmbeddedDocuments("ActiveEffect", [{ name: "Choking", img: "icons/svg/hazard.svg", statuses: ["choking"] }]);
-  }, actorId);
-  const { tab } = await openMedical(page, actorId);
-  await expect.poll(async () => (await statusState(page)).respiration).toBe("choking");
-  expect(await statusState(page)).toMatchObject({ own: ["Blinded", "Knockout Gas"], gas });
-
-  // 3. Cleared from Medical: the control rests; the Gas and the Item keep
-  // the Status, and no old toggle lingers. Cleared again from the HUD:
-  // the Gas is not a toggle, so it stays and is named with the Item.
-  const consciousness = tab.locator('select[data-medical-control="consciousness"]');
-  await expect(consciousness).toHaveValue("unconscious");
-  await consciousness.selectOption("conscious");
-  await expect.poll(async () => (await statusState(page)).consciousness).toBe("conscious");
   const settled = {
     consciousness: "conscious",
-    respiration: "choking",
-    statuses: ["blinded", "choking", "unconscious"],
-    sources: { blinded: ["manual"], choking: ["control"], unconscious: ["manual", "item:Sedative"] },
-    own: ["Blinded", "Knockout Gas"],
-    gas,
+    statuses: ["blinded", "unconscious"],
+    sources: { blinded: ["manual:Blinded"], unconscious: ["item:Sedative", "manual:Knockout Gas", "manual:Unconscious"] },
+    own: {
+      Unconscious: { id: own["Unconscious"], changes: [], statuses: ["unconscious"], flags: ["e2eModule"] },
+      Blinded: { id: own["Blinded"], changes: [], statuses: ["blinded"] },
+      "Knockout Gas": { id: own["Knockout Gas"], duration: [2, "years"], changes: [["flags.100dos.e2eGas", 1]], statuses: ["unconscious"] },
+    },
   };
-  expect(await statusState(page)).toEqual(settled);
+  await expect.poll(async () => (await statusState(page)).sources["unconscious"]).toEqual(settled.sources.unconscious);
+  expect(await statusState(page)).toMatchObject({ consciousness: "conscious", own: settled.own });
+
+  // 2. Opening the sheet changes nothing. The control is recorded and
+  // rested from Medical: it joins the sources, then leaves them; every
+  // native effect stays as authored.
+  const { tab } = await openMedical(page, actorId);
+  const consciousness = tab.locator('select[data-medical-control="consciousness"]');
+  await expect(consciousness).toHaveValue("conscious");
+  await consciousness.selectOption("unconscious");
+  await expect.poll(async () => (await statusState(page)).sources["unconscious"]).toEqual(["control", ...settled.sources.unconscious]);
+  await consciousness.selectOption("conscious");
+  await expect.poll(async () => (await statusState(page)).consciousness).toBe("conscious");
+  expect(await statusState(page)).toMatchObject(settled);
+
+  // 3. Recorded again, then cleared from the HUD: the control rests and
+  // nothing native is deleted; the notice names what still supplies it.
+  await consciousness.selectOption("unconscious");
+  await expect.poll(async () => (await statusState(page)).consciousness).toBe("unconscious");
   await page.evaluate(async (actorId) => { await game.actors.get(actorId)!.toggleStatusEffect("unconscious", { active: false }); }, actorId);
-  await expect(notifications).toContainText("Unconscious remains: granted by Knockout Gas and Sedative.");
-  expect(await statusState(page)).toEqual(settled);
+  await expect(notifications).toContainText(/Unconscious remains: granted by .*Knockout Gas.*Sedative\./);
+  await expect.poll(async () => (await statusState(page)).consciousness).toBe("conscious");
+  expect(await statusState(page)).toMatchObject(settled);
 
   // 4. A fresh client loads the same.
   const player = await openPlayerClient(browser, fixtureLane);
   try {
-    expect(await statusState(player.page)).toEqual(settled);
+    expect(await statusState(player.page)).toMatchObject(settled);
   } finally {
     await player.close();
   }

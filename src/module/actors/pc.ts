@@ -6,7 +6,7 @@ import { type Luck, type LuckSource } from "../luck.js";
 import { type Wounds, type WoundsSource } from "../wounds.js";
 import { type Fatigue, type FatigueSource } from "../fatigue.js";
 import { type ArmorAssignmentsSource, type DamageResistanceLocations } from "../damage-resistance.js";
-import { type BodyStateSource, bodyStateField, migrateBodyStateSource } from "../body-state.js";
+import { type BodyStateSource, bodyStateField } from "../body-state.js";
 import { type MedicalSource, medicalField } from "../medical.js";
 import { type MedicalStage } from "../derivation/medical.js";
 import { type ActorMovement } from "../movement.js";
@@ -180,15 +180,5 @@ export class PcDataModel extends foundry.abstract.TypeDataModel {
       // tab has a real field to check for its own conditional visibility.
       spells: new ObjectField({ required: true, nullable: true, initial: null }),
     };
-  }
-
-  // Load-time normalization (the same convention as the Item types'):
-  // Foundry runs it on every source it constructs an Actor from, a world
-  // Actor's or a synthetic token Actor's (whose own delta is migrated
-  // first, documents/actor-delta.ts). Idempotent, and it touches only the
-  // locations a source records (see migrateBodyStateSource).
-  static override migrateData(source: Record<string, unknown>, options?: { partial?: boolean }): Record<string, unknown> {
-    if ("bodyState" in source) migrateBodyStateSource(source["bodyState"]);
-    return super.migrateData(source, options);
   }
 }

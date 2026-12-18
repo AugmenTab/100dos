@@ -40,12 +40,6 @@ describe("durationReading", () => {
     expect(durationReading(duration({ kind: "event" }))).toEqual({ kind: "event", event: null });
   });
 
-  it("reads a pre-Phase 18 duration (no kind, a value and a unit) unchanged", () => {
-    const legacy = { formula: "", value: 3, unit: "hour", expiration: null } as unknown as EffectDuration;
-    expect(durationReading(legacy)).toEqual({ kind: "counted", value: 3, unit: "hour", boundary: null, remaining: false });
-    expect(durationReading({ ...legacy, value: 0 })).toMatchObject({ kind: "counted", value: 0 });
-  });
-
   it("covers every unit", () => {
     for (const unit of ["halfAction", "turn", "round", "minute", "hour", "day"] as const) {
       expect(durationReading(duration({ value: 1, unit }))).toMatchObject({ unit });

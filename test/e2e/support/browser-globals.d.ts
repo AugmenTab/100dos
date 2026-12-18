@@ -224,8 +224,6 @@ declare const game: {
     energyShields: E2EEnergyShieldsApi;
     xp: E2EXpApi;
     senses: E2ESensesApi;
-    // Pre-Phase 18 manual control Statuses joining their controls.
-    medical: { reconcileLegacyStatuses(actor: E2EActorDocument): Promise<boolean>; reconcileWorldLegacyStatuses(): Promise<number> };
   };
   packs: { get(id: string): E2ECompendium | undefined };
   settings: { get(scope: string, key: string): unknown; set(scope: string, key: string, value: unknown): Promise<unknown> };

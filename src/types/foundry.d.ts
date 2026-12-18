@@ -135,8 +135,6 @@ declare class ActiveEffect {
     expired: boolean;
   };
   prepareBaseData(): void;
-  // Its stored source: v14 keeps its Changes under `system.changes`.
-  toObject(): Record<string, unknown>;
   protected _preUpdate(changes: Record<string, unknown>, options: Record<string, unknown>, user: unknown): Promise<boolean | void>;
   protected _preDelete(options: Record<string, unknown>, user: unknown): Promise<boolean | void>;
   delete(options?: Record<string, unknown>): Promise<unknown>;
@@ -282,9 +280,6 @@ declare const CONFIG: {
     // Extra fields kept in every Item compendium's index.
     compendiumIndexFields: string[];
   };
-  ActorDelta: {
-    documentClass: typeof foundry.documents.ActorDelta;
-  };
   ActiveEffect: {
     documentClass: typeof ActiveEffect;
   };
@@ -399,20 +394,12 @@ declare namespace foundry {
     // _prepareDetectionModes last (Foundry 14, client/documents/token.mjs).
     class TokenDocument {
       readonly actor: Actor | null;
-      // Linked to its world Actor, or synthetic with its own delta.
-      readonly actorLink: boolean;
       readonly sight: { enabled: boolean; range: number; visionMode: string };
       readonly detectionModes: Record<string, { enabled?: boolean; range?: number | null }>;
       // The placeable on the canvas, if drawn.
       readonly object: { initializeSources(): void } | null;
       reset(): void;
       protected _prepareDetectionModes(): void;
-    }
-    // A synthetic token Actor's own changes over its base Actor. Its
-    // `system` is a plain object Foundry never migrates; the synthetic
-    // Actor is the base's (migrated) source with the delta merged over it.
-    class ActorDelta {
-      static migrateData(source: Record<string, unknown>, options?: object): Record<string, unknown>;
     }
     // Applies several Document operations as one request: all succeed or
     // none do. Operations can't reference each other's results, so created

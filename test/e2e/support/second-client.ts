@@ -40,14 +40,17 @@ async function prepare(page: Page, lane: number): Promise<void> {
  * by cycling the canvas's tokens, and this suite runs with no canvas, so
  * it throws "reading 'cycleTokens'". A test changing ownership on its own
  * reloads its Player client after (as the canvas-less ownership handler
- * requires), so that signature is ignored too. Anything else counts.
+ * requires), so that error is ignored too, but only when it is thrown by
+ * core's own _onUpdate (the top frame, outside the system's code): the same
+ * message from anywhere else counts. Anything else counts.
  */
 export function collectPageErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on("pageerror", (error) => {
     const stack = error.stack ?? "";
+    const top = stack.split("\n").find((line) => line.trim().startsWith("at ")) ?? "";
     const foreignRace = error.message.includes("reading '_source'") && stack.includes("#handleUpdateDocuments");
-    const foreignOwnership = error.message.includes("reading 'cycleTokens'");
+    const foreignOwnership = error.message.includes("reading 'cycleTokens'") && top.includes("_onUpdate") && !top.includes("/systems/");
     if (!foreignRace && !foreignOwnership) errors.push(error.message);
   });
   return errors;

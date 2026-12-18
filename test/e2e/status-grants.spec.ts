@@ -304,7 +304,7 @@ test("grants follow eligibility, copies, reloads, synthetic tokens and a second 
   }
 });
 
-test("every duration kind round-trips through the Effect sheet, and a pre-Phase 18 duration loads unchanged", async ({ foundryPage: page, fixtureLane }) => {
+test("every duration kind round-trips through the Effect sheet", async ({ foundryPage: page, fixtureLane }) => {
   const { actorId } = await resetFixtures(page, fixtureLane);
   const itemId = await page.evaluate(async (actorId) => {
     const [item] = await game.actors.get(actorId)!.createEmbeddedDocuments("Item", [{ name: "Timer", type: "effect" }]);
@@ -377,14 +377,5 @@ test("every duration kind round-trips through the Effect sheet, and a pre-Phase 
   await sheet.getByLabel("Location").selectOption("wholeBody");
   await expect.poll(system).toMatchObject({ medical: { enabled: true, location: { scope: "wholeBody", sourceItemId: null, locationId: null } } });
 
-  // Stored as an older build stored it: no kind, a value of 0, a unit.
-  const legacy = await page.evaluate(async ({ actorId }) => {
-    const actor = game.actors.get(actorId)!;
-    const source = { name: "Old", type: "effect", system: { duration: { formula: "", value: 0, unit: "hour", expiration: "startOfTurn" } } };
-    const loaded = new CONFIG.Item.documentClass(source, { parent: actor });
-    const again = new CONFIG.Item.documentClass(loaded.toObject(), { parent: actor });
-    return [loaded.toObject().system, again.toObject().system].map((system) => JSON.parse(JSON.stringify((system as { duration: object }).duration)) as object);
-  }, { actorId });
-  for (const duration of legacy) expect(duration).toEqual({ kind: "counted", formula: "", value: 0, unit: "hour", expiration: "startOfTurn", event: null, remaining: null });
   await page.evaluate(async (actorId) => game.actors.get(actorId)!.delete(), actorId);
 });

@@ -1,7 +1,7 @@
 import { type ActionItemData, actionItemFields, activeField, migrateActionItemSource } from "./abstract-item.js";
 import { identitiesField } from "../identity.js";
 import { type StatusId, isStatusId } from "../status.js";
-import { DURATION_EVENTS, DURATION_KINDS, type EffectDuration, type EffectLocation } from "./effect-duration.js";
+import { DURATION_EVENTS, DURATION_KINDS, DURATION_UNITS, type EffectDuration, type EffectLocation } from "./effect-duration.js";
 
 export * from "./effect-duration.js";
 
@@ -66,8 +66,7 @@ export class EffectDataModel extends foundry.abstract.TypeDataModel {
         kind: new StringField({ required: true, initial: "counted", choices: Object.keys(DURATION_KINDS) }),
         formula: new StringField({ required: true, initial: "" }),
         value: count(),
-        // No choices, as before Phase 18: a stored unit is kept as written.
-        unit: new StringField({ required: true, initial: "round" }),
+        unit: new StringField({ required: true, initial: "round", choices: Object.keys(DURATION_UNITS) }),
         expiration: new StringField({
           required: true,
           nullable: true,

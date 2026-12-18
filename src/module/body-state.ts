@@ -60,34 +60,6 @@ export function isBoneInjury(value: unknown): value is BoneInjury {
   return typeof value === "string" && (BONE_INJURIES as readonly string[]).includes(value);
 }
 
-// Brings stored body state up to date, in place. Before Phase 18 a location
-// stored only `destroyed`: true becomes the Destroyed condition and false
-// (or a missing flag) Healthy. The flag is then gone, so a second run
-// changes nothing, and a location that already has a condition and no
-// flag is left exactly as it is. Every anatomy source is migrated alike,
-// the current one or not, and only entries that are there are touched:
-// nothing is added for locations without a record.
-//
-// A recorded condition is authoritative. Nothing rewrites a stored record
-// wholesale, so editing one field of a legacy location (its condition,
-// say) stores that field beside the old flag; the flag must not undo the
-// edit on the next load. (A synthetic token's legacy delta is migrated on
-// its own first; see documents/actor-delta.ts.)
-export function migrateBodyStateSource(bodyState: unknown): unknown {
-  if (!bodyState || typeof bodyState !== "object") return bodyState;
-  for (const locations of Object.values(bodyState as Record<string, unknown>)) {
-    if (!locations || typeof locations !== "object") continue;
-    for (const entry of Object.values(locations as Record<string, unknown>)) {
-      if (!entry || typeof entry !== "object") continue;
-      const record = entry as Record<string, unknown>;
-      if (!("destroyed" in record)) continue;
-      if (!isLocationCondition(record["condition"])) record["condition"] = record["destroyed"] === true ? "destroyed" : "healthy";
-      delete record["destroyed"];
-    }
-  }
-  return bodyState;
-}
-
 export function bodyStateField(): foundry.data.fields.TypedObjectField {
   const { BooleanField, SchemaField, StringField, TypedObjectField } = foundry.data.fields;
   const location = new SchemaField({

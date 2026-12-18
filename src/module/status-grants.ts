@@ -117,68 +117,6 @@ export function controlTransition(status: ControlStatusId, enable: boolean, medi
   }
 }
 
-// ── Pre-Phase 18 manual control Statuses ────────────────────────────────
-//
-// Before the controls, Bleeding Out, Unconscious and Choking were ordinary
-// Statuses: core's toggle made a native single-Status effect for each. A
-// world from then can still hold them. Only such a toggle is taken over by
-// its control: the control enters the Status's state (unless it already
-// supplies it, so Comatose and a recorded time stay) and the toggle goes.
-//
-// A toggle is recognised by what core's toggle writes and nothing more
-// (ActiveEffect.fromStatusEffect): enabled, exactly the one Status, named
-// as the Status, with no Changes, no duration, no origin and no
-// description. Anything else was authored: an effect with a timer, a
-// Change, a source, notes, another name or other Statuses too is its own
-// source of the Status, kept as it is, before or after the upgrade.
-// Trackers and Item grants are never candidates.
-
-export type NativeEffect = {
-  id: string;
-  name: string;
-  disabled: boolean;
-  statuses: readonly string[];
-  tracker: boolean;
-  changes: number;
-  duration: number | null;
-  origin: string | null;
-  description: string;
-};
-
-export type LegacyReconcilePlan = {
-  states: { control: (typeof CONTROL_STATUSES)[ControlStatusId]; state: string }[];
-  deletions: string[];
-};
-
-// The Status's name as core's toggle gave it: the localized name, or the
-// key itself where the toggle ran before translations loaded.
-export type StatusName = (status: ControlStatusId) => readonly string[];
-
-export function legacyControlStatus(effect: NativeEffect, names: StatusName): ControlStatusId | null {
-  if (effect.tracker || effect.disabled || effect.statuses.length !== 1) return null;
-  const [status] = effect.statuses;
-  if (status === undefined || !isControlStatus(status)) return null;
-  if (effect.changes > 0 || effect.duration !== null || effect.origin || effect.description.trim()) return null;
-  return names(status).includes(effect.name) ? status : null;
-}
-
-export function planLegacyReconcile(effects: readonly NativeEffect[], medical: MedicalSource, names: StatusName): LegacyReconcilePlan | null {
-  const deletions: string[] = [];
-  const statuses = new Set<ControlStatusId>();
-  for (const effect of effects) {
-    const status = legacyControlStatus(effect, names);
-    if (!status) continue;
-    deletions.push(effect.id);
-    statuses.add(status);
-  }
-  if (!deletions.length) return null;
-  const states = [...statuses].flatMap((status) => {
-    const transition = controlTransition(status, true, medical);
-    return transition ? [transition] : [];
-  });
-  return { states, deletions };
-}
-
 // A control's own remaining reading: the recorded unconsciousness time
 // (unknown when none is recorded), or the Turns of breath left. Bleedout
 // has no time of its own.

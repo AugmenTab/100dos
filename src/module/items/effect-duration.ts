@@ -18,8 +18,6 @@ export type EffectLocation = {
   locationId: string | null;
 };
 
-// Rounds, Minutes and Hours since the first Effects; Half Actions, Turns and
-// Days since Phase 18.
 export type DurationUnit = "halfAction" | "turn" | "round" | "minute" | "hour" | "day";
 
 // Whether a completed duration expires at the start or end of the relevant
@@ -35,8 +33,6 @@ export type EffectExpiration = "startOfTurn" | "endOfTurn";
 //   treatment   until treated (the Medical treatment text says how)
 //   event       at the next Start of Turn, End of Turn or End of Combat,
 //               with no count
-// Before Phase 18 every duration was counted; a stored duration without a
-// kind reads as counted with its value and unit unchanged.
 export type DurationKind = "counted" | "indefinite" | "treatment" | "event";
 
 export type DurationEvent = "startOfTurn" | "endOfTurn" | "endOfCombat";
@@ -103,11 +99,11 @@ export function durationReading(duration: EffectDuration): DurationReading {
       return { kind: "event", event: duration.event };
     default: {
       const value = duration.remaining ?? duration.value;
-      if (value === null || value === undefined) {
-        const formula = duration.formula?.trim() ?? "";
-        return formula ? { kind: "formula", formula, unit: duration.unit, boundary: duration.expiration ?? null } : { kind: "unknown", unit: duration.unit };
+      if (value === null) {
+        const formula = duration.formula.trim();
+        return formula ? { kind: "formula", formula, unit: duration.unit, boundary: duration.expiration } : { kind: "unknown", unit: duration.unit };
       }
-      return { kind: "counted", value, unit: duration.unit, boundary: duration.expiration ?? null, remaining: duration.remaining !== null && duration.remaining !== undefined };
+      return { kind: "counted", value, unit: duration.unit, boundary: duration.expiration, remaining: duration.remaining !== null };
     }
   }
 }

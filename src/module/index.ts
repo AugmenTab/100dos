@@ -4,7 +4,6 @@ import { manageEnergyShields, registerShieldDecisionPrompt, shieldReconciliation
 import { setShieldCommitBarrier } from "./energy-shield-commit.js";
 import { setXpOperationBarrier, submitXpOperation } from "./xp-operation-commit.js";
 import { planXpOperation } from "./sheets/actors/xp-operation-flow.js";
-import { Dos100ActorDelta } from "./documents/actor-delta.js";
 import { Dos100ActiveEffect } from "./documents/active-effect.js";
 import { registerTokenHud } from "./token-hud.js";
 import { Dos100TokenDocument, registerSenseTokenRefresh, registerVisionAutomationSetting } from "./documents/token.js";
@@ -52,7 +51,6 @@ import { TemplateDataModel } from "./items/template.js";
 import { RaceDataModel } from "./items/race.js";
 import { SoldierTypeDataModel } from "./items/soldier-type.js";
 import { registerStatusEffects } from "./status.js";
-import { reconcileLegacyControlStatuses, reconcileWorldLegacyControlStatuses } from "./actor-statuses.js";
 import { inventoryView } from "./inventory/actor-inventory.js";
 import { setCommitBarrier } from "./inventory/commit.js";
 import {
@@ -104,12 +102,6 @@ interface Dos100System {
   senses: {
     // Seams for reproducing concurrency under test; not for play.
     testing: { setSubmitObserver: typeof setSenseSubmitObserver };
-  };
-  // Pre-Phase 18 manual control Statuses joining their controls: one
-  // Actor, or the whole world as the designated GM does on load.
-  medical: {
-    reconcileLegacyStatuses: typeof reconcileLegacyControlStatuses;
-    reconcileWorldLegacyStatuses: typeof reconcileWorldLegacyControlStatuses;
   };
 }
 
@@ -242,8 +234,6 @@ Hooks.once("init", (): void => {
 
   CONFIG.Actor.documentClass = Dos100Actor;
   CONFIG.Actor.dataModels["pc"] = PcDataModel;
-  // A synthetic token Actor's own delta migrates its body state too.
-  CONFIG.ActorDelta.documentClass = Dos100ActorDelta;
   // Status trackers (status-grants.ts) and the HUD that reads every source.
   CONFIG.ActiveEffect.documentClass = Dos100ActiveEffect;
   registerTokenHud();
@@ -376,10 +366,6 @@ Hooks.once("init", (): void => {
     senses: {
       testing: { setSubmitObserver: setSenseSubmitObserver },
     },
-    medical: {
-      reconcileLegacyStatuses: reconcileLegacyControlStatuses,
-      reconcileWorldLegacyStatuses: reconcileWorldLegacyControlStatuses,
-    },
   };
 });
 
@@ -390,9 +376,6 @@ Hooks.once("setup", (): void => {
 
 Hooks.once("ready", (): void => {
   debug("Ready");
-  // A world from before Phase 18: its manual Bleeding Out, Unconscious and
-  // Choking effects join their Medical controls, once, by one client.
-  if (game.users.activeGM?.id === game.user?.id) void reconcileWorldLegacyControlStatuses();
 });
 
 // Recharge per-encounter Action uses at both combat start and combat end,
