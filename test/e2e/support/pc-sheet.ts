@@ -1,4 +1,14 @@
-import { type Page } from "@playwright/test";
+import { type Locator, type Page, expect } from "@playwright/test";
+
+// The Prototype Token through Foundry's own window header control: the
+// controls menu, then its Prototype Token entry. The sheet has no button
+// of its own for it.
+export async function openPrototypeTokenFromHeader(page: Page, sheet: Locator): Promise<void> {
+  await sheet.locator('.window-header [data-action="toggleControls"]').click();
+  const entry = page.locator("#context-menu .context-item", { hasText: "Prototype Token" });
+  await expect(entry).toBeVisible();
+  await entry.click();
+}
 
 export async function openPcSheet(page: Page, actorId: string): Promise<string> {
   return page.evaluate(async (actorId) => {

@@ -1,6 +1,6 @@
 // Browser-tier coverage for the Settings tab and its two dialogs, rendered
 // from the real context builders over hand-built prepared data. Opening
-// the dialogs, the Prototype Token sheet and the writes need Foundry and
+// the dialogs, Foundry's Prototype Token sheet and the writes need Foundry and
 // are e2e (settings.spec.ts).
 import { expect, test } from "@playwright/test";
 import { formatLang, renderPage } from "./support/render.js";
@@ -39,8 +39,8 @@ test("Settings has the four sections in order, with the utilities as buttons", a
   await page.setContent(renderSettings());
   await expect(page.locator(".pc-section-heading")).toHaveText(["Utility Functions", "Statistic Formulas", "Movement Configuration", "Automation"]);
   const utilities = page.locator("[data-settings-utilities]");
-  await expect(utilities.getByRole("button")).toHaveText(["Prototype Token", "Validate Actor"]);
-  await expect(utilities.getByRole("button", { name: "Prototype Token" })).toHaveAttribute("data-action", "configurePrototypeToken");
+  // The Prototype Token is Foundry's own window header control, not a utility here.
+  await expect(utilities.getByRole("button")).toHaveText(["Validate Actor"]);
   await expect(utilities.getByRole("button", { name: "Validate Actor" })).toHaveAttribute("data-action", "validateActor");
 });
 

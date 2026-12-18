@@ -224,7 +224,6 @@ export class PcActorSheet extends Dos100ActorSheet {
       toggleStatus: PcActorSheet.prototype.onToggleStatus,
       toggleItemPinned: PcActorSheet.prototype.onToggleItemPinned,
       toggleEffectActive: PcActorSheet.prototype.onToggleItemActive,
-      toggleItemActive: PcActorSheet.prototype.onToggleItemActive,
       createOwnedItem: PcActorSheet.prototype.onCreateOwnedItem,
       toggleItemCarried: PcActorSheet.prototype.onToggleItemCarried,
       toggleItemEquipped: PcActorSheet.prototype.onToggleItemEquipped,
@@ -247,7 +246,6 @@ export class PcActorSheet extends Dos100ActorSheet {
       refundWeaponTraining: PcActorSheet.prototype.onRefundWeaponTraining,
       purchaseFactionTraining: PcActorSheet.prototype.onPurchaseFactionTraining,
       refundFactionTraining: PcActorSheet.prototype.onRefundFactionTraining,
-      configurePrototypeToken: PcActorSheet.prototype.onConfigurePrototypeToken,
       validateActor: PcActorSheet.prototype.onValidateActor,
       configureMovement: PcActorSheet.prototype.onConfigureMovement,
       toggleCombatExpanded: PcActorSheet.prototype.onToggleCombatExpanded,
@@ -421,19 +419,6 @@ export class PcActorSheet extends Dos100ActorSheet {
   // The Movement Mode, from the Dashboard's or Combat's selector.
   private async _onMovementModeChange(select: HTMLSelectElement): Promise<void> {
     if (select.value !== this.system.movement.mode) await this.actor.update({ "system.movement.mode": select.value });
-  }
-
-  // Settings: Foundry's own Prototype Token configuration, or, for a
-  // token's synthetic Actor (which has no prototype of its own), that
-  // token's configuration.
-  private onConfigurePrototypeToken(_event: PointerEvent, _target: HTMLElement): void {
-    const actor = this.actor as Actor & { isToken?: boolean; token?: { sheet?: { render(options: { force: boolean }): unknown } } | null; prototypeToken: unknown };
-    if (actor.isToken) {
-      actor.token?.sheet?.render({ force: true });
-      return;
-    }
-    const PrototypeSheet = (CONFIG.Token as unknown as { prototypeSheetClass: new (options: Record<string, unknown>) => { render(options: { force: boolean }): unknown } }).prototypeSheetClass;
-    new PrototypeSheet({ prototype: actor.prototypeToken }).render({ force: true });
   }
 
   // Settings: the read-only diagnostics view (actor-validation-dialog.ts).
@@ -1399,7 +1384,7 @@ export class PcActorSheet extends Dos100ActorSheet {
     await item.update({ "system.actions.pinned": !pinned });
   }
 
-  // Shared by every row-level Active toggle (Effects, Templates). Toggling
+  // The Effects rows' Active toggle (Medical and Effects tabs). Toggling
   // a Race or Soldier Type on still deactivates its siblings — that is
   // enforced by the Item itself (Dos100Item#_enforceExclusiveActivation).
   private async onToggleItemActive(event: PointerEvent, target: HTMLElement): Promise<void> {

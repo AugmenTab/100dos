@@ -1,13 +1,14 @@
 // The Settings tab in a live world: statistic formula overrides written
 // through the sheet and prepared, the Validate Actor dialog (read-only,
 // opening the originating Item), the Movement dialog's writes and mode
-// correction, and the Prototype Token utility with its vision override.
+// correction, and the Prototype Token (Foundry's header control, the
+// sheet having no duplicate) with its vision override.
 // Rendering is browser-tier (pc-sheet-settings.spec.ts); token vision
 // precedence is senses.spec.ts.
 import { expect, type Page } from "@playwright/test";
 import { test } from "./support/diagnostics.js";
 import { SYSTEM_ID } from "./support/constants.js";
-import { openPcSheet } from "./support/pc-sheet.js";
+import { openPcSheet, openPrototypeTokenFromHeader } from "./support/pc-sheet.js";
 import { openTab } from "./support/item-sheet.js";
 
 const LINEUP = { str: 30, tou: 30, agi: 30, wfr: 30, wfm: 30, int: 40, per: 30, crg: 30, cha: 30, ldr: 30 };
@@ -163,8 +164,11 @@ test("Settings: formula overrides, validation, movement configuration and the Pr
     return [base.jump.formula, base.leap.formula];
   }).toEqual(["3", "6"]);
 
-  // Prototype Token: Foundry's own configuration, with the system's vision override on its Vision tab.
-  await panel.getByRole("button", { name: "Prototype Token" }).click();
+  // Prototype Token: no utility of the sheet's own; Foundry's header
+  // control opens its configuration, with the system's vision override on
+  // its Vision tab.
+  await expect(panel.getByRole("button", { name: "Prototype Token" })).toHaveCount(0);
+  await openPrototypeTokenFromHeader(page, sheet);
   const config = page.locator(".prototype-token-config");
   await expect(config).toBeVisible();
   await config.locator('nav [data-tab="vision"]').click();

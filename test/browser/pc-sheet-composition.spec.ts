@@ -57,7 +57,7 @@ function featuresContext(templateItems: FeatureRow[]) {
 
 const FEATURE_PARTIALS = ["actors/pc/features/row.hbs"];
 
-test("the Features Templates section lists Templates with an Active toggle each and a wired Add control", async ({ page }) => {
+test("the Features Templates section lists Templates, inactive ones dimmed, with no Active column, and a wired Add control", async ({ page }) => {
   const rows: FeatureRow[] = [
     { item: { id: "vet", name: "Veteran", img: "icons/svg/item-bag.svg", system: { active: true } }, hasActions: false, uses: null },
     { item: { id: "zom", name: "Zombie", img: "icons/svg/item-bag.svg", system: { active: false } }, hasActions: false, uses: null },
@@ -66,14 +66,13 @@ test("the Features Templates section lists Templates with an Active toggle each 
 
   const templates = page.getByRole("region", { name: "Templates" });
   await expect(templates.locator("tbody tr")).toHaveCount(2);
-  await expect(templates.getByLabel("Toggle Veteran active")).toBeChecked();
-  await expect(templates.getByLabel("Toggle Zombie active")).not.toBeChecked();
-  await expect(templates.locator('input[data-action="toggleItemActive"][data-item-id="zom"]')).toHaveCount(1);
   await expect(templates.locator("tbody tr").nth(1).locator(".depleted")).toHaveText("Zombie");
   await expect(templates.locator('button[data-action="createOwnedItem"][data-type="template"]')).toHaveAttribute("aria-label", "Add Template");
-
-  // The Active toggle is Template-only; the other Feature tables are unchanged.
-  await expect(page.locator('input[data-action="toggleItemActive"]')).toHaveCount(2);
+  // Activation lives on the Template's own sheet; the inactive one is still editable here.
+  await expect(page.locator("input[type='checkbox']")).toHaveCount(0);
+  await expect(templates.locator('button[data-action="editItem"][data-item-id="zom"]')).toHaveCount(1);
+  // The same columns as the other Features tables, and the empty state spans them.
+  for (const name of ["Templates", "Abilities"]) await expect(page.getByRole("region", { name }).locator("thead th")).toHaveCount(4);
 });
 
 test("an empty Templates section keeps its empty state", async ({ page }) => {

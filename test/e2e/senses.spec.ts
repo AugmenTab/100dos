@@ -7,7 +7,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./support/diagnostics.js";
 import { SYSTEM_ID } from "./support/constants.js";
-import { openPcSheet } from "./support/pc-sheet.js";
+import { openPcSheet, openPrototypeTokenFromHeader } from "./support/pc-sheet.js";
 import { openItemSheet, openTab } from "./support/item-sheet.js";
 import { openPlayerClient } from "./support/second-client.js";
 
@@ -289,7 +289,7 @@ test("system-managed vision follows the world, Actor and token settings, and swi
     expect(await fresh()).toBe("darkvision");
     const prototypeBefore = JSON.parse(await prototypeSight()) as { sight: unknown; detectionModes: unknown };
     const savePrototype = async (choice: string) => {
-      await sheet.getByRole("button", { name: "Prototype Token" }).click();
+      await openPrototypeTokenFromHeader(page, sheet);
       const config = page.locator(".prototype-token-config");
       await config.locator('nav [data-tab="vision"]').click();
       await config.getByRole("combobox", { name: "Vision Automation" }).selectOption(choice);
