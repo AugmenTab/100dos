@@ -9,9 +9,12 @@ import type { StatisticFormulas } from "../statistic-formulas.js";
 
 // ── Carrying capacity and load (Mythic pp.16–17, 51, 87) ────────────────
 //
-// Carry Weight C = floor((STR + TOU + 10 × Mythic STR + 10 × Mythic TOU) / 2)
-// kg (p.17), then `carryWeight` Changes (minimum 0). Every threshold is
-// derived from the resolved C, so a Change to C moves them all.
+// Carry Weight C = (STR + TOU + 10 × Mythic STR + 10 × Mythic TOU) / 2 kg
+// (p.17), plus `carryWeight` Changes, rounded down once at the end
+// (minimum 0). The baseline keeps its fraction until then, so fractional
+// Changes (a Trait adding (@str.value + @tou.value) / 2, say) combine with
+// it exactly. Every threshold is derived from the resolved C, so a Change
+// to C moves them all.
 //
 // Load is the carried Felt Weight (Phase 06's physical totals):
 //   ≤ C          normal
@@ -127,6 +130,9 @@ export function prepareLoad(
       labels: labels.changes,
       diagnostics,
       integer: true,
+      // The breakdown keeps its exact (possibly fractional) terms; the
+      // rounded total is shown as the value, with no Rounding row.
+      explainRounding: false,
       minimum: 0,
     });
   // STR 0 can't lift, carry or push (p.7), whatever the baseline.
@@ -157,10 +163,10 @@ export function prepareLoad(
     const mythicTou = mythic.tou?.value ?? 0;
     if (mythicStr !== 0) contributions.push({ label: term("mythicStrengthCarry"), value: 5 * mythicStr });
     if (mythicTou !== 0) contributions.push({ label: term("mythicToughnessCarry"), value: 5 * mythicTou });
+    // The baseline keeps its fraction: Changes add to the exact value, and
+    // only the result is rounded down (in withChanges).
     const exact = tidy(contributions.reduce((sum, entry) => sum + entry.value, 0));
-    const floored = Math.floor(exact);
-    if (floored !== exact) contributions.push({ label: labels.changes.rounding, value: tidy(floored - exact) });
-    carry = str === 0 ? noStrength() : withChanges({ value: floored, contributions });
+    carry = str === 0 ? noStrength() : withChanges({ value: exact, contributions });
   }
   const c = carry.value;
   const scaled = (factor: number, key: string): Threshold => ({ value: tidy(factor * c), contributions: [{ label: term(key), value: tidy(factor * c) }] });

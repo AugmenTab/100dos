@@ -51,6 +51,68 @@ describe("Carry Weight", () => {
     expect(changed.swim.heavy.value).toBe(45);
   });
 
+  // Phase 18-R regression fixture: Sable-like STR 90, TOU 61, Mythic 7 / 5.
+  // Exact baseline 135.5; a Trait doubling STR and TOU for carrying adds
+  // (90 + 61) / 2 = 75.5, so 211 with no compensating +1 or rounding call.
+  const fixture = () => race({ str: 90, tou: 61 }, { str: 7, tou: 5, agi: null });
+  const doubling = () => active("trait", "trait", { name: "Hauler", changes: [change("carryWeight", "(@str.value + @tou.value) / 2")] });
+  const carryOf = (items: CollectableItem[], formulas?: Partial<StatisticFormulas>) => prepare(items, 0, landOnly(), formulas).load.thresholds!.base;
+
+  it("keeps the baseline's fraction until after Changes, rounding down once", () => {
+    const plain = carryOf([fixture()]);
+    expect([plain.carry.value, plain.lift.value, plain.push.value]).toEqual([135, 405, 675]);
+    const traited = carryOf([fixture(), doubling()]);
+    expect([traited.carry.value, traited.lift.value, traited.push.value]).toEqual([211, 633, 1055]);
+    expect([traited.encumbered.value, traited.heavy.value]).toEqual([422, 633]);
+  });
+
+  it("explains Carry Weight with its exact terms and no Rounding row", () => {
+    const { contributions } = carryOf([fixture(), doubling()]).carry;
+    const term = derivationLabels(PLAIN_TEXT).term;
+    expect(contributions).toEqual([
+      { label: term("halfStrength"), value: 45 },
+      { label: term("halfToughness"), value: 30.5 },
+      { label: term("mythicStrengthCarry"), value: 35 },
+      { label: term("mythicToughnessCarry"), value: 25 },
+      { label: "Hauler", value: 75.5 },
+    ]);
+  });
+
+  it("rounds odd and even Characteristic sums, and two odd Characteristics, down once", () => {
+    expect(carryOf([race({ str: 45, tou: 50 })]).carry.value).toBe(47);
+    expect(carryOf([race({ str: 44, tou: 50 })]).carry.value).toBe(47);
+    expect(carryOf([race({ str: 45, tou: 51 })]).carry.value).toBe(48);
+    // Two odd halves combine with a fractional Change exactly.
+    expect(carryOf([race({ str: 45, tou: 51 }), active("a", "ability", { changes: [change("carryWeight", "@str.value / 10")] })]).carry.value).toBe(52);
+  });
+
+  it("stacks fractional Changes before rounding", () => {
+    const quarter = (id: string) => active(id, "ability", { changes: [change("carryWeight", "0.25")] });
+    // 47.5 + 0.25 + 0.25 = 48 (rounding the baseline first would give 47).
+    expect(carryOf([race({ str: 45, tou: 50 }), quarter("a"), quarter("b")]).carry.value).toBe(48);
+    expect(carryOf([race({ str: 45, tou: 50 }), quarter("a")]).carry.value).toBe(47);
+  });
+
+  it("keeps a custom baseline's fraction until after Changes too", () => {
+    const half = active("a", "ability", { changes: [change("carryWeight", "0.5")] });
+    expect(carryOf([race({ str: 45, tou: 50 })], { carryWeight: "@str.value / 2" }).carry.value).toBe(22);
+    expect(carryOf([race({ str: 45, tou: 50 }), half], { carryWeight: "@str.value / 2" }).carry.value).toBe(23);
+  });
+
+  it("lets a Set Change replace the exact baseline, then adds, then rounds", () => {
+    const set = active("a", "ability", { changes: [change("carryWeight", "100.5", { mode: "set" })] });
+    const add = active("b", "ability", { changes: [change("carryWeight", "0.5")] });
+    expect(carryOf([fixture(), set]).carry.value).toBe(100);
+    expect(carryOf([fixture(), set, add]).carry.value).toBe(101);
+    expect(carryOf([fixture(), set, add]).push.value).toBe(505);
+  });
+
+  it("keeps Carry Weight 0 at STR 0 whatever fractional Changes apply", () => {
+    const load = prepare([race({ str: 0, tou: 61 }), doubling()], 0).load;
+    expect(load.thresholds?.base.carry.value).toBe(0);
+    expect(load.canLiftCarryPush).toBe(false);
+  });
+
   it("is unavailable without Strength and Toughness, and gives no load state", () => {
     const blank = prepare([], 10);
     expect(blank.load).toMatchObject({ thresholds: null, state: null });
