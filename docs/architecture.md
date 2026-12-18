@@ -1480,7 +1480,12 @@ participants and their resolved figures when its turn comes, so it
 refills a source promoted or selected by a pending reconciliation to its
 final role's maximum; it returns every participating source (or those
 named) whose resolved Rate isn't zero to that maximum with no delay,
-selecting and authoring nothing. `selectPrimaryEnergyShield(id)` makes
+selecting and authoring nothing. A Rest's recharge, `restEnergyShields`
+(`game.dos100.energyShields.rest`), is the same operation under the
+`positive` policy (`refreshShields`): only a Rate above zero in that
+fresh plan, or a replan, qualifies, so a source turned decaying while
+the Rest waited stays as it is, and one turned positive is refilled.
+`selectPrimaryEnergyShield(id)` makes
 any eligible source that can be primary the primary (a declined exclusive
 source at its baseline; a promoted Overshield keeps its state).
 `manageEnergyShields` (the management dialog, the Dashboard's Integrity,
@@ -1586,13 +1591,18 @@ clients' appends never overwrite each other's ledger. The executor
 validates each record path against what it may hold; anything else is
 refused.
 
-Ledger rows are deleted by stable id from the Record pages
-(`ledger-view.ts` `ledgerWithout`, one Actor update of that ledger; a
-missing id writes nothing). That write isn't routed through the XP
-executor: deleting is the owner's correction, made on one client.
+Ledger rows are deleted by stable id from the Record pages, and Finance
+rows appended, as ledger plans (`ledger-operations.ts`) run by the same
+executor (`ledger-commit.ts`, its own User query) in the Actor's shared
+queue with every XP operation. A plan applies to the ledger as stored at
+its turn: a deletion never erases an entry appended meanwhile nor
+restores one deleted meanwhile, and an id already gone is a no-op. XP
+appends stay with the XP executor, whose write appends likewise.
 Both ledgers keep creation order in storage; the Game Date header's
-arrow switches the open sheet's view between oldest and newest first
-(`orderedLedger`), view state only, so editing a row never moves it.
+arrow switches the sheet's view between oldest and newest first
+(`orderedLedger`). That is view state of the sheet instance, kept
+across closing and reopening it until the client reloads, never
+stored, so editing a row never moves it.
 The XP operation dialog shows only its editable amount, defaulting to
 the standard cost (or what was paid, for a refund); it has no separate
 Standard Cost or Standard Refund row.

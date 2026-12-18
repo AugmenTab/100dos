@@ -420,10 +420,12 @@ Corrections from the owner's walkthrough of the whole sheet
   adopted (see docs/architecture.md, "Formulas").
 - Rest (Dashboard) opens a confirmation: Natural or Assisted healing, and
   whether to restore daily Action Charges and recharge Energy Shields.
-  It then applies one day's recovery.
-- XP and Finances rows delete by id. Both ledgers have an oldest/newest
-  view toggle; storage keeps creation order. XP dialogs drop the
-  Standard Cost/Refund row.
+  It then applies one day's recovery. Which shields recharge (a positive
+  Rate) is decided in the shield lane, at the recharge's own turn.
+- XP and Finances rows delete by id, and Finance rows are appended,
+  through the executor in the Actor's queue with every XP operation
+  (review fix). Both ledgers have an oldest/newest view toggle; storage
+  keeps creation order. XP dialogs drop the Standard Cost/Refund row.
 - The Language limit is the INT modifier (the free Language takes a
   slot). Languages and Educations show the limit's breakdown over the
   whole count / limit reading.
@@ -550,7 +552,7 @@ special rule or opposed test (see §4).
 ### Infrastructure
 
 - Vite build, strict TypeScript, ESLint and Prettier.
-- 1187 Vitest unit tests (as of Phase 18-R).
+- 1192 Vitest unit tests (as of Phase 18-R).
 - Two Playwright tiers: 206 browser-tier template tests, and 135
   live-Foundry tests (e2e and player simulations), including a
   second-client race and a Phase 01 world-migration fixture.
