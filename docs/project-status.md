@@ -385,9 +385,17 @@ In rough order of how much they block:
 ### Medical (Phase 18)
 
 - Body Location state per anatomy source: Condition (Healthy, Broken,
-  Useless, Destroyed, Lost), Bone Injury and Splinted. Combat's Damage
-  Resistance reads the condition. Nothing migrates pre-Phase 18 data:
-  only disposable dev and test data predates the schema.
+  Useless, Destroyed, Lost), Bone Injury and Splinted, as each category
+  takes them (a Head only Healthy, Destroyed or Lost; a Torso also a
+  Bone Injury; limbs everything; a Lost part's other fields disabled but
+  kept). Combat's Damage Resistance reads the condition. Nothing migrates
+  pre-Phase 18 data: only disposable dev and test data predates the
+  schema.
+- Death is core's Dead Status, kept in the registry for the token HUD
+  and the Combat Tracker. Medical shows it with Revive, and offers Mark
+  Dead only on entering a lethal cause (Wounds at the Death Threshold,
+  every Head or every Torso Lost or Destroyed). Either changes only the
+  Status. Nothing dies automatically.
 - The Bleedout, Consciousness and Respiration controls, with their
   episode rules, and eleven derived medical statistics with Changes
   targets and threshold warnings.
@@ -518,8 +526,8 @@ special rule or opposed test (see §4).
 ### Infrastructure
 
 - Vite build, strict TypeScript, ESLint and Prettier.
-- 1147 Vitest unit tests (as of Phase 18).
-- Two Playwright tiers: 201 browser-tier template tests, and 133
+- 1165 Vitest unit tests (as of Phase 18).
+- Two Playwright tiers: 203 browser-tier template tests, and 134
   live-Foundry tests (e2e and player simulations), including a
   second-client race and a Phase 01 world-migration fixture.
 - Three typecheck configs: `typecheck`, `typecheck:e2e` and

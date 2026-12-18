@@ -2171,7 +2171,57 @@ Medical tab and the Status toggles write the same thing
 
 **Body state** is described under Actor derivation, "Damage Resistance":
 condition, bone injury and splint per anatomy source and location,
-independent of each other.
+independent of each other where the category takes them.
+
+**Which fields apply** depends on the location's category (Mythic CU1
+pp. 41–44), from one rule in `body-state.ts` (`allowedConditions`,
+`bodyFieldUse`) that both Medical's controls and its write check use:
+
+| Category | Conditions | Bone Injury | Splinted |
+| --- | --- | --- | --- |
+| Head | Healthy, Destroyed, Lost | — | — |
+| Torso | Healthy, Destroyed, Lost | None, Fracture, Shatter | — |
+| Arm, Leg, Wing, Tail | all five | None, Fracture, Shatter | yes |
+
+A field the category doesn't take reads as a dash. A Lost part's bone
+injury and splint are disabled, whatever the category, but kept as
+stored, so correcting the condition restores them; Destroyed keeps the
+category's usual fields. Within a category the fields stay independent: a
+Torso can have a Shatter without any limb condition, and a limb can be
+Broken with no bone injury. Damage Resistance reads only the condition,
+as before.
+
+### Death
+
+Dead is Foundry's own Dead Status (`CONFIG.specialStatusEffects.DEFEATED`,
+`"dead"`), the one source of truth. `registerStatusEffects` keeps core's
+entry in `CONFIG.statusEffects`, first as in core, so the token HUD offers
+it and the stock Combat Tracker's skull sets it; the sheet palette doesn't
+list it. A combatant's own `defeated` flag stays separate, as in core. No
+Actor flag records death and nothing synchronizes combat.
+
+Changing Dead in either direction changes only that Status: Wounds
+(negative and temporary included), Fatigue, the controls, body state,
+injuries, other effects and their remaining durations stay as recorded.
+Clearing Dead restores nothing; a future revival Spell or Effect applies
+its own recovery.
+
+Nothing kills a character automatically or spends Luck. Medical offers to
+mark one dead when a lethal cause is entered while alive (`death.ts`):
+
+- Wounds at or below the effective Death Threshold (the Wounds death
+  warning, so an unavailable threshold is no cause);
+- at least one Head, and every Head Lost or Destroyed;
+- at least one Torso, and every Torso Lost or Destroyed.
+
+From the resolved anatomy: a mix of Lost and Destroyed counts; no anatomy
+or no location of the category doesn't. The prompt is per client, in
+memory (`death-prompts.ts`), updated by each preparation: a cause prompts
+only on entry, so the first preparation a client sees (a load, a sheet
+opened later), a re-render, Dismiss and reviving with the injuries
+unchanged don't prompt. A cause rearms only once it clears. While the
+prompt carries the Wounds cause, the Vitals warning isn't repeated; once
+dismissed the warning stays as a passive line.
 
 **Medical statistics** (`derivation/medical.ts`) are eleven Change
 targets in the Health category, each applied once through the ordinary
@@ -2335,9 +2385,12 @@ everything above, prepared by `medical-context.ts`. The template computes
 nothing, and nothing on the page writes during rendering. Its five
 sections:
 
-- **Vitals.** The Wounds and Fatigue tables, the three thresholds with
-  their comparisons (≤ Death, ≥ Unconscious, > Coma), and each warning
-  as a line of text. A warning sets no Status.
+- **Vitals.** While Dead, a compact Dead line, with Revive for a user who
+  can edit; while alive, only on entering a lethal cause, the prompt
+  naming it with Mark Dead and Dismiss (see Death). No death control
+  otherwise. Then the Wounds and Fatigue tables, the three thresholds
+  with their comparisons (≤ Death, ≥ Unconscious, > Coma), and each
+  warning as a line of text. A warning sets no Status.
 - **Immediate Concerns.** The three controls, always shown. A state
   reveals only the fields it uses, each with its unit, beside the derived
   default it falls back on. Then the active, effective urgent medical
@@ -2345,13 +2398,16 @@ sections:
 - **Body Locations.** The current anatomy in display order. Repeated
   labels are told apart by side when each location has its own side,
   and numbered otherwise. Condition, Bone Injury and Splinted are
-  separate controls. A Lost or Destroyed location reads as depleted and
-  stays editable. Each location links to its active injuries.
+  separate controls, offered as the category allows (a dash where it
+  doesn't; disabled, value kept, on a Lost part). A Lost or Destroyed
+  location reads as depleted and its condition stays editable. Each
+  location links to its active injuries.
 - **Injuries and Medical Effects.** Every medical Effect, inactive ones
   included. These are the same Items the Effects tab lists, toggled,
   added, edited and deleted through the same actions.
-- **Treatment and Recovery.** The four rates, plus the Extended Medical
-  and rest rules as prose. Recovery is applied by hand.
+- **Treatment and Recovery.** The four rates, each with its
+  Contributions, or unavailable. Recovery is applied by hand; the rules
+  themselves stay in the reference documentation.
 
 **One set of resources.** The Dashboard and Medical include one partial
 (`shared/resources.hbs`), with element ids unique per surface. Its inputs,
@@ -2373,15 +2429,16 @@ plans the write:
 - A control's state goes through `setMedicalState`, so its episode rules
   apply, and it is refused the same way if the state moved since.
 - A Body Location write is refused if the anatomy's source Item or the
-  location is no longer current. It writes one field of one location,
-  so other fields, other sources' state and Armor fittings are untouched.
+  location is no longer current, as invalid if the category doesn't take
+  the field or value (a Broken Head, a splinted Torso), and as stale if
+  the part is now Lost. It writes one field of one location, so other
+  fields, other sources' state and Armor fittings are untouched.
 
 Writes follow the sheet's `isEditable`, and a view-only sheet disables
 the controls as core does for every form field.
 
 **View state.** Focus survives re-renders because every control has a
-unique id. Scroll position is kept by the sheet's scrollable parts. The
-rules disclosure is kept by core's `details[data-sync]`.
+unique id. Scroll position is kept by the sheet's scrollable parts.
 
 **Layout.** The tab is a size container, so its own width decides the
 layout:
