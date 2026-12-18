@@ -14,6 +14,7 @@ import { type EncumbranceBand, encumbranceBands } from "../../encumbrance.js";
 import { EXPERIENCE_TRANSACTION_TYPES, type ExperienceLedgerItem, type ExperienceTransactionType } from "../../xp.js";
 import { FINANCE_TRANSACTION_TYPES, type FinanceLedgerItem, type FinanceTransactionType } from "../../finances.js";
 import { LedgerTransactionDialog } from "./ledger-transaction-dialog.js";
+import { LEDGER_KINDS, type LedgerKind, type LedgerOrder, isLedgerKind, ledgerWithout, nextLedgerOrder, orderedLedger } from "../../ledger-view.js";
 import {
   type ActorSkill,
   type ActorSkillDefinition,
@@ -233,6 +234,8 @@ export class PcActorSheet extends Dos100ActorSheet {
       createEffect: PcActorSheet.prototype.onCreateEffect,
       adjustQuantity: PcActorSheet.prototype.onAdjustQuantity,
       addLedgerTransaction: PcActorSheet.prototype.onAddLedgerTransaction,
+      deleteLedgerTransaction: PcActorSheet.prototype.onDeleteLedgerTransaction,
+      toggleLedgerOrder: PcActorSheet.prototype.onToggleLedgerOrder,
       rest: PcActorSheet.prototype.onRest,
       refreshEnergyShields: PcActorSheet.prototype.onRefreshEnergyShields,
       manageEnergyShields: PcActorSheet.prototype.onManageEnergyShields,
@@ -674,8 +677,14 @@ export class PcActorSheet extends Dos100ActorSheet {
       }),
       basicsSenses: basicsSenses(derivation.senses, derivation.collection.selectedSense, i18nFormat),
       basicsDefenses: basicsDefenses(derivation.defenses, i18nFormat),
-      xpLedger: this.xpLedger(),
-      financesLedger: this.financesLedger(),
+      xpLedger: orderedLedger(this.xpLedger(), this.ledgerOrder.xp),
+      financesLedger: orderedLedger(this.financesLedger(), this.ledgerOrder.finances),
+      ledgerOrder: Object.fromEntries(
+        LEDGER_KINDS.map((kind) => {
+          const order = this.ledgerOrder[kind];
+          return [kind, { order, icon: order === "oldest" ? "fa-arrow-down" : "fa-arrow-up", tooltip: game.i18n.localize(`DOS100.ledger.order.${order}`) }];
+        }),
+      ),
       skillRows: this.skillRows(),
       skillTrainingOptions: this.skillTrainingOptions(),
       educationRows: this.educationRows(),
@@ -1240,6 +1249,29 @@ export class PcActorSheet extends Dos100ActorSheet {
       return;
     }
     await this.actor.update({ [`system.educations.${identifier}.training`]: next });
+  }
+
+  // Each ledger's display order (ledger-view.ts): view state of this open
+  // sheet, oldest first (as recorded) until toggled.
+  private readonly ledgerOrder: Record<LedgerKind, LedgerOrder> = { xp: "oldest", finances: "oldest" };
+
+  private async onToggleLedgerOrder(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const kind = target.dataset.ledger;
+    if (!isLedgerKind(kind)) return;
+    this.ledgerOrder[kind] = nextLedgerOrder(this.ledgerOrder[kind]);
+    await this.render();
+  }
+
+  // A row's Delete: the transaction with that id, from the ledger as
+  // stored now (never the displayed order), in one update; the summary
+  // follows on the next preparation. An id already gone writes nothing.
+  private async onDeleteLedgerTransaction(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const kind = target.dataset.ledger;
+    const id = target.dataset.entryId;
+    if (!isLedgerKind(kind) || !id) return;
+    const source = this.actor.toObject().system as unknown as { xp: { ledger: ExperienceLedgerItem[] }; finances: { ledger: FinanceLedgerItem[] } };
+    const next = ledgerWithout<{ id: string }>(source[kind].ledger, id);
+    if (next !== null) await this.actor.update({ [`system.${kind}.ledger`]: next });
   }
 
   // A manual ledger entry (an XP reward, a purchase made outside the
