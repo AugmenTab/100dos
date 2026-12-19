@@ -298,6 +298,122 @@ describe("switching Characteristic", () => {
   });
 });
 
+describe("narrow Skill scopes: a Skill type, a type with a Characteristic, a Skill with a Characteristic", () => {
+  // Each scope gates on both conditions, applies once, and the sheet's
+  // prepared target, the dialog's base and a switched Characteristic agree.
+  const SCOPED_SKILLS = {
+    ...SKILLS,
+    awareness: skill({
+      name: "Awareness",
+      type: ["fieldcraft"],
+      training: "trained",
+      characteristic: "per",
+      characteristics: ["per"],
+    }),
+    command: skill({
+      name: "Command",
+      type: ["social"],
+      training: "trained",
+      characteristic: "ldr",
+      characteristics: ["ldr", "cha"],
+    }),
+    tactics: skill({
+      name: "Tactics",
+      type: ["fieldcraft"],
+      training: "trained",
+      characteristic: "ldr",
+      characteristics: ["ldr"],
+    }),
+  };
+  const scoped = (skills: Record<string, ActorSkillSource> = SCOPED_SKILLS) =>
+    actorView(
+      [
+        race,
+        active("scopes", "ability", {
+          name: "Scopes",
+          changes: [
+            change("skillCharacteristic:investigation.per", "7"),
+            change("ldrSocialSkills", "11"),
+            change("socialSkills", "2"),
+          ],
+          notes: [
+            note("skillCharacteristic:investigation.per", "Only when looking."),
+            note("ldrSocialSkills", "Only with authority."),
+          ],
+        }),
+      ],
+      skills,
+    );
+  const testOf = (
+    actor: TestActorView,
+    identifier: string,
+    characteristic?: CharacteristicId,
+  ) => {
+    const selection = defaultSelection(actor, { kind: "skill", identifier })!;
+    return prepareTestBase(actor, characteristic ? { ...selection, characteristic } : selection)!;
+  };
+  const sheetValue = (actor: TestActorView, identifier: string) =>
+    actor.derivation.tests.skills[identifier]!.value;
+
+  it("a PER-only Investigation bonus applies to Investigation with PER, not with INT, and not to another PER Skill", () => {
+    const actor = scoped();
+    // INT: 33 + 20 + 2 Social (Investigation is Social and Fieldcraft).
+    expect(testOf(actor, "investigation").value).toBe(55);
+    expect(sheetValue(actor, "investigation")).toBe(55);
+    const per = testOf(actor, "investigation", "per");
+    // PER: 59 + 20 + 2 Social + 7 Investigation with PER.
+    expect(per.value).toBe(88);
+    expect(per.notes.map((n) => n.text)).toEqual(["Only when looking."]);
+    expect(testOf(actor, "investigation").notes).toEqual([]);
+    // Awareness is a PER Skill but not Investigation: PER 59, trained.
+    expect(testOf(actor, "awareness").value).toBe(59);
+    expect(sheetValue(actor, "awareness")).toBe(59);
+  });
+
+  it("a Leadership Social bonus applies once to a Social Skill with LDR, not to a non-Social LDR Skill, and leaves when the Skill switches", () => {
+    const actor = scoped();
+    // Command with LDR: 50 + 11 LDR Social + 2 Social, the 11 once.
+    const command = testOf(actor, "command");
+    expect(command.value).toBe(63);
+    expect(sheetValue(actor, "command")).toBe(63);
+    expect(command.contributions.filter((c) => c.value === 11)).toHaveLength(1);
+    expect(command.notes.map((n) => n.text)).toEqual(["Only with authority."]);
+    // Tactics uses LDR but isn't Social: 50.
+    expect(testOf(actor, "tactics").value).toBe(50);
+    expect(testOf(actor, "tactics").notes).toEqual([]);
+    // Command with CHA (in the dialog): CHA 9 + 2 Social, no LDR Social.
+    const withCharisma = testOf(actor, "command", "cha");
+    expect(withCharisma.value).toBe(11);
+    expect(withCharisma.notes).toEqual([]);
+    // The record switched to CHA: the sheet agrees.
+    const switched = scoped({
+      ...SCOPED_SKILLS,
+      command: { ...SCOPED_SKILLS.command, characteristic: "cha" },
+    });
+    expect(sheetValue(switched, "command")).toBe(11);
+    expect(testOf(switched, "command").value).toBe(11);
+  });
+
+  it("diagnoses a pairing with a Skill the Actor lacks or a Characteristic the Skill doesn't allow", () => {
+    const derivation = preparePc({
+      items: [
+        race,
+        active("bad", "ability", {
+          name: "Bad",
+          changes: [
+            change("skillCharacteristic:missing.per", "1"),
+            change("skillCharacteristic:investigation.agi", "1"),
+            change("skillCharacteristic:investigation.per", "1"),
+          ],
+        }),
+      ],
+      source: blankPcSource({ skills: SKILLS, educations: EDUCATIONS }),
+    });
+    const unknown = derivation.diagnostics.filter((d) => d.code === "unknownSkillTarget").map((d) => d.target);
+    expect(unknown).toEqual(["skillCharacteristic:missing.per", "skillCharacteristic:investigation.agi"]);
+  });
+});
+
 describe("selections", () => {
   it("offers only the Skill's resolvable Characteristics and associated Educations", () => {
     const selection = defaultSelection(view, {

@@ -1253,8 +1253,16 @@ and rounded down once.
     or +20;
   - the load's physical-movement penalty, for Movement-type Skills only;
   - Skill Changes (`allSkills`, `untrainedSkills`, `basic`/
-    `advancedSkills`, `<id>Skills`, `skill:<identifier>`), each Change
-    once.
+    `advancedSkills`, `<id>Skills`, `skill:<identifier>`, and the narrow
+    scopes in `skill-targets.ts`: each of the Skill's types
+    (`socialSkills`), each type with the Characteristic tested
+    (`ldrSocialSkills`), and the Skill with that Characteristic
+    (`skillCharacteristic:<identifier>.<id>`)), each Change once.
+    Conditional Notes take the same narrow scopes. A narrow scope follows
+    the Characteristic the Test uses, so switching it in the Test dialog
+    or on the record switches the scope; a `skillCharacteristic:` target
+    naming a Skill the Actor lacks, or a Characteristic it doesn't allow,
+    is diagnosed like an unknown `skill:` target.
 
   The swimming penalty stays a situational modifier (`load.tests.swim`)
   because it depends on what the Test is for. A selected Characteristic

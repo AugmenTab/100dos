@@ -1,3 +1,6 @@
+import type { CharacteristicId } from "./characteristic.js";
+import type { SkillType } from "./skill.js";
+
 export type ChangeMode = "add" | "set";
 
 // A Change never touches a current value, only a maximum or other derived
@@ -137,6 +140,10 @@ export type StaticChangeTarget =
   | "crgSkills"
   | "chaSkills"
   | "ldrSkills"
+  // A Skill type, and a Skill type tested with one Characteristic
+  // (socialSkills; ldrSocialSkills: a Social Skill tested with Leadership).
+  | SkillTypeTarget
+  | SkillTypeCharacteristicTarget
 
   // Speed
   | "allSpeeds"
@@ -175,11 +182,19 @@ export type StaticChangeTarget =
   | "burrowRun"
   | "burrowSprint";
 
+export type SkillTypeTarget = `${SkillType}Skills`;
+export type SkillTypeCharacteristicTarget = `${CharacteristicId}${Capitalize<SkillType>}Skills`;
+
 export type SkillChangeTarget = `skill:${string}`;
+// One Skill tested with one Characteristic:
+// `skillCharacteristic:<identifier>.<characteristicId>` (identifiers never
+// contain ".").
+export type SkillCharacteristicTarget = `skillCharacteristic:${string}`;
 export type DrLocationChangeTarget = `drLocation:${string}`;
 
 export type DynamicChangeTarget =
   | SkillChangeTarget
+  | SkillCharacteristicTarget
   | DrLocationChangeTarget;
 
 // A Change target is a constrained identifier, not a dotted data path — each
@@ -225,6 +240,8 @@ export type StaticConditionalNoteTarget =
   | "untrainedSkills"
   | "basicSkills"
   | "advancedSkills"
+  | SkillTypeTarget
+  | SkillTypeCharacteristicTarget
 
   // Speed
   | "allSpeeds"
@@ -238,7 +255,8 @@ export type SkillConditionalNoteTarget = `skill:${string}`;
 
 export type ConditionalNoteTarget =
   | StaticConditionalNoteTarget
-  | SkillConditionalNoteTarget;
+  | SkillConditionalNoteTarget
+  | SkillCharacteristicTarget;
 
 export type ChangeSourceRef = {
   id: string;

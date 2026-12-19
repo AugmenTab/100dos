@@ -1,5 +1,6 @@
 import type { ConditionalNoteTarget, StaticConditionalNoteTarget } from "./change.js";
-import type { ActorContext } from "./change-targets.js";
+import { type ActorContext, resolveSkillCharacteristicLabel, skillTargetEntries } from "./change-targets.js";
+import { SKILL_TYPE_CHARACTERISTIC_TARGETS, SKILL_TYPE_TARGETS, parseSkillCharacteristicTarget } from "./skill-targets.js";
 
 export type ConditionalNoteTargetCategoryId =
   | "characteristicTests"
@@ -7,6 +8,7 @@ export type ConditionalNoteTargetCategoryId =
   | "defense"
   | "miscellaneous"
   | "skills"
+  | "skillTypes"
   | "speed";
 
 export type ConditionalNoteTargetEntry = {
@@ -60,6 +62,11 @@ const STATIC_CATEGORY_DEFS: readonly StaticCategoryDef[] = [
     targets: ["allSkills", "untrainedSkills", "basicSkills", "advancedSkills"],
   },
   {
+    id: "skillTypes",
+    labelKey: "DOS100.item.changeTargetCategory.skillTypes",
+    targets: [...SKILL_TYPE_TARGETS, ...SKILL_TYPE_CHARACTERISTIC_TARGETS],
+  },
+  {
     id: "speed",
     labelKey: "DOS100.item.changeTargetCategory.speed",
     targets: ["allSpeeds", "land", "climb", "swim", "flight", "burrow"],
@@ -70,6 +77,7 @@ export const STATIC_CONDITIONAL_NOTE_TARGETS: ReadonlySet<string> = new Set(STAT
 
 export function isConditionalNoteTarget(target: string): target is ConditionalNoteTarget {
   if (STATIC_CONDITIONAL_NOTE_TARGETS.has(target)) return true;
+  if (target.startsWith("skillCharacteristic:")) return parseSkillCharacteristicTarget(target) !== null;
   return target.startsWith("skill:") && target.length > "skill:".length;
 }
 
@@ -83,12 +91,7 @@ export function buildConditionalNoteTargetCategories(
       label: localize(`DOS100.item.conditionalNoteTarget.${t}`),
     }));
 
-    if (def.id === "skills" && actor?.system.skills) {
-      const dynamic = Object.entries(actor.system.skills)
-        .map(([key, skill]) => ({ target: `skill:${key}`, label: skill.name }))
-        .sort((a, b) => a.label.localeCompare(b.label));
-      targets.push(...dynamic);
-    }
+    if (def.id === "skills" && actor?.system.skills) targets.push(...skillTargetEntries(localize, actor.system.skills));
 
     return {
       id: def.id,
@@ -116,6 +119,8 @@ export function resolveConditionalNoteTargetLabel(
   actor: ActorContext = null,
 ): string {
   if (!target) return localize("DOS100.item.changeEditor.targetNone");
+  const pairing = resolveSkillCharacteristicLabel(target, localize, actor);
+  if (pairing !== null) return pairing;
   if (target.startsWith("skill:")) {
     const key = target.slice("skill:".length);
     return actor?.system.skills?.[key]?.name ?? target;

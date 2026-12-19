@@ -3,6 +3,7 @@ import type { ChangeTarget, ConditionalNoteTarget } from "../change.js";
 import type { Contribution } from "../contribution.js";
 import type { ActorEducationSource as ActorEducation, ActorEducationsSource as ActorEducations } from "../education.js";
 import type { ActorSkillSource as ActorSkill, ActorSkillsSource as ActorSkills, SkillTraining } from "../skill.js";
+import { SKILL_TYPE_CHARACTERISTIC_TARGETS, SKILL_TYPE_TARGETS, narrowSkillTargets, parseSkillCharacteristicTarget } from "../skill-targets.js";
 import type { ChangeIndex, ConditionalNoteIndex } from "./collect.js";
 import { applyChanges, changesFor } from "./changes.js";
 import type { CharacteristicStage } from "./characteristics.js";
@@ -23,8 +24,11 @@ import type { ResourceStage } from "./resources.js";
 //   + Fatigue, once
 //   + the load's physical-movement penalty, for Movement-type Skills
 //   + Skill Changes: allSkills, untrainedSkills, basic/advancedSkills,
-//     <id>Skills for the selected Characteristic, skill:<identifier>; a
-//     Change matched by several selectors applies once
+//     <id>Skills for the selected Characteristic, skill:<identifier>, each
+//     of its types (socialSkills), each type with the Characteristic
+//     (ldrSocialSkills) and the Skill with the Characteristic
+//     (skillCharacteristic:<identifier>.<id>); a Change matched by several
+//     selectors applies once. Conditional Notes follow the same scopes.
 // then rounded down once. The swimming penalty depends on what the Test is
 // for, so it stays a named situational modifier (load.tests.swim).
 //
@@ -58,6 +62,8 @@ export const SKILL_STAGE_TARGETS: readonly string[] = [
   "basicSkills",
   "advancedSkills",
   ...CHARACTERISTIC_IDS.map((id) => `${id}Skills`),
+  ...SKILL_TYPE_TARGETS,
+  ...SKILL_TYPE_CHARACTERISTIC_TARGETS,
 ];
 
 const TRAINING_MODIFIER: Record<Exclude<SkillTraining, "none">, number> = { trained: 0, plus10: 10, plus20: 20 };
@@ -74,9 +80,15 @@ export function prepareSkills(
   labels: DerivationLabels,
   diagnostics: Diagnostics,
 ): SkillStage {
-  // skill:<identifier> Changes naming a Skill this Actor doesn't have.
+  // skill:<identifier> Changes naming a Skill this Actor doesn't have, and
+  // skillCharacteristic: Changes naming one it doesn't have or pairing it
+  // with a Characteristic it doesn't allow.
   for (const target of changes.keys()) {
-    if (!target.startsWith("skill:") || skills[target.slice("skill:".length)]) continue;
+    const pairing = parseSkillCharacteristicTarget(target);
+    const known = pairing
+      ? skills[pairing.identifier]?.characteristics.includes(pairing.characteristic)
+      : !target.startsWith("skill:") || Boolean(skills[target.slice("skill:".length)]);
+    if (known) continue;
     for (const change of changes.get(target) ?? []) diagnostics.push({ code: "unknownSkillTarget", itemId: change.itemId, changeId: change.id, target });
   }
 
@@ -144,6 +156,8 @@ export function skillTestFor(identifier: string, skill: ActorSkill, id: Characte
   const { characteristicTests, load, changes, labels, diagnostics } = context;
   const training = skill.training;
   const untrained = training === "none";
+  // Its types, its types with this Characteristic, itself with it.
+  const narrow = narrowSkillTargets(identifier, skill.type, id);
   const noteTargets: ConditionalNoteTarget[] = [
     "allCharacteristicTests",
     `${id}Tests`,
@@ -151,6 +165,7 @@ export function skillTestFor(identifier: string, skill: ActorSkill, id: Characte
     ...(untrained ? (["untrainedSkills"] as const) : []),
     skill.difficulty === "advanced" ? "advancedSkills" : "basicSkills",
     `skill:${identifier}`,
+    ...narrow,
   ];
   if (!skill.characteristics.includes(id)) {
     diagnostics.push({ code: "invalidSkillCharacteristic", target: skill.name || identifier, detail: id });
@@ -174,6 +189,7 @@ export function skillTestFor(identifier: string, skill: ActorSkill, id: Characte
     skill.difficulty === "advanced" ? "advancedSkills" : "basicSkills",
     `${id}Skills`,
     `skill:${identifier}`,
+    ...narrow,
   ];
   const result = applyChanges({ value: sum(contributions), contributions }, changesFor(changes, targets), {
     scope: context.scope,
