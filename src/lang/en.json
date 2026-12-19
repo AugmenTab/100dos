@@ -2856,6 +2856,105 @@
         "post": "Post {name} to Chat",
         "empty": "{name} has no description to post."
       }
+    },
+    "test": {
+      "help": "Click to configure a Test. Shift + Click to roll one Test with the defaults.",
+      "title": "{name} Test",
+      "dialogTitle": "{title}: {actor}",
+      "kind": {
+        "characteristic": "Characteristic",
+        "skill": "Skill"
+      },
+      "target": "Target",
+      "firstTarget": "First Target",
+      "testUsing": "Test Using",
+      "characteristic": "Characteristic",
+      "education": "Education",
+      "educationNone": "None",
+      "educationNoneApplicable": "None Applicable",
+      "educationOption": "{name} (+{bonus})",
+      "difficultyLabel": "Difficulty",
+      "difficultyOption": "{difficulty} ({value})",
+      "difficulty": {
+        "trivial": "Trivial",
+        "elementary": "Elementary",
+        "simple": "Simple",
+        "easy": "Easy",
+        "routine": "Routine",
+        "ordinary": "Ordinary",
+        "challenging": "Challenging",
+        "difficult": "Difficult",
+        "hard": "Hard",
+        "veryHard": "Very Hard",
+        "grueling": "Grueling",
+        "punishing": "Punishing",
+        "hellish": "Hellish"
+      },
+      "situational": "Situational Modifier",
+      "note": "{source} · {text}",
+      "applyMythic": "Apply Mythic {characteristic} ({rating})",
+      "count": "Tests",
+      "stackingPenalty": "Stacking Penalty",
+      "targetsInOrder": "Targets in Order",
+      "visibility": "Visibility",
+      "mode": {
+        "public": "Public",
+        "gm": "GM",
+        "blind": "Blind",
+        "self": "Self"
+      },
+      "cancel": "Cancel",
+      "rollOne": "Roll Test",
+      "rollMany": "Roll {count} Tests",
+      "contribution": {
+        "difficulty": "Difficulty: {difficulty}",
+        "mythic": "Mythic {characteristic}"
+      },
+      "outcome": {
+        "success": "Success",
+        "failure": "Failure",
+        "criticalSuccess": "Critical Success",
+        "criticalFailure": "Critical Failure"
+      },
+      "degrees": {
+        "dos": "{degrees} DoS",
+        "dof": "{degrees} DoF"
+      },
+      "card": {
+        "titleMany": "{title} × {count}",
+        "roll": "Roll",
+        "target": "Target",
+        "result": "Result",
+        "degreesColumn": "Degrees",
+        "index": "#",
+        "notes": "Conditional Notes",
+        "die": "1d100",
+        "margin": "Margin",
+        "stacking": "Stacking Penalty (cumulative)",
+        "criticalSuccessRule": "01 always succeeds critically",
+        "criticalFailureRule": "100 always fails critically",
+        "modifierFloor": "Minimum DoS: {characteristic} modifier",
+        "rollLabel": "Roll {roll}",
+        "targetLabel": "Target {target}",
+        "successes": {
+          "one": "{count} Success",
+          "other": "{count} Successes"
+        },
+        "failures": {
+          "one": "{count} Failure",
+          "other": "{count} Failures"
+        },
+        "step": "{step} / Step"
+      },
+      "notice": {
+        "changed": "The character changed: check the new target, then roll again.",
+        "stale": "A choice is no longer available. Choose again to roll."
+      },
+      "warning": {
+        "permission": "You don't have permission to roll this character's Tests.",
+        "unavailable": "This Test can't be rolled: its source is missing or unavailable.",
+        "failed": "The Test couldn't be posted. Nothing was rolled to chat."
+      }
     }
   }
 }

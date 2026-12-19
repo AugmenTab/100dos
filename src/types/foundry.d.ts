@@ -16,6 +16,24 @@ interface Game {
     format(key: string, data?: Record<string, string>): string;
   };
   user?: { id: string; isGM: boolean };
+  // Foundry's shared tooltip (client/helpers/interaction/tooltip-manager.mjs):
+  // it shows on hover by itself; activate shows it for an element
+  // explicitly (focus or tap).
+  tooltip: {
+    activate(element: HTMLElement, options?: { html?: string; text?: string; direction?: string }): void;
+    deactivate(): void;
+  };
+}
+
+// A dice expression (client/dice/roll.mjs). Evaluating rolls each die once
+// with Foundry's randomizer; the evaluated Roll is kept on its message.
+declare class Roll {
+  constructor(formula: string, data?: Record<string, unknown>);
+  readonly formula: string;
+  readonly total: number | undefined;
+  readonly _evaluated: boolean;
+  evaluate(options?: Record<string, unknown>): Promise<this>;
+  toJSON(): Record<string, unknown>;
 }
 
 interface ClientSettings {
@@ -85,6 +103,9 @@ declare class ChatMessage {
   readonly whisper: string[];
   readonly blind: boolean;
   readonly flags: Record<string, Record<string, unknown> | undefined>;
+  // The evaluated Rolls the message carries, in order.
+  readonly rolls: Roll[];
+  readonly isRoll: boolean;
   static get implementation(): typeof ChatMessage;
   // Given a Token, speaks as it; given an Actor, as one of its own active
   // Tokens (a controlled one first) or the Actor; given neither, infers
@@ -527,6 +548,8 @@ declare namespace foundry {
         get id(): string;
         get element(): HTMLElement;
         get rendered(): boolean;
+        // Raises an open window above the others.
+        bringToFront(): void;
         static RENDER_STATES: Readonly<Record<"ERROR" | "CLOSING" | "CLOSED" | "NONE" | "RENDERING" | "RENDERED", number>>;
         get state(): number;
         tabGroups: Record<string, string | null>;

@@ -1,0 +1,71 @@
+{{!-- A Characteristic, Skill or Education Test card (chat/test-card.ts):
+     rendered once from the Test's snapshot when it's posted and stored as
+     the message's content, beside its native Rolls (one per Test, in
+     order). The header and disclosure are the Item card's; the open state
+     is each viewer's own. A Roll and a Target are buttons whose tooltip
+     (hover, focus or tap) explains them: the die and its margin, and the
+     row's calculation. --}}
+<details class="dos100-chat-card dos100-test-card" open data-test-card>
+  <summary>
+    <span class="dos100-test-card-die" aria-hidden="true"><i class="fa-solid fa-dice-d10" inert></i></span>
+    <span>
+      <span class="eyebrow-label">{{kindLabel}} · {{characteristicAbbr}}{{#if educationName}} · {{educationName}}{{/if}}</span>
+      <strong>{{title}}</strong>
+    </span>
+    <i class="fa-solid fa-chevron-down" inert></i>
+  </summary>
+  <div>
+    {{#if single}}
+      <div class="dos100-test-card-score" data-outcome="{{single.outcome}}">
+        <div>
+          <span class="eyebrow-label">{{labels.roll}}</span>
+          <button type="button" class="dos100-test-card-inspect" data-test-tooltip data-tooltip-html="{{single.rollTooltip}}" aria-label="{{single.rollLabel}}">{{single.roll}}</button>
+        </div>
+        <div>
+          <span class="eyebrow-label">{{labels.target}}</span>
+          <button type="button" class="dos100-test-card-inspect" data-test-tooltip data-tooltip-html="{{single.targetTooltip}}" aria-label="{{single.targetLabel}}">{{single.target}}</button>
+        </div>
+        <div data-test-outcome>
+          <span class="eyebrow-label">{{single.outcomeLabel}}</span>
+          <strong>{{single.degreesLabel}}</strong>
+        </div>
+      </div>
+    {{/if}}
+    {{#if multiple}}
+      <div class="dos100-test-card-totals">
+        <span data-outcome="success">{{multiple.successes}}</span>
+        <span>{{multiple.step}}</span>
+        <span data-outcome="failure">{{multiple.failures}}</span>
+      </div>
+      <table class="dos100-test-card-table">
+        <thead>
+          <tr>
+            <th scope="col">{{labels.index}}</th>
+            <th scope="col">{{labels.roll}}</th>
+            <th scope="col">{{labels.target}}</th>
+            <th scope="col">{{labels.result}}</th>
+            <th scope="col">{{labels.degrees}}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{#each multiple.rows}}
+            <tr data-test-row="{{this.index}}" data-outcome="{{this.outcome}}">
+              <td>{{this.index}}</td>
+              <td><button type="button" class="dos100-test-card-inspect" data-test-tooltip data-tooltip-html="{{this.rollTooltip}}" aria-label="{{this.rollLabel}}">{{this.roll}}</button></td>
+              <td><button type="button" class="dos100-test-card-inspect" data-test-tooltip data-tooltip-html="{{this.targetTooltip}}" aria-label="{{this.targetLabel}}">{{this.target}}</button></td>
+              <td>{{this.outcomeLabel}}</td>
+              <td>{{this.degreesLabel}}</td>
+            </tr>
+          {{/each}}
+        </tbody>
+      </table>
+    {{/if}}
+    {{#if notes.length}}
+      <ul class="dos100-test-card-notes" aria-label="{{labels.notes}}">
+        {{#each notes}}
+          <li><strong>{{this.source}}</strong> · {{this.text}}</li>
+        {{/each}}
+      </ul>
+    {{/if}}
+  </div>
+</details>
