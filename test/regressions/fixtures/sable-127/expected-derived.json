@@ -2971,7 +2971,10 @@
             "strTests",
             "allSkills",
             "basicSkills",
-            "skill:athletics"
+            "skill:athletics",
+            "movementSkills",
+            "strMovementSkills",
+            "skillCharacteristic:athletics.str"
           ]
         },
         "camouflage": {
@@ -2991,7 +2994,10 @@
             "intTests",
             "allSkills",
             "basicSkills",
-            "skill:camouflage"
+            "skill:camouflage",
+            "fieldcraftSkills",
+            "intFieldcraftSkills",
+            "skillCharacteristic:camouflage.int"
           ]
         },
         "command": {
@@ -3007,7 +3013,10 @@
             "ldrTests",
             "allSkills",
             "basicSkills",
-            "skill:command"
+            "skill:command",
+            "socialSkills",
+            "ldrSocialSkills",
+            "skillCharacteristic:command.ldr"
           ]
         },
         "evasion": {
@@ -3027,7 +3036,10 @@
             "agiTests",
             "allSkills",
             "basicSkills",
-            "skill:evasion"
+            "skill:evasion",
+            "movementSkills",
+            "agiMovementSkills",
+            "skillCharacteristic:evasion.agi"
           ]
         },
         "intimidation": {
@@ -3043,7 +3055,8 @@
             "strTests",
             "allSkills",
             "basicSkills",
-            "skill:intimidation"
+            "skill:intimidation",
+            "skillCharacteristic:intimidation.str"
           ]
         },
         "investigation": {
@@ -3063,7 +3076,12 @@
             "intTests",
             "allSkills",
             "basicSkills",
-            "skill:investigation"
+            "skill:investigation",
+            "socialSkills",
+            "fieldcraftSkills",
+            "intSocialSkills",
+            "intFieldcraftSkills",
+            "skillCharacteristic:investigation.int"
           ]
         },
         "medicationHuman": {
@@ -3079,7 +3097,8 @@
             "intTests",
             "allSkills",
             "advancedSkills",
-            "skill:medicationHuman"
+            "skill:medicationHuman",
+            "skillCharacteristic:medicationHuman.int"
           ]
         },
         "security": {
@@ -3100,7 +3119,10 @@
             "allSkills",
             "untrainedSkills",
             "advancedSkills",
-            "skill:security"
+            "skill:security",
+            "fieldcraftSkills",
+            "intFieldcraftSkills",
+            "skillCharacteristic:security.int"
           ]
         },
         "survival": {
@@ -3116,7 +3138,10 @@
             "intTests",
             "allSkills",
             "basicSkills",
-            "skill:survival"
+            "skill:survival",
+            "fieldcraftSkills",
+            "intFieldcraftSkills",
+            "skillCharacteristic:survival.int"
           ]
         },
         "technologyHuman": {
@@ -3136,7 +3161,10 @@
             "intTests",
             "allSkills",
             "advancedSkills",
-            "skill:technologyHuman"
+            "skill:technologyHuman",
+            "fieldcraftSkills",
+            "intFieldcraftSkills",
+            "skillCharacteristic:technologyHuman.int"
           ]
         }
       },
@@ -3162,7 +3190,10 @@
             "agiTests",
             "allSkills",
             "basicSkills",
-            "skill:evasion"
+            "skill:evasion",
+            "movementSkills",
+            "agiMovementSkills",
+            "skillCharacteristic:evasion.agi"
           ]
         },
         "armorSmithing": {
@@ -3186,7 +3217,10 @@
             "intTests",
             "allSkills",
             "advancedSkills",
-            "skill:technologyHuman"
+            "skill:technologyHuman",
+            "fieldcraftSkills",
+            "intFieldcraftSkills",
+            "skillCharacteristic:technologyHuman.int"
           ]
         },
         "bartering": {
@@ -3210,7 +3244,12 @@
             "intTests",
             "allSkills",
             "basicSkills",
-            "skill:investigation"
+            "skill:investigation",
+            "socialSkills",
+            "fieldcraftSkills",
+            "intSocialSkills",
+            "intFieldcraftSkills",
+            "skillCharacteristic:investigation.int"
           ]
         },
         "computerSecurity": {
@@ -3235,7 +3274,10 @@
             "allSkills",
             "untrainedSkills",
             "advancedSkills",
-            "skill:security"
+            "skill:security",
+            "fieldcraftSkills",
+            "intFieldcraftSkills",
+            "skillCharacteristic:security.int"
           ]
         }
       },
