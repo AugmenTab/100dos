@@ -69,6 +69,16 @@ describe("planBodyWrite", () => {
     });
   });
 
+  it("heals a location made Healthy whole, in one write touching only that location", () => {
+    const splinted = { race1: { la: { condition: "broken" as const, bone: "fracture" as const, splinted: true }, ra: { condition: "broken" as const, bone: "shatter" as const, splinted: true } } };
+    expect(planBodyWrite(current, splinted, edit("la", "condition", "healthy", "broken"))).toEqual({
+      ok: true,
+      update: { "system.bodyState.race1.la.condition": "healthy", "system.bodyState.race1.la.bone": "none", "system.bodyState.race1.la.splinted": false },
+    });
+    // Any other condition leaves the bone and splint as they are.
+    expect(planBodyWrite(current, splinted, edit("la", "condition", "useless", "broken"))).toEqual({ ok: true, update: { "system.bodyState.race1.la.condition": "useless" } });
+  });
+
   it("keeps a destroyed or lost location editable", () => {
     const lost = { race1: { la: { condition: "lost" as const, bone: "none" as const, splinted: false } } };
     expect(planBodyWrite(current, lost, { sourceItemId: "race1", locationId: "la", field: "condition", raw: "healthy", shown: "lost" })).toMatchObject({ ok: true });

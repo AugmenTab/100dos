@@ -18,6 +18,8 @@ import { type FormulaError, type FormulaScope, evaluateFormula } from "./formula
 //     never per Change; a floor (minimum) is applied after that.
 //   - Replacement, rounding and the floor each appear as their own
 //     Contribution, so the breakdown always sums to the value shown.
+//     A statistic may leave rounding out (explainRounding: false), when
+//     its exact terms explain the rounded-down total better (Carry Weight).
 //   - A Change whose formula fails is diagnosed and contributes nothing.
 
 export type Statistic = {
@@ -43,6 +45,10 @@ export type ApplyOptions = {
   diagnostics: Diagnostics;
   // Round the result down to a whole number.
   integer?: boolean;
+  // Whether rounding gets its own Contribution (default true). A statistic
+  // whose breakdown should list only its exact terms (Carry Weight) opts
+  // out: the rounded total is still the value.
+  explainRounding?: boolean;
   // The lowest value the statistic may take.
   minimum?: number;
   // Whether this target accepts `set`. When it doesn't, a set is
@@ -150,7 +156,7 @@ export function applyChanges(baseline: Statistic, changes: readonly CollectedCha
   value = tidy(value);
   if (options.integer && !Number.isInteger(value)) {
     const rounded = Math.floor(value);
-    contributions.push({ label: options.labels.rounding, value: tidy(rounded - value), ...identity("rounding") });
+    if (options.explainRounding !== false) contributions.push({ label: options.labels.rounding, value: tidy(rounded - value), ...identity("rounding") });
     value = rounded;
   }
   if (options.minimum !== undefined && value < options.minimum) {

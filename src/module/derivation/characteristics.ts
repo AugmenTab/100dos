@@ -122,9 +122,10 @@ function advanceContributions(
 
 function prepareSize(composition: Composition, changes: ChangeIndex, scope: Map<string, number | null>, labels: DerivationLabels, diagnostics: Diagnostics): ActorSize {
   const unresolvedReach = (contributions: Contribution[] = []): ActorSize["reach"] => ({ value: null, contributions });
-  if (!composition.size) return { value: null, contributions: [], reach: unresolvedReach() };
+  if (!composition.size) return { value: null, base: null, contributions: [], reach: unresolvedReach() };
 
   const base = composition.size.value;
+  const supplied = { value: base, source: composition.size.source.label };
   const baseIndex = SIZES.indexOf(base);
   let size: Size = base;
   const contributions: Contribution[] = [];
@@ -150,9 +151,9 @@ function prepareSize(composition: Composition, changes: ChangeIndex, scope: Map<
   const reach = applyChanges({ value: baseline ?? 0, contributions: reachContributions }, reachChanges, { scope, labels: labels.changes, diagnostics, integer: true, minimum: 0 });
   if (baseline === null && !reach.replaced) {
     diagnostics.push({ code: "reachUnresolved", target: "reach" });
-    return { value: size, contributions, reach: unresolvedReach() };
+    return { value: size, base: supplied, contributions, reach: unresolvedReach() };
   }
-  return { value: size, contributions, reach: { value: reach.value, contributions: reach.contributions } };
+  return { value: size, base: supplied, contributions, reach: { value: reach.value, contributions: reach.contributions } };
 }
 
 // Which Characteristic a composition makes available.

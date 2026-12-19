@@ -26,12 +26,12 @@
     object-fit: contain;
   }
 
-  &:hover {
-    opacity: 0.7;
-  }
-
   /* A toggle control (e.g. pin) reads as "off" by dimming. */
   &[aria-pressed="false"] {
     opacity: 0.5;
   }
+
+  /* Hover and pressed (control-feedback.less), after the "off" dimming so
+     an off toggle still answers the pointer. */
+  .control-feedback-glyph();
 }

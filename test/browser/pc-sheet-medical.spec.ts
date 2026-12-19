@@ -142,8 +142,8 @@ test("Medical lays out its five sections from the prepared context, with no form
   // The three controls are always there; well, they reveal nothing.
   await expect(tab.locator("[data-medical-concern]")).toHaveCount(3);
   await expect(tab.locator("[data-medical-concern] [data-medical-field]")).toHaveCount(0);
-  await expect(tab.locator("[data-medical-concern='bleedout'] [data-medical-reference]")).toHaveText("Default rate: 5 / Turn");
-  await expect(tab.locator("[data-medical-looming]")).toHaveText("Looming Death bonus: +7 Rounds");
+  await expect(tab.locator("[data-medical-concern='bleedout'] [data-medical-reference]")).toHaveText("Default Rate: 5 / Turn");
+  await expect(tab.locator("[data-medical-looming]")).toHaveText("Looming Death Bonus: +7 Rounds");
 
   // Only the active urgent Effect is a concern.
   const urgent = tab.locator("[data-medical-urgent] button");
@@ -175,6 +175,7 @@ test("Medical lays out its five sections from the prepared context, with no form
   // Treatment and Recovery: the four figures, explained; no rules text.
   await expect(tab.locator("[data-recovery] > :last-child")).toHaveText(["1 / day", "5 / day", "1 / hr", "8 hr"]);
   await expect(tab.locator("[data-recovery] [data-tooltip-html]")).toHaveCount(4);
+  await expect(tab.locator("[data-recovery]").last()).toContainText("Full Recovery");
   await expect(tab.locator("[data-medical-recovery] details")).toHaveCount(0);
 });
 
@@ -227,7 +228,7 @@ test("Dead shows compactly with Revive; a cause entered while alive prompts once
   await expect(page.locator("[data-medical-warnings] li")).toHaveText(["Wounds -54 are at or below the death threshold (-54)."]);
   // Just entered: the prompt carries the cause, the warning isn't repeated.
   await page.setContent(render({ ...deadly, death: { dead: false, pending: ["wounds", "head"], editable: true } }));
-  const prompt = page.getByRole("alert", { name: "Possible death" });
+  const prompt = page.getByRole("alert", { name: "Possible Death" });
   await expect(prompt.locator("li:not(.dos100-button-row)")).toHaveText(["Wounds -54 are at or below the death threshold (-54).", "Every Head is Lost or Destroyed."]);
   await expect(prompt.getByRole("button")).toHaveText(["Mark Dead", "Dismiss"]);
   await expect(page.locator("[data-medical-warnings]")).toHaveCount(0);
@@ -238,6 +239,17 @@ test("Dead shows compactly with Revive; a cause entered while alive prompts once
   await expect(dead.locator("strong")).toHaveText("Dead");
   await expect(dead.getByRole("button")).toHaveText("Revive");
   await expect(page.locator("[data-medical-death-prompt]")).toHaveCount(0);
+  // Both banners: the message, then the actions together on a row beneath it.
+  const below = async (banner: import("@playwright/test").Locator, message: string) => {
+    const text = (await banner.locator("li", { hasText: message }).first().boundingBox())!;
+    const buttons = await banner.getByRole("button").evaluateAll((els) => els.map((el) => el.getBoundingClientRect().top));
+    for (const top of buttons) expect(top).toBeGreaterThanOrEqual(text.y + text.height - 1);
+    expect(new Set(buttons.map(Math.round)).size).toBe(1);
+  };
+  await below(dead, "Dead");
+  await page.setContent(render({ ...deadly, death: { dead: false, pending: ["wounds"], editable: true } }));
+  await below(page.getByRole("alert", { name: "Possible Death" }), "death threshold");
+  await page.setContent(render({ ...deadly, death: { dead: true, pending: [], editable: true } }));
   await expect(page.locator("[data-medical-warnings] li")).toHaveCount(1);
   // Dead, seen by a user who can't edit: the indicator alone.
   await page.setContent(render({ ...deadly, death: { dead: true, pending: [], editable: false } }));
@@ -261,8 +273,8 @@ test("each control state reveals its labelled fields, a blank value reading as u
   await expect(consciousness.getByLabel("Unit")).toHaveValue("minute");
   await expect(consciousness.getByLabel("Cause")).toHaveValue("Blow to the head");
   const respiration = page.getByRole("group", { name: "Respiration" });
-  await expect(respiration.getByLabel("Breath left")).toHaveValue("6");
-  await expect(respiration.getByLabel("Breath left")).toHaveAttribute("data-shown", "6");
+  await expect(respiration.getByLabel("Breath Left")).toHaveValue("6");
+  await expect(respiration.getByLabel("Breath Left")).toHaveAttribute("data-shown", "6");
 });
 
 test("warnings read as text below the figures; with no anatomy, one row says why", async ({ page }) => {

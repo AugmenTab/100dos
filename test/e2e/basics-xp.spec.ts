@@ -85,7 +85,8 @@ test("Basics purchases and refunds through the sheet: one write each with its le
   // Cancel writes nothing.
   await strPlus.click();
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("Standard cost: 800 XP");
+  await expect(dialog.locator('input[name="amount"]')).toHaveValue("800");
+  await expect(dialog).not.toContainText("Standard cost");
   await dialog.locator('button[data-action="cancelDialog"]').click();
   await expect(dialog).toHaveCount(0);
   expect((await system(page, actorId)).ledger).toHaveLength(1);
@@ -106,7 +107,8 @@ test("Basics purchases and refunds through the sheet: one write each with its le
 
   // A refund defaults to the removed tier's cost.
   await strMinus.click();
-  await expect(dialog).toContainText("Standard refund: 800 XP");
+  await expect(dialog.locator('input[name="amount"]')).toHaveValue("800");
+  await expect(dialog).not.toContainText("Standard refund");
   await confirm();
   await expect.poll(async () => (await system(page, actorId)).strAdvances).toBe(0);
   expect((await system(page, actorId)).ledger.at(-1)).toEqual({ type: "refund", description: "Strength: advancement 3 (Intermediate)", value: 800 });
@@ -125,10 +127,10 @@ test("Basics purchases and refunds through the sheet: one write each with its le
   // Upgrades raise maxima only: current Wounds and Luck are untouched.
   const before = await system(page, actorId);
   await basics.locator('[data-advance-control="wounds"] [data-xp-direction="purchase"]').click();
-  await expect(dialog).toContainText("Standard cost: 500 XP");
+  await expect(dialog.locator('input[name="amount"]')).toHaveValue("500");
   await confirm();
   await basics.locator('[data-advance-control="luck"] [data-xp-direction="purchase"]').click();
-  await expect(dialog).toContainText("Standard cost: 1,500 XP");
+  await expect(dialog.locator('input[name="amount"]')).toHaveValue("1500");
   await confirm();
   await expect.poll(async () => (await system(page, actorId)).luck.purchased).toBe(1);
   state = await system(page, actorId);
@@ -150,10 +152,10 @@ test("Basics purchases and refunds through the sheet: one write each with its le
   await expect(dialog).toBeVisible();
   await dialog.locator('button[data-action="cancelDialog"]').click();
   await expect(dialog).toHaveCount(0);
-  // The limit is 1 + INT modifier (4).
-  await expect(basics.getByLabel("Language limit")).toHaveText("5");
+  // The limit is the INT modifier (4); the free Language takes a slot.
+  await expect(basics.getByLabel("Language Limit")).toHaveText("4");
   await basics.getByRole("button", { name: "Remove Sangheili" }).click();
-  await expect(dialog).toContainText("Standard refund: 0 XP");
+  await expect(dialog.locator('input[name="amount"]')).toHaveValue("0");
   await confirm();
   await expect(basics.locator("[data-basics-languages] li")).toHaveCount(0);
   state = await system(page, actorId);
@@ -287,8 +289,107 @@ test("two clients' XP writes: the executor serializes them, a stale purchase is 
     const skill = await gm.evaluate((actorId) => (game.actors.get(actorId)!.toObject().system as { skills: Record<string, { training: string }> }).skills.survival!.training, actorId);
     expect(skill).toBe("plus10");
     expect((await system(gm, actorId)).strAdvances).toBe(2);
+
+    // Ledger rows (Phase 18-R review) share that queue and apply to the
+    // ledger as it is at their turn. With the GM's next purchase held at
+    // the executor, the player deletes two different XP rows (one twice)
+    // and a Finance row, and the GM records income: all queue behind the
+    // purchase, and on release no entry is lost and none deleted returns.
+    const ids = (page: Page) =>
+      page.evaluate((actorId) => {
+        const source = game.actors.get(actorId)!.toObject().system as { xp: { ledger: { id: string; description: string }[] }; finances: { ledger: { id: string; description: string }[] } };
+        return { xp: source.xp.ledger.map((e) => e.description), finances: source.finances.ledger.map((e) => e.description), xpIds: Object.fromEntries(source.xp.ledger.map((e) => [e.description, e.id])) };
+      }, actorId);
+    const row = (id: string, type: string, description: string, value: number) => ({ id, type, description, value, recordedBy: null, worldTime: null, realTime: 0 });
+    await gm.evaluate(({ actorId, rows }) => game.actors.get(actorId)!.update({ "system.finances.ledger": rows }), {
+      actorId,
+      rows: [row("finance000000001", "income", "Pay", 100), row("finance000000002", "purchase", "Rifle", 30)],
+    });
+    await player.page.waitForFunction((actorId) => (game.actors.get(actorId)!.system as unknown as { finances: { ledger: unknown[] } }).finances.ledger.length === 2, actorId);
+    const { xpIds, xp: before } = await ids(gm);
+    await gm.evaluate(() => {
+      const gate = window as unknown as Gate & { __ledgerQueued?: number; __restoreLedger?: () => void };
+      gate.__arrived = false;
+      gate.__ledgerQueued = 0;
+      const held = new Promise<void>((resolve) => (gate.__release = resolve));
+      game.dos100.xp.testing.setCommitBarrier(async () => {
+        if (gate.__arrived) return;
+        gate.__arrived = true;
+        await held;
+      });
+      const queries = (globalThis as unknown as { CONFIG: { queries: Record<string, (data: unknown, context: unknown) => unknown> } }).CONFIG.queries;
+      const original = queries["dos100.commitLedgerOperation"]!;
+      queries["dos100.commitLedgerOperation"] = (data, context) => {
+        gate.__ledgerQueued = (gate.__ledgerQueued ?? 0) + 1;
+        return original(data, context);
+      };
+      gate.__restoreLedger = () => (queries["dos100.commitLedgerOperation"] = original);
+    });
+    await plan(gm, { kind: "characteristic", id: "str", direction: "purchase" }, "Racing purchase");
+    const racing = submit(gm);
+    await gm.waitForFunction(() => (window as unknown as Gate).__arrived === true);
+    const deletions = player.page.evaluate(
+      ({ actorId, wounds, luck }) => {
+        const actor = game.actors.get(actorId)!;
+        return Promise.all([
+          game.dos100.ledger.submit(actor, { op: "delete", kind: "xp", id: wounds }),
+          game.dos100.ledger.submit(actor, { op: "delete", kind: "xp", id: luck }),
+          game.dos100.ledger.submit(actor, { op: "delete", kind: "xp", id: luck }),
+          game.dos100.ledger.submit(actor, { op: "delete", kind: "finances", id: "finance000000001" }),
+        ]);
+      },
+      { actorId, wounds: xpIds["Wounds"]!, luck: xpIds["Luck"]! },
+    );
+    await gm.waitForFunction(() => (window as unknown as { __ledgerQueued?: number }).__ledgerQueued === 4);
+    const income = gm.evaluate(
+      ({ actorId, entry }) => game.dos100.ledger.submit(game.actors.get(actorId)!, { op: "append", kind: "finances", entry }),
+      { actorId, entry: row("finance000000003", "income", "Bonus", 50) },
+    );
+    // Nothing has landed yet: every write waits on the held purchase.
+    expect(await ids(gm)).toMatchObject({ finances: ["Pay", "Rifle"] });
+    await gm.evaluate(() => (window as unknown as Gate).__release!());
+    expect((await racing).ok).toBe(true);
+    expect((await deletions).map((r) => r.ok)).toEqual([true, true, true, true]);
+    expect((await income).ok).toBe(true);
+    const expected = { xp: [...before.filter((d) => d !== "Wounds" && d !== "Luck"), "Racing purchase"], finances: ["Rifle", "Bonus"] };
+    expect(expected.xp).toHaveLength(before.length - 1);
+    await expect.poll(async () => (await ids(gm)).xp).toEqual(expected.xp);
+    expect((await ids(gm)).finances).toEqual(expected.finances);
+    // Persisted: the player's client reads the same stored ledgers.
+    await expect.poll(async () => {
+      const seen = await ids(player.page);
+      return { xp: seen.xp, finances: seen.finances };
+    }).toEqual(expected);
+    expect((await system(gm, actorId)).strAdvances).toBe(3);
+
+    // The other order: a player's deletion held at the executor, with the
+    // GM's purchase queued behind it. The deleted row stays deleted and the
+    // purchase's entry is appended to the ledger as it then is.
+    await gm.evaluate(() => {
+      const gate = window as unknown as Gate;
+      gate.__arrived = false;
+      game.dos100.xp.testing.setCommitBarrier(null);
+      const held = new Promise<void>((resolve) => (gate.__release = resolve));
+      game.dos100.ledger.testing.setCommitBarrier(async () => {
+        if (gate.__arrived) return;
+        gate.__arrived = true;
+        await held;
+      });
+    });
+    const heldDeletion = player.page.evaluate(
+      ({ actorId, id }) => game.dos100.ledger.submit(game.actors.get(actorId)!, { op: "delete", kind: "xp", id }),
+      { actorId, id: xpIds["Session 1"]! },
+    );
+    await gm.waitForFunction(() => (window as unknown as Gate).__arrived === true);
+    await plan(gm, { kind: "wounds", direction: "purchase" }, "Queued purchase");
+    const queued = submit(gm);
+    await gm.evaluate(() => (window as unknown as Gate).__release!());
+    expect([(await heldDeletion).ok, (await queued).ok]).toEqual([true, true]);
+    await expect.poll(async () => (await ids(gm)).xp).toEqual([...expected.xp.filter((d) => d !== "Session 1"), "Queued purchase"]);
   } finally {
     await gm.evaluate(() => (window as unknown as { __restore?: () => void }).__restore?.()).catch(() => {});
+    await gm.evaluate(() => (window as unknown as { __restoreLedger?: () => void }).__restoreLedger?.()).catch(() => {});
+    await gm.evaluate(() => game.dos100.ledger.testing.setCommitBarrier(null)).catch(() => {});
     await gm.evaluate(() => game.dos100.xp.testing.setCommitBarrier(null)).catch(() => {});
     await player.close();
   }

@@ -13,6 +13,7 @@ import { expectCanonicalPills, expectCentredPills, inPcShell, reachable } from "
 import { type WeaponTrainings, acquiredWeaponTrainings } from "../../src/module/weapon-training.js";
 import type { PcSource } from "../../src/module/actors/pc.js";
 import { type FactionTrainings, sortedFactionTrainings } from "../../src/module/faction-training.js";
+import { type ActorSize, sizeTooltipRows } from "../../src/module/size.js";
 
 const PARTIALS = ["actors/pc/shared/movement.hbs", "actors/pc/combat/attack-table.hbs", "actors/pc/combat/weapon-detail.hbs", "actors/pc/combat/loaded-sequence.hbs"];
 const text = { format: formatLang, number: (value: number) => String(value) };
@@ -33,8 +34,10 @@ function render(expanded: string[] = [], items = combatActor(), shell?: { width:
       { value: "swim", label: "Swim" },
     ],
   });
-  const actor = { ...base.actor, system: { ...base.actor.system, size: { value: "normal", contributions: [], reach: { value: 1, contributions: [{ label: "Normal", value: 1 }] } } } };
-  const html = renderPage("actors/pc/combat.hbs", { ...base, actor, tabs: { primary: { combat: { active: true } } }, combat }, { partials: PARTIALS, wrapperClass: "pc-sheet-body" });
+  const size: ActorSize = { value: "normal", base: { value: "large", source: "Spartan-II" }, contributions: [{ label: "Shrink Ray", value: -1 }], reach: { value: 1, contributions: [{ label: "Normal", value: 1 }] } };
+  const actor = { ...base.actor, system: { ...base.actor.system, size } };
+  const sizeRows = sizeTooltipRows(size, { localize: (key) => formatLang(key), format: formatLang, signed: (value) => (value > 0 ? `+${value}` : String(value)) });
+  const html = renderPage("actors/pc/combat.hbs", { ...base, actor, sizeTooltipRows: sizeRows, tabs: { primary: { combat: { active: true } } }, combat }, { partials: PARTIALS, wrapperClass: "pc-sheet-body" });
   return shell ? inPcShell(html, shell) : html;
 }
 
@@ -48,8 +51,11 @@ test("Combat lays out its sections in order, collapsed, with the statistics stri
   await expect(tab).toHaveClass(/pc-page-stack/);
   await expect(tab.locator("[data-combat-statistics] .eyebrow-label")).toHaveText(["Size", "Reach", "Initiative", "Perceptive Range"]);
   await expect(tab.locator("[data-combat-reach]")).toContainText("1 m");
+  // Size's tooltip: the category, the base and who supplies it, then signed steps.
+  const sizeTip = (await tab.locator("[data-combat-statistics] [data-tooltip-html]").first().getAttribute("data-tooltip-html"))!;
+  expect(sizeTip).toMatch(/header-value">Normal<.*Spartan-II \(Base\)<.*>Large<.*Shrink Ray<.*>-1</s);
   // Not a named form field: each page's selector has its own handler.
-  const mode = page.getByRole("combobox", { name: "Movement mode" });
+  const mode = page.getByRole("combobox", { name: "Movement Mode" });
   await expect(mode).toHaveAttribute("data-movement-mode", "");
   await expect(mode).not.toHaveAttribute("name", /.+/);
   const order = await tab.locator(":scope > section, :scope > [data-movement]").evaluateAll((els) => els.map((el) => el.getAttributeNames().find((n) => n.startsWith("data-"))));
@@ -91,7 +97,7 @@ test("an expanded Weapon is one detail region: figures, Attacks, the mixed defin
   const detail = page.locator("[data-weapon-detail='rifle']");
   const region = detail.locator("[data-weapon-region='rifle']");
   await expect(region.locator("[data-weapon-classification]")).toHaveText("Firearm · Rifle · UNSC");
-  await expect(region.getByRole("spinbutton", { name: "Bessie current Breakpoints" })).toHaveValue("150");
+  await expect(region.getByRole("spinbutton", { name: "Bessie Current Breakpoints" })).toHaveValue("150");
   await expect(region.locator("[data-breakpoint-condition]")).toContainText("Cracked");
   await expect(region.locator("[data-weapon-reload]")).toContainText("1 Half Actions");
   // Its blocks, in order, each table in its own wrapper; never a table
@@ -267,10 +273,12 @@ test("Natural and Other Attacks name their source; Damage Resistance expands int
   const shields = page.locator("[data-combat-shields]");
   await expect(shields).toHaveAttribute("data-shown-primary", "vest");
   await expect(shields.getByRole("spinbutton", { name: "Vest Integrity" })).toHaveValue("40");
-  await expect(shields.getByRole("spinbutton", { name: "Bubble remaining delay" })).toHaveValue("0");
-  await expect(shields.getByRole("button", { name: "Make Bubble the primary" })).toHaveAttribute("data-action", "selectPrimaryShield");
+  await expect(shields.getByRole("spinbutton", { name: "Bubble Remaining Delay" })).toHaveValue("0");
+  await expect(shields.getByRole("button", { name: "Make Bubble the Primary" })).toHaveAttribute("data-action", "selectPrimaryShield");
   // Never named fields of the sheet's form.
   await expect(shields.locator("input[name]")).toHaveCount(0);
+  // Manage, then Refresh, as on the Dashboard.
+  expect(await shields.locator("thead button").evaluateAll((els) => els.map((el) => el.getAttribute("data-action")))).toEqual(["manageEnergyShields", "refreshEnergyShields"]);
 
   await expect(page.locator("[data-combat-weapon-training] li")).toHaveText(["Basic", "Melee"]);
   await expect(page.getByRole("button", { name: "Refund Melee" })).toHaveAttribute("data-training-id", "melee");

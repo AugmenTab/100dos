@@ -21,12 +21,14 @@
     <section aria-label="{{localize "DOS100.medical.vitals"}}" data-medical-vitals>
       {{#if medical.death.dead}}
         <ul class="pc-medical-alerts" role="status" data-medical-dead>
-          <li class="dos100-button-row">
-            <strong>{{localize "DOS100.medical.death.dead"}}</strong>
-            {{#if medical.death.canRevive}}
+          {{!-- Every banner: its message, then its actions together on one
+               row beneath it. --}}
+          <li><strong>{{localize "DOS100.medical.death.dead"}}</strong></li>
+          {{#if medical.death.canRevive}}
+            <li class="dos100-button-row">
               <button type="button" class="simple-button" data-action="reviveActor" data-tooltip="{{localize "DOS100.medical.death.reviveHint"}}">{{localize "DOS100.medical.death.revive"}}</button>
-            {{/if}}
-          </li>
+            </li>
+          {{/if}}
         </ul>
       {{else if medical.death.prompt.length}}
         <ul class="pc-medical-alerts" role="alert" aria-label="{{localize "DOS100.medical.death.prompt"}}" data-medical-death-prompt>

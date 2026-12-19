@@ -409,10 +409,21 @@ test("Templates are created from Features and any number may be active at once",
   await expect(page.locator(`#${secondSheetId}`)).toBeVisible();
   await closeApp(page, secondSheetId);
 
+  // Activation is the Template's own sheet's control, opened from its row;
+  // the Features table has no Active column. The inactive Template stays
+  // listed, dimmed, and still opens for editing.
   const templates = pcSheet.getByRole("region", { name: "Templates" });
-  await templates.locator(`input[data-action="toggleItemActive"][data-item-id="${templateId}"]`).click();
+  await expect(templates.locator("input[type='checkbox']")).toHaveCount(0);
+  const editFirst = templates.locator(`button[data-action="editItem"][data-item-id="${templateId}"]`);
+  await editFirst.click();
+  await page.locator(`#${templateSheetId} input[name="system.active"]`).uncheck();
   await expect.poll(async () => (await itemStates(page, actorId)).find((i) => i.id === templateId)?.active).toBe(false);
   expect(await activeNames(page, actorId, "template")).toHaveLength(1);
+  await closeApp(page, templateSheetId);
+  await expect(templates.locator(".depleted")).toHaveCount(1);
+  await editFirst.click();
+  await expect(page.locator(`#${templateSheetId}`)).toBeVisible();
+  await closeApp(page, templateSheetId);
   // Templates never appear in the Dashboard selectors.
   await expect(pcSheet.locator('select[data-composition-select] option', { hasText: "New Template" })).toHaveCount(0);
   await closeApp(page, pcSheetId);

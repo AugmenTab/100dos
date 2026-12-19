@@ -27,15 +27,14 @@ function dialog(options: XpOperationDialogOptions): string {
   return renderPage("actors/dialogs/xp-operation.hbs", xpOperationDialogContext(options, formatLang));
 }
 
-// As runWeaponTrainingPurchase asks it: the choice fills the amount, so
-// neither a subject repeating the title nor a cost line.
+// As runWeaponTrainingPurchase asks it: the choice fills the amount, and
+// no subject repeats the title.
 const weaponOptions = (owned: Record<string, { xpCost: number }>) => ({
   title: "Purchase Weapon Training",
   subject: "",
   detail: "",
   direction: "purchase" as const,
   defaultCost: unpurchasedWeaponTrainings(owned)[0]?.xpCost ?? 0,
-  showDefaultCost: false,
   choice: {
     label: "Training",
     emptyLabel: formatLang("DOS100.weaponTraining.allAcquired"),
@@ -72,7 +71,6 @@ test("Purchase Faction Training asks a free-form name and an editable cost with 
     detail: "",
     direction: "purchase",
     defaultCost: 0,
-    showDefaultCost: false,
     name: { value: "", label: "Name", nameProblem: () => null },
   }));
   await expect(page.locator("label[for='xp-operation-name']")).toHaveText("Name");
@@ -84,9 +82,15 @@ test("Purchase Faction Training asks a free-form name and an editable cost with 
   await expect(page.locator(".ability-acquisition-buttons button")).toHaveText(["Purchase", "Cancel"]);
 });
 
-test("other XP operations keep their subject, detail and standard cost", async ({ page }) => {
+test("other XP operations keep their subject, detail and editable default amount, with no Standard Cost or Refund row", async ({ page }) => {
   await page.setContent(dialog({ title: "Purchase with XP", subject: "Strength", detail: "Strength: advancement 2 (Good)", direction: "purchase", defaultCost: 800 }));
   await expect(page.locator(".eyebrow-label")).toHaveText("Strength");
   await expect(page.locator("p", { hasText: "advancement 2" })).toHaveCount(1);
-  await expect(page.locator("[data-default-cost]")).toHaveText("Standard cost: 800 XP");
+  await expect(page.locator("input[name='amount']")).toHaveValue("800");
+  await expect(page.locator("body")).not.toContainText("Standard cost");
+  // A refund defaults to what was paid, zero included (a free starting Language).
+  await page.setContent(dialog({ title: "Refund XP", subject: "Common", detail: "Language: Common", direction: "refund", defaultCost: 0 }));
+  await expect(page.locator("input[name='amount']")).toHaveValue("0");
+  await expect(page.locator("label[for='xp-operation-amount']")).toHaveText("XP Refunded");
+  await expect(page.locator("body")).not.toContainText("Standard refund");
 });

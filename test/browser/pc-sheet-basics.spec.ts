@@ -11,6 +11,9 @@ import { basicsContext, basicsDefenses, basicsSenses } from "../../src/module/sh
 import { type Defense, blankDefense } from "../../src/module/defense.js";
 import { type DefenseStage, type PreparedDefense, defenseSection } from "../../src/module/derivation/defenses.js";
 import type { PreparedSense, SenseStage } from "../../src/module/derivation/senses.js";
+import { sizeTooltipRows } from "../../src/module/size.js";
+
+const SIZE_TEXT = { localize: (key: string) => formatLang(key), format: formatLang, signed: (value: number) => (value > 0 ? `+${value}` : String(value)) };
 
 const PARTIALS = ["actors/pc/record/advance-control.hbs", "actors/pc/record/composition-table.hbs"];
 
@@ -44,11 +47,11 @@ function system(): PcSystem {
       agi: null,
     },
     mythicAdvances: { str: 0, tou: 2, agi: 0 },
-    size: { value: "large", contributions: [{ label: "Race: Spartan", value: 0 }], reach: { value: 2, contributions: [] } },
+    size: { value: "large", base: { value: "large", source: "Spartan-II" }, contributions: [], reach: { value: 2, contributions: [] } },
     wounds: { upgrades: 2 },
     luck: { purchased: 0, burnt: 1 },
     languages: { a: { name: "Sangheili", xpCost: 150 }, b: { name: "English", xpCost: 0 } },
-    language: { value: 2, max: 3, contributions: [{ label: "Starting Language", value: 1 }] },
+    language: { value: 2, max: 3, contributions: [{ label: "Intellect modifier", value: 3 }] },
   } as unknown as PcSystem;
 }
 
@@ -71,7 +74,7 @@ const DEFENSES: DefenseStage = {
 function render(s: PcSystem = system(), owned: Parameters<typeof basicsContext>[1] = { races: [], soldierTypes: [] }, senses: SenseStage = SENSES, defenses: DefenseStage = DEFENSES): string {
   return renderPage(
     "actors/pc/record/basics.hbs",
-    { sheetId: "basics-sheet", tabs: { record: { basics: { active: true } } }, basics: basicsContext(s, owned), basicsSenses: basicsSenses(senses, null, formatLang), basicsDefenses: basicsDefenses(defenses, formatLang) },
+    { sheetId: "basics-sheet", tabs: { record: { basics: { active: true } } }, basics: basicsContext(s, owned), sizeTooltipRows: sizeTooltipRows(s.size, SIZE_TEXT), basicsSenses: basicsSenses(senses, null, formatLang), basicsDefenses: basicsDefenses(defenses, formatLang) },
     { partials: PARTIALS, wrapperClass: "pc-sheet-body" },
   );
 }
@@ -110,8 +113,8 @@ test("advancement controls: minus, pips of the applied count, plus; disabled at 
   await expect(str.locator(".dos100-pip")).toHaveCount(5);
   await expect(str.locator(".dos100-pip.filled")).toHaveCount(3);
   await expect(str.locator(".dos100-pips")).toHaveAttribute("data-tooltip-html", /Race: Spartan/);
-  await expect(str.getByRole("button", { name: "Purchase a Strength advancement" })).toBeEnabled();
-  await expect(str.getByRole("button", { name: "Refund a Strength advancement" })).toBeEnabled();
+  await expect(str.getByRole("button", { name: "Purchase a Strength Advancement" })).toBeEnabled();
+  await expect(str.getByRole("button", { name: "Refund a Strength Advancement" })).toBeEnabled();
   // Nothing purchased: nothing to refund.
   await expect(page.locator('[data-advance-control="characteristic-tou"] [data-xp-direction="refund"]')).toBeDisabled();
 
@@ -157,6 +160,16 @@ test("Race and Soldier Type tables manage owned Items with an exclusive selectio
 test("Size is read-only and Languages are pills under a count / limit header with an Add control", async ({ page }) => {
   await page.setContent(render());
   await expect(page.locator("[data-basics-size]")).toHaveText("Large");
+  // The tooltip names the category, the Race or Soldier Type supplying the
+  // base, then each signed step with its source.
+  const sizeTip = page.locator("[data-basics-size] [data-tooltip-html]");
+  await expect(sizeTip).toHaveAttribute("data-tooltip-html", /Spartan-II \(Base\).*Large/s);
+  const stepped = system();
+  stepped.size = { value: "huge", base: { value: "large", source: "Spartan-II" }, contributions: [{ label: "Mjolnir Armor", value: 1 }], reach: { value: 3, contributions: [] } } as PcSystem["size"];
+  await page.setContent(render(stepped));
+  const tip = (await page.locator("[data-basics-size] [data-tooltip-html]").getAttribute("data-tooltip-html"))!;
+  expect(tip).toMatch(/header-value">Huge<.*Spartan-II \(Base\)<.*>Large<.*Mjolnir Armor<.*>\+1</s);
+  await page.setContent(render());
   await expect(page.locator("[data-basics-secondary] input, [data-basics-secondary] select")).toHaveCount(0);
   // Size shares one stat strip with the upgrades; Races sit beside Soldier Types.
   await expect(page.locator("[data-basics-upgrades] .eyebrow-label")).toHaveText(["Size", "Wound Upgrades", "Luck Upgrades", "Burnt Luck"]);
@@ -166,8 +179,13 @@ test("Size is read-only and Languages are pills under a count / limit header wit
   expect(races.x + races.width).toBeLessThanOrEqual(soldierTypes.x);
 
   const languages = page.locator("[data-basics-languages]");
-  await expect(languages.getByLabel("Languages known")).toHaveText("2");
-  await expect(languages.getByLabel("Language limit")).toHaveText("3");
+  await expect(languages.getByLabel("Languages Known")).toHaveText("2");
+  await expect(languages.getByLabel("Language Limit")).toHaveText("3");
+  // The whole "2 / 3" reading carries the limit's breakdown; Add is outside it.
+  const capacity = languages.locator("[data-capacity]");
+  await expect(capacity).toHaveText(/2\s*\/\s*3/);
+  await expect(capacity).toHaveAttribute("data-tooltip-html", /Language Limit/);
+  await expect(capacity.locator('[data-action="acquireLanguage"]')).toHaveCount(0);
   await expect(languages.locator('[data-action="acquireLanguage"]')).toHaveAttribute("aria-label", "Acquire a Language");
   await expect(languages.locator("li")).toHaveText(["English", "Sangheili"]);
   await expect(languages.getByRole("button", { name: "Remove English" })).toHaveAttribute("data-language-key", "b");
@@ -208,8 +226,8 @@ test("Senses are pills, selectable ones marked and dimmed until chosen as the se
   await expect(pills.nth(1).locator(".fa-eye")).toHaveAttribute("aria-label", "Selectable");
   await expect(pills.nth(1)).toHaveAttribute("data-tooltip-html", /From VISR Helmet.*Light Amplification \(30 m\).*1 Changes/);
   await expectCanonicalPills(senses.locator("ul"));
-  const mode = senses.getByRole("combobox", { name: "Sensory mode" });
-  await expect(mode.locator("option")).toHaveText(["Ordinary vision", "VISR (VISR Helmet)"]);
+  const mode = senses.getByRole("combobox", { name: "Sensory Mode" });
+  await expect(mode.locator("option")).toHaveText(["Ordinary Vision", "VISR (VISR Helmet)"]);
   await expect(mode).toHaveValue("");
   // The mode select sits on the heading's line at its own width, not across it.
   const heading = (await senses.locator("h3").boundingBox())!;

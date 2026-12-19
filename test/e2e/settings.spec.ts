@@ -1,13 +1,14 @@
 // The Settings tab in a live world: statistic formula overrides written
 // through the sheet and prepared, the Validate Actor dialog (read-only,
 // opening the originating Item), the Movement dialog's writes and mode
-// correction, and the Prototype Token utility with its vision override.
+// correction, and the Prototype Token (Foundry's header control, the
+// sheet having no duplicate) with its vision override.
 // Rendering is browser-tier (pc-sheet-settings.spec.ts); token vision
 // precedence is senses.spec.ts.
 import { expect, type Page } from "@playwright/test";
 import { test } from "./support/diagnostics.js";
 import { SYSTEM_ID } from "./support/constants.js";
-import { openPcSheet } from "./support/pc-sheet.js";
+import { openPcSheet, openPrototypeTokenFromHeader } from "./support/pc-sheet.js";
 import { openTab } from "./support/item-sheet.js";
 
 const LINEUP = { str: 30, tou: 30, agi: 30, wfr: 30, wfm: 30, int: 40, per: 30, crg: 30, cha: 30, ldr: 30 };
@@ -54,7 +55,7 @@ test("Settings: formula overrides, validation, movement configuration and the Pr
   const panel = sheet.locator('[data-tab="settings"]');
 
   // A custom Wounds baseline on INT keeps the upgrade and the Change; current Wounds stays as it was.
-  const wounds = panel.getByRole("textbox", { name: "Baseline formula override for Wounds" });
+  const wounds = panel.getByRole("textbox", { name: "Baseline Formula Override for Wounds" });
   await wounds.fill("40 + 2 * @int.mod");
   await wounds.press("Tab");
   await expect.poll(async () => (await prepared(page, actorId)).wounds.max).toBe(63);
@@ -63,7 +64,7 @@ test("Settings: formula overrides, validation, movement configuration and the Pr
   expect(w.contributions.map((c) => [c.label, c.value])).toEqual([["Custom Baseline", 48], ["Wound upgrades", 10], ["[E2E] Plating", 5]]);
 
   // A formula that can't be calculated: Luck is unavailable, never the default, and flagged.
-  const luck = panel.getByRole("textbox", { name: "Baseline formula override for Luck" });
+  const luck = panel.getByRole("textbox", { name: "Baseline Formula Override for Luck" });
   await luck.fill("@int.mod +");
   await luck.press("Tab");
   await expect.poll(async () => (await prepared(page, actorId)).luck.max).toBeNull();
@@ -90,12 +91,12 @@ test("Settings: formula overrides, validation, movement configuration and the Pr
   await expect(validation).toHaveCount(0);
 
   // Movement: a Land traversal formula, and its restoration.
-  await panel.getByRole("button", { name: "Edit Land movement" }).click();
+  await panel.getByRole("button", { name: "Edit Land Movement" }).click();
   let dialog = page.locator('[data-movement-config="land"]');
   await dialog.getByRole("textbox", { name: "Formula for Jump" }).fill("3");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect.poll(async () => (await prepared(page, actorId)).movement.base.jump).toEqual(expect.objectContaining({ formula: "3", value: 3 }));
-  await panel.getByRole("button", { name: "Edit Land movement" }).click();
+  await panel.getByRole("button", { name: "Edit Land Movement" }).click();
   dialog = page.locator('[data-movement-config="land"]');
   await dialog.getByRole("textbox", { name: "Formula for Jump" }).fill("");
   await dialog.getByRole("button", { name: "Save" }).click();
@@ -103,16 +104,31 @@ test("Settings: formula overrides, validation, movement configuration and the Pr
   await expect.poll(async () => (await prepared(page, actorId)).movement.base.jump.value).toBe(0.75);
 
   // Flight authored, chosen as the current mode, then removed: back to Land in the same write.
-  await panel.getByRole("button", { name: "Edit Fly movement" }).click();
+  await panel.getByRole("button", { name: "Edit Fly Movement" }).click();
   dialog = page.locator('[data-movement-config="fly"]');
   await dialog.getByRole("checkbox", { name: "Available" }).check();
   await dialog.getByRole("textbox", { name: "Formula for Half" }).fill("5");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect.poll(async () => (await prepared(page, actorId)).movement.fly?.half).toEqual(expect.objectContaining({ formula: "5", value: 5 }));
   await expect(panel.locator('[data-movement-row="fly"] td').first()).toHaveText("Available");
+  // With Flight available, both tabs offer the selector, and a choice on
+  // either one moves the other (Phase 18-R.2 verification).
+  await openTab(sheet, "dashboard");
+  const dashboardMode = sheet.locator('[data-tab="dashboard"] select[data-movement-mode]');
+  await expect(dashboardMode).toHaveValue("land");
+  await dashboardMode.selectOption("fly");
+  await expect.poll(async () => (await prepared(page, actorId)).movement.mode).toBe("fly");
+  await openTab(sheet, "combat");
+  const combatMode = sheet.locator('[data-tab="combat"] select[data-movement-mode]');
+  await expect(combatMode).toHaveValue("fly");
+  await combatMode.selectOption("land");
+  await expect.poll(async () => (await prepared(page, actorId)).movement.mode).toBe("land");
+  await openTab(sheet, "dashboard");
+  await expect(dashboardMode).toHaveValue("land");
+  await openTab(sheet, "settings");
   await page.evaluate((actorId) => game.actors.get(actorId)!.update({ "system.movement.mode": "fly" }), actorId);
-  await expect(panel.locator('[data-movement-row="fly"] td').first()).toHaveText("Current mode");
-  await panel.getByRole("button", { name: "Edit Fly movement" }).click();
+  await expect(panel.locator('[data-movement-row="fly"] td').first()).toHaveText("Current Mode");
+  await panel.getByRole("button", { name: "Edit Fly Movement" }).click();
   dialog = page.locator('[data-movement-config="fly"]');
   await dialog.getByRole("checkbox", { name: "Available" }).uncheck();
   await expect(dialog.getByRole("textbox", { name: "Formula for Half" })).toBeDisabled();
@@ -128,7 +144,7 @@ test("Settings: formula overrides, validation, movement configuration and the Pr
 
   // A dialog opened on unavailable Flight, while Flight is enabled and
   // configured elsewhere: its save would overwrite that, so nothing is written.
-  await panel.getByRole("button", { name: "Edit Fly movement" }).click();
+  await panel.getByRole("button", { name: "Edit Fly Movement" }).click();
   dialog = page.locator('[data-movement-config="fly"]');
   await page.evaluate((actorId) => game.actors.get(actorId)!.update({ "system.movement.fly": { half: { formula: "9" }, full: { formula: "18" }, charge: { formula: "" }, run: { formula: "" }, sprint: null } }), actorId);
   await dialog.getByRole("checkbox", { name: "Available" }).check();
@@ -138,7 +154,7 @@ test("Settings: formula overrides, validation, movement configuration and the Pr
   const fly = (await prepared(page, actorId)).movement.fly;
   expect([fly?.half.formula, fly?.full.formula]).toEqual(["9", "18"]);
   // An edit elsewhere in the group is kept: the save writes only its own formula.
-  await panel.getByRole("button", { name: "Edit Land movement" }).click();
+  await panel.getByRole("button", { name: "Edit Land Movement" }).click();
   dialog = page.locator('[data-movement-config="land"]');
   await page.evaluate((actorId) => game.actors.get(actorId)!.update({ "system.movement.base.leap.formula": "6" }), actorId);
   await dialog.getByRole("textbox", { name: "Formula for Jump" }).fill("3");
@@ -148,8 +164,11 @@ test("Settings: formula overrides, validation, movement configuration and the Pr
     return [base.jump.formula, base.leap.formula];
   }).toEqual(["3", "6"]);
 
-  // Prototype Token: Foundry's own configuration, with the system's vision override on its Vision tab.
-  await panel.getByRole("button", { name: "Prototype Token" }).click();
+  // Prototype Token: no utility of the sheet's own; Foundry's header
+  // control opens its configuration, with the system's vision override on
+  // its Vision tab.
+  await expect(panel.getByRole("button", { name: "Prototype Token" })).toHaveCount(0);
+  await openPrototypeTokenFromHeader(page, sheet);
   const config = page.locator(".prototype-token-config");
   await expect(config).toBeVisible();
   await config.locator('nav [data-tab="vision"]').click();

@@ -4,6 +4,7 @@ import { currentShieldInputs, shieldDerivationContext } from "./energy-shield-in
 import {
   type ShieldDecision,
   type ShieldPlanningInput,
+  type ShieldRefreshPolicy,
   type ShieldResolution,
   refreshShields,
   selectPrimaryShield,
@@ -190,6 +191,18 @@ async function planAndSubmit(actor: Actor, plan: () => ShieldPlan | null | "conf
 // moved into a Container) it is planned again. Nothing is selected,
 // activated or authored.
 export function refreshEnergyShields(actor: Actor, itemIds?: readonly string[]): Promise<ShieldOperationResult> {
+  return refreshInLane(actor, "nonzero", itemIds);
+}
+
+// A Rest's recharge (rest.ts): the same operation, restoring only sources
+// whose Rate is positive *when its turn comes*: a Rate is read from the
+// same fresh plan (and each replan) as the role and maximum, never from
+// a list the sheet read before the lane reached it.
+export function restEnergyShields(actor: Actor): Promise<ShieldOperationResult> {
+  return refreshInLane(actor, "positive");
+}
+
+function refreshInLane(actor: Actor, policy: ShieldRefreshPolicy, itemIds?: readonly string[]): Promise<ShieldOperationResult> {
   return manualOperation(actor, () =>
     planAndSubmit(actor, () => {
       const stage = shieldActor(actor)?.derivation?.energyShields;
@@ -199,7 +212,7 @@ export function refreshEnergyShields(actor: Actor, itemIds?: readonly string[]):
         .filter((source) => !itemIds || itemIds.includes(source.itemId))
         .map((source) => ({ itemId: source.itemId, maximum: source.maximum.value, rechargeRate: source.rechargeRate.value }));
       const before = storedState(actor);
-      return shieldTransitionPlan("refresh", before, refreshShields(before, participants), inputs);
+      return shieldTransitionPlan("refresh", before, refreshShields(before, participants, policy), inputs);
     }),
   );
 }

@@ -1,7 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   STANDARD_LANGUAGE_COST,
-  STARTING_LANGUAGES,
   duplicateLanguage,
   languageAcquisitionProblems,
   languagesField,
@@ -15,8 +14,7 @@ beforeAll(installFakeFoundryFields);
 const known = { a: { name: "English", xpCost: 0 }, b: { name: "Trade  Cant", xpCost: 150 } };
 
 describe("Language constants", () => {
-  it("are Mythic CU1 p.9's: one free Language, 150 XP each after", () => {
-    expect(STARTING_LANGUAGES).toBe(1);
+  it("are Mythic CU1 p.9's: 150 XP each after the free one", () => {
     expect(STANDARD_LANGUAGE_COST).toBe(150);
   });
 });

@@ -2,6 +2,7 @@ import { commitPlan } from "./commit.js";
 import { SHIELD_COMMIT_QUERY, handleShieldCommitQuery } from "../energy-shield-commit.js";
 import { XP_OPERATION_QUERY, handleXpOperationQuery } from "../xp-operation-commit.js";
 import { SENSE_SELECTION_QUERY, handleSenseSelectionQuery } from "../sense-selection.js";
+import { LEDGER_QUERY, handleLedgerQuery } from "../ledger-commit.js";
 import {
   type InventoryPlan,
   type OperationRecord,
@@ -87,6 +88,7 @@ export function registerInventoryExecutor(): void {
   CONFIG.queries[COMMIT_QUERY] = handleCommitQuery;
   CONFIG.queries[SHIELD_COMMIT_QUERY] = handleShieldCommitQuery;
   CONFIG.queries[XP_OPERATION_QUERY] = handleXpOperationQuery;
+  CONFIG.queries[LEDGER_QUERY] = handleLedgerQuery;
   CONFIG.queries[SENSE_SELECTION_QUERY] = handleSenseSelectionQuery;
 }
 

@@ -14,6 +14,9 @@ import { type EncumbranceBand, encumbranceBands } from "../../encumbrance.js";
 import { EXPERIENCE_TRANSACTION_TYPES, type ExperienceLedgerItem, type ExperienceTransactionType } from "../../xp.js";
 import { FINANCE_TRANSACTION_TYPES, type FinanceLedgerItem, type FinanceTransactionType } from "../../finances.js";
 import { LedgerTransactionDialog } from "./ledger-transaction-dialog.js";
+import { LEDGER_KINDS, type LedgerKind, type LedgerOrder, isLedgerKind, ledgerOrderIndicator, nextLedgerOrder, orderedLedger } from "../../ledger-view.js";
+import type { LedgerPlan } from "../../ledger-operations.js";
+import { submitLedgerPlan } from "../../ledger-commit.js";
 import {
   type ActorSkill,
   type ActorSkillDefinition,
@@ -66,9 +69,12 @@ import { quickUseRows } from "./quick-use-context.js";
 import { duplicateTree, hasTreeToCopy, moveToContainer, placeDroppedItem } from "../../items/container-operations.js";
 import { deleteItem } from "../delete-item.js";
 import { shieldDashboard } from "../energy-shield-context.js";
-import { adjustPrimaryIntegrity, manageEnergyShields, refreshEnergyShields } from "../../energy-shield-reconciler.js";
+import { adjustPrimaryIntegrity, manageEnergyShields, refreshEnergyShields, restEnergyShields } from "../../energy-shield-reconciler.js";
 import { reportShieldOperation } from "../energy-shield-notifications.js";
 import { EnergyShieldSourcesDialog } from "./energy-shield-sources-dialog.js";
+import { RestDialog } from "./rest-dialog.js";
+import { sizeTooltipRows } from "../../size.js";
+import { healedWounds } from "../../rest.js";
 import { ammunitionRows, armorRows, duplicateData, gearRows, magazineRows, weaponRows } from "./weapon-inventory-context.js";
 import { type GearStacking, adjustedQuantity } from "../../items/gear-stacking.js";
 import { combatContext } from "./combat-context.js";
@@ -220,7 +226,6 @@ export class PcActorSheet extends Dos100ActorSheet {
       toggleStatus: PcActorSheet.prototype.onToggleStatus,
       toggleItemPinned: PcActorSheet.prototype.onToggleItemPinned,
       toggleEffectActive: PcActorSheet.prototype.onToggleItemActive,
-      toggleItemActive: PcActorSheet.prototype.onToggleItemActive,
       createOwnedItem: PcActorSheet.prototype.onCreateOwnedItem,
       toggleItemCarried: PcActorSheet.prototype.onToggleItemCarried,
       toggleItemEquipped: PcActorSheet.prototype.onToggleItemEquipped,
@@ -231,6 +236,9 @@ export class PcActorSheet extends Dos100ActorSheet {
       createEffect: PcActorSheet.prototype.onCreateEffect,
       adjustQuantity: PcActorSheet.prototype.onAdjustQuantity,
       addLedgerTransaction: PcActorSheet.prototype.onAddLedgerTransaction,
+      deleteLedgerTransaction: PcActorSheet.prototype.onDeleteLedgerTransaction,
+      toggleLedgerOrder: PcActorSheet.prototype.onToggleLedgerOrder,
+      rest: PcActorSheet.prototype.onRest,
       refreshEnergyShields: PcActorSheet.prototype.onRefreshEnergyShields,
       manageEnergyShields: PcActorSheet.prototype.onManageEnergyShields,
       xpOperation: PcActorSheet.prototype.onXpOperation,
@@ -240,7 +248,6 @@ export class PcActorSheet extends Dos100ActorSheet {
       refundWeaponTraining: PcActorSheet.prototype.onRefundWeaponTraining,
       purchaseFactionTraining: PcActorSheet.prototype.onPurchaseFactionTraining,
       refundFactionTraining: PcActorSheet.prototype.onRefundFactionTraining,
-      configurePrototypeToken: PcActorSheet.prototype.onConfigurePrototypeToken,
       validateActor: PcActorSheet.prototype.onValidateActor,
       configureMovement: PcActorSheet.prototype.onConfigureMovement,
       toggleCombatExpanded: PcActorSheet.prototype.onToggleCombatExpanded,
@@ -416,19 +423,6 @@ export class PcActorSheet extends Dos100ActorSheet {
     if (select.value !== this.system.movement.mode) await this.actor.update({ "system.movement.mode": select.value });
   }
 
-  // Settings: Foundry's own Prototype Token configuration, or, for a
-  // token's synthetic Actor (which has no prototype of its own), that
-  // token's configuration.
-  private onConfigurePrototypeToken(_event: PointerEvent, _target: HTMLElement): void {
-    const actor = this.actor as Actor & { isToken?: boolean; token?: { sheet?: { render(options: { force: boolean }): unknown } } | null; prototypeToken: unknown };
-    if (actor.isToken) {
-      actor.token?.sheet?.render({ force: true });
-      return;
-    }
-    const PrototypeSheet = (CONFIG.Token as unknown as { prototypeSheetClass: new (options: Record<string, unknown>) => { render(options: { force: boolean }): unknown } }).prototypeSheetClass;
-    new PrototypeSheet({ prototype: actor.prototypeToken }).render({ force: true });
-  }
-
   // Settings: the read-only diagnostics view (actor-validation-dialog.ts).
   private onValidateActor(_event: PointerEvent, _target: HTMLElement): void {
     void ActorValidationDialog.open(this.actor as Dos100Actor);
@@ -499,6 +493,32 @@ export class PcActorSheet extends Dos100ActorSheet {
   private async onRefundFactionTraining(_event: PointerEvent, target: HTMLElement): Promise<void> {
     const key = target.dataset.trainingKey;
     if (key) await runXpOperation(this.actor, { kind: "factionTraining", direction: "refund", key });
+  }
+
+  // The Dashboard's Rest (rest.ts): one day's recovery, chosen in a
+  // dialog and applied once on confirmation; Cancel writes nothing. The
+  // amounts and sources are read again after the dialog closes, so the
+  // recovery follows the Actor as it is then.
+  private async onRest(_event: PointerEvent, _target: HTMLElement): Promise<void> {
+    const amounts = () => {
+      const statistics = this.derivation.medical.statistics;
+      return { natural: statistics.naturalHealing.value, assisted: statistics.assistedHealing.value };
+    };
+    const choice = await RestDialog.prompt(amounts(), this.actor.name ?? "");
+    if (!choice) return;
+    const wounds = this.system.wounds;
+    const healed = healedWounds(wounds.value, wounds.max, amounts()[choice.healing]);
+    if (healed !== wounds.value) await this.actor.update({ "system.wounds.value": healed });
+    if (choice.restoreActions) {
+      const updates = Array.from(this.actor.items).flatMap((item) => {
+        const changes = (item as Dos100Item).rechargeUpdates("day");
+        return changes === null ? [] : [{ _id: item.id, ...changes }];
+      });
+      if (updates.length > 0) await this.actor.updateEmbeddedDocuments("Item", updates);
+    }
+    // Which sources recharge (a positive Rate) is decided in the shield
+    // lane, from the Actor as it is at its turn.
+    if (choice.rechargeShields) reportShieldOperation(await restEnergyShields(this.actor));
   }
 
   // The manual Energy Shield refresh: one Actor update; nothing else.
@@ -643,8 +663,20 @@ export class PcActorSheet extends Dos100ActorSheet {
       }),
       basicsSenses: basicsSenses(derivation.senses, derivation.collection.selectedSense, i18nFormat),
       basicsDefenses: basicsDefenses(derivation.defenses, i18nFormat),
-      xpLedger: this.xpLedger(),
-      financesLedger: this.financesLedger(),
+      // Basics' and Combat's Size breakdown: the base and its source, then signed steps.
+      sizeTooltipRows: sizeTooltipRows(this.system.size, {
+        localize: (key) => game.i18n.localize(key),
+        format: (key, data) => game.i18n.format(key, data),
+        signed: (value) => (value > 0 ? `+${localizeNumber(value)}` : localizeNumber(value)),
+      }),
+      xpLedger: orderedLedger(this.xpLedger(), this.ledgerOrder.xp),
+      financesLedger: orderedLedger(this.financesLedger(), this.ledgerOrder.finances),
+      ledgerOrder: Object.fromEntries(
+        LEDGER_KINDS.map((kind) => {
+          const order = this.ledgerOrder[kind];
+          return [kind, { order, ...ledgerOrderIndicator(order), tooltip: game.i18n.localize(`DOS100.ledger.order.${order}`) }];
+        }),
+      ),
       skillRows: this.skillRows(),
       skillTrainingOptions: this.skillTrainingOptions(),
       educationRows: this.educationRows(),
@@ -1211,6 +1243,35 @@ export class PcActorSheet extends Dos100ActorSheet {
     await this.actor.update({ [`system.educations.${identifier}.training`]: next });
   }
 
+  // Each ledger's display order (ledger-view.ts): view state of this open
+  // sheet, oldest first (as recorded) until toggled.
+  private readonly ledgerOrder: Record<LedgerKind, LedgerOrder> = { xp: "oldest", finances: "oldest" };
+
+  private async onToggleLedgerOrder(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const kind = target.dataset.ledger;
+    if (!isLedgerKind(kind)) return;
+    this.ledgerOrder[kind] = nextLedgerOrder(this.ledgerOrder[kind]);
+    await this.render();
+  }
+
+  // A ledger plan through the executor (ledger-commit.ts), reporting a
+  // refusal; the summary follows on the next preparation.
+  private async submitLedger(plan: LedgerPlan): Promise<void> {
+    const outcome = await submitLedgerPlan(this.actor, plan);
+    if (!outcome.ok) ui.notifications?.error(game.i18n.format("DOS100.ledger.failed", { detail: outcome.error.detail ?? outcome.error.reason }));
+  }
+
+  // A row's Delete: the transaction with that id (never a displayed
+  // position), removed from the ledger as stored at the executor's turn,
+  // in the Actor's queue with every XP append. An id already gone is a
+  // no-op.
+  private async onDeleteLedgerTransaction(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const kind = target.dataset.ledger;
+    const id = target.dataset.entryId;
+    if (!isLedgerKind(kind) || !id) return;
+    await this.submitLedger({ op: "delete", kind, id });
+  }
+
   // A manual ledger entry (an XP reward, a purchase made outside the
   // sheet's own prompts, income): recorded with its recorder and time.
   // The summary fields follow on the next preparation.
@@ -1235,7 +1296,8 @@ export class PcActorSheet extends Dos100ActorSheet {
       worldTime: null,
       realTime: Date.now(),
     };
-    await this.actor.update({ "system.finances.ledger": [...this.system.finances.ledger, entry] });
+    // Also through the executor, so it never races a deletion.
+    await this.submitLedger({ op: "append", kind: "finances", entry });
   }
 
   private async onTogglePinnedSkill(event: PointerEvent, target: HTMLElement): Promise<void> {
@@ -1329,7 +1391,7 @@ export class PcActorSheet extends Dos100ActorSheet {
     await item.update({ "system.actions.pinned": !pinned });
   }
 
-  // Shared by every row-level Active toggle (Effects, Templates). Toggling
+  // The Effects rows' Active toggle (Medical and Effects tabs). Toggling
   // a Race or Soldier Type on still deactivates its siblings — that is
   // enforced by the Item itself (Dos100Item#_enforceExclusiveActivation).
   private async onToggleItemActive(event: PointerEvent, target: HTMLElement): Promise<void> {

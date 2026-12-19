@@ -39,7 +39,7 @@ export class XpOperationDialog extends PromptDialog<XpOperationDialogResult> {
   }
 
   override async _prepareContext(_options: Record<string, unknown>): Promise<Record<string, unknown>> {
-    return xpOperationDialogContext(this.#options, (key, data) => (data ? game.i18n.format(key, data) : game.i18n.localize(key)), game.i18n.lang);
+    return xpOperationDialogContext(this.#options, (key, data) => (data ? game.i18n.format(key, data) : game.i18n.localize(key)));
   }
 
   override _onRender(context: Record<string, unknown>, options: Record<string, unknown>): void {
@@ -47,12 +47,10 @@ export class XpOperationDialog extends PromptDialog<XpOperationDialogResult> {
     // Choosing fills that choice's standard cost; the amount stays editable.
     const select = this.element.querySelector<HTMLSelectElement>("select[name='choice']");
     const amount = this.element.querySelector<HTMLInputElement>("input[name='amount']");
-    const label = this.element.querySelector<HTMLElement>("[data-default-cost]");
     select?.addEventListener("change", () => {
       const option = this.#options.choice?.options.find((o) => o.value === select.value);
       if (!option || !amount) return;
       amount.value = String(option.cost);
-      if (label) label.textContent = game.i18n.format(`DOS100.xpOperation.default.${this.#options.direction}`, { cost: option.cost.toLocaleString(game.i18n.lang) });
     });
   }
 

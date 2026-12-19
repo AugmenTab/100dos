@@ -1,6 +1,6 @@
 // Browser-tier coverage for the Settings tab and its two dialogs, rendered
 // from the real context builders over hand-built prepared data. Opening
-// the dialogs, the Prototype Token sheet and the writes need Foundry and
+// the dialogs, Foundry's Prototype Token sheet and the writes need Foundry and
 // are e2e (settings.spec.ts).
 import { expect, test } from "@playwright/test";
 import { formatLang, renderPage } from "./support/render.js";
@@ -39,8 +39,8 @@ test("Settings has the four sections in order, with the utilities as buttons", a
   await page.setContent(renderSettings());
   await expect(page.locator(".pc-section-heading")).toHaveText(["Utility Functions", "Statistic Formulas", "Movement Configuration", "Automation"]);
   const utilities = page.locator("[data-settings-utilities]");
-  await expect(utilities.getByRole("button")).toHaveText(["Prototype Token", "Validate Actor"]);
-  await expect(utilities.getByRole("button", { name: "Prototype Token" })).toHaveAttribute("data-action", "configurePrototypeToken");
+  // The Prototype Token is Foundry's own window header control, not a utility here.
+  await expect(utilities.getByRole("button")).toHaveText(["Validate Actor"]);
   await expect(utilities.getByRole("button", { name: "Validate Actor" })).toHaveAttribute("data-action", "validateActor");
 });
 
@@ -49,10 +49,10 @@ test("the formula table edits baseline overrides, blank showing the System Defau
   const table = page.locator("[data-settings-formulas] table");
   await expect(table.locator("thead th").nth(1)).toHaveText("Baseline Formula Override");
   await expect(table.locator("tbody th")).toHaveText(["Wounds", "Fatigue", "Luck", "Initiative", "Perceptive Range", "Carry Capacity", "Education Limit", "Language Limit"]);
-  const wounds = page.getByRole("textbox", { name: "Baseline formula override for Wounds" });
+  const wounds = page.getByRole("textbox", { name: "Baseline Formula Override for Wounds" });
   await expect(wounds).toHaveAttribute("name", "system.formulas.wounds");
   await expect(wounds).toHaveValue("40 + 2 * @int.mod");
-  const fatigue = page.getByRole("textbox", { name: "Baseline formula override for Fatigue" });
+  const fatigue = page.getByRole("textbox", { name: "Baseline Formula Override for Fatigue" });
   await expect(fatigue).toHaveValue("");
   await expect(fatigue).toHaveAttribute("placeholder", "System Default");
   await expect(table.locator('[data-formula-row="wounds"] th span')).toHaveAttribute("data-tooltip", /Default baseline: 40 \+ 2 × \(TOU mod \+ Mythic TOU\)\. Still applied after any baseline: purchased Wound upgrades, Changes\./);
@@ -66,8 +66,8 @@ test("Movement lists Land and every alternate mode, its status, and an Edit cont
   await page.setContent(renderSettings());
   const rows = page.locator("[data-settings-movement] tbody tr");
   await expect(rows.locator("th")).toHaveText(["Land", "Climb", "Swim", "Fly", "Burrow"]);
-  await expect(rows.locator("td:nth-of-type(1)")).toHaveText(["Available", "Not available", "Not available", "Current mode", "Not available"]);
-  const edit = page.getByRole("button", { name: "Edit Fly movement" });
+  await expect(rows.locator("td:nth-of-type(1)")).toHaveText(["Available", "Not Available", "Not Available", "Current Mode", "Not Available"]);
+  const edit = page.getByRole("button", { name: "Edit Fly Movement" });
   await expect(edit).toHaveAttribute("data-action", "configureMovement");
   await expect(edit).toHaveAttribute("data-movement-group", "fly");
 });
@@ -75,7 +75,7 @@ test("Movement lists Land and every alternate mode, its status, and an Edit cont
 test("Automation is the Actor's token vision checkbox, explained by the world setting", async ({ page }) => {
   await page.setContent(renderSettings());
   const automation = page.locator("[data-settings-automation]");
-  const checkbox = automation.getByRole("checkbox", { name: "System-managed token vision" });
+  const checkbox = automation.getByRole("checkbox", { name: "System-Managed Token Vision" });
   await expect(checkbox).toHaveAttribute("name", "system.automation.tokenVision");
   await expect(checkbox).not.toBeChecked();
   await expect(automation.locator(".dos100-hint")).toContainText("A token's own configuration can override this");
@@ -119,7 +119,7 @@ test("validation groups diagnostics with their source, target, detail and an Ope
       { code: "unavailableInput", target: "flightHalf", detail: "@nothing" },
     ]),
   );
-  await expect(page.locator("[data-validation-summary]")).toContainText("Calculation problems: 3");
+  await expect(page.locator("[data-validation-summary]")).toContainText("Calculation Problems: 3");
   await expect(page.locator(".pc-section-heading")).toHaveText(["Composition", "Changes and Formulas", "Movement"]);
   const composition = page.locator('[data-validation-category="composition"]');
   await expect(composition.locator("p")).toHaveText("No active Race or Soldier Type supplies Body Locations.");

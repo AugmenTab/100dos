@@ -106,6 +106,22 @@
     text-align: right;
   }
 
+  /* A sortable column's order toggle (aria-sort on its header: the XP and
+     Finances Game Date) is a small triangle beside the label, set in the
+     label's own text: an icon button's full 1.25rem box would sit on the
+     label's line and push the label off its neighbours' baseline. */
+  thead th[aria-sort] > .icon-button {
+    display: inline-block;
+    width: auto;
+    height: auto;
+    margin-inline-start: 0.25rem;
+    vertical-align: baseline;
+
+    i {
+      font-size: inherit;
+    }
+  }
+
   /* Nested (not a sibling rule) so this outranks the base `td` rule's own
      text-align — a bare `.dense-table-empty-state` selector is no more
      specific than `.dense-table td` and loses the cascade tie to it. */
@@ -172,6 +188,15 @@
 
   td:not(.dense-table-flexible) > select {
     width: auto;
+  }
+
+  /* A button that is its cell's only content (a Skill's or Education's
+     Test) fills its shrink-to-content column, so every row's is the same
+     width whatever its digits; tabular figures keep the numbers aligned. */
+  td:not(.dense-table-flexible) > .simple-button {
+    width: 100%;
+    min-width: 3.5rem;
+    font-variant-numeric: tabular-nums;
   }
 
   /* A name cell's image and text. The flex layout lives on an inner

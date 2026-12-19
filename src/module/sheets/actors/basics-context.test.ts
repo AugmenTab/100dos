@@ -19,7 +19,7 @@ function system(overrides: Partial<Record<string, unknown>> = {}): PcSystem {
     characteristics,
     mythicCharacteristics: { str: null, tou: null, agi: null },
     mythicAdvances: { str: 0, tou: 0, agi: 0 },
-    size: { value: "normal", contributions: [], reach: { value: 1, contributions: [] } },
+    size: { value: "normal", base: { value: "normal", source: "Human" }, contributions: [], reach: { value: 1, contributions: [] } },
     wounds: { upgrades: 0 },
     luck: { purchased: 0, burnt: 0 },
     languages: {},

@@ -85,7 +85,14 @@ describe("composition", () => {
     const { stage, codes } = prepare([]);
     expect(codes).toEqual(["noComposition"]);
     expect(stage.characteristics.str).toMatchObject({ base: null, value: null, mod: { value: null } });
-    expect(stage.size).toEqual({ value: null, contributions: [], reach: { value: null, contributions: [] } });
+    expect(stage.size).toEqual({ value: null, base: null, contributions: [], reach: { value: null, contributions: [] } });
+  });
+
+  it("names the Race or Soldier Type supplying the base Size, whichever the precedence picks", () => {
+    const fromRace = prepare([race("Spartan", { baseSize: "large" }), soldierType("Marine", { baseSize: "small" })]);
+    expect(fromRace.stage.size.base).toEqual({ value: "large", source: "Spartan" });
+    const fromSoldierType = prepare([race("Human", { baseSize: null }), soldierType("Spartan-II", { baseSize: "large" })]);
+    expect(fromSoldierType.stage.size.base).toEqual({ value: "large", source: "Spartan-II" });
   });
 
   it("uses nothing from conflicting Races or an inactive Soldier Type", () => {

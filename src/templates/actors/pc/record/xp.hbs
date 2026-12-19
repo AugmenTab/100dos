@@ -34,7 +34,17 @@
           <th scope="col">{{localize "DOS100.xp.ledger.type"}}</th>
           <th scope="col" class="dense-table-flexible">{{localize "DOS100.xp.ledger.description"}}</th>
           <th scope="col" class="dense-table-value">{{localize "DOS100.xp.ledger.value"}}</th>
-          <th scope="col">{{localize "DOS100.xp.ledger.gameDate"}}</th>
+          <th scope="col" aria-sort="{{ledgerOrder.xp.sort}}">
+            {{localize "DOS100.xp.ledger.gameDate"}}
+            <button
+              type="button"
+              class="icon-button"
+              data-action="toggleLedgerOrder"
+              data-ledger="xp"
+              aria-label="{{ledgerOrder.xp.tooltip}}"
+              data-tooltip="{{ledgerOrder.xp.tooltip}}"
+            ><i class="fa-solid {{ledgerOrder.xp.icon}}" inert></i></button>
+          </th>
           <th scope="col">{{localize "DOS100.xp.ledger.recordedBy"}}</th>
           <th scope="col">
             <button
@@ -59,10 +69,12 @@
               </td>
               <td>{{this.recordedByName}}</td>
               <td>
-                {{!-- TODO: not wired up yet — no delete action exists. --}}
                 <button
                   type="button"
                   class="icon-button"
+                  data-action="deleteLedgerTransaction"
+                  data-ledger="xp"
+                  data-entry-id="{{this.id}}"
                   aria-label="{{localize "DOS100.xp.ledger.delete" name=this.description}}"
                 ><i class="fa-solid fa-trash" inert></i></button>
               </td>

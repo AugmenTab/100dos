@@ -53,7 +53,17 @@ test("Dashboard renders identity, resources, Movement, Initiative, Perceptive Ra
   const secondary = page.locator(".pc-dashboard-secondary-row");
   await expect(secondary.locator("> *")).toHaveCount(3);
   await expect(secondary.getByRole("region", { name: "Movement" })).toBeVisible();
-  await expect(secondary.getByRole("group", { name: "Initiative" })).toContainText("+4");
+  const initiative = secondary.getByRole("group", { name: "Initiative" });
+  await expect(initiative).toContainText("+4");
+  // Initiative rolls from its header's d10 control alone, the system's roll
+  // glyph; the header itself isn't a control. All three headers share one
+  // height.
+  const roll = initiative.getByRole("button", { name: "Roll Initiative" });
+  await expect(roll).toHaveClass(/icon-button/);
+  await expect(roll.locator("i")).toHaveClass(/fa-dice-d10/);
+  await expect(initiative.locator("h3")).not.toHaveAttribute("role");
+  const headerHeights = await secondary.locator("> * > h3").evaluateAll((headers) => headers.map((h) => h.getBoundingClientRect().height));
+  expect(new Set(headerHeights).size).toBe(1);
   const range = secondary.getByRole("group", { name: "Perceptive Range" });
   await expect(range).toContainText("70 m");
   const rangeTooltip = await range.locator("[data-tooltip-html]").getAttribute("data-tooltip-html");
@@ -130,10 +140,10 @@ test("calculation problems show as one compact line beside the name with each in
   const line = page.locator(".pc-dashboard-name-xp [data-derivation-notices]");
   await expect(line).toHaveText("(2)");
   await expect(line.locator("i.fa-triangle-exclamation")).toHaveCount(1);
-  await expect(line).toHaveAttribute("aria-label", "Calculation problems (2)");
+  await expect(line).toHaveAttribute("aria-label", "Calculation Problems (2)");
   // The tooltip lists each problem as a bullet.
   const tooltip = await line.getAttribute("data-tooltip-html");
-  expect(tooltip).toContain("Calculation problems");
+  expect(tooltip).toContain("Calculation Problems");
   for (const notice of notices) expect(tooltip).toContain(`<li>${notice}</li>`);
 
   await page.setContent(render(buildDashboardContext()));
@@ -230,6 +240,11 @@ test("Energy Shields join the resource row only while a source protects: the pri
   await expect(shields).toContainText("-5");
   await expect(shields.getByRole("button", { name: "Refresh Energy Shields" })).toHaveAttribute("data-action", "refreshEnergyShields");
   await expect(shields.getByRole("button", { name: "Manage Energy Shields" })).toHaveAttribute("data-action", "manageEnergyShields");
+  // Manage, then Refresh, as on Combat.
+  expect(await shields.locator("button[data-action$='EnergyShields']").evaluateAll((els) => els.map((el) => el.getAttribute("data-action")))).toEqual(["manageEnergyShields", "refreshEnergyShields"]);
+  // Its controls keep to the header's line: every resource header is one height.
+  const resourceHeaderHeights = await resources.locator("> .simple-stat-table > h3").evaluateAll((headers) => headers.map((h) => h.getBoundingClientRect().height));
+  expect(new Set(resourceHeaderHeights).size).toBe(1);
   const header = await shields.locator("h3 [data-tooltip-html]").getAttribute("data-tooltip-html");
   for (const text of ["Mjolnir Shield (Primary)", "45 / 100", "1 / 2", "-5", "Halo (Overshield)", "20 / 25", "0 / 0", "+5"]) expect(header).toContain(text);
   const maxTooltip = await shields.locator("span[data-tooltip-html]", { hasText: "100" }).first().getAttribute("data-tooltip-html");
@@ -252,7 +267,7 @@ test("Energy Shields join the resource row only while a source protects: the pri
   expect(await shields.locator("h3 [data-tooltip-html]").getAttribute("data-tooltip-html")).toContain("1 / 2");
 
   await page.setContent(render(buildDashboardContext({ energyShields: { primary: null, overshield: { value: 20, max: 25 }, sources: [halo] } })));
-  await expect(shields.locator("[data-no-primary-shield]")).toHaveText("No primary");
+  await expect(shields.locator("[data-no-primary-shield]")).toHaveText("No Primary");
   await expect(shields.locator("input")).toHaveCount(0);
   await expect(shields.locator("[data-overshield]")).toHaveText("(+20)");
 });
@@ -303,7 +318,7 @@ test("the mode selector offers the available modes and shows the current one, wh
   } as Parameters<typeof buildDashboardContext>[0]);
   await page.setContent(render(context));
 
-  const select = page.getByRole("combobox", { name: "Movement mode" });
+  const select = page.getByRole("combobox", { name: "Movement Mode" });
   await expect(select).toHaveValue("fly");
   await expect(select.locator("option")).toHaveText(["Land", "Fly"]);
   await expect(page.getByRole("region", { name: "Movement" }).locator('[data-tooltip-html*="Sprint"]')).toHaveText("40");

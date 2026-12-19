@@ -237,6 +237,15 @@ test("Medical writes one checked value per control, through the ordinary Item fl
   const burnSheet = await itemSheet(page, actorId, "Burn");
   await expect(burnSheet).toBeVisible();
   await burnSheet.locator('header [data-action="close"]').click();
+  // Healthy heals the arm whole in one write: Bone Injury None, splint off;
+  // the broken Leg and the shattered Torso are untouched.
+  const before = (await source(page, actorId)).bodyState[ids.race1]!;
+  await leftArmCondition.selectOption("healthy");
+  await expect.poll(async () => (await source(page, actorId)).bodyState[ids.race1]?.["leftArm"]).toEqual({ condition: "healthy", bone: "none", splinted: false });
+  const after = (await source(page, actorId)).bodyState[ids.race1]!;
+  expect([after["hl"], after["torso"]]).toEqual([before["hl"], before["torso"]]);
+  await expect(leftArm.locator("select[data-body-field='bone']")).toHaveValue("none");
+  await expect(leftArm.locator("input[data-body-field='splinted']")).not.toBeChecked();
 
   // 6. Urgent: listed while active; deactivated here, it leaves the list
   // and stays in the table; reactivated from the Effects tab, it returns.
@@ -299,7 +308,7 @@ test("a second client sees and keeps Medical edits, and without ownership can't 
     await expect(gm.tab.locator("tr[data-location='fr'] input[data-body-field='splinted']")).toBeChecked();
     // The GM's edit lands in the player's window too.
     await gm.tab.getByRole("group", { name: "Respiration" }).getByRole("combobox", { name: "Respiration" }).selectOption("holdingBreath");
-    await expect(mine.tab.getByRole("group", { name: "Respiration" }).getByLabel("Breath left")).toBeVisible();
+    await expect(mine.tab.getByRole("group", { name: "Respiration" }).getByLabel("Breath Left")).toBeVisible();
 
     // After a reload, everything stands.
     await player.reload();

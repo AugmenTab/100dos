@@ -50,7 +50,11 @@ const contentsOf = (sheet: Locator) => sheet.locator('section[data-group="primar
 // top at the target's centre.
 async function drag(source: Locator, target: Locator): Promise<string> {
   await expect(target).toBeVisible();
-  const box = (await target.boundingBox())!;
+  // A sheet re-rendered by another worker's world write between the
+  // visibility check and this read has no box for a moment: wait for one.
+  let box: { x: number; y: number; width: number; height: number } | null = null;
+  await expect.poll(async () => (box = await target.boundingBox()) !== null).toBe(true);
+  box = box!;
   return source.evaluate((element, { x, y }) => {
     const data = new DataTransfer();
     const at = { bubbles: true, cancelable: true, composed: true, dataTransfer: data, clientX: x, clientY: y };

@@ -31,13 +31,17 @@ test.describe("XP ledger page", () => {
 
     const deleteControl = page.locator("tbody tr").first().locator('button.icon-button');
     await expect(deleteControl).toHaveAttribute("aria-label", "Delete transaction: Strength Advancement");
+    // Delete names its own ledger and transaction, whatever the shown order.
+    await expect(deleteControl).toHaveAttribute("data-action", "deleteLedgerTransaction");
+    await expect(deleteControl).toHaveAttribute("data-ledger", "xp");
+    await expect(deleteControl).toHaveAttribute("data-entry-id", /.+/);
   });
 
   test("an empty ledger still shows the summary, headings, Add control, and an intentional empty state", async ({ page }) => {
     await page.setContent(renderXp());
 
     await expect(page.locator(".simple-stat-table")).toBeVisible();
-    await expect(page.locator('thead button.icon-button')).toBeVisible();
+    await expect(page.locator('thead [data-action="addLedgerTransaction"]')).toBeVisible();
     await expect(page.locator("tbody tr")).toHaveCount(1);
     await expect(page.locator(".dense-table-empty-state")).toHaveText("No XP transactions recorded yet.");
   });
@@ -53,13 +57,15 @@ test.describe("Finances ledger page", () => {
 
     const deleteControl = page.locator("tbody tr").first().locator('button.icon-button');
     await expect(deleteControl).toHaveAttribute("aria-label", "Delete transaction: Battle Rifle");
+    await expect(deleteControl).toHaveAttribute("data-action", "deleteLedgerTransaction");
+    await expect(deleteControl).toHaveAttribute("data-ledger", "finances");
   });
 
   test("an empty ledger still shows the summary, headings, Add control, and an intentional empty state", async ({ page }) => {
     await page.setContent(renderFinances());
 
     await expect(page.locator(".simple-stat-table")).toBeVisible();
-    await expect(page.locator('thead button.icon-button')).toBeVisible();
+    await expect(page.locator('thead [data-action="addLedgerTransaction"]')).toBeVisible();
     await expect(page.locator("tbody tr")).toHaveCount(1);
     await expect(page.locator(".dense-table-empty-state")).toHaveText("No finance transactions recorded yet.");
   });
@@ -76,6 +82,53 @@ test("both Add controls open the transaction dialog for their own ledger, and an
   await expect(page.locator(".simple-stat-table > div > div").nth(3)).toContainText("—");
   await page.setContent(renderFinances());
   await expect(page.locator('thead [data-action="addLedgerTransaction"]')).toHaveAttribute("data-ledger", "finances");
+});
+
+test("each ledger's Game Date header carries a small order triangle on the label's line, explaining the current order", async ({ page }) => {
+  for (const [html, ledger] of [
+    [(order: "oldest" | "newest") => renderXp({ order }), "xp"],
+    [(order: "oldest" | "newest") => renderFinances({ order }), "finances"],
+  ] as const) {
+    await page.setContent(html("oldest"));
+    const gameDate = page.locator("thead th").nth(3);
+    const toggle = gameDate.locator('[data-action="toggleLedgerOrder"]');
+    await expect(toggle).toHaveAttribute("data-ledger", ledger);
+    await expect(toggle).toHaveClass(/icon-button/);
+    await expect(gameDate).toHaveAttribute("aria-sort", "ascending");
+    await expect(toggle.locator("i")).toHaveClass(/fa-caret-up/);
+    await expect(toggle).toHaveAttribute("data-tooltip", "Oldest first (as recorded). Click for newest first.");
+    await expect(gameDate).toContainText("Game Date");
+
+    // The triangle sits beside the label in the label's own text: one line,
+    // the label on its neighbours' line, the toggle no taller than the text.
+    const geometry = await page.locator("thead tr").evaluate((row) => {
+      const textBox = (th: Element) => {
+        const text = Array.from(th.childNodes).find((node) => node.nodeType === Node.TEXT_NODE && node.textContent!.trim())!;
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        return range.getClientRects();
+      };
+      const cells = Array.from(row.querySelectorAll("th"));
+      const label = textBox(cells[3]!);
+      return {
+        labelLines: label.length,
+        labelTop: label[0]!.top,
+        neighbourTop: textBox(cells[0]!)[0]!.top,
+        toggleHeight: cells[3]!.querySelector("button")!.getBoundingClientRect().height,
+        labelHeight: label[0]!.height,
+        cellHeights: cells.map((cell) => cell.getBoundingClientRect().height),
+      };
+    });
+    expect(geometry.labelLines).toBe(1);
+    expect(Math.abs(geometry.labelTop - geometry.neighbourTop)).toBeLessThan(0.5);
+    expect(geometry.toggleHeight).toBeLessThanOrEqual(geometry.labelHeight + 0.5);
+    expect(new Set(geometry.cellHeights).size).toBe(1);
+
+    await page.setContent(html("newest"));
+    await expect(gameDate).toHaveAttribute("aria-sort", "descending");
+    await expect(toggle.locator("i")).toHaveClass(/fa-caret-down/);
+    await expect(toggle).toHaveAttribute("aria-label", "Newest first. Click for oldest first (as recorded).");
+  }
 });
 
 test("the transaction dialog offers the ledger's types, a description, and a whole positive amount", async ({ page }) => {
