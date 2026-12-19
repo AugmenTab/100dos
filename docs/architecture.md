@@ -2517,16 +2517,24 @@ Attack cards can reuse in part. There's no roll infrastructure.
   and identifier, so a record made by hand works with no Item behind it),
   becomes one `ItemCardSource`: name, type label key, image (Foundry's
   bag or book icon as fallback), the raw description and provenance.
-- **Message preparation** (`chat/shareable-description.ts`, pure). HTML
-  comments and every `section.secret` (revealed ones too) are removed
-  first, then the result is tested for meaning: empty-editor markup, bare
-  whitespace or a secret-only description is empty, while an image, an
-  embed or any text counts. Relative `@UUID`/`@Embed` references are made
-  absolute against the source Item, and inline rolls are made inert so
-  nothing is evaluated at posting or on render. Document links stay
-  unenriched in the stored content: core's `ChatMessage#renderHTML`
-  enriches them per viewer, so each viewer resolves links with their own
-  permissions, and a missing document renders as a broken link.
+- **Message preparation** (`chat/shareable-description.ts`). The HTML is
+  parsed into an inert `<template>` fragment, never pattern-matched, so
+  secrets, visible text and adjacent brackets are decided as a viewer's
+  browser decides them (its unit tests run under jsdom). HTML comments
+  and every actual `section.secret` element (revealed ones too) are
+  removed first, then the result is tested for meaning: empty-editor
+  markup, whitespace, zero-width or other format characters, or a
+  secret-only description is empty, while an image, an embed or any text
+  counts. Relative `@UUID`/`@Embed` references in text are made absolute
+  against the source Item. Adjacent text is joined, then every `[[` in
+  text and attribute values is split by a zero-width space, and the
+  serialized string is checked the same way, since core evaluates
+  immediate rolls in the raw content at creation. Nothing is rolled at
+  posting or on render. Only the shareable result is serialized.
+  Document links stay unenriched in the stored content: core's
+  `ChatMessage#renderHTML` enriches them per viewer, so each viewer
+  resolves links with their own permissions, and a missing document
+  renders as a broken link.
 - **Presentation** (`templates/chat/item-card.hbs`). One template for
   every type: a native `<details open>` whose `<summary>` is the header
   (image, type, name, chevron) and whose body is the description. The
