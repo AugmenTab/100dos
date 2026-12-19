@@ -42,7 +42,7 @@ export default defineConfig({
       name: "world-migration",
       testDir: "test/e2e",
       testMatch: "**/world-migration.spec.ts",
-      dependencies: ["chromium", "simulations"],
+      dependencies: ["chromium", "simulations", "regressions"],
       use: { ...devices["Desktop Chrome"] },
     },
     {
@@ -61,6 +61,20 @@ export default defineConfig({
         viewport: { width: 1920, height: 1080 },
         trace: "on",
         launchOptions: { slowMo: Number(process.env.SIMULATION_SLOW_MO ?? 0) },
+      },
+    },
+    {
+      // Reference characters rebuilt from scratch through the sheet and
+      // compared with an owner's export (docs/regression-sable-127.md).
+      // They run with everything else, and alone with
+      // --project=regressions. Played at the same desk as the simulations:
+      // they drag from the sidebar onto an open sheet.
+      name: "regressions",
+      testDir: "test/regressions",
+      testMatch: "**/*.spec.ts",
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 1920, height: 1080 },
       },
     },
   ],

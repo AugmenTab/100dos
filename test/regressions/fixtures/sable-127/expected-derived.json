@@ -1,0 +1,5258 @@
+{
+  "provenance": "Captured once from an isolated import of reference.json into the e2e test world (Foundry 14.365), reviewed against the Phase 18-R2 checkpoints, and committed. `collected` is the same capture's collection and containment stages, projected by support/projection.ts. Never regenerated from the constructed Actor.",
+  "system": {
+    "xp": {
+      "ledger": [
+        {
+          "id": "RzUZ0hWrYbzO1XyG",
+          "type": "purchase",
+          "description": "Spartan-II (Soldier Type)",
+          "value": 11700,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797620374772
+        },
+        {
+          "id": "hTVhfI16PXwOrymV",
+          "type": "reward",
+          "description": "Starting XP",
+          "value": 20000,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797620549115
+        },
+        {
+          "id": "Zp3Ed7fIAeP0C7fW",
+          "type": "purchase",
+          "description": "Strength: advancement 1 (Simple)",
+          "value": 200,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797621386964
+        },
+        {
+          "id": "3aZd6tyBk2fX281m",
+          "type": "purchase",
+          "description": "Strength: advancement 2 (Rookie)",
+          "value": 400,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797621388907
+        },
+        {
+          "id": "vRSR765JcLTxI9Kn",
+          "type": "purchase",
+          "description": "Toughness: advancement 1 (Simple)",
+          "value": 200,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797621408969
+        },
+        {
+          "id": "juS83lF8AFK7ieBp",
+          "type": "purchase",
+          "description": "Agility: advancement 1 (Simple)",
+          "value": 200,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797621425732
+        },
+        {
+          "id": "TFu6qYJ11Kh8dVCl",
+          "type": "purchase",
+          "description": "Warfare Ranged: advancement 1 (Simple)",
+          "value": 200,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797621442087
+        },
+        {
+          "id": "DE9xak8mljzaeULF",
+          "type": "purchase",
+          "description": "Warfare Ranged: advancement 2 (Rookie)",
+          "value": 400,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797621443536
+        },
+        {
+          "id": "A0ECM50qCHXzxjsh",
+          "type": "purchase",
+          "description": "Warfare Melee: advancement 1 (Simple)",
+          "value": 200,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797621458531
+        },
+        {
+          "id": "VYrLpgSdRgtGKR3p",
+          "type": "purchase",
+          "description": "Intellect: advancement 1 (Simple)",
+          "value": 200,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797621474817
+        },
+        {
+          "id": "Mfa36T2RNh9MdV7G",
+          "type": "purchase",
+          "description": "Perception: advancement 1 (Simple)",
+          "value": 200,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797621493581
+        },
+        {
+          "id": "1n9ksda5efFWh4GO",
+          "type": "purchase",
+          "description": "Language: Japanese",
+          "value": 150,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797624844135
+        },
+        {
+          "id": "cJfmqqoW2LhmfiUK",
+          "type": "purchase",
+          "description": "Language: Sangheili",
+          "value": 150,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797624848963
+        },
+        {
+          "id": "3z8p0xOtFEmKcal1",
+          "type": "purchase",
+          "description": "Wound Upgrade: Iron",
+          "value": 500,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797625180259
+        },
+        {
+          "id": "0iqkaltAwXyDJ4o4",
+          "type": "purchase",
+          "description": "Wound Upgrade: Copper",
+          "value": 750,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797625183448
+        },
+        {
+          "id": "j4fNcq2FFWr3NtZI",
+          "type": "purchase",
+          "description": "Luck Upgrade 1",
+          "value": 1500,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797625260812
+        },
+        {
+          "id": "BXGjpF2632yp19FJ",
+          "type": "purchase",
+          "description": "Investigation: +10 → +20",
+          "value": 600,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797625657546
+        },
+        {
+          "id": "Eg8NziWsKXhxaqR8",
+          "type": "purchase",
+          "description": "Athletics: Trained → +10",
+          "value": 400,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797625661522
+        },
+        {
+          "id": "CGd3H49QYTvuaEsu",
+          "type": "purchase",
+          "description": "Command: None → Trained",
+          "value": 200,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797625703847
+        },
+        {
+          "id": "VyCRXsSXuQe69m63",
+          "type": "purchase",
+          "description": "Medication (Human): None → Trained",
+          "value": 300,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797625814334
+        },
+        {
+          "id": "If3woXbNRsN0AmGT",
+          "type": "purchase",
+          "description": "Aeronautics: +5",
+          "value": 100,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797626103632
+        },
+        {
+          "id": "fWzBryX1RlVsQJyr",
+          "type": "purchase",
+          "description": "Aeronautics: +5 → +10",
+          "value": 150,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797626108452
+        },
+        {
+          "id": "6vlrTaOQeLxxkrmR",
+          "type": "purchase",
+          "description": "Armor Smithing: +5",
+          "value": 100,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797626309899
+        },
+        {
+          "id": "BKNhE9u9gb84ohKG",
+          "type": "purchase",
+          "description": "Bartering: +5",
+          "value": 50,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797626348081
+        },
+        {
+          "id": "9mBrNN0WmaarQxeK",
+          "type": "purchase",
+          "description": "Computer Security: +5",
+          "value": 50,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797626400630
+        },
+        {
+          "id": "PJN9jbslwvhlbhPw",
+          "type": "purchase",
+          "description": "Eagle Eye (Ability)",
+          "value": 250,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797626723288
+        },
+        {
+          "id": "a05MXBL77AoUn2EC",
+          "type": "purchase",
+          "description": "Evasive Maneuvers (Ability)",
+          "value": 650,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797626911337
+        },
+        {
+          "id": "XE6a3G1ujefqo0VF",
+          "type": "purchase",
+          "description": "Quickdraw (Ability)",
+          "value": 250,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797626944006
+        },
+        {
+          "id": "zo34uQ3v0yE1Egeo",
+          "type": "purchase",
+          "description": "Hand-To-Hand Basic (Ability)",
+          "value": 250,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797627022717
+        },
+        {
+          "id": "KJxxR7apz6XEqyug",
+          "type": "purchase",
+          "description": "Modern Army Combative (Ability)",
+          "value": 800,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797627241530
+        }
+      ],
+      "earned": 20000,
+      "spent": 21100,
+      "available": -1100,
+      "tier": 6
+    },
+    "finances": {
+      "ledger": [],
+      "received": 0,
+      "spent": 0,
+      "available": 0,
+      "carried": 0
+    },
+    "conditionalNotes": {
+      "crgTests": [
+        {
+          "id": "OCkhLILQhEd7Mh82",
+          "enabled": true,
+          "target": "crgTests",
+          "value": "+20 to Fear Tests",
+          "source": {
+            "id": "t4PXcKcPmrgZ5lOW",
+            "name": "Emotionally Broken"
+          },
+          "itemId": "Leo0CM2gf9Q6PCWd",
+          "sourceLabel": "Emotionally Broken"
+        },
+        {
+          "id": "e0FzO4GzzK8PTwo8",
+          "enabled": true,
+          "target": "crgTests",
+          "value": "-30 to Shock Tests",
+          "source": {
+            "id": "t4PXcKcPmrgZ5lOW",
+            "name": "Emotionally Broken"
+          },
+          "itemId": "Leo0CM2gf9Q6PCWd",
+          "sourceLabel": "Emotionally Broken"
+        }
+      ],
+      "perTests": [
+        {
+          "id": "PFoQWWnYfu4GHS2C",
+          "enabled": true,
+          "target": "perTests",
+          "value": "+10 Visual",
+          "source": {
+            "id": "D6XFBD3U8ySMqbDk",
+            "name": "Eagle Eye"
+          },
+          "itemId": "CgQ6Q2qbwtX8IRej",
+          "sourceLabel": "Eagle Eye"
+        }
+      ]
+    },
+    "characteristics": {
+      "str": {
+        "creation": 10,
+        "advances": 2,
+        "temp": 0,
+        "available": "present",
+        "base": 50,
+        "advancement": 2,
+        "advancementContributions": [
+          {
+            "label": "Purchased Advances",
+            "value": 2
+          }
+        ],
+        "advancesAtCap": false,
+        "value": 90,
+        "contributions": [
+          {
+            "label": "Spartan-II (Base)",
+            "value": 50
+          },
+          {
+            "label": "Creation Points",
+            "value": 10
+          },
+          {
+            "label": "Purchased Advances",
+            "value": 10
+          },
+          {
+            "label": "Compass MJOLNIR Mk VI",
+            "value": 20
+          }
+        ],
+        "mod": {
+          "value": 9,
+          "contributions": [
+            {
+              "label": "Natural modifier",
+              "value": 9
+            }
+          ]
+        }
+      },
+      "tou": {
+        "creation": 14,
+        "advances": 1,
+        "temp": 0,
+        "available": "present",
+        "base": 45,
+        "advancement": 1,
+        "advancementContributions": [
+          {
+            "label": "Purchased Advances",
+            "value": 1
+          }
+        ],
+        "advancesAtCap": false,
+        "value": 61,
+        "contributions": [
+          {
+            "label": "Spartan-II (Base)",
+            "value": 45
+          },
+          {
+            "label": "Creation Points",
+            "value": 14
+          },
+          {
+            "label": "Purchased Advances",
+            "value": 5
+          },
+          {
+            "label": "Lifestyle: Wild (6-9)",
+            "value": -3
+          }
+        ],
+        "mod": {
+          "value": 6,
+          "contributions": [
+            {
+              "label": "Natural modifier",
+              "value": 6
+            }
+          ]
+        }
+      },
+      "agi": {
+        "creation": 9,
+        "advances": 1,
+        "temp": 0,
+        "available": "present",
+        "base": 50,
+        "advancement": 1,
+        "advancementContributions": [
+          {
+            "label": "Purchased Advances",
+            "value": 1
+          }
+        ],
+        "advancesAtCap": false,
+        "value": 74,
+        "contributions": [
+          {
+            "label": "Spartan-II (Base)",
+            "value": 50
+          },
+          {
+            "label": "Creation Points",
+            "value": 9
+          },
+          {
+            "label": "Purchased Advances",
+            "value": 5
+          },
+          {
+            "label": "Compass MJOLNIR Mk VI",
+            "value": 10
+          }
+        ],
+        "mod": {
+          "value": 7,
+          "contributions": [
+            {
+              "label": "Natural modifier",
+              "value": 7
+            }
+          ]
+        }
+      },
+      "wfr": {
+        "creation": 12,
+        "advances": 2,
+        "temp": 0,
+        "available": "present",
+        "base": 40,
+        "advancement": 2,
+        "advancementContributions": [
+          {
+            "label": "Purchased Advances",
+            "value": 2
+          }
+        ],
+        "advancesAtCap": false,
+        "value": 65,
+        "contributions": [
+          {
+            "label": "Spartan-II (Base)",
+            "value": 40
+          },
+          {
+            "label": "Creation Points",
+            "value": 12
+          },
+          {
+            "label": "Purchased Advances",
+            "value": 10
+          },
+          {
+            "label": "Lifestyle: Hunter (1-5)",
+            "value": 3
+          }
+        ],
+        "mod": {
+          "value": 6,
+          "contributions": [
+            {
+              "label": "Natural modifier",
+              "value": 6
+            }
+          ]
+        }
+      },
+      "wfm": {
+        "creation": 8,
+        "advances": 1,
+        "temp": 0,
+        "available": "present",
+        "base": 40,
+        "advancement": 1,
+        "advancementContributions": [
+          {
+            "label": "Purchased Advances",
+            "value": 1
+          }
+        ],
+        "advancesAtCap": false,
+        "value": 53,
+        "contributions": [
+          {
+            "label": "Spartan-II (Base)",
+            "value": 40
+          },
+          {
+            "label": "Creation Points",
+            "value": 8
+          },
+          {
+            "label": "Purchased Advances",
+            "value": 5
+          }
+        ],
+        "mod": {
+          "value": 5,
+          "contributions": [
+            {
+              "label": "Natural modifier",
+              "value": 5
+            }
+          ]
+        }
+      },
+      "int": {
+        "creation": 11,
+        "advances": 1,
+        "temp": 0,
+        "available": "present",
+        "base": 25,
+        "advancement": 1,
+        "advancementContributions": [
+          {
+            "label": "Purchased Advances",
+            "value": 1
+          }
+        ],
+        "advancesAtCap": false,
+        "value": 33,
+        "contributions": [
+          {
+            "label": "Spartan-II (Base)",
+            "value": 25
+          },
+          {
+            "label": "Creation Points",
+            "value": 11
+          },
+          {
+            "label": "Purchased Advances",
+            "value": 5
+          },
+          {
+            "label": "Lifestyle: Hunter (1-5)",
+            "value": -3
+          },
+          {
+            "label": "Environment: Country",
+            "value": -5
+          }
+        ],
+        "mod": {
+          "value": 3,
+          "contributions": [
+            {
+              "label": "Natural modifier",
+              "value": 3
+            }
+          ]
+        }
+      },
+      "per": {
+        "creation": 7,
+        "advances": 1,
+        "temp": 0,
+        "available": "present",
+        "base": 40,
+        "advancement": 1,
+        "advancementContributions": [
+          {
+            "label": "Purchased Advances",
+            "value": 1
+          }
+        ],
+        "advancesAtCap": false,
+        "value": 59,
+        "contributions": [
+          {
+            "label": "Spartan-II (Base)",
+            "value": 40
+          },
+          {
+            "label": "Creation Points",
+            "value": 7
+          },
+          {
+            "label": "Purchased Advances",
+            "value": 5
+          },
+          {
+            "label": "Lifestyle: Patient (1-6)",
+            "value": 2
+          },
+          {
+            "label": "Environment: Country",
+            "value": 5
+          }
+        ],
+        "mod": {
+          "value": 5,
+          "contributions": [
+            {
+              "label": "Natural modifier",
+              "value": 5
+            }
+          ]
+        }
+      },
+      "crg": {
+        "creation": 6,
+        "advances": 0,
+        "temp": 0,
+        "available": "present",
+        "base": 35,
+        "advancement": 0,
+        "advancementContributions": [],
+        "advancesAtCap": false,
+        "value": 44,
+        "contributions": [
+          {
+            "label": "Spartan-II (Base)",
+            "value": 35
+          },
+          {
+            "label": "Creation Points",
+            "value": 6
+          },
+          {
+            "label": "Upbringing: Military",
+            "value": 3
+          }
+        ],
+        "mod": {
+          "value": 4,
+          "contributions": [
+            {
+              "label": "Natural modifier",
+              "value": 4
+            }
+          ]
+        }
+      },
+      "cha": {
+        "creation": 4,
+        "advances": 0,
+        "temp": 0,
+        "available": "present",
+        "base": 10,
+        "advancement": 0,
+        "advancementContributions": [],
+        "advancesAtCap": false,
+        "value": 9,
+        "contributions": [
+          {
+            "label": "Spartan-II (Base)",
+            "value": 10
+          },
+          {
+            "label": "Creation Points",
+            "value": 4
+          },
+          {
+            "label": "Upbringing: Military",
+            "value": -3
+          },
+          {
+            "label": "Lifestyle: Patient (1-6)",
+            "value": -2
+          }
+        ],
+        "mod": {
+          "value": 0,
+          "contributions": [
+            {
+              "label": "Natural modifier",
+              "value": 0
+            }
+          ]
+        }
+      },
+      "ldr": {
+        "creation": 4,
+        "advances": 0,
+        "temp": 0,
+        "available": "present",
+        "base": 30,
+        "advancement": 0,
+        "advancementContributions": [],
+        "advancesAtCap": false,
+        "value": 34,
+        "contributions": [
+          {
+            "label": "Spartan-II (Base)",
+            "value": 30
+          },
+          {
+            "label": "Creation Points",
+            "value": 4
+          }
+        ],
+        "mod": {
+          "value": 3,
+          "contributions": [
+            {
+              "label": "Natural modifier",
+              "value": 3
+            }
+          ]
+        }
+      }
+    },
+    "mythicCharacteristics": {
+      "str": {
+        "base": 5,
+        "advancement": 0,
+        "advancementContributions": [],
+        "advancesAtCap": false,
+        "value": 7,
+        "contributions": [
+          {
+            "label": "Spartan-II (Base)",
+            "value": 5
+          },
+          {
+            "label": "Compass MJOLNIR Mk VI",
+            "value": 2
+          }
+        ]
+      },
+      "tou": {
+        "base": 4,
+        "advancement": 0,
+        "advancementContributions": [],
+        "advancesAtCap": false,
+        "value": 5,
+        "contributions": [
+          {
+            "label": "Spartan-II (Base)",
+            "value": 4
+          },
+          {
+            "label": "Forte",
+            "value": 1
+          }
+        ]
+      },
+      "agi": {
+        "base": 3,
+        "advancement": 0,
+        "advancementContributions": [],
+        "advancesAtCap": false,
+        "value": 5,
+        "contributions": [
+          {
+            "label": "Spartan-II (Base)",
+            "value": 3
+          },
+          {
+            "label": "Compass MJOLNIR Mk VI",
+            "value": 2
+          }
+        ]
+      }
+    },
+    "language": {
+      "value": 3,
+      "max": 3,
+      "contributions": [
+        {
+          "label": "Intellect modifier",
+          "value": 3
+        }
+      ]
+    },
+    "size": {
+      "value": "large",
+      "base": {
+        "value": "large",
+        "source": "Spartan-II"
+      },
+      "contributions": [],
+      "reach": {
+        "value": 2,
+        "contributions": [
+          {
+            "label": "Size",
+            "value": 2
+          }
+        ]
+      }
+    },
+    "initiative": {
+      "value": 9,
+      "contributions": [
+        {
+          "label": "Agility modifier",
+          "value": 7
+        },
+        {
+          "label": "Mythic Agility",
+          "value": 2
+        }
+      ]
+    },
+    "perceptiveRange": {
+      "value": 118,
+      "contributions": [
+        {
+          "label": "2 × Perception",
+          "value": 118
+        }
+      ]
+    },
+    "luck": {
+      "value": 4,
+      "purchased": 1,
+      "burnt": 0,
+      "max": 7,
+      "contributions": [
+        {
+          "label": "Starting Luck",
+          "value": 6
+        },
+        {
+          "label": "Purchased Luck",
+          "value": 1
+        }
+      ]
+    },
+    "wounds": {
+      "value": 102,
+      "temp": 0,
+      "upgrades": 2,
+      "max": 102,
+      "contributions": [
+        {
+          "label": "Base",
+          "value": 40
+        },
+        {
+          "label": "2 × Toughness modifier",
+          "value": 12
+        },
+        {
+          "label": "2 × Mythic Toughness",
+          "value": 10
+        },
+        {
+          "label": "Wound upgrades",
+          "value": 20
+        },
+        {
+          "label": "Lifestyle: Wild (6-9)",
+          "value": 2
+        },
+        {
+          "label": "Robust",
+          "value": 18
+        }
+      ]
+    },
+    "fatigue": {
+      "value": 0,
+      "max": 12,
+      "contributions": [
+        {
+          "label": "2 × Toughness modifier",
+          "value": 12
+        }
+      ],
+      "penalty": 0
+    },
+    "dr": {
+      "head": {
+        "type": "head",
+        "label": "Head",
+        "placement": "none",
+        "order": 0,
+        "key": "head",
+        "sourceItemId": "Im6rYu3k8kAhSAob",
+        "condition": "healthy",
+        "operational": true,
+        "piercing": {
+          "value": 38,
+          "contributions": [
+            {
+              "label": "Toughness modifier",
+              "value": 6,
+              "key": "toughnessModifier"
+            },
+            {
+              "label": "Mythic Toughness",
+              "value": 5,
+              "key": "mythicToughness"
+            },
+            {
+              "label": "Compass MJOLNIR Mk VI (Head)",
+              "value": 27,
+              "key": "armor:NX4faxq0iTzCNbJK:GOdeS8GkJ53C6u1z",
+              "itemId": "NX4faxq0iTzCNbJK"
+            }
+          ]
+        },
+        "slashing": {
+          "value": 38,
+          "contributions": [
+            {
+              "label": "Toughness modifier",
+              "value": 6,
+              "key": "toughnessModifier"
+            },
+            {
+              "label": "Mythic Toughness",
+              "value": 5,
+              "key": "mythicToughness"
+            },
+            {
+              "label": "Compass MJOLNIR Mk VI (Head)",
+              "value": 27,
+              "key": "armor:NX4faxq0iTzCNbJK:GOdeS8GkJ53C6u1z",
+              "itemId": "NX4faxq0iTzCNbJK"
+            }
+          ]
+        },
+        "bludgeoning": {
+          "value": 38,
+          "contributions": [
+            {
+              "label": "Toughness modifier",
+              "value": 6,
+              "key": "toughnessModifier"
+            },
+            {
+              "label": "Mythic Toughness",
+              "value": 5,
+              "key": "mythicToughness"
+            },
+            {
+              "label": "Compass MJOLNIR Mk VI (Head)",
+              "value": 27,
+              "key": "armor:NX4faxq0iTzCNbJK:GOdeS8GkJ53C6u1z",
+              "itemId": "NX4faxq0iTzCNbJK"
+            }
+          ]
+        },
+        "value": 38,
+        "armorSources": [
+          {
+            "itemId": "NX4faxq0iTzCNbJK",
+            "regionId": "GOdeS8GkJ53C6u1z",
+            "label": "Compass MJOLNIR Mk VI (Head)"
+          }
+        ]
+      },
+      "torso": {
+        "type": "torso",
+        "label": "Torso",
+        "placement": "none",
+        "order": 0,
+        "key": "torso",
+        "sourceItemId": "Im6rYu3k8kAhSAob",
+        "condition": "healthy",
+        "operational": true,
+        "piercing": {
+          "value": 39,
+          "contributions": [
+            {
+              "label": "Toughness modifier",
+              "value": 6,
+              "key": "toughnessModifier"
+            },
+            {
+              "label": "Mythic Toughness",
+              "value": 5,
+              "key": "mythicToughness"
+            },
+            {
+              "label": "Compass MJOLNIR Mk VI (Torso)",
+              "value": 28,
+              "key": "armor:NX4faxq0iTzCNbJK:1JD0H1whWUrY72pN",
+              "itemId": "NX4faxq0iTzCNbJK"
+            }
+          ]
+        },
+        "slashing": {
+          "value": 39,
+          "contributions": [
+            {
+              "label": "Toughness modifier",
+              "value": 6,
+              "key": "toughnessModifier"
+            },
+            {
+              "label": "Mythic Toughness",
+              "value": 5,
+              "key": "mythicToughness"
+            },
+            {
+              "label": "Compass MJOLNIR Mk VI (Torso)",
+              "value": 28,
+              "key": "armor:NX4faxq0iTzCNbJK:1JD0H1whWUrY72pN",
+              "itemId": "NX4faxq0iTzCNbJK"
+            }
+          ]
+        },
+        "bludgeoning": {
+          "value": 39,
+          "contributions": [
+            {
+              "label": "Toughness modifier",
+              "value": 6,
+              "key": "toughnessModifier"
+            },
+            {
+              "label": "Mythic Toughness",
+              "value": 5,
+              "key": "mythicToughness"
+            },
+            {
+              "label": "Compass MJOLNIR Mk VI (Torso)",
+              "value": 28,
+              "key": "armor:NX4faxq0iTzCNbJK:1JD0H1whWUrY72pN",
+              "itemId": "NX4faxq0iTzCNbJK"
+            }
+          ]
+        },
+        "value": 39,
+        "armorSources": [
+          {
+            "itemId": "NX4faxq0iTzCNbJK",
+            "regionId": "1JD0H1whWUrY72pN",
+            "label": "Compass MJOLNIR Mk VI (Torso)"
+          }
+        ]
+      },
+      "leftArm": {
+        "type": "arm",
+        "label": "Left Arm",
+        "placement": "left",
+        "order": 0,
+        "key": "leftArm",
+        "sourceItemId": "Im6rYu3k8kAhSAob",
+        "condition": "healthy",
+        "operational": true,
+        "piercing": {
+          "value": 39,
+          "contributions": [
+            {
+              "label": "Toughness modifier",
+              "value": 6,
+              "key": "toughnessModifier"
+            },
+            {
+              "label": "Mythic Toughness",
+              "value": 5,
+              "key": "mythicToughness"
+            },
+            {
+              "label": "Compass MJOLNIR Mk VI (Left Arm)",
+              "value": 28,
+              "key": "armor:NX4faxq0iTzCNbJK:twLownLtCCzyhywJ",
+              "itemId": "NX4faxq0iTzCNbJK"
+            }
+          ]
+        },
+        "slashing": {
+          "value": 39,
+          "contributions": [
+            {
+              "label": "Toughness modifier",
+              "value": 6,
+              "key": "toughnessModifier"
+            },
+            {
+              "label": "Mythic Toughness",
+              "value": 5,
+              "key": "mythicToughness"
+            },
+            {
+              "label": "Compass MJOLNIR Mk VI (Left Arm)",
+              "value": 28,
+              "key": "armor:NX4faxq0iTzCNbJK:twLownLtCCzyhywJ",
+              "itemId": "NX4faxq0iTzCNbJK"
+            }
+          ]
+        },
+        "bludgeoning": {
+          "value": 39,
+          "contributions": [
+            {
+              "label": "Toughness modifier",
+              "value": 6,
+              "key": "toughnessModifier"
+            },
+            {
+              "label": "Mythic Toughness",
+              "value": 5,
+              "key": "mythicToughness"
+            },
+            {
+              "label": "Compass MJOLNIR Mk VI (Left Arm)",
+              "value": 28,
+              "key": "armor:NX4faxq0iTzCNbJK:twLownLtCCzyhywJ",
+              "itemId": "NX4faxq0iTzCNbJK"
+            }
+          ]
+        },
+        "value": 39,
+        "armorSources": [
+          {
+            "itemId": "NX4faxq0iTzCNbJK",
+            "regionId": "twLownLtCCzyhywJ",
+            "label": "Compass MJOLNIR Mk VI (Left Arm)"
+          }
+        ]
+      },
+      "rightArm": {
+        "type": "arm",
+        "label": "Right Arm",
+        "placement": "right",
+        "order": 0,
+        "key": "rightArm",
+        "sourceItemId": "Im6rYu3k8kAhSAob",
+        "condition": "healthy",
+        "operational": true,
+        "piercing": {
+          "value": 39,
+          "contributions": [
+            {
+              "label": "Toughness modifier",
+              "value": 6,
+              "key": "toughnessModifier"
+            },
+            {
+              "label": "Mythic Toughness",
+              "value": 5,
+              "key": "mythicToughness"
+            },
+            {
+              "label": "Compass MJOLNIR Mk VI (Right Arm)",
+              "value": 28,
+              "key": "armor:NX4faxq0iTzCNbJK:Khhyg95mxdRGY4eT",
+              "itemId": "NX4faxq0iTzCNbJK"
+            }
+          ]
+        },
+        "slashing": {
+          "value": 39,
+          "contributions": [
+            {
+              "label": "Toughness modifier",
+              "value": 6,
+              "key": "toughnessModifier"
+            },
+            {
+              "label": "Mythic Toughness",
+              "value": 5,
+              "key": "mythicToughness"
+            },
+            {
+              "label": "Compass MJOLNIR Mk VI (Right Arm)",
+              "value": 28,
+              "key": "armor:NX4faxq0iTzCNbJK:Khhyg95mxdRGY4eT",
+              "itemId": "NX4faxq0iTzCNbJK"
+            }
+          ]
+        },
+        "bludgeoning": {
+          "value": 39,
+          "contributions": [
+            {
+              "label": "Toughness modifier",
+              "value": 6,
+              "key": "toughnessModifier"
+            },
+            {
+              "label": "Mythic Toughness",
+              "value": 5,
+              "key": "mythicToughness"
+            },
+            {
+              "label": "Compass MJOLNIR Mk VI (Right Arm)",
+              "value": 28,
+              "key": "armor:NX4faxq0iTzCNbJK:Khhyg95mxdRGY4eT",
+              "itemId": "NX4faxq0iTzCNbJK"
+            }
+          ]
+        },
+        "value": 39,
+        "armorSources": [
+          {
+            "itemId": "NX4faxq0iTzCNbJK",
+            "regionId": "Khhyg95mxdRGY4eT",
+            "label": "Compass MJOLNIR Mk VI (Right Arm)"
+          }
+        ]
+      },
+      "leftLeg": {
+        "type": "leg",
+        "label": "Left Leg",
+        "placement": "left",
+        "order": 0,
+        "key": "leftLeg",
+        "sourceItemId": "Im6rYu3k8kAhSAob",
+        "condition": "healthy",
+        "operational": true,
+        "piercing": {
+          "value": 37,
+          "contributions": [
+            {
+              "label": "Toughness modifier",
+              "value": 6,
+              "key": "toughnessModifier"
+            },
+            {
+              "label": "Mythic Toughness",
+              "value": 5,
+              "key": "mythicToughness"
+            },
+            {
+              "label": "Compass MJOLNIR Mk VI (Left Leg)",
+              "value": 26,
+              "key": "armor:NX4faxq0iTzCNbJK:c7RfsfTmjglF0Ng6",
+              "itemId": "NX4faxq0iTzCNbJK"
+            }
+          ]
+        },
+        "slashing": {
+          "value": 37,
+          "contributions": [
+            {
+              "label": "Toughness modifier",
+              "value": 6,
+              "key": "toughnessModifier"
+            },
+            {
+              "label": "Mythic Toughness",
+              "value": 5,
+              "key": "mythicToughness"
+            },
+            {
+              "label": "Compass MJOLNIR Mk VI (Left Leg)",
+              "value": 26,
+              "key": "armor:NX4faxq0iTzCNbJK:c7RfsfTmjglF0Ng6",
+              "itemId": "NX4faxq0iTzCNbJK"
+            }
+          ]
+        },
+        "bludgeoning": {
+          "value": 37,
+          "contributions": [
+            {
+              "label": "Toughness modifier",
+              "value": 6,
+              "key": "toughnessModifier"
+            },
+            {
+              "label": "Mythic Toughness",
+              "value": 5,
+              "key": "mythicToughness"
+            },
+            {
+              "label": "Compass MJOLNIR Mk VI (Left Leg)",
+              "value": 26,
+              "key": "armor:NX4faxq0iTzCNbJK:c7RfsfTmjglF0Ng6",
+              "itemId": "NX4faxq0iTzCNbJK"
+            }
+          ]
+        },
+        "value": 37,
+        "armorSources": [
+          {
+            "itemId": "NX4faxq0iTzCNbJK",
+            "regionId": "c7RfsfTmjglF0Ng6",
+            "label": "Compass MJOLNIR Mk VI (Left Leg)"
+          }
+        ]
+      },
+      "rightLeg": {
+        "type": "leg",
+        "label": "Right Leg",
+        "placement": "right",
+        "order": 0,
+        "key": "rightLeg",
+        "sourceItemId": "Im6rYu3k8kAhSAob",
+        "condition": "healthy",
+        "operational": true,
+        "piercing": {
+          "value": 37,
+          "contributions": [
+            {
+              "label": "Toughness modifier",
+              "value": 6,
+              "key": "toughnessModifier"
+            },
+            {
+              "label": "Mythic Toughness",
+              "value": 5,
+              "key": "mythicToughness"
+            },
+            {
+              "label": "Compass MJOLNIR Mk VI (Right Leg)",
+              "value": 26,
+              "key": "armor:NX4faxq0iTzCNbJK:oVKqm61e5IzlVwlU",
+              "itemId": "NX4faxq0iTzCNbJK"
+            }
+          ]
+        },
+        "slashing": {
+          "value": 37,
+          "contributions": [
+            {
+              "label": "Toughness modifier",
+              "value": 6,
+              "key": "toughnessModifier"
+            },
+            {
+              "label": "Mythic Toughness",
+              "value": 5,
+              "key": "mythicToughness"
+            },
+            {
+              "label": "Compass MJOLNIR Mk VI (Right Leg)",
+              "value": 26,
+              "key": "armor:NX4faxq0iTzCNbJK:oVKqm61e5IzlVwlU",
+              "itemId": "NX4faxq0iTzCNbJK"
+            }
+          ]
+        },
+        "bludgeoning": {
+          "value": 37,
+          "contributions": [
+            {
+              "label": "Toughness modifier",
+              "value": 6,
+              "key": "toughnessModifier"
+            },
+            {
+              "label": "Mythic Toughness",
+              "value": 5,
+              "key": "mythicToughness"
+            },
+            {
+              "label": "Compass MJOLNIR Mk VI (Right Leg)",
+              "value": 26,
+              "key": "armor:NX4faxq0iTzCNbJK:oVKqm61e5IzlVwlU",
+              "itemId": "NX4faxq0iTzCNbJK"
+            }
+          ]
+        },
+        "value": 37,
+        "armorSources": [
+          {
+            "itemId": "NX4faxq0iTzCNbJK",
+            "regionId": "oVKqm61e5IzlVwlU",
+            "label": "Compass MJOLNIR Mk VI (Right Leg)"
+          }
+        ]
+      }
+    },
+    "medical": {
+      "bleedout": {
+        "state": "inactive",
+        "rate": null
+      },
+      "consciousness": {
+        "state": "conscious",
+        "cause": "",
+        "remaining": null,
+        "unit": "round"
+      },
+      "respiration": {
+        "state": "normal",
+        "turns": null
+      },
+      "statistics": {
+        "deathThreshold": {
+          "value": -102,
+          "contributions": [
+            {
+              "label": "Maximum Wounds",
+              "value": -102
+            }
+          ]
+        },
+        "unconsciousThreshold": {
+          "value": 6,
+          "contributions": [
+            {
+              "label": "Maximum Fatigue ÷ 2",
+              "value": 6
+            }
+          ]
+        },
+        "comaThreshold": {
+          "value": 12,
+          "contributions": [
+            {
+              "label": "Maximum Fatigue",
+              "value": 12
+            }
+          ]
+        },
+        "naturalHealing": {
+          "value": 2,
+          "contributions": [
+            {
+              "label": "Natural healing",
+              "value": 1
+            },
+            {
+              "label": "Vigorous",
+              "value": 1
+            }
+          ]
+        },
+        "assistedHealing": {
+          "value": 6,
+          "contributions": [
+            {
+              "label": "Toughness modifier",
+              "value": 6
+            }
+          ]
+        },
+        "bleedoutRate": {
+          "value": 5,
+          "contributions": [
+            {
+              "label": "Bleedout",
+              "value": 5
+            }
+          ]
+        },
+        "breathCapacity": {
+          "value": 12,
+          "contributions": [
+            {
+              "label": "2 × Toughness modifier",
+              "value": 12
+            }
+          ]
+        },
+        "loomingDeathBonus": {
+          "value": 11,
+          "contributions": [
+            {
+              "label": "Toughness modifier",
+              "value": 6
+            },
+            {
+              "label": "Mythic Toughness",
+              "value": 5
+            }
+          ]
+        },
+        "unconsciousDuration": {
+          "value": 1,
+          "contributions": [
+            {
+              "label": "Base",
+              "value": 10
+            },
+            {
+              "label": "Toughness modifier",
+              "value": -6
+            },
+            {
+              "label": "Mythic Toughness",
+              "value": -5
+            },
+            {
+              "label": "Limit",
+              "value": 2
+            }
+          ]
+        },
+        "fatigueRecovery": {
+          "value": 1,
+          "contributions": [
+            {
+              "label": "Ordinary rest",
+              "value": 1
+            }
+          ]
+        },
+        "fullFatigueRecovery": {
+          "value": 8,
+          "contributions": [
+            {
+              "label": "Ordinary rest",
+              "value": 8
+            }
+          ]
+        }
+      },
+      "warnings": {
+        "wounds": null,
+        "fatigue": null
+      }
+    },
+    "energyShields": {
+      "primarySourceId": "NX4faxq0iTzCNbJK",
+      "sources": {
+        "NX4faxq0iTzCNbJK": {
+          "integrity": 125,
+          "remainingDelay": 0
+        }
+      },
+      "primary": {
+        "itemId": "NX4faxq0iTzCNbJK",
+        "name": "Compass MJOLNIR Mk VI",
+        "img": "icons/svg/item-bag.svg",
+        "stacking": "exclusive",
+        "role": "primary",
+        "maximum": {
+          "value": 125,
+          "contributions": [
+            {
+              "label": "Compass MJOLNIR Mk VI (Base)",
+              "value": 125
+            }
+          ]
+        },
+        "rechargeDelay": {
+          "value": 2,
+          "contributions": [
+            {
+              "label": "Compass MJOLNIR Mk VI (Base)",
+              "value": 2
+            }
+          ]
+        },
+        "rechargeRate": {
+          "value": 50,
+          "contributions": [
+            {
+              "label": "Compass MJOLNIR Mk VI (Base)",
+              "value": 50
+            }
+          ]
+        },
+        "integrity": 125,
+        "remainingDelay": 0
+      },
+      "overshields": [],
+      "unselected": [],
+      "overshield": {
+        "value": 0,
+        "max": 0
+      },
+      "available": 125,
+      "present": true
+    },
+    "movement": {
+      "mode": "land",
+      "base": {
+        "half": {
+          "formula": "",
+          "value": 12,
+          "contributions": [
+            {
+              "label": "1 × Agility modifier",
+              "value": 7
+            },
+            {
+              "label": "1 × Mythic Agility",
+              "value": 5
+            }
+          ]
+        },
+        "full": {
+          "formula": "",
+          "value": 24,
+          "contributions": [
+            {
+              "label": "2 × Agility modifier",
+              "value": 14
+            },
+            {
+              "label": "2 × Mythic Agility",
+              "value": 10
+            }
+          ]
+        },
+        "charge": {
+          "formula": "",
+          "value": 36,
+          "contributions": [
+            {
+              "label": "3 × Agility modifier",
+              "value": 21
+            },
+            {
+              "label": "3 × Mythic Agility",
+              "value": 15
+            }
+          ]
+        },
+        "run": {
+          "formula": "",
+          "value": 72,
+          "contributions": [
+            {
+              "label": "6 × Agility modifier",
+              "value": 42
+            },
+            {
+              "label": "6 × Mythic Agility",
+              "value": 30
+            }
+          ]
+        },
+        "sprint": null,
+        "jump": {
+          "formula": "",
+          "value": 2.25,
+          "contributions": [
+            {
+              "label": "Strength modifier ÷ 4",
+              "value": 2.25
+            }
+          ]
+        },
+        "leap": {
+          "formula": "",
+          "value": 4.5,
+          "contributions": [
+            {
+              "label": "Strength modifier ÷ 2",
+              "value": 4.5
+            }
+          ]
+        },
+        "climb": {
+          "formula": "",
+          "value": 12,
+          "contributions": [
+            {
+              "label": "1 × Agility modifier",
+              "value": 7
+            },
+            {
+              "label": "1 × Mythic Agility",
+              "value": 5
+            }
+          ]
+        },
+        "swim": {
+          "half": {
+            "formula": "",
+            "value": 4,
+            "contributions": [
+              {
+                "label": "Half of Full",
+                "value": 4
+              }
+            ]
+          },
+          "full": {
+            "formula": "",
+            "value": 9,
+            "contributions": [
+              {
+                "label": "Strength modifier",
+                "value": 9
+              }
+            ]
+          }
+        }
+      },
+      "climb": null,
+      "swim": null,
+      "fly": null,
+      "burrow": null,
+      "effectiveMode": "land"
+    },
+    "encumbrance": {
+      "carried": 220,
+      "felt": 0,
+      "total": 220,
+      "thresholds": {
+        "base": {
+          "carry": {
+            "value": 211,
+            "contributions": [
+              {
+                "label": "Strength ÷ 2",
+                "value": 45
+              },
+              {
+                "label": "Toughness ÷ 2",
+                "value": 30.5
+              },
+              {
+                "label": "Mythic Strength × 5",
+                "value": 35
+              },
+              {
+                "label": "Mythic Toughness × 5",
+                "value": 25
+              },
+              {
+                "label": "Carry Weight",
+                "value": 75.5
+              }
+            ]
+          },
+          "encumbered": {
+            "value": 422,
+            "contributions": [
+              {
+                "label": "2 × Carry Weight",
+                "value": 422
+              }
+            ]
+          },
+          "heavy": {
+            "value": 633,
+            "contributions": [
+              {
+                "label": "3 × Carry Weight",
+                "value": 633
+              }
+            ]
+          },
+          "lift": {
+            "value": 633,
+            "contributions": [
+              {
+                "label": "3 × Carry Weight",
+                "value": 633
+              }
+            ]
+          },
+          "push": {
+            "value": 1055,
+            "contributions": [
+              {
+                "label": "5 × Carry Weight",
+                "value": 1055
+              }
+            ]
+          }
+        },
+        "swim": {
+          "carry": {
+            "value": 105.5,
+            "contributions": [
+              {
+                "label": "½ × Carry Weight",
+                "value": 105.5
+              }
+            ]
+          },
+          "encumbered": {
+            "value": 158.25,
+            "contributions": [
+              {
+                "label": "¾ × Carry Weight",
+                "value": 158.25
+              }
+            ]
+          },
+          "heavy": {
+            "value": 189.9,
+            "contributions": [
+              {
+                "label": "90% of Carry Weight",
+                "value": 189.9
+              }
+            ]
+          },
+          "maximum": {
+            "value": 211,
+            "contributions": [
+              {
+                "label": "Carry Weight",
+                "value": 211
+              }
+            ]
+          }
+        },
+        "fly": null
+      },
+      "state": "normal",
+      "swim": "normal",
+      "flight": null
+    },
+    "skills": {
+      "investigation": {
+        "name": "Investigation",
+        "difficulty": "basic",
+        "type": [
+          "social",
+          "fieldcraft"
+        ],
+        "training": "plus20",
+        "characteristic": "int",
+        "characteristics": [
+          "int",
+          "per",
+          "cha"
+        ],
+        "pinned": false,
+        "description": "",
+        "cost": {
+          "trained": 200,
+          "plus10": 400,
+          "plus20": 600
+        },
+        "value": 53,
+        "contributions": [
+          {
+            "label": "Intellect",
+            "value": 33
+          },
+          {
+            "label": "+20",
+            "value": 20
+          }
+        ]
+      },
+      "evasion": {
+        "name": "Evasion",
+        "difficulty": "basic",
+        "type": [
+          "movement"
+        ],
+        "training": "plus10",
+        "characteristic": "agi",
+        "characteristics": [
+          "agi",
+          "wfm"
+        ],
+        "pinned": true,
+        "description": "",
+        "cost": {
+          "trained": 200,
+          "plus10": 400,
+          "plus20": 600
+        },
+        "value": 84,
+        "contributions": [
+          {
+            "label": "Agility",
+            "value": 74
+          },
+          {
+            "label": "+10",
+            "value": 10
+          }
+        ]
+      },
+      "technologyHuman": {
+        "name": "Technology (Human)",
+        "difficulty": "advanced",
+        "type": [
+          "fieldcraft"
+        ],
+        "training": "plus10",
+        "characteristic": "int",
+        "characteristics": [
+          "int"
+        ],
+        "pinned": false,
+        "description": "",
+        "cost": {
+          "trained": 200,
+          "plus10": 400,
+          "plus20": 600
+        },
+        "value": 43,
+        "contributions": [
+          {
+            "label": "Intellect",
+            "value": 33
+          },
+          {
+            "label": "+10",
+            "value": 10
+          }
+        ]
+      },
+      "camouflage": {
+        "name": "Camouflage",
+        "difficulty": "basic",
+        "type": [
+          "fieldcraft"
+        ],
+        "training": "plus10",
+        "characteristic": "int",
+        "characteristics": [
+          "int",
+          "per"
+        ],
+        "pinned": false,
+        "description": "",
+        "cost": {
+          "trained": 200,
+          "plus10": 400,
+          "plus20": 600
+        },
+        "value": 43,
+        "contributions": [
+          {
+            "label": "Intellect",
+            "value": 33
+          },
+          {
+            "label": "+10",
+            "value": 10
+          }
+        ]
+      },
+      "athletics": {
+        "name": "Athletics",
+        "difficulty": "basic",
+        "type": [
+          "movement"
+        ],
+        "training": "plus10",
+        "characteristic": "str",
+        "characteristics": [
+          "str",
+          "agi"
+        ],
+        "pinned": false,
+        "description": "",
+        "cost": {
+          "trained": 200,
+          "plus10": 400,
+          "plus20": 600
+        },
+        "value": 100,
+        "contributions": [
+          {
+            "label": "Strength",
+            "value": 90
+          },
+          {
+            "label": "+10",
+            "value": 10
+          }
+        ]
+      },
+      "intimidation": {
+        "name": "Intimidation",
+        "difficulty": "basic",
+        "type": [],
+        "training": "trained",
+        "characteristic": "str",
+        "characteristics": [
+          "str",
+          "int",
+          "cha",
+          "ldr"
+        ],
+        "pinned": false,
+        "description": "",
+        "cost": {
+          "trained": 200,
+          "plus10": 400,
+          "plus20": 600
+        },
+        "value": 90,
+        "contributions": [
+          {
+            "label": "Strength",
+            "value": 90
+          }
+        ]
+      },
+      "survival": {
+        "name": "Survival",
+        "difficulty": "basic",
+        "type": [
+          "fieldcraft"
+        ],
+        "training": "trained",
+        "characteristic": "int",
+        "characteristics": [
+          "int",
+          "per"
+        ],
+        "pinned": false,
+        "description": "",
+        "cost": {
+          "trained": 200,
+          "plus10": 400,
+          "plus20": 600
+        },
+        "value": 33,
+        "contributions": [
+          {
+            "label": "Intellect",
+            "value": 33
+          }
+        ]
+      },
+      "command": {
+        "name": "Command",
+        "difficulty": "basic",
+        "type": [
+          "social"
+        ],
+        "training": "trained",
+        "characteristic": "ldr",
+        "characteristics": [
+          "ldr"
+        ],
+        "pinned": false,
+        "description": "",
+        "cost": {
+          "trained": 200,
+          "plus10": 400,
+          "plus20": 600
+        },
+        "value": 34,
+        "contributions": [
+          {
+            "label": "Leadership",
+            "value": 34
+          }
+        ]
+      },
+      "medicationHuman": {
+        "name": "Medication (Human)",
+        "difficulty": "advanced",
+        "type": [],
+        "training": "trained",
+        "characteristic": "int",
+        "characteristics": [
+          "int"
+        ],
+        "pinned": false,
+        "description": "",
+        "cost": {
+          "trained": 300,
+          "plus10": 500,
+          "plus20": 700
+        },
+        "value": 33,
+        "contributions": [
+          {
+            "label": "Intellect",
+            "value": 33
+          }
+        ]
+      },
+      "security": {
+        "name": "Security",
+        "difficulty": "advanced",
+        "type": [
+          "fieldcraft"
+        ],
+        "training": "none",
+        "characteristic": "int",
+        "characteristics": [
+          "int"
+        ],
+        "pinned": false,
+        "description": "",
+        "cost": {
+          "trained": 300,
+          "plus10": 500,
+          "plus20": 700
+        },
+        "value": -7,
+        "contributions": [
+          {
+            "label": "Intellect",
+            "value": 33
+          },
+          {
+            "label": "Untrained (Advanced)",
+            "value": -40
+          }
+        ]
+      }
+    },
+    "education": {
+      "value": 4,
+      "max": 6,
+      "contributions": [
+        {
+          "label": "2 × Intellect modifier",
+          "value": 6
+        }
+      ]
+    },
+    "educations": {
+      "aeronautics": {
+        "name": "Aeronautics",
+        "difficulty": "advanced",
+        "training": "plus10",
+        "selected": "evasion",
+        "characteristics": [],
+        "skills": [
+          {
+            "identifier": "pilot",
+            "name": "Pilot"
+          },
+          {
+            "identifier": "stunting",
+            "name": "Stunting"
+          },
+          {
+            "identifier": "evasion",
+            "name": "Evasion"
+          },
+          {
+            "identifier": "technologyHuman",
+            "name": "Technology (Human)"
+          }
+        ],
+        "pinned": true,
+        "description": "",
+        "cost": {
+          "plus5": 100,
+          "plus10": 150
+        },
+        "value": 94,
+        "contributions": [
+          {
+            "label": "Agility",
+            "value": 74
+          },
+          {
+            "label": "+10",
+            "value": 10
+          },
+          {
+            "label": "+10",
+            "value": 10
+          }
+        ]
+      },
+      "armorSmithing": {
+        "name": "Armor Smithing",
+        "difficulty": "basic",
+        "training": "plus5",
+        "selected": "technologyHuman",
+        "characteristics": [],
+        "skills": [
+          {
+            "identifier": "technologyHuman",
+            "name": "Technology (Human)"
+          }
+        ],
+        "pinned": false,
+        "description": "",
+        "cost": {
+          "plus5": 100,
+          "plus10": 150
+        },
+        "value": 48,
+        "contributions": [
+          {
+            "label": "Intellect",
+            "value": 33
+          },
+          {
+            "label": "+10",
+            "value": 10
+          },
+          {
+            "label": "+5",
+            "value": 5
+          }
+        ]
+      },
+      "bartering": {
+        "name": "Bartering",
+        "difficulty": "basic",
+        "training": "plus5",
+        "selected": "investigation",
+        "characteristics": [],
+        "skills": [
+          {
+            "identifier": "investigation",
+            "name": "Investigation"
+          },
+          {
+            "identifier": "deception",
+            "name": "Deception"
+          },
+          {
+            "identifier": "appeal",
+            "name": "Appeal"
+          }
+        ],
+        "pinned": false,
+        "description": "",
+        "cost": {
+          "plus5": 50,
+          "plus10": 100
+        },
+        "value": 58,
+        "contributions": [
+          {
+            "label": "Intellect",
+            "value": 33
+          },
+          {
+            "label": "+20",
+            "value": 20
+          },
+          {
+            "label": "+5",
+            "value": 5
+          }
+        ]
+      },
+      "computerSecurity": {
+        "name": "Computer Security",
+        "difficulty": "advanced",
+        "training": "plus5",
+        "selected": "security",
+        "characteristics": [],
+        "skills": [
+          {
+            "identifier": "security",
+            "name": "Security"
+          },
+          {
+            "identifier": "cryptography",
+            "name": "Cryptography"
+          }
+        ],
+        "pinned": false,
+        "description": "",
+        "cost": {
+          "plus5": 50,
+          "plus10": 100
+        },
+        "value": -2,
+        "contributions": [
+          {
+            "label": "Intellect",
+            "value": 33
+          },
+          {
+            "label": "Untrained (Advanced)",
+            "value": -40
+          },
+          {
+            "label": "+5",
+            "value": 5
+          }
+        ]
+      }
+    }
+  },
+  "derivation": {
+    "senses": {
+      "senses": [],
+      "selectable": []
+    },
+    "defenses": {
+      "defenses": []
+    },
+    "damageResistance": {
+      "locations": {
+        "head": {
+          "type": "head",
+          "label": "Head",
+          "placement": "none",
+          "order": 0,
+          "key": "head",
+          "sourceItemId": "Im6rYu3k8kAhSAob",
+          "condition": "healthy",
+          "operational": true,
+          "piercing": {
+            "value": 38,
+            "contributions": [
+              {
+                "label": "Toughness modifier",
+                "value": 6,
+                "key": "toughnessModifier"
+              },
+              {
+                "label": "Mythic Toughness",
+                "value": 5,
+                "key": "mythicToughness"
+              },
+              {
+                "label": "Compass MJOLNIR Mk VI (Head)",
+                "value": 27,
+                "key": "armor:NX4faxq0iTzCNbJK:GOdeS8GkJ53C6u1z",
+                "itemId": "NX4faxq0iTzCNbJK"
+              }
+            ]
+          },
+          "slashing": {
+            "value": 38,
+            "contributions": [
+              {
+                "label": "Toughness modifier",
+                "value": 6,
+                "key": "toughnessModifier"
+              },
+              {
+                "label": "Mythic Toughness",
+                "value": 5,
+                "key": "mythicToughness"
+              },
+              {
+                "label": "Compass MJOLNIR Mk VI (Head)",
+                "value": 27,
+                "key": "armor:NX4faxq0iTzCNbJK:GOdeS8GkJ53C6u1z",
+                "itemId": "NX4faxq0iTzCNbJK"
+              }
+            ]
+          },
+          "bludgeoning": {
+            "value": 38,
+            "contributions": [
+              {
+                "label": "Toughness modifier",
+                "value": 6,
+                "key": "toughnessModifier"
+              },
+              {
+                "label": "Mythic Toughness",
+                "value": 5,
+                "key": "mythicToughness"
+              },
+              {
+                "label": "Compass MJOLNIR Mk VI (Head)",
+                "value": 27,
+                "key": "armor:NX4faxq0iTzCNbJK:GOdeS8GkJ53C6u1z",
+                "itemId": "NX4faxq0iTzCNbJK"
+              }
+            ]
+          },
+          "value": 38,
+          "armorSources": [
+            {
+              "itemId": "NX4faxq0iTzCNbJK",
+              "regionId": "GOdeS8GkJ53C6u1z",
+              "label": "Compass MJOLNIR Mk VI (Head)"
+            }
+          ]
+        },
+        "torso": {
+          "type": "torso",
+          "label": "Torso",
+          "placement": "none",
+          "order": 0,
+          "key": "torso",
+          "sourceItemId": "Im6rYu3k8kAhSAob",
+          "condition": "healthy",
+          "operational": true,
+          "piercing": {
+            "value": 39,
+            "contributions": [
+              {
+                "label": "Toughness modifier",
+                "value": 6,
+                "key": "toughnessModifier"
+              },
+              {
+                "label": "Mythic Toughness",
+                "value": 5,
+                "key": "mythicToughness"
+              },
+              {
+                "label": "Compass MJOLNIR Mk VI (Torso)",
+                "value": 28,
+                "key": "armor:NX4faxq0iTzCNbJK:1JD0H1whWUrY72pN",
+                "itemId": "NX4faxq0iTzCNbJK"
+              }
+            ]
+          },
+          "slashing": {
+            "value": 39,
+            "contributions": [
+              {
+                "label": "Toughness modifier",
+                "value": 6,
+                "key": "toughnessModifier"
+              },
+              {
+                "label": "Mythic Toughness",
+                "value": 5,
+                "key": "mythicToughness"
+              },
+              {
+                "label": "Compass MJOLNIR Mk VI (Torso)",
+                "value": 28,
+                "key": "armor:NX4faxq0iTzCNbJK:1JD0H1whWUrY72pN",
+                "itemId": "NX4faxq0iTzCNbJK"
+              }
+            ]
+          },
+          "bludgeoning": {
+            "value": 39,
+            "contributions": [
+              {
+                "label": "Toughness modifier",
+                "value": 6,
+                "key": "toughnessModifier"
+              },
+              {
+                "label": "Mythic Toughness",
+                "value": 5,
+                "key": "mythicToughness"
+              },
+              {
+                "label": "Compass MJOLNIR Mk VI (Torso)",
+                "value": 28,
+                "key": "armor:NX4faxq0iTzCNbJK:1JD0H1whWUrY72pN",
+                "itemId": "NX4faxq0iTzCNbJK"
+              }
+            ]
+          },
+          "value": 39,
+          "armorSources": [
+            {
+              "itemId": "NX4faxq0iTzCNbJK",
+              "regionId": "1JD0H1whWUrY72pN",
+              "label": "Compass MJOLNIR Mk VI (Torso)"
+            }
+          ]
+        },
+        "leftArm": {
+          "type": "arm",
+          "label": "Left Arm",
+          "placement": "left",
+          "order": 0,
+          "key": "leftArm",
+          "sourceItemId": "Im6rYu3k8kAhSAob",
+          "condition": "healthy",
+          "operational": true,
+          "piercing": {
+            "value": 39,
+            "contributions": [
+              {
+                "label": "Toughness modifier",
+                "value": 6,
+                "key": "toughnessModifier"
+              },
+              {
+                "label": "Mythic Toughness",
+                "value": 5,
+                "key": "mythicToughness"
+              },
+              {
+                "label": "Compass MJOLNIR Mk VI (Left Arm)",
+                "value": 28,
+                "key": "armor:NX4faxq0iTzCNbJK:twLownLtCCzyhywJ",
+                "itemId": "NX4faxq0iTzCNbJK"
+              }
+            ]
+          },
+          "slashing": {
+            "value": 39,
+            "contributions": [
+              {
+                "label": "Toughness modifier",
+                "value": 6,
+                "key": "toughnessModifier"
+              },
+              {
+                "label": "Mythic Toughness",
+                "value": 5,
+                "key": "mythicToughness"
+              },
+              {
+                "label": "Compass MJOLNIR Mk VI (Left Arm)",
+                "value": 28,
+                "key": "armor:NX4faxq0iTzCNbJK:twLownLtCCzyhywJ",
+                "itemId": "NX4faxq0iTzCNbJK"
+              }
+            ]
+          },
+          "bludgeoning": {
+            "value": 39,
+            "contributions": [
+              {
+                "label": "Toughness modifier",
+                "value": 6,
+                "key": "toughnessModifier"
+              },
+              {
+                "label": "Mythic Toughness",
+                "value": 5,
+                "key": "mythicToughness"
+              },
+              {
+                "label": "Compass MJOLNIR Mk VI (Left Arm)",
+                "value": 28,
+                "key": "armor:NX4faxq0iTzCNbJK:twLownLtCCzyhywJ",
+                "itemId": "NX4faxq0iTzCNbJK"
+              }
+            ]
+          },
+          "value": 39,
+          "armorSources": [
+            {
+              "itemId": "NX4faxq0iTzCNbJK",
+              "regionId": "twLownLtCCzyhywJ",
+              "label": "Compass MJOLNIR Mk VI (Left Arm)"
+            }
+          ]
+        },
+        "rightArm": {
+          "type": "arm",
+          "label": "Right Arm",
+          "placement": "right",
+          "order": 0,
+          "key": "rightArm",
+          "sourceItemId": "Im6rYu3k8kAhSAob",
+          "condition": "healthy",
+          "operational": true,
+          "piercing": {
+            "value": 39,
+            "contributions": [
+              {
+                "label": "Toughness modifier",
+                "value": 6,
+                "key": "toughnessModifier"
+              },
+              {
+                "label": "Mythic Toughness",
+                "value": 5,
+                "key": "mythicToughness"
+              },
+              {
+                "label": "Compass MJOLNIR Mk VI (Right Arm)",
+                "value": 28,
+                "key": "armor:NX4faxq0iTzCNbJK:Khhyg95mxdRGY4eT",
+                "itemId": "NX4faxq0iTzCNbJK"
+              }
+            ]
+          },
+          "slashing": {
+            "value": 39,
+            "contributions": [
+              {
+                "label": "Toughness modifier",
+                "value": 6,
+                "key": "toughnessModifier"
+              },
+              {
+                "label": "Mythic Toughness",
+                "value": 5,
+                "key": "mythicToughness"
+              },
+              {
+                "label": "Compass MJOLNIR Mk VI (Right Arm)",
+                "value": 28,
+                "key": "armor:NX4faxq0iTzCNbJK:Khhyg95mxdRGY4eT",
+                "itemId": "NX4faxq0iTzCNbJK"
+              }
+            ]
+          },
+          "bludgeoning": {
+            "value": 39,
+            "contributions": [
+              {
+                "label": "Toughness modifier",
+                "value": 6,
+                "key": "toughnessModifier"
+              },
+              {
+                "label": "Mythic Toughness",
+                "value": 5,
+                "key": "mythicToughness"
+              },
+              {
+                "label": "Compass MJOLNIR Mk VI (Right Arm)",
+                "value": 28,
+                "key": "armor:NX4faxq0iTzCNbJK:Khhyg95mxdRGY4eT",
+                "itemId": "NX4faxq0iTzCNbJK"
+              }
+            ]
+          },
+          "value": 39,
+          "armorSources": [
+            {
+              "itemId": "NX4faxq0iTzCNbJK",
+              "regionId": "Khhyg95mxdRGY4eT",
+              "label": "Compass MJOLNIR Mk VI (Right Arm)"
+            }
+          ]
+        },
+        "leftLeg": {
+          "type": "leg",
+          "label": "Left Leg",
+          "placement": "left",
+          "order": 0,
+          "key": "leftLeg",
+          "sourceItemId": "Im6rYu3k8kAhSAob",
+          "condition": "healthy",
+          "operational": true,
+          "piercing": {
+            "value": 37,
+            "contributions": [
+              {
+                "label": "Toughness modifier",
+                "value": 6,
+                "key": "toughnessModifier"
+              },
+              {
+                "label": "Mythic Toughness",
+                "value": 5,
+                "key": "mythicToughness"
+              },
+              {
+                "label": "Compass MJOLNIR Mk VI (Left Leg)",
+                "value": 26,
+                "key": "armor:NX4faxq0iTzCNbJK:c7RfsfTmjglF0Ng6",
+                "itemId": "NX4faxq0iTzCNbJK"
+              }
+            ]
+          },
+          "slashing": {
+            "value": 37,
+            "contributions": [
+              {
+                "label": "Toughness modifier",
+                "value": 6,
+                "key": "toughnessModifier"
+              },
+              {
+                "label": "Mythic Toughness",
+                "value": 5,
+                "key": "mythicToughness"
+              },
+              {
+                "label": "Compass MJOLNIR Mk VI (Left Leg)",
+                "value": 26,
+                "key": "armor:NX4faxq0iTzCNbJK:c7RfsfTmjglF0Ng6",
+                "itemId": "NX4faxq0iTzCNbJK"
+              }
+            ]
+          },
+          "bludgeoning": {
+            "value": 37,
+            "contributions": [
+              {
+                "label": "Toughness modifier",
+                "value": 6,
+                "key": "toughnessModifier"
+              },
+              {
+                "label": "Mythic Toughness",
+                "value": 5,
+                "key": "mythicToughness"
+              },
+              {
+                "label": "Compass MJOLNIR Mk VI (Left Leg)",
+                "value": 26,
+                "key": "armor:NX4faxq0iTzCNbJK:c7RfsfTmjglF0Ng6",
+                "itemId": "NX4faxq0iTzCNbJK"
+              }
+            ]
+          },
+          "value": 37,
+          "armorSources": [
+            {
+              "itemId": "NX4faxq0iTzCNbJK",
+              "regionId": "c7RfsfTmjglF0Ng6",
+              "label": "Compass MJOLNIR Mk VI (Left Leg)"
+            }
+          ]
+        },
+        "rightLeg": {
+          "type": "leg",
+          "label": "Right Leg",
+          "placement": "right",
+          "order": 0,
+          "key": "rightLeg",
+          "sourceItemId": "Im6rYu3k8kAhSAob",
+          "condition": "healthy",
+          "operational": true,
+          "piercing": {
+            "value": 37,
+            "contributions": [
+              {
+                "label": "Toughness modifier",
+                "value": 6,
+                "key": "toughnessModifier"
+              },
+              {
+                "label": "Mythic Toughness",
+                "value": 5,
+                "key": "mythicToughness"
+              },
+              {
+                "label": "Compass MJOLNIR Mk VI (Right Leg)",
+                "value": 26,
+                "key": "armor:NX4faxq0iTzCNbJK:oVKqm61e5IzlVwlU",
+                "itemId": "NX4faxq0iTzCNbJK"
+              }
+            ]
+          },
+          "slashing": {
+            "value": 37,
+            "contributions": [
+              {
+                "label": "Toughness modifier",
+                "value": 6,
+                "key": "toughnessModifier"
+              },
+              {
+                "label": "Mythic Toughness",
+                "value": 5,
+                "key": "mythicToughness"
+              },
+              {
+                "label": "Compass MJOLNIR Mk VI (Right Leg)",
+                "value": 26,
+                "key": "armor:NX4faxq0iTzCNbJK:oVKqm61e5IzlVwlU",
+                "itemId": "NX4faxq0iTzCNbJK"
+              }
+            ]
+          },
+          "bludgeoning": {
+            "value": 37,
+            "contributions": [
+              {
+                "label": "Toughness modifier",
+                "value": 6,
+                "key": "toughnessModifier"
+              },
+              {
+                "label": "Mythic Toughness",
+                "value": 5,
+                "key": "mythicToughness"
+              },
+              {
+                "label": "Compass MJOLNIR Mk VI (Right Leg)",
+                "value": 26,
+                "key": "armor:NX4faxq0iTzCNbJK:oVKqm61e5IzlVwlU",
+                "itemId": "NX4faxq0iTzCNbJK"
+              }
+            ]
+          },
+          "value": 37,
+          "armorSources": [
+            {
+              "itemId": "NX4faxq0iTzCNbJK",
+              "regionId": "oVKqm61e5IzlVwlU",
+              "label": "Compass MJOLNIR Mk VI (Right Leg)"
+            }
+          ]
+        }
+      },
+      "regions": [
+        {
+          "itemId": "NX4faxq0iTzCNbJK",
+          "regionId": "1JD0H1whWUrY72pN",
+          "locationId": "torso",
+          "problem": null
+        },
+        {
+          "itemId": "NX4faxq0iTzCNbJK",
+          "regionId": "GOdeS8GkJ53C6u1z",
+          "locationId": "head",
+          "problem": null
+        },
+        {
+          "itemId": "NX4faxq0iTzCNbJK",
+          "regionId": "Khhyg95mxdRGY4eT",
+          "locationId": "rightArm",
+          "problem": null
+        },
+        {
+          "itemId": "NX4faxq0iTzCNbJK",
+          "regionId": "c7RfsfTmjglF0Ng6",
+          "locationId": "leftLeg",
+          "problem": null
+        },
+        {
+          "itemId": "NX4faxq0iTzCNbJK",
+          "regionId": "oVKqm61e5IzlVwlU",
+          "locationId": "rightLeg",
+          "problem": null
+        },
+        {
+          "itemId": "NX4faxq0iTzCNbJK",
+          "regionId": "twLownLtCCzyhywJ",
+          "locationId": "leftArm",
+          "problem": null
+        }
+      ]
+    },
+    "tests": {
+      "characteristicTests": {
+        "str": {
+          "value": 90,
+          "contributions": [
+            {
+              "label": "Strength",
+              "value": 90
+            }
+          ],
+          "noteTargets": [
+            "allCharacteristicTests",
+            "strTests"
+          ]
+        },
+        "tou": {
+          "value": 61,
+          "contributions": [
+            {
+              "label": "Toughness",
+              "value": 61
+            }
+          ],
+          "noteTargets": [
+            "allCharacteristicTests",
+            "touTests"
+          ]
+        },
+        "agi": {
+          "value": 74,
+          "contributions": [
+            {
+              "label": "Agility",
+              "value": 74
+            }
+          ],
+          "noteTargets": [
+            "allCharacteristicTests",
+            "agiTests"
+          ]
+        },
+        "wfr": {
+          "value": 65,
+          "contributions": [
+            {
+              "label": "Warfare Ranged",
+              "value": 65
+            }
+          ],
+          "noteTargets": [
+            "allCharacteristicTests",
+            "wfrTests"
+          ]
+        },
+        "wfm": {
+          "value": 53,
+          "contributions": [
+            {
+              "label": "Warfare Melee",
+              "value": 53
+            }
+          ],
+          "noteTargets": [
+            "allCharacteristicTests",
+            "wfmTests"
+          ]
+        },
+        "int": {
+          "value": 33,
+          "contributions": [
+            {
+              "label": "Intellect",
+              "value": 33
+            }
+          ],
+          "noteTargets": [
+            "allCharacteristicTests",
+            "intTests"
+          ]
+        },
+        "per": {
+          "value": 84,
+          "contributions": [
+            {
+              "label": "Perception",
+              "value": 59
+            },
+            {
+              "label": "Compass MJOLNIR Mk VI",
+              "value": 25
+            }
+          ],
+          "noteTargets": [
+            "allCharacteristicTests",
+            "perTests"
+          ]
+        },
+        "crg": {
+          "value": 44,
+          "contributions": [
+            {
+              "label": "Courage",
+              "value": 44
+            }
+          ],
+          "noteTargets": [
+            "allCharacteristicTests",
+            "crgTests"
+          ]
+        },
+        "cha": {
+          "value": 9,
+          "contributions": [
+            {
+              "label": "Charisma",
+              "value": 9
+            }
+          ],
+          "noteTargets": [
+            "allCharacteristicTests",
+            "chaTests"
+          ]
+        },
+        "ldr": {
+          "value": 34,
+          "contributions": [
+            {
+              "label": "Leadership",
+              "value": 34
+            }
+          ],
+          "noteTargets": [
+            "allCharacteristicTests",
+            "ldrTests"
+          ]
+        }
+      },
+      "skills": {
+        "athletics": {
+          "value": 100,
+          "contributions": [
+            {
+              "label": "Strength",
+              "value": 90
+            },
+            {
+              "label": "+10",
+              "value": 10
+            }
+          ],
+          "noteTargets": [
+            "allCharacteristicTests",
+            "strTests",
+            "allSkills",
+            "basicSkills",
+            "skill:athletics"
+          ]
+        },
+        "camouflage": {
+          "value": 43,
+          "contributions": [
+            {
+              "label": "Intellect",
+              "value": 33
+            },
+            {
+              "label": "+10",
+              "value": 10
+            }
+          ],
+          "noteTargets": [
+            "allCharacteristicTests",
+            "intTests",
+            "allSkills",
+            "basicSkills",
+            "skill:camouflage"
+          ]
+        },
+        "command": {
+          "value": 34,
+          "contributions": [
+            {
+              "label": "Leadership",
+              "value": 34
+            }
+          ],
+          "noteTargets": [
+            "allCharacteristicTests",
+            "ldrTests",
+            "allSkills",
+            "basicSkills",
+            "skill:command"
+          ]
+        },
+        "evasion": {
+          "value": 84,
+          "contributions": [
+            {
+              "label": "Agility",
+              "value": 74
+            },
+            {
+              "label": "+10",
+              "value": 10
+            }
+          ],
+          "noteTargets": [
+            "allCharacteristicTests",
+            "agiTests",
+            "allSkills",
+            "basicSkills",
+            "skill:evasion"
+          ]
+        },
+        "intimidation": {
+          "value": 90,
+          "contributions": [
+            {
+              "label": "Strength",
+              "value": 90
+            }
+          ],
+          "noteTargets": [
+            "allCharacteristicTests",
+            "strTests",
+            "allSkills",
+            "basicSkills",
+            "skill:intimidation"
+          ]
+        },
+        "investigation": {
+          "value": 53,
+          "contributions": [
+            {
+              "label": "Intellect",
+              "value": 33
+            },
+            {
+              "label": "+20",
+              "value": 20
+            }
+          ],
+          "noteTargets": [
+            "allCharacteristicTests",
+            "intTests",
+            "allSkills",
+            "basicSkills",
+            "skill:investigation"
+          ]
+        },
+        "medicationHuman": {
+          "value": 33,
+          "contributions": [
+            {
+              "label": "Intellect",
+              "value": 33
+            }
+          ],
+          "noteTargets": [
+            "allCharacteristicTests",
+            "intTests",
+            "allSkills",
+            "advancedSkills",
+            "skill:medicationHuman"
+          ]
+        },
+        "security": {
+          "value": -7,
+          "contributions": [
+            {
+              "label": "Intellect",
+              "value": 33
+            },
+            {
+              "label": "Untrained (Advanced)",
+              "value": -40
+            }
+          ],
+          "noteTargets": [
+            "allCharacteristicTests",
+            "intTests",
+            "allSkills",
+            "untrainedSkills",
+            "advancedSkills",
+            "skill:security"
+          ]
+        },
+        "survival": {
+          "value": 33,
+          "contributions": [
+            {
+              "label": "Intellect",
+              "value": 33
+            }
+          ],
+          "noteTargets": [
+            "allCharacteristicTests",
+            "intTests",
+            "allSkills",
+            "basicSkills",
+            "skill:survival"
+          ]
+        },
+        "technologyHuman": {
+          "value": 43,
+          "contributions": [
+            {
+              "label": "Intellect",
+              "value": 33
+            },
+            {
+              "label": "+10",
+              "value": 10
+            }
+          ],
+          "noteTargets": [
+            "allCharacteristicTests",
+            "intTests",
+            "allSkills",
+            "advancedSkills",
+            "skill:technologyHuman"
+          ]
+        }
+      },
+      "educations": {
+        "aeronautics": {
+          "value": 94,
+          "contributions": [
+            {
+              "label": "Agility",
+              "value": 74
+            },
+            {
+              "label": "+10",
+              "value": 10
+            },
+            {
+              "label": "+10",
+              "value": 10
+            }
+          ],
+          "noteTargets": [
+            "allCharacteristicTests",
+            "agiTests",
+            "allSkills",
+            "basicSkills",
+            "skill:evasion"
+          ]
+        },
+        "armorSmithing": {
+          "value": 48,
+          "contributions": [
+            {
+              "label": "Intellect",
+              "value": 33
+            },
+            {
+              "label": "+10",
+              "value": 10
+            },
+            {
+              "label": "+5",
+              "value": 5
+            }
+          ],
+          "noteTargets": [
+            "allCharacteristicTests",
+            "intTests",
+            "allSkills",
+            "advancedSkills",
+            "skill:technologyHuman"
+          ]
+        },
+        "bartering": {
+          "value": 58,
+          "contributions": [
+            {
+              "label": "Intellect",
+              "value": 33
+            },
+            {
+              "label": "+20",
+              "value": 20
+            },
+            {
+              "label": "+5",
+              "value": 5
+            }
+          ],
+          "noteTargets": [
+            "allCharacteristicTests",
+            "intTests",
+            "allSkills",
+            "basicSkills",
+            "skill:investigation"
+          ]
+        },
+        "computerSecurity": {
+          "value": -2,
+          "contributions": [
+            {
+              "label": "Intellect",
+              "value": 33
+            },
+            {
+              "label": "Untrained (Advanced)",
+              "value": -40
+            },
+            {
+              "label": "+5",
+              "value": 5
+            }
+          ],
+          "noteTargets": [
+            "allCharacteristicTests",
+            "intTests",
+            "allSkills",
+            "untrainedSkills",
+            "advancedSkills",
+            "skill:security"
+          ]
+        }
+      },
+      "educationCount": 4
+    },
+    "attacks": [],
+    "weapons": [],
+    "energyShields": {
+      "primary": {
+        "itemId": "NX4faxq0iTzCNbJK",
+        "name": "Compass MJOLNIR Mk VI",
+        "img": "icons/svg/item-bag.svg",
+        "stacking": "exclusive",
+        "role": "primary",
+        "maximum": {
+          "value": 125,
+          "contributions": [
+            {
+              "label": "Compass MJOLNIR Mk VI (Base)",
+              "value": 125
+            }
+          ]
+        },
+        "rechargeDelay": {
+          "value": 2,
+          "contributions": [
+            {
+              "label": "Compass MJOLNIR Mk VI (Base)",
+              "value": 2
+            }
+          ]
+        },
+        "rechargeRate": {
+          "value": 50,
+          "contributions": [
+            {
+              "label": "Compass MJOLNIR Mk VI (Base)",
+              "value": 50
+            }
+          ]
+        },
+        "integrity": 125,
+        "remainingDelay": 0
+      },
+      "overshields": [],
+      "unselected": [],
+      "overshield": {
+        "value": 0,
+        "max": 0
+      },
+      "available": 125,
+      "present": true
+    },
+    "composition": {
+      "baseCharacteristics": {
+        "value": {
+          "str": 50,
+          "tou": 45,
+          "agi": 50,
+          "wfr": 40,
+          "wfm": 40,
+          "int": 25,
+          "per": 40,
+          "crg": 35,
+          "cha": 10,
+          "ldr": 30
+        },
+        "source": {
+          "itemId": "Im6rYu3k8kAhSAob",
+          "label": "Spartan-II"
+        }
+      },
+      "mythic": {
+        "str": {
+          "value": 5,
+          "source": {
+            "itemId": "Im6rYu3k8kAhSAob",
+            "label": "Spartan-II"
+          }
+        },
+        "tou": {
+          "value": 4,
+          "source": {
+            "itemId": "Im6rYu3k8kAhSAob",
+            "label": "Spartan-II"
+          }
+        },
+        "agi": {
+          "value": 3,
+          "source": {
+            "itemId": "Im6rYu3k8kAhSAob",
+            "label": "Spartan-II"
+          }
+        }
+      },
+      "size": {
+        "value": "large",
+        "source": {
+          "itemId": "Im6rYu3k8kAhSAob",
+          "label": "Spartan-II"
+        }
+      },
+      "anatomy": {
+        "source": {
+          "itemId": "Im6rYu3k8kAhSAob",
+          "label": "Spartan-II"
+        },
+        "locations": {
+          "head": {
+            "type": "head",
+            "label": "Head",
+            "placement": "none",
+            "order": 0
+          },
+          "torso": {
+            "type": "torso",
+            "label": "Torso",
+            "placement": "none",
+            "order": 0
+          },
+          "leftArm": {
+            "type": "arm",
+            "label": "Left Arm",
+            "placement": "left",
+            "order": 0
+          },
+          "rightArm": {
+            "type": "arm",
+            "label": "Right Arm",
+            "placement": "right",
+            "order": 0
+          },
+          "leftLeg": {
+            "type": "leg",
+            "label": "Left Leg",
+            "placement": "left",
+            "order": 0
+          },
+          "rightLeg": {
+            "type": "leg",
+            "label": "Right Leg",
+            "placement": "right",
+            "order": 0
+          }
+        }
+      },
+      "advanceSources": [
+        {
+          "itemId": "Im6rYu3k8kAhSAob",
+          "label": "Spartan-II",
+          "kind": "soldierType",
+          "advances": {
+            "str": 0,
+            "tou": 0,
+            "agi": 0,
+            "wfr": 0,
+            "wfm": 0,
+            "int": 0,
+            "per": 0,
+            "crg": 0,
+            "cha": 0,
+            "ldr": 0
+          }
+        },
+        {
+          "itemId": "lsEojXM0cWA7CDUT",
+          "label": "Environment: Country",
+          "kind": "template",
+          "advances": {
+            "str": 0,
+            "tou": 0,
+            "agi": 0,
+            "wfr": 0,
+            "wfm": 0,
+            "int": 0,
+            "per": 0,
+            "crg": 0,
+            "cha": 0,
+            "ldr": 0
+          }
+        },
+        {
+          "itemId": "ZeG0SVPrXQb8msQJ",
+          "label": "Lifestyle: Hunter (1-5)",
+          "kind": "template",
+          "advances": {
+            "str": 0,
+            "tou": 0,
+            "agi": 0,
+            "wfr": 0,
+            "wfm": 0,
+            "int": 0,
+            "per": 0,
+            "crg": 0,
+            "cha": 0,
+            "ldr": 0
+          }
+        },
+        {
+          "itemId": "cRp73K3enIQOn6io",
+          "label": "Lifestyle: Patient (1-6)",
+          "kind": "template",
+          "advances": {
+            "str": 0,
+            "tou": 0,
+            "agi": 0,
+            "wfr": 0,
+            "wfm": 0,
+            "int": 0,
+            "per": 0,
+            "crg": 0,
+            "cha": 0,
+            "ldr": 0
+          }
+        },
+        {
+          "itemId": "93V5A54Gsk3AeCYZ",
+          "label": "Lifestyle: Wild (6-9)",
+          "kind": "template",
+          "advances": {
+            "str": 0,
+            "tou": 0,
+            "agi": 0,
+            "wfr": 0,
+            "wfm": 0,
+            "int": 0,
+            "per": 0,
+            "crg": 0,
+            "cha": 0,
+            "ldr": 0
+          }
+        },
+        {
+          "itemId": "0hrrtbBla0VZEvzk",
+          "label": "Upbringing: Military",
+          "kind": "template",
+          "advances": {
+            "str": 0,
+            "tou": 0,
+            "agi": 0,
+            "wfr": 0,
+            "wfm": 0,
+            "int": 0,
+            "per": 0,
+            "crg": 0,
+            "cha": 0,
+            "ldr": 0
+          }
+        }
+      ]
+    },
+    "characteristics": {
+      "characteristics": {
+        "str": {
+          "available": "present",
+          "base": 50,
+          "advancement": 2,
+          "advancementContributions": [
+            {
+              "label": "Purchased Advances",
+              "value": 2
+            }
+          ],
+          "advancesAtCap": false,
+          "value": 90,
+          "contributions": [
+            {
+              "label": "Spartan-II (Base)",
+              "value": 50
+            },
+            {
+              "label": "Creation Points",
+              "value": 10
+            },
+            {
+              "label": "Purchased Advances",
+              "value": 10
+            },
+            {
+              "label": "Compass MJOLNIR Mk VI",
+              "value": 20
+            }
+          ],
+          "mod": {
+            "value": 9,
+            "contributions": [
+              {
+                "label": "Natural modifier",
+                "value": 9
+              }
+            ]
+          }
+        },
+        "tou": {
+          "available": "present",
+          "base": 45,
+          "advancement": 1,
+          "advancementContributions": [
+            {
+              "label": "Purchased Advances",
+              "value": 1
+            }
+          ],
+          "advancesAtCap": false,
+          "value": 61,
+          "contributions": [
+            {
+              "label": "Spartan-II (Base)",
+              "value": 45
+            },
+            {
+              "label": "Creation Points",
+              "value": 14
+            },
+            {
+              "label": "Purchased Advances",
+              "value": 5
+            },
+            {
+              "label": "Lifestyle: Wild (6-9)",
+              "value": -3
+            }
+          ],
+          "mod": {
+            "value": 6,
+            "contributions": [
+              {
+                "label": "Natural modifier",
+                "value": 6
+              }
+            ]
+          }
+        },
+        "agi": {
+          "available": "present",
+          "base": 50,
+          "advancement": 1,
+          "advancementContributions": [
+            {
+              "label": "Purchased Advances",
+              "value": 1
+            }
+          ],
+          "advancesAtCap": false,
+          "value": 74,
+          "contributions": [
+            {
+              "label": "Spartan-II (Base)",
+              "value": 50
+            },
+            {
+              "label": "Creation Points",
+              "value": 9
+            },
+            {
+              "label": "Purchased Advances",
+              "value": 5
+            },
+            {
+              "label": "Compass MJOLNIR Mk VI",
+              "value": 10
+            }
+          ],
+          "mod": {
+            "value": 7,
+            "contributions": [
+              {
+                "label": "Natural modifier",
+                "value": 7
+              }
+            ]
+          }
+        },
+        "wfr": {
+          "available": "present",
+          "base": 40,
+          "advancement": 2,
+          "advancementContributions": [
+            {
+              "label": "Purchased Advances",
+              "value": 2
+            }
+          ],
+          "advancesAtCap": false,
+          "value": 65,
+          "contributions": [
+            {
+              "label": "Spartan-II (Base)",
+              "value": 40
+            },
+            {
+              "label": "Creation Points",
+              "value": 12
+            },
+            {
+              "label": "Purchased Advances",
+              "value": 10
+            },
+            {
+              "label": "Lifestyle: Hunter (1-5)",
+              "value": 3
+            }
+          ],
+          "mod": {
+            "value": 6,
+            "contributions": [
+              {
+                "label": "Natural modifier",
+                "value": 6
+              }
+            ]
+          }
+        },
+        "wfm": {
+          "available": "present",
+          "base": 40,
+          "advancement": 1,
+          "advancementContributions": [
+            {
+              "label": "Purchased Advances",
+              "value": 1
+            }
+          ],
+          "advancesAtCap": false,
+          "value": 53,
+          "contributions": [
+            {
+              "label": "Spartan-II (Base)",
+              "value": 40
+            },
+            {
+              "label": "Creation Points",
+              "value": 8
+            },
+            {
+              "label": "Purchased Advances",
+              "value": 5
+            }
+          ],
+          "mod": {
+            "value": 5,
+            "contributions": [
+              {
+                "label": "Natural modifier",
+                "value": 5
+              }
+            ]
+          }
+        },
+        "int": {
+          "available": "present",
+          "base": 25,
+          "advancement": 1,
+          "advancementContributions": [
+            {
+              "label": "Purchased Advances",
+              "value": 1
+            }
+          ],
+          "advancesAtCap": false,
+          "value": 33,
+          "contributions": [
+            {
+              "label": "Spartan-II (Base)",
+              "value": 25
+            },
+            {
+              "label": "Creation Points",
+              "value": 11
+            },
+            {
+              "label": "Purchased Advances",
+              "value": 5
+            },
+            {
+              "label": "Lifestyle: Hunter (1-5)",
+              "value": -3
+            },
+            {
+              "label": "Environment: Country",
+              "value": -5
+            }
+          ],
+          "mod": {
+            "value": 3,
+            "contributions": [
+              {
+                "label": "Natural modifier",
+                "value": 3
+              }
+            ]
+          }
+        },
+        "per": {
+          "available": "present",
+          "base": 40,
+          "advancement": 1,
+          "advancementContributions": [
+            {
+              "label": "Purchased Advances",
+              "value": 1
+            }
+          ],
+          "advancesAtCap": false,
+          "value": 59,
+          "contributions": [
+            {
+              "label": "Spartan-II (Base)",
+              "value": 40
+            },
+            {
+              "label": "Creation Points",
+              "value": 7
+            },
+            {
+              "label": "Purchased Advances",
+              "value": 5
+            },
+            {
+              "label": "Lifestyle: Patient (1-6)",
+              "value": 2
+            },
+            {
+              "label": "Environment: Country",
+              "value": 5
+            }
+          ],
+          "mod": {
+            "value": 5,
+            "contributions": [
+              {
+                "label": "Natural modifier",
+                "value": 5
+              }
+            ]
+          }
+        },
+        "crg": {
+          "available": "present",
+          "base": 35,
+          "advancement": 0,
+          "advancementContributions": [],
+          "advancesAtCap": false,
+          "value": 44,
+          "contributions": [
+            {
+              "label": "Spartan-II (Base)",
+              "value": 35
+            },
+            {
+              "label": "Creation Points",
+              "value": 6
+            },
+            {
+              "label": "Upbringing: Military",
+              "value": 3
+            }
+          ],
+          "mod": {
+            "value": 4,
+            "contributions": [
+              {
+                "label": "Natural modifier",
+                "value": 4
+              }
+            ]
+          }
+        },
+        "cha": {
+          "available": "present",
+          "base": 10,
+          "advancement": 0,
+          "advancementContributions": [],
+          "advancesAtCap": false,
+          "value": 9,
+          "contributions": [
+            {
+              "label": "Spartan-II (Base)",
+              "value": 10
+            },
+            {
+              "label": "Creation Points",
+              "value": 4
+            },
+            {
+              "label": "Upbringing: Military",
+              "value": -3
+            },
+            {
+              "label": "Lifestyle: Patient (1-6)",
+              "value": -2
+            }
+          ],
+          "mod": {
+            "value": 0,
+            "contributions": [
+              {
+                "label": "Natural modifier",
+                "value": 0
+              }
+            ]
+          }
+        },
+        "ldr": {
+          "available": "present",
+          "base": 30,
+          "advancement": 0,
+          "advancementContributions": [],
+          "advancesAtCap": false,
+          "value": 34,
+          "contributions": [
+            {
+              "label": "Spartan-II (Base)",
+              "value": 30
+            },
+            {
+              "label": "Creation Points",
+              "value": 4
+            }
+          ],
+          "mod": {
+            "value": 3,
+            "contributions": [
+              {
+                "label": "Natural modifier",
+                "value": 3
+              }
+            ]
+          }
+        }
+      },
+      "mythic": {
+        "str": {
+          "base": 5,
+          "advancement": 0,
+          "advancementContributions": [],
+          "advancesAtCap": false,
+          "value": 7,
+          "contributions": [
+            {
+              "label": "Spartan-II (Base)",
+              "value": 5
+            },
+            {
+              "label": "Compass MJOLNIR Mk VI",
+              "value": 2
+            }
+          ]
+        },
+        "tou": {
+          "base": 4,
+          "advancement": 0,
+          "advancementContributions": [],
+          "advancesAtCap": false,
+          "value": 5,
+          "contributions": [
+            {
+              "label": "Spartan-II (Base)",
+              "value": 4
+            },
+            {
+              "label": "Forte",
+              "value": 1
+            }
+          ]
+        },
+        "agi": {
+          "base": 3,
+          "advancement": 0,
+          "advancementContributions": [],
+          "advancesAtCap": false,
+          "value": 5,
+          "contributions": [
+            {
+              "label": "Spartan-II (Base)",
+              "value": 3
+            },
+            {
+              "label": "Compass MJOLNIR Mk VI",
+              "value": 2
+            }
+          ]
+        }
+      },
+      "size": {
+        "value": "large",
+        "base": {
+          "value": "large",
+          "source": "Spartan-II"
+        },
+        "contributions": [],
+        "reach": {
+          "value": 2,
+          "contributions": [
+            {
+              "label": "Size",
+              "value": 2
+            }
+          ]
+        }
+      },
+      "scope": {
+        "mythic.str": 7,
+        "mythic.tou": 5,
+        "mythic.agi": 5,
+        "str.base": 70,
+        "tou.base": 64,
+        "agi.base": 64,
+        "wfr.base": 62,
+        "wfm.base": 53,
+        "int.base": 41,
+        "per.base": 52,
+        "crg.base": 41,
+        "cha.base": 14,
+        "ldr.base": 34,
+        "str.value": 90,
+        "tou.value": 61,
+        "agi.value": 74,
+        "wfr.value": 65,
+        "wfm.value": 53,
+        "int.value": 33,
+        "per.value": 59,
+        "crg.value": 44,
+        "cha.value": 9,
+        "ldr.value": 34,
+        "str.mod": 9,
+        "tou.mod": 6,
+        "agi.mod": 7,
+        "wfr.mod": 6,
+        "wfm.mod": 5,
+        "int.mod": 3,
+        "per.mod": 5,
+        "crg.mod": 4,
+        "cha.mod": 0,
+        "ldr.mod": 3
+      }
+    },
+    "resources": {
+      "woundsMax": {
+        "value": 102,
+        "contributions": [
+          {
+            "label": "Base",
+            "value": 40
+          },
+          {
+            "label": "2 × Toughness modifier",
+            "value": 12
+          },
+          {
+            "label": "2 × Mythic Toughness",
+            "value": 10
+          },
+          {
+            "label": "Wound upgrades",
+            "value": 20
+          },
+          {
+            "label": "Lifestyle: Wild (6-9)",
+            "value": 2
+          },
+          {
+            "label": "Robust",
+            "value": 18
+          }
+        ]
+      },
+      "fatigueMax": {
+        "value": 12,
+        "contributions": [
+          {
+            "label": "2 × Toughness modifier",
+            "value": 12
+          }
+        ]
+      },
+      "luckMax": {
+        "value": 7,
+        "contributions": [
+          {
+            "label": "Starting Luck",
+            "value": 6
+          },
+          {
+            "label": "Purchased Luck",
+            "value": 1
+          }
+        ]
+      },
+      "initiative": {
+        "value": 9,
+        "contributions": [
+          {
+            "label": "Agility modifier",
+            "value": 7
+          },
+          {
+            "label": "Mythic Agility",
+            "value": 2
+          }
+        ]
+      },
+      "perceptiveRange": {
+        "value": 118,
+        "contributions": [
+          {
+            "label": "2 × Perception",
+            "value": 118
+          }
+        ]
+      },
+      "educationLimit": {
+        "value": 6,
+        "contributions": [
+          {
+            "label": "2 × Intellect modifier",
+            "value": 6
+          }
+        ]
+      },
+      "languageLimit": {
+        "value": 3,
+        "contributions": [
+          {
+            "label": "Intellect modifier",
+            "value": 3
+          }
+        ]
+      },
+      "tests": {
+        "fatigue": {
+          "value": 0,
+          "contributions": []
+        },
+        "characteristics": {
+          "str": {
+            "value": 0,
+            "contributions": []
+          },
+          "tou": {
+            "value": 0,
+            "contributions": []
+          },
+          "agi": {
+            "value": 0,
+            "contributions": []
+          },
+          "wfr": {
+            "value": 0,
+            "contributions": []
+          },
+          "wfm": {
+            "value": 0,
+            "contributions": []
+          },
+          "int": {
+            "value": 0,
+            "contributions": []
+          },
+          "per": {
+            "value": 25,
+            "contributions": [
+              {
+                "label": "Compass MJOLNIR Mk VI",
+                "value": 25
+              }
+            ]
+          },
+          "crg": {
+            "value": 0,
+            "contributions": []
+          },
+          "cha": {
+            "value": 0,
+            "contributions": []
+          },
+          "ldr": {
+            "value": 0,
+            "contributions": []
+          }
+        }
+      }
+    },
+    "medical": {
+      "statistics": {
+        "deathThreshold": {
+          "value": -102,
+          "contributions": [
+            {
+              "label": "Maximum Wounds",
+              "value": -102
+            }
+          ]
+        },
+        "unconsciousThreshold": {
+          "value": 6,
+          "contributions": [
+            {
+              "label": "Maximum Fatigue ÷ 2",
+              "value": 6
+            }
+          ]
+        },
+        "comaThreshold": {
+          "value": 12,
+          "contributions": [
+            {
+              "label": "Maximum Fatigue",
+              "value": 12
+            }
+          ]
+        },
+        "naturalHealing": {
+          "value": 2,
+          "contributions": [
+            {
+              "label": "Natural healing",
+              "value": 1
+            },
+            {
+              "label": "Vigorous",
+              "value": 1
+            }
+          ]
+        },
+        "assistedHealing": {
+          "value": 6,
+          "contributions": [
+            {
+              "label": "Toughness modifier",
+              "value": 6
+            }
+          ]
+        },
+        "bleedoutRate": {
+          "value": 5,
+          "contributions": [
+            {
+              "label": "Bleedout",
+              "value": 5
+            }
+          ]
+        },
+        "breathCapacity": {
+          "value": 12,
+          "contributions": [
+            {
+              "label": "2 × Toughness modifier",
+              "value": 12
+            }
+          ]
+        },
+        "loomingDeathBonus": {
+          "value": 11,
+          "contributions": [
+            {
+              "label": "Toughness modifier",
+              "value": 6
+            },
+            {
+              "label": "Mythic Toughness",
+              "value": 5
+            }
+          ]
+        },
+        "unconsciousDuration": {
+          "value": 1,
+          "contributions": [
+            {
+              "label": "Base",
+              "value": 10
+            },
+            {
+              "label": "Toughness modifier",
+              "value": -6
+            },
+            {
+              "label": "Mythic Toughness",
+              "value": -5
+            },
+            {
+              "label": "Limit",
+              "value": 2
+            }
+          ]
+        },
+        "fatigueRecovery": {
+          "value": 1,
+          "contributions": [
+            {
+              "label": "Ordinary rest",
+              "value": 1
+            }
+          ]
+        },
+        "fullFatigueRecovery": {
+          "value": 8,
+          "contributions": [
+            {
+              "label": "Ordinary rest",
+              "value": 8
+            }
+          ]
+        }
+      },
+      "warnings": {
+        "wounds": null,
+        "fatigue": null
+      }
+    },
+    "load": {
+      "thresholds": {
+        "base": {
+          "carry": {
+            "value": 211,
+            "contributions": [
+              {
+                "label": "Strength ÷ 2",
+                "value": 45
+              },
+              {
+                "label": "Toughness ÷ 2",
+                "value": 30.5
+              },
+              {
+                "label": "Mythic Strength × 5",
+                "value": 35
+              },
+              {
+                "label": "Mythic Toughness × 5",
+                "value": 25
+              },
+              {
+                "label": "Carry Weight",
+                "value": 75.5
+              }
+            ]
+          },
+          "encumbered": {
+            "value": 422,
+            "contributions": [
+              {
+                "label": "2 × Carry Weight",
+                "value": 422
+              }
+            ]
+          },
+          "heavy": {
+            "value": 633,
+            "contributions": [
+              {
+                "label": "3 × Carry Weight",
+                "value": 633
+              }
+            ]
+          },
+          "lift": {
+            "value": 633,
+            "contributions": [
+              {
+                "label": "3 × Carry Weight",
+                "value": 633
+              }
+            ]
+          },
+          "push": {
+            "value": 1055,
+            "contributions": [
+              {
+                "label": "5 × Carry Weight",
+                "value": 1055
+              }
+            ]
+          }
+        },
+        "swim": {
+          "carry": {
+            "value": 105.5,
+            "contributions": [
+              {
+                "label": "½ × Carry Weight",
+                "value": 105.5
+              }
+            ]
+          },
+          "encumbered": {
+            "value": 158.25,
+            "contributions": [
+              {
+                "label": "¾ × Carry Weight",
+                "value": 158.25
+              }
+            ]
+          },
+          "heavy": {
+            "value": 189.9,
+            "contributions": [
+              {
+                "label": "90% of Carry Weight",
+                "value": 189.9
+              }
+            ]
+          },
+          "maximum": {
+            "value": 211,
+            "contributions": [
+              {
+                "label": "Carry Weight",
+                "value": 211
+              }
+            ]
+          }
+        },
+        "fly": null
+      },
+      "state": "normal",
+      "swim": {
+        "state": "normal",
+        "speedPenalty": 0
+      },
+      "flight": null,
+      "canLiftCarryPush": true,
+      "tests": {
+        "movement": {
+          "value": 0,
+          "contributions": []
+        },
+        "swim": {
+          "value": 0,
+          "contributions": []
+        }
+      }
+    },
+    "movement": {
+      "effectiveMode": "land",
+      "base": {
+        "half": {
+          "value": 12,
+          "contributions": [
+            {
+              "label": "1 × Agility modifier",
+              "value": 7
+            },
+            {
+              "label": "1 × Mythic Agility",
+              "value": 5
+            }
+          ]
+        },
+        "full": {
+          "value": 24,
+          "contributions": [
+            {
+              "label": "2 × Agility modifier",
+              "value": 14
+            },
+            {
+              "label": "2 × Mythic Agility",
+              "value": 10
+            }
+          ]
+        },
+        "charge": {
+          "value": 36,
+          "contributions": [
+            {
+              "label": "3 × Agility modifier",
+              "value": 21
+            },
+            {
+              "label": "3 × Mythic Agility",
+              "value": 15
+            }
+          ]
+        },
+        "run": {
+          "value": 72,
+          "contributions": [
+            {
+              "label": "6 × Agility modifier",
+              "value": 42
+            },
+            {
+              "label": "6 × Mythic Agility",
+              "value": 30
+            }
+          ]
+        },
+        "sprint": null,
+        "jump": {
+          "value": 2.25,
+          "contributions": [
+            {
+              "label": "Strength modifier ÷ 4",
+              "value": 2.25
+            }
+          ]
+        },
+        "leap": {
+          "value": 4.5,
+          "contributions": [
+            {
+              "label": "Strength modifier ÷ 2",
+              "value": 4.5
+            }
+          ]
+        },
+        "climb": {
+          "value": 12,
+          "contributions": [
+            {
+              "label": "1 × Agility modifier",
+              "value": 7
+            },
+            {
+              "label": "1 × Mythic Agility",
+              "value": 5
+            }
+          ]
+        },
+        "swim": {
+          "full": {
+            "value": 9,
+            "contributions": [
+              {
+                "label": "Strength modifier",
+                "value": 9
+              }
+            ]
+          },
+          "half": {
+            "value": 4,
+            "contributions": [
+              {
+                "label": "Half of Full",
+                "value": 4
+              }
+            ]
+          }
+        }
+      },
+      "climb": null,
+      "swim": null,
+      "fly": null,
+      "burrow": null
+    },
+    "pendingTargets": [],
+    "physical": {
+      "totalActual": 220,
+      "carriedActual": 220,
+      "carriedFelt": 0,
+      "carriedPrice": 0
+    },
+    "xp": {
+      "earned": 20000,
+      "spent": 21100,
+      "available": -1100,
+      "tier": 6
+    },
+    "finances": {
+      "received": 0,
+      "spent": 0,
+      "available": 0,
+      "carried": 0
+    },
+    "conditionalNotes": {
+      "crgTests": [
+        {
+          "id": "OCkhLILQhEd7Mh82",
+          "enabled": true,
+          "target": "crgTests",
+          "value": "+20 to Fear Tests",
+          "source": {
+            "id": "t4PXcKcPmrgZ5lOW",
+            "name": "Emotionally Broken"
+          },
+          "itemId": "Leo0CM2gf9Q6PCWd",
+          "sourceLabel": "Emotionally Broken"
+        },
+        {
+          "id": "e0FzO4GzzK8PTwo8",
+          "enabled": true,
+          "target": "crgTests",
+          "value": "-30 to Shock Tests",
+          "source": {
+            "id": "t4PXcKcPmrgZ5lOW",
+            "name": "Emotionally Broken"
+          },
+          "itemId": "Leo0CM2gf9Q6PCWd",
+          "sourceLabel": "Emotionally Broken"
+        }
+      ],
+      "perTests": [
+        {
+          "id": "PFoQWWnYfu4GHS2C",
+          "enabled": true,
+          "target": "perTests",
+          "value": "+10 Visual",
+          "source": {
+            "id": "D6XFBD3U8ySMqbDk",
+            "name": "Eagle Eye"
+          },
+          "itemId": "CgQ6Q2qbwtX8IRej",
+          "sourceLabel": "Eagle Eye"
+        }
+      ]
+    },
+    "diagnostics": []
+  },
+  "statuses": [],
+  "collected": {
+    "items": {
+      "Im6rYu3k8kAhSAob": {
+        "type": "soldierType",
+        "name": "Spartan-II",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "0hrrtbBla0VZEvzk": {
+        "type": "template",
+        "name": "Upbringing: Military",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "lsEojXM0cWA7CDUT": {
+        "type": "template",
+        "name": "Environment: Country",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "ZeG0SVPrXQb8msQJ": {
+        "type": "template",
+        "name": "Lifestyle: Hunter (1-5)",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "cRp73K3enIQOn6io": {
+        "type": "template",
+        "name": "Lifestyle: Patient (1-6)",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "93V5A54Gsk3AeCYZ": {
+        "type": "template",
+        "name": "Lifestyle: Wild (6-9)",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "2PFSzp96MffQUi1i": {
+        "type": "trait",
+        "name": "Broken",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [
+          "Leo0CM2gf9Q6PCWd",
+          "sSuOybcPAJNCBZtl"
+        ],
+        "supplementItemIds": []
+      },
+      "Leo0CM2gf9Q6PCWd": {
+        "type": "ability",
+        "name": "Emotionally Broken",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": "2PFSzp96MffQUi1i",
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "sSuOybcPAJNCBZtl": {
+        "type": "ability",
+        "name": "Fast Foot",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": "2PFSzp96MffQUi1i",
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "HpB7bKhFSmYcgsli": {
+        "type": "trait",
+        "name": "Augmented (Spartan-II)",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [
+          "5kl9iRqD59E7gTkt",
+          "C0HyWUYdCnnjjrNl",
+          "HPVop79dySm1poAS"
+        ],
+        "supplementItemIds": []
+      },
+      "5kl9iRqD59E7gTkt": {
+        "type": "trait",
+        "name": "Occipital Capillary Reversal",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": "HpB7bKhFSmYcgsli",
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "C0HyWUYdCnnjjrNl": {
+        "type": "trait",
+        "name": "Carbide Ceramic Ossification",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": "HpB7bKhFSmYcgsli",
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "HPVop79dySm1poAS": {
+        "type": "trait",
+        "name": "Superconducting Fibrication of Neural Dendrites",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": "HpB7bKhFSmYcgsli",
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "MxH2VSmISeVWIjDi": {
+        "type": "ability",
+        "name": "Gather Senses",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "y2ruIsZtF3sXJ7EY": {
+        "type": "ability",
+        "name": "Mobile Fire",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "9gErOdmc8ZrBQIYR": {
+        "type": "ability",
+        "name": "Rapid Reload",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "x1xwktoXOfmwBhBR": {
+        "type": "trait",
+        "name": "Forte",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "C265MXtVtyCUvtwv": {
+        "type": "trait",
+        "name": "Robust",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "ArdZWf36Qjb6GVeo": {
+        "type": "trait",
+        "name": "Vigorous",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "JaBOqeTc5qWgmFDk": {
+        "type": "trait",
+        "name": "Support Points",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "CgQ6Q2qbwtX8IRej": {
+        "type": "ability",
+        "name": "Eagle Eye",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "AtGc5cfPQ9y9diq2": {
+        "type": "ability",
+        "name": "Evasive Maneuvers",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "fue9vwVC9yH1b8yF": {
+        "type": "ability",
+        "name": "Quickdraw",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "N3kqFaMV1CTlMvrX": {
+        "type": "ability",
+        "name": "Hand-To-Hand Basic",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "2wRaq0DU9JqLs8uD": {
+        "type": "ability",
+        "name": "Modern Army Combative",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "NX4faxq0iTzCNbJK": {
+        "type": "armor",
+        "name": "Compass MJOLNIR Mk VI",
+        "active": null,
+        "carried": true,
+        "equipped": true,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "8OgTXPvIeQUOHs94": {
+        "type": "trait",
+        "name": "Carry Weight",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      }
+    },
+    "race": {
+      "status": "none",
+      "itemId": null
+    },
+    "soldierType": {
+      "status": "selected",
+      "itemId": "Im6rYu3k8kAhSAob"
+    },
+    "templateItems": [
+      "lsEojXM0cWA7CDUT",
+      "ZeG0SVPrXQb8msQJ",
+      "cRp73K3enIQOn6io",
+      "93V5A54Gsk3AeCYZ",
+      "0hrrtbBla0VZEvzk"
+    ],
+    "physicalItems": [
+      "NX4faxq0iTzCNbJK"
+    ],
+    "contributingItems": [
+      "Im6rYu3k8kAhSAob",
+      "0hrrtbBla0VZEvzk",
+      "lsEojXM0cWA7CDUT",
+      "ZeG0SVPrXQb8msQJ",
+      "cRp73K3enIQOn6io",
+      "93V5A54Gsk3AeCYZ",
+      "2PFSzp96MffQUi1i",
+      "Leo0CM2gf9Q6PCWd",
+      "sSuOybcPAJNCBZtl",
+      "HpB7bKhFSmYcgsli",
+      "5kl9iRqD59E7gTkt",
+      "C0HyWUYdCnnjjrNl",
+      "HPVop79dySm1poAS",
+      "MxH2VSmISeVWIjDi",
+      "y2ruIsZtF3sXJ7EY",
+      "9gErOdmc8ZrBQIYR",
+      "x1xwktoXOfmwBhBR",
+      "C265MXtVtyCUvtwv",
+      "ArdZWf36Qjb6GVeo",
+      "JaBOqeTc5qWgmFDk",
+      "CgQ6Q2qbwtX8IRej",
+      "AtGc5cfPQ9y9diq2",
+      "fue9vwVC9yH1b8yF",
+      "N3kqFaMV1CTlMvrX",
+      "2wRaq0DU9JqLs8uD",
+      "NX4faxq0iTzCNbJK",
+      "8OgTXPvIeQUOHs94"
+    ],
+    "usableItems": [
+      "Im6rYu3k8kAhSAob",
+      "0hrrtbBla0VZEvzk",
+      "lsEojXM0cWA7CDUT",
+      "ZeG0SVPrXQb8msQJ",
+      "cRp73K3enIQOn6io",
+      "93V5A54Gsk3AeCYZ",
+      "2PFSzp96MffQUi1i",
+      "Leo0CM2gf9Q6PCWd",
+      "sSuOybcPAJNCBZtl",
+      "HpB7bKhFSmYcgsli",
+      "5kl9iRqD59E7gTkt",
+      "C0HyWUYdCnnjjrNl",
+      "HPVop79dySm1poAS",
+      "MxH2VSmISeVWIjDi",
+      "y2ruIsZtF3sXJ7EY",
+      "9gErOdmc8ZrBQIYR",
+      "x1xwktoXOfmwBhBR",
+      "C265MXtVtyCUvtwv",
+      "ArdZWf36Qjb6GVeo",
+      "JaBOqeTc5qWgmFDk",
+      "CgQ6Q2qbwtX8IRej",
+      "AtGc5cfPQ9y9diq2",
+      "fue9vwVC9yH1b8yF",
+      "N3kqFaMV1CTlMvrX",
+      "2wRaq0DU9JqLs8uD",
+      "NX4faxq0iTzCNbJK",
+      "8OgTXPvIeQUOHs94"
+    ],
+    "equipmentItems": [
+      "NX4faxq0iTzCNbJK"
+    ],
+    "equippedArmorItems": [
+      "NX4faxq0iTzCNbJK"
+    ],
+    "pinnedItems": [
+      "JaBOqeTc5qWgmFDk"
+    ],
+    "collectedActions": [],
+    "collectedChanges": [
+      {
+        "id": "pKAlMnMQkaSvX5hr",
+        "enabled": true,
+        "target": "crg",
+        "mode": "add",
+        "formula": "3",
+        "source": {
+          "id": "0hrrtbBla0VZEvzk",
+          "name": "Upbringing: Military"
+        },
+        "itemId": "0hrrtbBla0VZEvzk",
+        "sourceLabel": "Upbringing: Military"
+      },
+      {
+        "id": "aBlGBP2vKrNG5Y3u",
+        "enabled": true,
+        "target": "cha",
+        "mode": "add",
+        "formula": "-3",
+        "source": {
+          "id": "0hrrtbBla0VZEvzk",
+          "name": "Upbringing: Military"
+        },
+        "itemId": "0hrrtbBla0VZEvzk",
+        "sourceLabel": "Upbringing: Military"
+      },
+      {
+        "id": "9LeWvq8UFqMfmscR",
+        "enabled": true,
+        "target": "cha",
+        "mode": "add",
+        "formula": "-2",
+        "source": {
+          "id": "cRp73K3enIQOn6io",
+          "name": "Lifestyle: Patient (1-6)"
+        },
+        "itemId": "cRp73K3enIQOn6io",
+        "sourceLabel": "Lifestyle: Patient (1-6)"
+      },
+      {
+        "id": "rGZCxmlzIKS6gea3",
+        "enabled": true,
+        "target": "per",
+        "mode": "add",
+        "formula": "2",
+        "source": {
+          "id": "cRp73K3enIQOn6io",
+          "name": "Lifestyle: Patient (1-6)"
+        },
+        "itemId": "cRp73K3enIQOn6io",
+        "sourceLabel": "Lifestyle: Patient (1-6)"
+      },
+      {
+        "id": "bkMnCRBjYZfcGr7K",
+        "enabled": true,
+        "target": "per",
+        "mode": "add",
+        "formula": "5",
+        "source": {
+          "id": "lsEojXM0cWA7CDUT",
+          "name": "Environment: Country"
+        },
+        "itemId": "lsEojXM0cWA7CDUT",
+        "sourceLabel": "Environment: Country"
+      },
+      {
+        "id": "tjDXtUeYQY9fBTF1",
+        "enabled": true,
+        "target": "int",
+        "mode": "add",
+        "formula": "-3",
+        "source": {
+          "id": "ZeG0SVPrXQb8msQJ",
+          "name": "Lifestyle: Hunter (1-5)"
+        },
+        "itemId": "ZeG0SVPrXQb8msQJ",
+        "sourceLabel": "Lifestyle: Hunter (1-5)"
+      },
+      {
+        "id": "Jf3MAvLze5zuf4aG",
+        "enabled": true,
+        "target": "int",
+        "mode": "add",
+        "formula": "-5",
+        "source": {
+          "id": "lsEojXM0cWA7CDUT",
+          "name": "Environment: Country"
+        },
+        "itemId": "lsEojXM0cWA7CDUT",
+        "sourceLabel": "Environment: Country"
+      },
+      {
+        "id": "6SW6C7Ry1QBfiGTE",
+        "enabled": true,
+        "target": "wfr",
+        "mode": "add",
+        "formula": "3",
+        "source": {
+          "id": "ZeG0SVPrXQb8msQJ",
+          "name": "Lifestyle: Hunter (1-5)"
+        },
+        "itemId": "ZeG0SVPrXQb8msQJ",
+        "sourceLabel": "Lifestyle: Hunter (1-5)"
+      },
+      {
+        "id": "LyHSX0anDEVZdPIY",
+        "enabled": true,
+        "target": "tou",
+        "mode": "add",
+        "formula": "-3",
+        "source": {
+          "id": "93V5A54Gsk3AeCYZ",
+          "name": "Lifestyle: Wild (6-9)"
+        },
+        "itemId": "93V5A54Gsk3AeCYZ",
+        "sourceLabel": "Lifestyle: Wild (6-9)"
+      },
+      {
+        "id": "Sxex9FdpmxRb4dG0",
+        "enabled": true,
+        "target": "wounds",
+        "mode": "add",
+        "formula": "2",
+        "source": {
+          "id": "93V5A54Gsk3AeCYZ",
+          "name": "Lifestyle: Wild (6-9)"
+        },
+        "itemId": "93V5A54Gsk3AeCYZ",
+        "sourceLabel": "Lifestyle: Wild (6-9)"
+      },
+      {
+        "id": "M0p7qmdkK2v8qIul",
+        "enabled": true,
+        "target": "wounds",
+        "mode": "add",
+        "formula": "18",
+        "source": {
+          "id": "C265MXtVtyCUvtwv",
+          "name": "Robust"
+        },
+        "itemId": "C265MXtVtyCUvtwv",
+        "sourceLabel": "Robust"
+      },
+      {
+        "id": "7a0RntI96cKecrif",
+        "enabled": true,
+        "target": "mythicTou",
+        "mode": "add",
+        "formula": "1",
+        "source": {
+          "id": "x1xwktoXOfmwBhBR",
+          "name": "Forte"
+        },
+        "itemId": "x1xwktoXOfmwBhBR",
+        "sourceLabel": "Forte"
+      },
+      {
+        "id": "ahyouJoeeLQESZmB",
+        "enabled": true,
+        "target": "naturalHealing",
+        "mode": "add",
+        "formula": "1",
+        "source": {
+          "id": "ArdZWf36Qjb6GVeo",
+          "name": "Vigorous"
+        },
+        "itemId": "ArdZWf36Qjb6GVeo",
+        "sourceLabel": "Vigorous"
+      },
+      {
+        "id": "js3UVKzRmynkp1qr",
+        "enabled": true,
+        "target": "meleeAttacks",
+        "mode": "add",
+        "formula": "5",
+        "source": {
+          "id": "4jyeO8GkmYD5EWZO",
+          "name": "Modern Army Combative"
+        },
+        "itemId": "2wRaq0DU9JqLs8uD",
+        "sourceLabel": "Modern Army Combative"
+      },
+      {
+        "id": "3fRWr916xa9vLPCo",
+        "enabled": true,
+        "target": "meleeAttacks",
+        "mode": "add",
+        "formula": "5",
+        "source": {
+          "id": "RqMySfG85Hjo3DBE",
+          "name": "Hand-To-Hand Basic"
+        },
+        "itemId": "N3kqFaMV1CTlMvrX",
+        "sourceLabel": "Hand-To-Hand Basic"
+      },
+      {
+        "id": "tkOc308LuW9AD1OA",
+        "enabled": true,
+        "target": "str",
+        "mode": "add",
+        "formula": "20",
+        "source": {
+          "id": "Nv3GyH7kGDRIltHi",
+          "name": "Compass MJOLNIR Mk VI"
+        },
+        "itemId": "NX4faxq0iTzCNbJK",
+        "sourceLabel": "Compass MJOLNIR Mk VI"
+      },
+      {
+        "id": "g0OseTLY8QcJevCt",
+        "enabled": true,
+        "target": "agi",
+        "mode": "add",
+        "formula": "10",
+        "source": {
+          "id": "Nv3GyH7kGDRIltHi",
+          "name": "Compass MJOLNIR Mk VI"
+        },
+        "itemId": "NX4faxq0iTzCNbJK",
+        "sourceLabel": "Compass MJOLNIR Mk VI"
+      },
+      {
+        "id": "8tfuGUsIchp3h0Q1",
+        "enabled": true,
+        "target": "mythicStr",
+        "mode": "add",
+        "formula": "2",
+        "source": {
+          "id": "Nv3GyH7kGDRIltHi",
+          "name": "Compass MJOLNIR Mk VI"
+        },
+        "itemId": "NX4faxq0iTzCNbJK",
+        "sourceLabel": "Compass MJOLNIR Mk VI"
+      },
+      {
+        "id": "yQCw8f2H5PhFKymJ",
+        "enabled": true,
+        "target": "mythicAgi",
+        "mode": "add",
+        "formula": "2",
+        "source": {
+          "id": "Nv3GyH7kGDRIltHi",
+          "name": "Compass MJOLNIR Mk VI"
+        },
+        "itemId": "NX4faxq0iTzCNbJK",
+        "sourceLabel": "Compass MJOLNIR Mk VI"
+      },
+      {
+        "id": "717fyqLbgzYKRuzz",
+        "enabled": true,
+        "target": "perTests",
+        "mode": "add",
+        "formula": "25",
+        "source": {
+          "id": "Nv3GyH7kGDRIltHi",
+          "name": "Compass MJOLNIR Mk VI"
+        },
+        "itemId": "NX4faxq0iTzCNbJK",
+        "sourceLabel": "Compass MJOLNIR Mk VI"
+      },
+      {
+        "id": "OBQ939zwEE6CKPqA",
+        "enabled": true,
+        "target": "carryWeight",
+        "mode": "add",
+        "formula": "(@str.value + @tou.value) / 2",
+        "source": {
+          "id": "8OgTXPvIeQUOHs94",
+          "name": "Carry Weight"
+        },
+        "itemId": "8OgTXPvIeQUOHs94",
+        "sourceLabel": "Carry Weight"
+      }
+    ],
+    "collectedConditionalNotes": [
+      {
+        "id": "OCkhLILQhEd7Mh82",
+        "enabled": true,
+        "target": "crgTests",
+        "value": "+20 to Fear Tests",
+        "source": {
+          "id": "t4PXcKcPmrgZ5lOW",
+          "name": "Emotionally Broken"
+        },
+        "itemId": "Leo0CM2gf9Q6PCWd",
+        "sourceLabel": "Emotionally Broken"
+      },
+      {
+        "id": "e0FzO4GzzK8PTwo8",
+        "enabled": true,
+        "target": "crgTests",
+        "value": "-30 to Shock Tests",
+        "source": {
+          "id": "t4PXcKcPmrgZ5lOW",
+          "name": "Emotionally Broken"
+        },
+        "itemId": "Leo0CM2gf9Q6PCWd",
+        "sourceLabel": "Emotionally Broken"
+      },
+      {
+        "id": "PFoQWWnYfu4GHS2C",
+        "enabled": true,
+        "target": "perTests",
+        "value": "+10 Visual",
+        "source": {
+          "id": "D6XFBD3U8ySMqbDk",
+          "name": "Eagle Eye"
+        },
+        "itemId": "CgQ6Q2qbwtX8IRej",
+        "sourceLabel": "Eagle Eye"
+      }
+    ],
+    "collectedEnergyShields": [
+      {
+        "itemId": "NX4faxq0iTzCNbJK",
+        "name": "Compass MJOLNIR Mk VI",
+        "img": "icons/svg/item-bag.svg",
+        "grant": {
+          "stacking": "exclusive",
+          "integrity": 125,
+          "rechargeDelay": 2,
+          "rechargeRate": 50
+        }
+      }
+    ],
+    "collectedSenses": [],
+    "collectedDefenses": [],
+    "selectedSense": null,
+    "staleSense": false,
+    "containment": {
+      "graphItems": [
+        "NX4faxq0iTzCNbJK"
+      ],
+      "parent": {
+        "NX4faxq0iTzCNbJK": null
+      },
+      "holder": {},
+      "children": {},
+      "diagnostics": {},
+      "containers": {}
+    }
+  }
+}

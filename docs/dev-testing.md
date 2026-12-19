@@ -32,6 +32,7 @@ test belongs in.
     exclusive Dashboard selectors, Templates, and scroll kept across
     re-renders.
 - **Player simulations** (`test/simulations/`): see below.
+- **Reference-character regressions** (`test/regressions/`): see below.
 
 The E2E tier fails on uncaught browser page errors, `100DOS`-originated
 console errors, and failed requests for `/systems/100dos/` assets, and
@@ -94,10 +95,19 @@ sidebar onward and run with the E2E suite (alone with
 [ADR 0001](adr-0001-player-simulations.md) for the technique, the philosophy
 and the catalog of journeys, including the ones still waiting on features.
 
+## Reference-character regressions
+
+`test/regressions/` rebuilds a real character from scratch through the
+sheet and compares it with an export of the original. The first is
+Sable-127; [regression-sable-127.md](regression-sable-127.md) covers its
+fixtures, what it compares and how to run it. The project is
+`regressions` (alone with `--project=regressions`).
+
 ## The world-migration test
 
 `test/e2e/world-migration.spec.ts` is its own Playwright project,
-`world-migration`, which runs after `chromium` and `simulations` finish. It
+`world-migration`, which runs after `chromium`, `simulations` and
+`regressions` finish. It
 writes Phase 01 documents through the raw socket, and every client already
 connected builds them from the broadcast. Legacy Items can be dropped there,
 and later updates to them would then fail an unrelated test with "reading

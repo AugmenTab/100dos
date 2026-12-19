@@ -1,0 +1,3219 @@
+{
+  "name": "Sable-127",
+  "type": "pc",
+  "img": "icons/svg/mystery-man.svg",
+  "system": {
+    "xp": {
+      "ledger": [
+        {
+          "id": "RzUZ0hWrYbzO1XyG",
+          "type": "purchase",
+          "description": "Spartan-II (Soldier Type)",
+          "value": 11700,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797620374772
+        },
+        {
+          "id": "hTVhfI16PXwOrymV",
+          "type": "reward",
+          "description": "Starting XP",
+          "value": 20000,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797620549115
+        },
+        {
+          "id": "Zp3Ed7fIAeP0C7fW",
+          "type": "purchase",
+          "description": "Strength: advancement 1 (Simple)",
+          "value": 200,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797621386964
+        },
+        {
+          "id": "3aZd6tyBk2fX281m",
+          "type": "purchase",
+          "description": "Strength: advancement 2 (Rookie)",
+          "value": 400,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797621388907
+        },
+        {
+          "id": "vRSR765JcLTxI9Kn",
+          "type": "purchase",
+          "description": "Toughness: advancement 1 (Simple)",
+          "value": 200,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797621408969
+        },
+        {
+          "id": "juS83lF8AFK7ieBp",
+          "type": "purchase",
+          "description": "Agility: advancement 1 (Simple)",
+          "value": 200,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797621425732
+        },
+        {
+          "id": "TFu6qYJ11Kh8dVCl",
+          "type": "purchase",
+          "description": "Warfare Ranged: advancement 1 (Simple)",
+          "value": 200,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797621442087
+        },
+        {
+          "id": "DE9xak8mljzaeULF",
+          "type": "purchase",
+          "description": "Warfare Ranged: advancement 2 (Rookie)",
+          "value": 400,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797621443536
+        },
+        {
+          "id": "A0ECM50qCHXzxjsh",
+          "type": "purchase",
+          "description": "Warfare Melee: advancement 1 (Simple)",
+          "value": 200,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797621458531
+        },
+        {
+          "id": "VYrLpgSdRgtGKR3p",
+          "type": "purchase",
+          "description": "Intellect: advancement 1 (Simple)",
+          "value": 200,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797621474817
+        },
+        {
+          "id": "Mfa36T2RNh9MdV7G",
+          "type": "purchase",
+          "description": "Perception: advancement 1 (Simple)",
+          "value": 200,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797621493581
+        },
+        {
+          "id": "1n9ksda5efFWh4GO",
+          "type": "purchase",
+          "description": "Language: Japanese",
+          "value": 150,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797624844135
+        },
+        {
+          "id": "cJfmqqoW2LhmfiUK",
+          "type": "purchase",
+          "description": "Language: Sangheili",
+          "value": 150,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797624848963
+        },
+        {
+          "id": "3z8p0xOtFEmKcal1",
+          "type": "purchase",
+          "description": "Wound Upgrade: Iron",
+          "value": 500,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797625180259
+        },
+        {
+          "id": "0iqkaltAwXyDJ4o4",
+          "type": "purchase",
+          "description": "Wound Upgrade: Copper",
+          "value": 750,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797625183448
+        },
+        {
+          "id": "j4fNcq2FFWr3NtZI",
+          "type": "purchase",
+          "description": "Luck Upgrade 1",
+          "value": 1500,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797625260812
+        },
+        {
+          "id": "BXGjpF2632yp19FJ",
+          "type": "purchase",
+          "description": "Investigation: +10 → +20",
+          "value": 600,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797625657546
+        },
+        {
+          "id": "Eg8NziWsKXhxaqR8",
+          "type": "purchase",
+          "description": "Athletics: Trained → +10",
+          "value": 400,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797625661522
+        },
+        {
+          "id": "CGd3H49QYTvuaEsu",
+          "type": "purchase",
+          "description": "Command: None → Trained",
+          "value": 200,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797625703847
+        },
+        {
+          "id": "VyCRXsSXuQe69m63",
+          "type": "purchase",
+          "description": "Medication (Human): None → Trained",
+          "value": 300,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797625814334
+        },
+        {
+          "id": "If3woXbNRsN0AmGT",
+          "type": "purchase",
+          "description": "Aeronautics: +5",
+          "value": 100,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797626103632
+        },
+        {
+          "id": "fWzBryX1RlVsQJyr",
+          "type": "purchase",
+          "description": "Aeronautics: +5 → +10",
+          "value": 150,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797626108452
+        },
+        {
+          "id": "6vlrTaOQeLxxkrmR",
+          "type": "purchase",
+          "description": "Armor Smithing: +5",
+          "value": 100,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797626309899
+        },
+        {
+          "id": "BKNhE9u9gb84ohKG",
+          "type": "purchase",
+          "description": "Bartering: +5",
+          "value": 50,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797626348081
+        },
+        {
+          "id": "9mBrNN0WmaarQxeK",
+          "type": "purchase",
+          "description": "Computer Security: +5",
+          "value": 50,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797626400630
+        },
+        {
+          "id": "PJN9jbslwvhlbhPw",
+          "type": "purchase",
+          "description": "Eagle Eye (Ability)",
+          "value": 250,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797626723288
+        },
+        {
+          "id": "a05MXBL77AoUn2EC",
+          "type": "purchase",
+          "description": "Evasive Maneuvers (Ability)",
+          "value": 650,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797626911337
+        },
+        {
+          "id": "XE6a3G1ujefqo0VF",
+          "type": "purchase",
+          "description": "Quickdraw (Ability)",
+          "value": 250,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797626944006
+        },
+        {
+          "id": "zo34uQ3v0yE1Egeo",
+          "type": "purchase",
+          "description": "Hand-To-Hand Basic (Ability)",
+          "value": 250,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797627022717
+        },
+        {
+          "id": "KJxxR7apz6XEqyug",
+          "type": "purchase",
+          "description": "Modern Army Combative (Ability)",
+          "value": 800,
+          "recordedBy": "wTOluckV4kCFDD8M",
+          "worldTime": null,
+          "realTime": 1797627241530
+        }
+      ]
+    },
+    "finances": {
+      "ledger": []
+    },
+    "basic": {
+      "height": "209",
+      "weight": 176,
+      "age": 41,
+      "gender": "Female"
+    },
+    "biography": "",
+    "notes": "",
+    "characteristics": {
+      "str": {
+        "creation": 10,
+        "advances": 2,
+        "temp": 0
+      },
+      "tou": {
+        "creation": 14,
+        "advances": 1,
+        "temp": 0
+      },
+      "agi": {
+        "creation": 9,
+        "advances": 1,
+        "temp": 0
+      },
+      "wfr": {
+        "creation": 12,
+        "advances": 2,
+        "temp": 0
+      },
+      "wfm": {
+        "creation": 8,
+        "advances": 1,
+        "temp": 0
+      },
+      "int": {
+        "creation": 11,
+        "advances": 1,
+        "temp": 0
+      },
+      "per": {
+        "creation": 7,
+        "advances": 1,
+        "temp": 0
+      },
+      "crg": {
+        "creation": 6,
+        "advances": 0,
+        "temp": 0
+      },
+      "cha": {
+        "creation": 4,
+        "advances": 0,
+        "temp": 0
+      },
+      "ldr": {
+        "creation": 4,
+        "advances": 0,
+        "temp": 0
+      }
+    },
+    "mythicAdvances": {
+      "str": 0,
+      "tou": 0,
+      "agi": 0
+    },
+    "languages": {
+      "5iVZv1xiTAofzR46": {
+        "name": "English",
+        "xpCost": 0
+      },
+      "eT5pAlEOFlug9MHS": {
+        "name": "Japanese",
+        "xpCost": 150
+      },
+      "oroWhGumOsQZ8b75": {
+        "name": "Sangheili",
+        "xpCost": 150
+      }
+    },
+    "weaponTrainings": {
+      "basic": {
+        "xpCost": 0
+      },
+      "infantry": {
+        "xpCost": 0
+      },
+      "heavy": {
+        "xpCost": 0
+      },
+      "advanced": {
+        "xpCost": 0
+      },
+      "launcher": {
+        "xpCost": 0
+      },
+      "longRange": {
+        "xpCost": 0
+      },
+      "ordnance": {
+        "xpCost": 0
+      },
+      "cannon": {
+        "xpCost": 0
+      },
+      "melee": {
+        "xpCost": 0
+      }
+    },
+    "factionTrainings": {
+      "RS0CugpnFgmxuFIa": {
+        "name": "UNSC",
+        "xpCost": 0
+      },
+      "GblxgRPvcO3Q32an": {
+        "name": "Covenant",
+        "xpCost": 0
+      },
+      "RN4p8CfeKDEFPpGn": {
+        "name": "Forerunner",
+        "xpCost": 0
+      }
+    },
+    "senses": {
+      "selected": null
+    },
+    "luck": {
+      "value": 4,
+      "purchased": 1,
+      "burnt": 0
+    },
+    "wounds": {
+      "value": 102,
+      "temp": 0,
+      "upgrades": 2
+    },
+    "fatigue": {
+      "value": 0
+    },
+    "bodyState": {
+      "Im6rYu3k8kAhSAob": {
+        "head": {
+          "condition": "healthy",
+          "bone": "none",
+          "splinted": false
+        },
+        "torso": {
+          "condition": "healthy",
+          "bone": "none",
+          "splinted": false
+        },
+        "leftArm": {
+          "condition": "healthy",
+          "bone": "none",
+          "splinted": false
+        }
+      }
+    },
+    "armorAssignments": {},
+    "medical": {
+      "bleedout": {
+        "state": "inactive",
+        "rate": null
+      },
+      "consciousness": {
+        "state": "conscious",
+        "cause": "",
+        "remaining": null,
+        "unit": "round"
+      },
+      "respiration": {
+        "state": "normal",
+        "turns": null
+      }
+    },
+    "energyShields": {
+      "primarySourceId": "NX4faxq0iTzCNbJK",
+      "sources": {
+        "NX4faxq0iTzCNbJK": {
+          "integrity": 125,
+          "remainingDelay": 0
+        }
+      }
+    },
+    "movement": {
+      "mode": "land",
+      "base": {
+        "half": {
+          "formula": ""
+        },
+        "full": {
+          "formula": ""
+        },
+        "charge": {
+          "formula": ""
+        },
+        "run": {
+          "formula": ""
+        },
+        "sprint": null,
+        "jump": {
+          "formula": ""
+        },
+        "leap": {
+          "formula": ""
+        },
+        "climb": {
+          "formula": ""
+        },
+        "swim": {
+          "half": {
+            "formula": ""
+          },
+          "full": {
+            "formula": ""
+          }
+        }
+      },
+      "climb": null,
+      "swim": null,
+      "fly": null,
+      "burrow": null
+    },
+    "skills": {
+      "investigation": {
+        "name": "Investigation",
+        "difficulty": "basic",
+        "type": [
+          "social",
+          "fieldcraft"
+        ],
+        "characteristics": [
+          "int",
+          "per",
+          "cha"
+        ],
+        "description": "",
+        "cost": {
+          "trained": 200,
+          "plus10": 400,
+          "plus20": 600
+        },
+        "training": "plus20",
+        "characteristic": "int",
+        "pinned": false
+      },
+      "evasion": {
+        "name": "Evasion",
+        "difficulty": "basic",
+        "type": [
+          "movement"
+        ],
+        "characteristics": [
+          "agi",
+          "wfm"
+        ],
+        "description": "",
+        "cost": {
+          "trained": 200,
+          "plus10": 400,
+          "plus20": 600
+        },
+        "training": "plus10",
+        "characteristic": "agi",
+        "pinned": true
+      },
+      "technologyHuman": {
+        "name": "Technology (Human)",
+        "difficulty": "advanced",
+        "type": [
+          "fieldcraft"
+        ],
+        "characteristics": [
+          "int"
+        ],
+        "description": "",
+        "cost": {
+          "trained": 200,
+          "plus10": 400,
+          "plus20": 600
+        },
+        "training": "plus10",
+        "characteristic": "int",
+        "pinned": false
+      },
+      "camouflage": {
+        "name": "Camouflage",
+        "difficulty": "basic",
+        "type": [
+          "fieldcraft"
+        ],
+        "characteristics": [
+          "int",
+          "per"
+        ],
+        "description": "",
+        "cost": {
+          "trained": 200,
+          "plus10": 400,
+          "plus20": 600
+        },
+        "training": "plus10",
+        "characteristic": "int",
+        "pinned": false
+      },
+      "athletics": {
+        "name": "Athletics",
+        "difficulty": "basic",
+        "type": [
+          "movement"
+        ],
+        "characteristics": [
+          "str",
+          "agi"
+        ],
+        "description": "",
+        "cost": {
+          "trained": 200,
+          "plus10": 400,
+          "plus20": 600
+        },
+        "training": "plus10",
+        "characteristic": "str",
+        "pinned": false
+      },
+      "intimidation": {
+        "name": "Intimidation",
+        "difficulty": "basic",
+        "type": [],
+        "characteristics": [
+          "str",
+          "int",
+          "cha",
+          "ldr"
+        ],
+        "description": "",
+        "cost": {
+          "trained": 200,
+          "plus10": 400,
+          "plus20": 600
+        },
+        "training": "trained",
+        "characteristic": "str",
+        "pinned": false
+      },
+      "survival": {
+        "name": "Survival",
+        "difficulty": "basic",
+        "type": [
+          "fieldcraft"
+        ],
+        "characteristics": [
+          "int",
+          "per"
+        ],
+        "description": "",
+        "cost": {
+          "trained": 200,
+          "plus10": 400,
+          "plus20": 600
+        },
+        "training": "trained",
+        "characteristic": "int",
+        "pinned": false
+      },
+      "command": {
+        "name": "Command",
+        "difficulty": "basic",
+        "type": [
+          "social"
+        ],
+        "characteristics": [
+          "ldr"
+        ],
+        "description": "",
+        "cost": {
+          "trained": 200,
+          "plus10": 400,
+          "plus20": 600
+        },
+        "training": "trained",
+        "characteristic": "ldr",
+        "pinned": false
+      },
+      "medicationHuman": {
+        "name": "Medication (Human)",
+        "difficulty": "advanced",
+        "type": [],
+        "characteristics": [
+          "int"
+        ],
+        "description": "",
+        "cost": {
+          "trained": 300,
+          "plus10": 500,
+          "plus20": 700
+        },
+        "training": "trained",
+        "characteristic": "int",
+        "pinned": false
+      },
+      "security": {
+        "name": "Security",
+        "difficulty": "advanced",
+        "type": [
+          "fieldcraft"
+        ],
+        "characteristics": [
+          "int"
+        ],
+        "description": "",
+        "cost": {
+          "trained": 300,
+          "plus10": 500,
+          "plus20": 700
+        },
+        "training": "none",
+        "characteristic": "int",
+        "pinned": false
+      }
+    },
+    "educations": {
+      "aeronautics": {
+        "name": "Aeronautics",
+        "difficulty": "advanced",
+        "training": "plus10",
+        "selected": "evasion",
+        "characteristics": [],
+        "skills": [
+          {
+            "identifier": "pilot",
+            "name": "Pilot"
+          },
+          {
+            "identifier": "stunting",
+            "name": "Stunting"
+          },
+          {
+            "identifier": "evasion",
+            "name": "Evasion"
+          },
+          {
+            "identifier": "technologyHuman",
+            "name": "Technology (Human)"
+          }
+        ],
+        "pinned": true,
+        "description": "",
+        "cost": {
+          "plus5": 100,
+          "plus10": 150
+        }
+      },
+      "armorSmithing": {
+        "name": "Armor Smithing",
+        "difficulty": "basic",
+        "training": "plus5",
+        "selected": "technologyHuman",
+        "characteristics": [],
+        "skills": [
+          {
+            "identifier": "technologyHuman",
+            "name": "Technology (Human)"
+          }
+        ],
+        "pinned": false,
+        "description": "",
+        "cost": {
+          "plus5": 100,
+          "plus10": 150
+        }
+      },
+      "bartering": {
+        "name": "Bartering",
+        "difficulty": "basic",
+        "training": "plus5",
+        "selected": "investigation",
+        "characteristics": [],
+        "skills": [
+          {
+            "identifier": "investigation",
+            "name": "Investigation"
+          },
+          {
+            "identifier": "deception",
+            "name": "Deception"
+          },
+          {
+            "identifier": "appeal",
+            "name": "Appeal"
+          }
+        ],
+        "pinned": false,
+        "description": "",
+        "cost": {
+          "plus5": 50,
+          "plus10": 100
+        }
+      },
+      "computerSecurity": {
+        "name": "Computer Security",
+        "difficulty": "advanced",
+        "training": "plus5",
+        "selected": "security",
+        "characteristics": [],
+        "skills": [
+          {
+            "identifier": "security",
+            "name": "Security"
+          },
+          {
+            "identifier": "cryptography",
+            "name": "Cryptography"
+          }
+        ],
+        "pinned": false,
+        "description": "",
+        "cost": {
+          "plus5": 50,
+          "plus10": 100
+        }
+      }
+    },
+    "formulas": {
+      "wounds": "",
+      "fatigue": "",
+      "luck": "",
+      "initiative": "",
+      "perceptiveRange": "",
+      "carryWeight": "",
+      "educationLimit": "",
+      "languageLimit": ""
+    },
+    "automation": {
+      "tokenVision": true
+    },
+    "spells": null
+  },
+  "prototypeToken": {
+    "name": "Sable-127",
+    "displayName": 0,
+    "actorLink": false,
+    "width": 1,
+    "height": 1,
+    "depth": 1,
+    "texture": {
+      "src": "icons/svg/mystery-man.svg",
+      "anchorX": 0.5,
+      "anchorY": 0.5,
+      "fit": "contain",
+      "scaleX": 1,
+      "scaleY": 1,
+      "tint": "#ffffff",
+      "alphaThreshold": 0.75
+    },
+    "lockRotation": false,
+    "rotation": 0,
+    "alpha": 1,
+    "disposition": -1,
+    "displayBars": 0,
+    "bar1": {
+      "attribute": null
+    },
+    "bar2": {
+      "attribute": null
+    },
+    "light": {
+      "negative": false,
+      "priority": 0,
+      "alpha": 0.5,
+      "angle": 360,
+      "bright": 0,
+      "color": null,
+      "coloration": 1,
+      "dim": 0,
+      "attenuation": 0.5,
+      "luminosity": 0.5,
+      "saturation": 0,
+      "contrast": 0,
+      "shadows": 0,
+      "animation": {
+        "type": null,
+        "speed": 5,
+        "intensity": 5,
+        "reverse": false
+      },
+      "darkness": {
+        "min": 0,
+        "max": 1
+      }
+    },
+    "sight": {
+      "enabled": false,
+      "range": 0,
+      "angle": 360,
+      "visionMode": "basic",
+      "color": null,
+      "attenuation": 0.1,
+      "brightness": 0,
+      "saturation": 0,
+      "contrast": 0
+    },
+    "detectionModes": {},
+    "occludable": {
+      "radius": 0
+    },
+    "ring": {
+      "enabled": false,
+      "colors": {
+        "ring": null,
+        "background": null
+      },
+      "effects": 1,
+      "subject": {
+        "scale": 1,
+        "texture": null
+      }
+    },
+    "turnMarker": {
+      "mode": 1,
+      "animation": null,
+      "src": null,
+      "disposition": false
+    },
+    "movementAction": null,
+    "flags": {},
+    "randomImg": false,
+    "appendNumber": false,
+    "prependAdjective": false
+  },
+  "items": [
+    {
+      "name": "Spartan-II",
+      "type": "soldierType",
+      "_id": "Im6rYu3k8kAhSAob",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "",
+        "tags": [],
+        "identifier": "spartanIi",
+        "changes": {
+          "computed": [],
+          "conditional": []
+        },
+        "grants": [],
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "active": true,
+        "advances": {
+          "str": 0,
+          "tou": 0,
+          "agi": 0,
+          "wfr": 0,
+          "wfm": 0,
+          "int": 0,
+          "per": 0,
+          "crg": 0,
+          "cha": 0,
+          "ldr": 0
+        },
+        "xpCost": 11700,
+        "baseCharacteristics": {
+          "str": 50,
+          "tou": 45,
+          "agi": 50,
+          "wfr": 40,
+          "wfm": 40,
+          "int": 25,
+          "per": 40,
+          "crg": 35,
+          "cha": 10,
+          "ldr": 30
+        },
+        "baseMythicCharacteristics": {
+          "str": 5,
+          "tou": 4,
+          "agi": 3
+        },
+        "baseSize": "large",
+        "bodyLocations": {
+          "head": {
+            "type": "head",
+            "label": "Head",
+            "placement": "none",
+            "order": 0
+          },
+          "torso": {
+            "type": "torso",
+            "label": "Torso",
+            "placement": "none",
+            "order": 0
+          },
+          "leftArm": {
+            "type": "arm",
+            "label": "Left Arm",
+            "placement": "left",
+            "order": 0
+          },
+          "rightArm": {
+            "type": "arm",
+            "label": "Right Arm",
+            "placement": "right",
+            "order": 0
+          },
+          "leftLeg": {
+            "type": "leg",
+            "label": "Left Leg",
+            "placement": "left",
+            "order": 0
+          },
+          "rightLeg": {
+            "type": "leg",
+            "label": "Right Leg",
+            "placement": "right",
+            "order": 0
+          }
+        }
+      },
+      "effects": [],
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "wTOluckV4kCFDD8M": 3
+      },
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.365",
+        "systemId": "100dos",
+        "systemVersion": "0.0.1",
+        "createdTime": 1797620374761,
+        "modifiedTime": 1797648453245,
+        "lastModifiedBy": "wTOluckV4kCFDD8M",
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null
+      }
+    },
+    {
+      "name": "Upbringing: Military",
+      "type": "template",
+      "_id": "0hrrtbBla0VZEvzk",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "",
+        "tags": [],
+        "identifier": "upbringingMilitary",
+        "changes": {
+          "computed": [
+            {
+              "id": "pKAlMnMQkaSvX5hr",
+              "enabled": true,
+              "target": "crg",
+              "mode": "add",
+              "formula": "3",
+              "source": {
+                "id": "0hrrtbBla0VZEvzk",
+                "name": "Upbringing: Military"
+              }
+            },
+            {
+              "id": "aBlGBP2vKrNG5Y3u",
+              "enabled": true,
+              "target": "cha",
+              "mode": "add",
+              "formula": "-3",
+              "source": {
+                "id": "0hrrtbBla0VZEvzk",
+                "name": "Upbringing: Military"
+              }
+            }
+          ],
+          "conditional": []
+        },
+        "grants": [],
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "active": true,
+        "advances": {
+          "str": 0,
+          "tou": 0,
+          "agi": 0,
+          "wfr": 0,
+          "wfm": 0,
+          "int": 0,
+          "per": 0,
+          "crg": 0,
+          "cha": 0,
+          "ldr": 0
+        }
+      },
+      "effects": [],
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "wTOluckV4kCFDD8M": 3
+      },
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.365",
+        "systemId": "100dos",
+        "systemVersion": "0.0.1",
+        "createdTime": 1797620886262,
+        "modifiedTime": 1797620886262,
+        "lastModifiedBy": "wTOluckV4kCFDD8M",
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null
+      }
+    },
+    {
+      "name": "Environment: Country",
+      "type": "template",
+      "_id": "lsEojXM0cWA7CDUT",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "",
+        "tags": [],
+        "identifier": "environmentCountry",
+        "changes": {
+          "computed": [
+            {
+              "id": "bkMnCRBjYZfcGr7K",
+              "enabled": true,
+              "target": "per",
+              "mode": "add",
+              "formula": "5",
+              "source": {
+                "id": "lsEojXM0cWA7CDUT",
+                "name": "Environment: Country"
+              }
+            },
+            {
+              "id": "Jf3MAvLze5zuf4aG",
+              "enabled": true,
+              "target": "int",
+              "mode": "add",
+              "formula": "-5",
+              "source": {
+                "id": "lsEojXM0cWA7CDUT",
+                "name": "Environment: Country"
+              }
+            }
+          ],
+          "conditional": []
+        },
+        "grants": [],
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "active": true,
+        "advances": {
+          "str": 0,
+          "tou": 0,
+          "agi": 0,
+          "wfr": 0,
+          "wfm": 0,
+          "int": 0,
+          "per": 0,
+          "crg": 0,
+          "cha": 0,
+          "ldr": 0
+        }
+      },
+      "effects": [],
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "wTOluckV4kCFDD8M": 3
+      },
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.365",
+        "systemId": "100dos",
+        "systemVersion": "0.0.1",
+        "createdTime": 1797620962347,
+        "modifiedTime": 1797649136968,
+        "lastModifiedBy": "wTOluckV4kCFDD8M",
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null
+      }
+    },
+    {
+      "name": "Lifestyle: Hunter (1-5)",
+      "type": "template",
+      "_id": "ZeG0SVPrXQb8msQJ",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "",
+        "tags": [],
+        "identifier": "lifestyleHunter15",
+        "changes": {
+          "computed": [
+            {
+              "id": "6SW6C7Ry1QBfiGTE",
+              "enabled": true,
+              "target": "wfr",
+              "mode": "add",
+              "formula": "3",
+              "source": {
+                "id": "ZeG0SVPrXQb8msQJ",
+                "name": "Lifestyle: Hunter (1-5)"
+              }
+            },
+            {
+              "id": "tjDXtUeYQY9fBTF1",
+              "enabled": true,
+              "target": "int",
+              "mode": "add",
+              "formula": "-3",
+              "source": {
+                "id": "ZeG0SVPrXQb8msQJ",
+                "name": "Lifestyle: Hunter (1-5)"
+              }
+            }
+          ],
+          "conditional": []
+        },
+        "grants": [],
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "active": true,
+        "advances": {
+          "str": 0,
+          "tou": 0,
+          "agi": 0,
+          "wfr": 0,
+          "wfm": 0,
+          "int": 0,
+          "per": 0,
+          "crg": 0,
+          "cha": 0,
+          "ldr": 0
+        }
+      },
+      "effects": [],
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "wTOluckV4kCFDD8M": 3
+      },
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.365",
+        "systemId": "100dos",
+        "systemVersion": "0.0.1",
+        "createdTime": 1797621027761,
+        "modifiedTime": 1797621044000,
+        "lastModifiedBy": "wTOluckV4kCFDD8M",
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null
+      }
+    },
+    {
+      "name": "Lifestyle: Patient (1-6)",
+      "type": "template",
+      "_id": "cRp73K3enIQOn6io",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "",
+        "tags": [],
+        "identifier": "lifestylePatient16",
+        "changes": {
+          "computed": [
+            {
+              "id": "rGZCxmlzIKS6gea3",
+              "enabled": true,
+              "target": "per",
+              "mode": "add",
+              "formula": "2",
+              "source": {
+                "id": "cRp73K3enIQOn6io",
+                "name": "Lifestyle: Patient (1-6)"
+              }
+            },
+            {
+              "id": "9LeWvq8UFqMfmscR",
+              "enabled": true,
+              "target": "cha",
+              "mode": "add",
+              "formula": "-2",
+              "source": {
+                "id": "cRp73K3enIQOn6io",
+                "name": "Lifestyle: Patient (1-6)"
+              }
+            }
+          ],
+          "conditional": []
+        },
+        "grants": [],
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "active": true,
+        "advances": {
+          "str": 0,
+          "tou": 0,
+          "agi": 0,
+          "wfr": 0,
+          "wfm": 0,
+          "int": 0,
+          "per": 0,
+          "crg": 0,
+          "cha": 0,
+          "ldr": 0
+        }
+      },
+      "effects": [],
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "wTOluckV4kCFDD8M": 3
+      },
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.365",
+        "systemId": "100dos",
+        "systemVersion": "0.0.1",
+        "createdTime": 1797621104347,
+        "modifiedTime": 1797621104347,
+        "lastModifiedBy": "wTOluckV4kCFDD8M",
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null
+      }
+    },
+    {
+      "name": "Lifestyle: Wild (6-9)",
+      "type": "template",
+      "_id": "93V5A54Gsk3AeCYZ",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "",
+        "tags": [],
+        "identifier": "lifestyleWild69",
+        "changes": {
+          "computed": [
+            {
+              "id": "LyHSX0anDEVZdPIY",
+              "enabled": true,
+              "target": "tou",
+              "mode": "add",
+              "formula": "-3",
+              "source": {
+                "id": "93V5A54Gsk3AeCYZ",
+                "name": "Lifestyle: Wild (6-9)"
+              }
+            },
+            {
+              "id": "Sxex9FdpmxRb4dG0",
+              "enabled": true,
+              "target": "wounds",
+              "mode": "add",
+              "formula": "2",
+              "source": {
+                "id": "93V5A54Gsk3AeCYZ",
+                "name": "Lifestyle: Wild (6-9)"
+              }
+            }
+          ],
+          "conditional": []
+        },
+        "grants": [],
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "active": true,
+        "advances": {
+          "str": 0,
+          "tou": 0,
+          "agi": 0,
+          "wfr": 0,
+          "wfm": 0,
+          "int": 0,
+          "per": 0,
+          "crg": 0,
+          "cha": 0,
+          "ldr": 0
+        }
+      },
+      "effects": [],
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "wTOluckV4kCFDD8M": 3
+      },
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.365",
+        "systemId": "100dos",
+        "systemVersion": "0.0.1",
+        "createdTime": 1797621153999,
+        "modifiedTime": 1797621153999,
+        "lastModifiedBy": "wTOluckV4kCFDD8M",
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null
+      }
+    },
+    {
+      "name": "Broken",
+      "type": "trait",
+      "_id": "2PFSzp96MffQUi1i",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "<p>The Spartan begins with the @UUID[Item.t4PXcKcPmrgZ5lOW]{Emotionally Broken} Ability and the @UUID[Item.3xDgxm1E09mdWtvD]{Fast Foot} Ability at Character Creation.</p>",
+        "tags": [],
+        "identifier": "broken",
+        "changes": {
+          "computed": [],
+          "conditional": []
+        },
+        "grants": [
+          {
+            "id": "5eTUwSBxye8g0wGb",
+            "kind": "child",
+            "type": "ability",
+            "name": "Emotionally Broken",
+            "img": "icons/svg/item-bag.svg",
+            "system": {
+              "description": "<p>Characters, while in the heat of battle, feel little-to-no emotion and gain an additional +20 to all Fear Tests. The character also gains a -30 Bonus when rolling on the Shock Chart, the character will gain less of a shock when dealing with horrors and fears of the Battlefield.</p>",
+              "tags": [],
+              "identifier": "emotionallyBroken",
+              "changes": {
+                "computed": [],
+                "conditional": [
+                  {
+                    "id": "OCkhLILQhEd7Mh82",
+                    "enabled": true,
+                    "target": "crgTests",
+                    "value": "+20 to Fear Tests",
+                    "source": {
+                      "id": "t4PXcKcPmrgZ5lOW",
+                      "name": "Emotionally Broken"
+                    }
+                  },
+                  {
+                    "id": "e0FzO4GzzK8PTwo8",
+                    "enabled": true,
+                    "target": "crgTests",
+                    "value": "-30 to Shock Tests",
+                    "source": {
+                      "id": "t4PXcKcPmrgZ5lOW",
+                      "name": "Emotionally Broken"
+                    }
+                  }
+                ]
+              },
+              "grants": [],
+              "energyShield": null,
+              "senses": [],
+              "defenses": [],
+              "actions": {
+                "uses": {
+                  "per": "unlimited",
+                  "value": 0,
+                  "max": 0,
+                  "formula": ""
+                },
+                "items": {},
+                "pinned": false,
+                "notes": {
+                  "effectNotes": [],
+                  "footnotes": []
+                }
+              },
+              "active": true,
+              "showInCombatTab": false,
+              "xpCost": 500,
+              "prerequisites": "Cynical",
+              "summary": "Gain a +20 to all Fear Tests Also gains a -30 Bonus when rolling on the Shock Chart"
+            }
+          },
+          {
+            "id": "9C3kj6Gf24hD6DFy",
+            "kind": "child",
+            "type": "ability",
+            "name": "Fast Foot",
+            "img": "icons/svg/item-bag.svg",
+            "system": {
+              "description": "<p>The character uses incredible Agility or quick thinking to get an advantage on the battlefield. The character rolls twice when figuring the Initiative Test and takes the highest roll.</p>",
+              "tags": [],
+              "identifier": "fastFoot",
+              "changes": {
+                "computed": [],
+                "conditional": []
+              },
+              "grants": [],
+              "energyShield": null,
+              "senses": [],
+              "defenses": [],
+              "actions": {
+                "uses": {
+                  "per": "unlimited",
+                  "value": 0,
+                  "max": 0,
+                  "formula": ""
+                },
+                "items": {},
+                "pinned": false,
+                "notes": {
+                  "effectNotes": [],
+                  "footnotes": []
+                }
+              },
+              "active": true,
+              "showInCombatTab": false,
+              "xpCost": 250,
+              "prerequisites": "Agility or Intellect 40",
+              "summary": "Roll twice on the initiative roll and take the highest"
+            }
+          }
+        ],
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "actions": {
+          "uses": {
+            "per": "unlimited",
+            "value": 0,
+            "max": 0,
+            "formula": ""
+          },
+          "items": {},
+          "pinned": false,
+          "notes": {
+            "effectNotes": [],
+            "footnotes": []
+          }
+        },
+        "active": true,
+        "showInCombatTab": false
+      },
+      "effects": [],
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "wTOluckV4kCFDD8M": 3
+      },
+      "flags": {
+        "100dos": {
+          "childItemIds": [
+            "Leo0CM2gf9Q6PCWd",
+            "sSuOybcPAJNCBZtl"
+          ],
+          "supplementItemIds": []
+        }
+      },
+      "_stats": {
+        "coreVersion": "14.365",
+        "systemId": "100dos",
+        "systemVersion": "0.0.1",
+        "createdTime": 1797622837022,
+        "modifiedTime": 1797622856960,
+        "lastModifiedBy": "wTOluckV4kCFDD8M",
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null
+      }
+    },
+    {
+      "name": "Emotionally Broken",
+      "type": "ability",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "<p>Characters, while in the heat of battle, feel little-to-no emotion and gain an additional +20 to all Fear Tests. The character also gains a -30 Bonus when rolling on the Shock Chart, the character will gain less of a shock when dealing with horrors and fears of the Battlefield.</p>",
+        "tags": [],
+        "identifier": "emotionallyBroken",
+        "changes": {
+          "computed": [],
+          "conditional": [
+            {
+              "id": "OCkhLILQhEd7Mh82",
+              "enabled": true,
+              "target": "crgTests",
+              "value": "+20 to Fear Tests",
+              "source": {
+                "id": "t4PXcKcPmrgZ5lOW",
+                "name": "Emotionally Broken"
+              }
+            },
+            {
+              "id": "e0FzO4GzzK8PTwo8",
+              "enabled": true,
+              "target": "crgTests",
+              "value": "-30 to Shock Tests",
+              "source": {
+                "id": "t4PXcKcPmrgZ5lOW",
+                "name": "Emotionally Broken"
+              }
+            }
+          ]
+        },
+        "grants": [],
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "actions": {
+          "uses": {
+            "per": "unlimited",
+            "value": 0,
+            "max": 0,
+            "formula": ""
+          },
+          "items": {},
+          "pinned": false,
+          "notes": {
+            "effectNotes": [],
+            "footnotes": []
+          }
+        },
+        "active": true,
+        "showInCombatTab": false,
+        "xpCost": 500,
+        "prerequisites": "Cynical",
+        "summary": "Gain a +20 to all Fear Tests Also gains a -30 Bonus when rolling on the Shock Chart"
+      },
+      "flags": {
+        "100dos": {
+          "grantedBy": "2PFSzp96MffQUi1i",
+          "_grantSlot": 0
+        }
+      },
+      "_id": "Leo0CM2gf9Q6PCWd",
+      "effects": [],
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "wTOluckV4kCFDD8M": 3
+      },
+      "_stats": {
+        "coreVersion": "14.365",
+        "systemId": "100dos",
+        "systemVersion": "0.0.1",
+        "createdTime": 1797622837085,
+        "modifiedTime": 1797622856999,
+        "lastModifiedBy": "wTOluckV4kCFDD8M",
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null
+      }
+    },
+    {
+      "name": "Fast Foot",
+      "type": "ability",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "<p>The character uses incredible Agility or quick thinking to get an advantage on the battlefield. The character rolls twice when figuring the Initiative Test and takes the highest roll.</p>",
+        "tags": [],
+        "identifier": "fastFoot",
+        "changes": {
+          "computed": [],
+          "conditional": []
+        },
+        "grants": [],
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "actions": {
+          "uses": {
+            "per": "unlimited",
+            "value": 0,
+            "max": 0,
+            "formula": ""
+          },
+          "items": {},
+          "pinned": false,
+          "notes": {
+            "effectNotes": [],
+            "footnotes": []
+          }
+        },
+        "active": true,
+        "showInCombatTab": false,
+        "xpCost": 250,
+        "prerequisites": "Agility or Intellect 40",
+        "summary": "Roll twice on the initiative roll and take the highest"
+      },
+      "flags": {
+        "100dos": {
+          "grantedBy": "2PFSzp96MffQUi1i",
+          "_grantSlot": 1
+        }
+      },
+      "_id": "sSuOybcPAJNCBZtl",
+      "effects": [],
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "wTOluckV4kCFDD8M": 3
+      },
+      "_stats": {
+        "coreVersion": "14.365",
+        "systemId": "100dos",
+        "systemVersion": "0.0.1",
+        "createdTime": 1797622837085,
+        "modifiedTime": 1797622856999,
+        "lastModifiedBy": "wTOluckV4kCFDD8M",
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null
+      }
+    },
+    {
+      "name": "Augmented (Spartan-II)",
+      "type": "trait",
+      "_id": "HpB7bKhFSmYcgsli",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "<p>The Spartan gains all Spartan II Augmentation Traits at Character Creation.</p>",
+        "tags": [],
+        "identifier": "augmentedSpartanIi",
+        "changes": {
+          "computed": [],
+          "conditional": []
+        },
+        "grants": [
+          {
+            "id": "4Ayhv75QRxVpcYUi",
+            "kind": "child",
+            "type": "trait",
+            "name": "Carbide Ceramic Ossification",
+            "img": "icons/svg/item-bag.svg",
+            "system": {
+              "description": "<p>The Character can’t break any bones unless an absurd amount of force is used, such as a Scarab stepping onto a Spartan’s leg. All Spartan IIs, IIIs, and IVs are given this Augmentation.</p>",
+              "tags": [],
+              "identifier": "carbideCeramicOssification",
+              "changes": {
+                "computed": [],
+                "conditional": []
+              },
+              "grants": [],
+              "energyShield": null,
+              "senses": [],
+              "defenses": [],
+              "actions": {
+                "uses": {
+                  "per": "unlimited",
+                  "value": 0,
+                  "max": 0,
+                  "formula": ""
+                },
+                "items": {},
+                "pinned": false,
+                "notes": {
+                  "effectNotes": [],
+                  "footnotes": []
+                }
+              },
+              "active": true,
+              "showInCombatTab": false
+            }
+          },
+          {
+            "id": "eVfWChD16VzmYLgw",
+            "kind": "child",
+            "type": "trait",
+            "name": "Occipital Capillary Reversal",
+            "img": "icons/svg/item-bag.svg",
+            "system": {
+              "description": "<p>This Augmentation gives the Spartan a heightened Perception and halves all Penalties to Darkness and Brightness sightbased Penalties. All Spartan IIs, IIIs, and IVs are given this Augmentation.</p>",
+              "tags": [],
+              "identifier": "occipitalCapillaryReversal",
+              "changes": {
+                "computed": [],
+                "conditional": []
+              },
+              "grants": [],
+              "energyShield": null,
+              "senses": [],
+              "defenses": [],
+              "actions": {
+                "uses": {
+                  "per": "unlimited",
+                  "value": 0,
+                  "max": 0,
+                  "formula": ""
+                },
+                "items": {},
+                "pinned": false,
+                "notes": {
+                  "effectNotes": [],
+                  "footnotes": []
+                }
+              },
+              "active": true,
+              "showInCombatTab": false
+            }
+          },
+          {
+            "id": "3PnBRMxngyMsvvRg",
+            "kind": "child",
+            "type": "trait",
+            "name": "Superconducting Fibrication of Neural Dendrites",
+            "img": "icons/svg/item-bag.svg",
+            "system": {
+              "description": "<p>This heightens the reflexes of a Spartan by upwards of 300% and gives the Spartan their Mythic Agility. Spartans have been known to have increased memory and creativity as a side-effect of this Augmentation. This Augmentation allows the Spartan’s first Evasion taken in a Round to not give a Penalty to the next Evasion taken. All Spartan IIs, IIIs, and IVs are given this Augmentation.</p>",
+              "tags": [],
+              "identifier": "superconductingFibricationOfNeuralDendrites",
+              "changes": {
+                "computed": [],
+                "conditional": []
+              },
+              "grants": [],
+              "energyShield": null,
+              "senses": [],
+              "defenses": [],
+              "actions": {
+                "uses": {
+                  "per": "unlimited",
+                  "value": 0,
+                  "max": 0,
+                  "formula": ""
+                },
+                "items": {},
+                "pinned": false,
+                "notes": {
+                  "effectNotes": [],
+                  "footnotes": []
+                }
+              },
+              "active": true,
+              "showInCombatTab": false
+            }
+          }
+        ],
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "actions": {
+          "uses": {
+            "per": "unlimited",
+            "value": 0,
+            "max": 0,
+            "formula": ""
+          },
+          "items": {},
+          "pinned": false,
+          "notes": {
+            "effectNotes": [],
+            "footnotes": []
+          }
+        },
+        "active": true,
+        "showInCombatTab": false
+      },
+      "effects": [],
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "wTOluckV4kCFDD8M": 3
+      },
+      "flags": {
+        "100dos": {
+          "childItemIds": [
+            "5kl9iRqD59E7gTkt",
+            "C0HyWUYdCnnjjrNl",
+            "HPVop79dySm1poAS"
+          ],
+          "supplementItemIds": []
+        }
+      },
+      "_stats": {
+        "coreVersion": "14.365",
+        "systemId": "100dos",
+        "systemVersion": "0.0.1",
+        "createdTime": 1797623442041,
+        "modifiedTime": 1797623442148,
+        "lastModifiedBy": "wTOluckV4kCFDD8M",
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null
+      }
+    },
+    {
+      "name": "Occipital Capillary Reversal",
+      "type": "trait",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "<p>This Augmentation gives the Spartan a heightened Perception and halves all Penalties to Darkness and Brightness sightbased Penalties. All Spartan IIs, IIIs, and IVs are given this Augmentation.</p>",
+        "tags": [],
+        "identifier": "occipitalCapillaryReversal",
+        "changes": {
+          "computed": [],
+          "conditional": []
+        },
+        "grants": [],
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "actions": {
+          "uses": {
+            "per": "unlimited",
+            "value": 0,
+            "max": 0,
+            "formula": ""
+          },
+          "items": {},
+          "pinned": false,
+          "notes": {
+            "effectNotes": [],
+            "footnotes": []
+          }
+        },
+        "active": true,
+        "showInCombatTab": false
+      },
+      "flags": {
+        "100dos": {
+          "grantedBy": "HpB7bKhFSmYcgsli",
+          "_grantSlot": 1
+        }
+      },
+      "_id": "5kl9iRqD59E7gTkt",
+      "effects": [],
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "wTOluckV4kCFDD8M": 3
+      },
+      "_stats": {
+        "coreVersion": "14.365",
+        "systemId": "100dos",
+        "systemVersion": "0.0.1",
+        "createdTime": 1797623442106,
+        "modifiedTime": 1797623442106,
+        "lastModifiedBy": "wTOluckV4kCFDD8M",
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null
+      }
+    },
+    {
+      "name": "Carbide Ceramic Ossification",
+      "type": "trait",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "<p>The Character can’t break any bones unless an absurd amount of force is used, such as a Scarab stepping onto a Spartan’s leg. All Spartan IIs, IIIs, and IVs are given this Augmentation.</p>",
+        "tags": [],
+        "identifier": "carbideCeramicOssification",
+        "changes": {
+          "computed": [],
+          "conditional": []
+        },
+        "grants": [],
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "actions": {
+          "uses": {
+            "per": "unlimited",
+            "value": 0,
+            "max": 0,
+            "formula": ""
+          },
+          "items": {},
+          "pinned": false,
+          "notes": {
+            "effectNotes": [],
+            "footnotes": []
+          }
+        },
+        "active": true,
+        "showInCombatTab": false
+      },
+      "flags": {
+        "100dos": {
+          "grantedBy": "HpB7bKhFSmYcgsli",
+          "_grantSlot": 0
+        }
+      },
+      "_id": "C0HyWUYdCnnjjrNl",
+      "effects": [],
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "wTOluckV4kCFDD8M": 3
+      },
+      "_stats": {
+        "coreVersion": "14.365",
+        "systemId": "100dos",
+        "systemVersion": "0.0.1",
+        "createdTime": 1797623442106,
+        "modifiedTime": 1797623442106,
+        "lastModifiedBy": "wTOluckV4kCFDD8M",
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null
+      }
+    },
+    {
+      "name": "Superconducting Fibrication of Neural Dendrites",
+      "type": "trait",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "<p>This heightens the reflexes of a Spartan by upwards of 300% and gives the Spartan their Mythic Agility. Spartans have been known to have increased memory and creativity as a side-effect of this Augmentation. This Augmentation allows the Spartan’s first Evasion taken in a Round to not give a Penalty to the next Evasion taken. All Spartan IIs, IIIs, and IVs are given this Augmentation.</p>",
+        "tags": [],
+        "identifier": "superconductingFibricationOfNeuralDendrites",
+        "changes": {
+          "computed": [],
+          "conditional": []
+        },
+        "grants": [],
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "actions": {
+          "uses": {
+            "per": "unlimited",
+            "value": 0,
+            "max": 0,
+            "formula": ""
+          },
+          "items": {},
+          "pinned": false,
+          "notes": {
+            "effectNotes": [],
+            "footnotes": []
+          }
+        },
+        "active": true,
+        "showInCombatTab": false
+      },
+      "flags": {
+        "100dos": {
+          "grantedBy": "HpB7bKhFSmYcgsli",
+          "_grantSlot": 2
+        }
+      },
+      "_id": "HPVop79dySm1poAS",
+      "effects": [],
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "wTOluckV4kCFDD8M": 3
+      },
+      "_stats": {
+        "coreVersion": "14.365",
+        "systemId": "100dos",
+        "systemVersion": "0.0.1",
+        "createdTime": 1797623442106,
+        "modifiedTime": 1797623442106,
+        "lastModifiedBy": "wTOluckV4kCFDD8M",
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null
+      }
+    },
+    {
+      "name": "Gather Senses",
+      "type": "ability",
+      "_id": "MxH2VSmISeVWIjDi",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "",
+        "tags": [],
+        "identifier": "gatherSenses",
+        "changes": {
+          "computed": [],
+          "conditional": []
+        },
+        "grants": [],
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "actions": {
+          "uses": {
+            "per": "unlimited",
+            "value": 0,
+            "max": 0,
+            "formula": ""
+          },
+          "items": {},
+          "pinned": false,
+          "notes": {
+            "effectNotes": [],
+            "footnotes": []
+          }
+        },
+        "active": true,
+        "showInCombatTab": false,
+        "xpCost": 500,
+        "prerequisites": "Courage: 40",
+        "summary": "Characters may reroll one failed Pinning Test or Fear Test per Turn."
+      },
+      "effects": [],
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "wTOluckV4kCFDD8M": 3
+      },
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.365",
+        "systemId": "100dos",
+        "systemVersion": "0.0.1",
+        "createdTime": 1797623833176,
+        "modifiedTime": 1797623833176,
+        "lastModifiedBy": "wTOluckV4kCFDD8M",
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null
+      }
+    },
+    {
+      "name": "Mobile Fire",
+      "type": "ability",
+      "_id": "y2ruIsZtF3sXJ7EY",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "",
+        "tags": [],
+        "identifier": "mobileFire",
+        "changes": {
+          "computed": [],
+          "conditional": []
+        },
+        "grants": [],
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "actions": {
+          "uses": {
+            "per": "unlimited",
+            "value": 0,
+            "max": 0,
+            "formula": ""
+          },
+          "items": {},
+          "pinned": false,
+          "notes": {
+            "effectNotes": [],
+            "footnotes": []
+          }
+        },
+        "active": true,
+        "showInCombatTab": false,
+        "xpCost": 500,
+        "prerequisites": "Warfare Range: 50",
+        "summary": "When moving and shooting, Characters reduce the To Hit Penalties by 10."
+      },
+      "effects": [],
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "wTOluckV4kCFDD8M": 3
+      },
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.365",
+        "systemId": "100dos",
+        "systemVersion": "0.0.1",
+        "createdTime": 1797623838283,
+        "modifiedTime": 1797623838283,
+        "lastModifiedBy": "wTOluckV4kCFDD8M",
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null
+      }
+    },
+    {
+      "name": "Rapid Reload",
+      "type": "ability",
+      "_id": "9gErOdmc8ZrBQIYR",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "",
+        "tags": [],
+        "identifier": "rapidReload",
+        "changes": {
+          "computed": [],
+          "conditional": []
+        },
+        "grants": [],
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "actions": {
+          "uses": {
+            "per": "unlimited",
+            "value": 0,
+            "max": 0,
+            "formula": ""
+          },
+          "items": {},
+          "pinned": false,
+          "notes": {
+            "effectNotes": [],
+            "footnotes": []
+          }
+        },
+        "active": true,
+        "showInCombatTab": false,
+        "xpCost": 500,
+        "prerequisites": "Agility: 45",
+        "summary": "Halves the Reload Time of any weapon’s reload after reduction from WFR and AGI (minimum of 1)."
+      },
+      "effects": [],
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "wTOluckV4kCFDD8M": 3
+      },
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.365",
+        "systemId": "100dos",
+        "systemVersion": "0.0.1",
+        "createdTime": 1797623893966,
+        "modifiedTime": 1797623893966,
+        "lastModifiedBy": "wTOluckV4kCFDD8M",
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null
+      }
+    },
+    {
+      "name": "Forte",
+      "type": "trait",
+      "_id": "x1xwktoXOfmwBhBR",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "<p>The Character gains or increases a selected Mythic Characteristic by +1. Forte can only be taken twice per Mythic Characteristic.</p>",
+        "tags": [],
+        "identifier": "forte",
+        "changes": {
+          "computed": [
+            {
+              "id": "7a0RntI96cKecrif",
+              "enabled": true,
+              "target": "mythicTou",
+              "mode": "add",
+              "formula": "1",
+              "source": {
+                "id": "x1xwktoXOfmwBhBR",
+                "name": "Forte"
+              }
+            }
+          ],
+          "conditional": []
+        },
+        "grants": [],
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "actions": {
+          "uses": {
+            "per": "unlimited",
+            "value": 0,
+            "max": 0,
+            "formula": ""
+          },
+          "items": {},
+          "pinned": false,
+          "notes": {
+            "effectNotes": [],
+            "footnotes": []
+          }
+        },
+        "active": true,
+        "showInCombatTab": false
+      },
+      "effects": [],
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "wTOluckV4kCFDD8M": 3
+      },
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.365",
+        "systemId": "100dos",
+        "systemVersion": "0.0.1",
+        "createdTime": 1797624320474,
+        "modifiedTime": 1797624320474,
+        "lastModifiedBy": "wTOluckV4kCFDD8M",
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null
+      }
+    },
+    {
+      "name": "Robust",
+      "type": "trait",
+      "_id": "C265MXtVtyCUvtwv",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "<p>The Character gains +18 Wounds. Can be taken 2 times.</p>",
+        "tags": [],
+        "identifier": "robust",
+        "changes": {
+          "computed": [
+            {
+              "id": "M0p7qmdkK2v8qIul",
+              "enabled": true,
+              "target": "wounds",
+              "mode": "add",
+              "formula": "18",
+              "source": {
+                "id": "C265MXtVtyCUvtwv",
+                "name": "Robust"
+              }
+            }
+          ],
+          "conditional": []
+        },
+        "grants": [],
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "actions": {
+          "uses": {
+            "per": "unlimited",
+            "value": 0,
+            "max": 0,
+            "formula": ""
+          },
+          "items": {},
+          "pinned": false,
+          "notes": {
+            "effectNotes": [],
+            "footnotes": []
+          }
+        },
+        "active": true,
+        "showInCombatTab": false
+      },
+      "effects": [],
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "wTOluckV4kCFDD8M": 3
+      },
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.365",
+        "systemId": "100dos",
+        "systemVersion": "0.0.1",
+        "createdTime": 1797624359593,
+        "modifiedTime": 1797624359593,
+        "lastModifiedBy": "wTOluckV4kCFDD8M",
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null
+      }
+    },
+    {
+      "name": "Vigorous",
+      "type": "trait",
+      "_id": "ArdZWf36Qjb6GVeo",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "<p>The Character doubles their Natural Healing. This may be increased to triple their Natural Healing by taking Vigorous twice.</p>",
+        "tags": [],
+        "identifier": "vigorous",
+        "changes": {
+          "computed": [
+            {
+              "id": "ahyouJoeeLQESZmB",
+              "enabled": true,
+              "target": "naturalHealing",
+              "mode": "add",
+              "formula": "1",
+              "source": {
+                "id": "ArdZWf36Qjb6GVeo",
+                "name": "Vigorous"
+              }
+            }
+          ],
+          "conditional": []
+        },
+        "grants": [],
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "actions": {
+          "uses": {
+            "per": "unlimited",
+            "value": 0,
+            "max": 0,
+            "formula": ""
+          },
+          "items": {},
+          "pinned": false,
+          "notes": {
+            "effectNotes": [],
+            "footnotes": []
+          }
+        },
+        "active": true,
+        "showInCombatTab": false
+      },
+      "effects": [],
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "wTOluckV4kCFDD8M": 3
+      },
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.365",
+        "systemId": "100dos",
+        "systemVersion": "0.0.1",
+        "createdTime": 1797624492059,
+        "modifiedTime": 1797624492059,
+        "lastModifiedBy": "wTOluckV4kCFDD8M",
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null
+      }
+    },
+    {
+      "name": "Support Points",
+      "type": "trait",
+      "_id": "JaBOqeTc5qWgmFDk",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "",
+        "tags": [],
+        "identifier": "supportPoints",
+        "changes": {
+          "computed": [],
+          "conditional": []
+        },
+        "grants": [],
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "actions": {
+          "uses": {
+            "per": "charges",
+            "value": 2,
+            "max": 0,
+            "formula": "2"
+          },
+          "items": {},
+          "pinned": true,
+          "notes": {
+            "effectNotes": [],
+            "footnotes": []
+          }
+        },
+        "active": true,
+        "showInCombatTab": true
+      },
+      "effects": [],
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "wTOluckV4kCFDD8M": 3
+      },
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.365",
+        "systemId": "100dos",
+        "systemVersion": "0.0.1",
+        "createdTime": 1797625083057,
+        "modifiedTime": 1797625101893,
+        "lastModifiedBy": "wTOluckV4kCFDD8M",
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null
+      }
+    },
+    {
+      "name": "Eagle Eye",
+      "type": "ability",
+      "_id": "CgQ6Q2qbwtX8IRej",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "",
+        "tags": [],
+        "identifier": "eagleEye",
+        "changes": {
+          "computed": [],
+          "conditional": [
+            {
+              "id": "PFoQWWnYfu4GHS2C",
+              "enabled": true,
+              "target": "perTests",
+              "value": "+10 Visual",
+              "source": {
+                "id": "D6XFBD3U8ySMqbDk",
+                "name": "Eagle Eye"
+              }
+            }
+          ]
+        },
+        "grants": [],
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "actions": {
+          "uses": {
+            "per": "unlimited",
+            "value": 0,
+            "max": 0,
+            "formula": ""
+          },
+          "items": {},
+          "pinned": false,
+          "notes": {
+            "effectNotes": [],
+            "footnotes": []
+          }
+        },
+        "active": true,
+        "showInCombatTab": false,
+        "xpCost": 250,
+        "prerequisites": "Perception: 40",
+        "summary": "The character with Eagle Eye gains a +10 Bonus to all Visual Investigation and Perception Tests."
+      },
+      "effects": [],
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "wTOluckV4kCFDD8M": 3
+      },
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.365",
+        "systemId": "100dos",
+        "systemVersion": "0.0.1",
+        "createdTime": 1797626723271,
+        "modifiedTime": 1797626723271,
+        "lastModifiedBy": "wTOluckV4kCFDD8M",
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null
+      }
+    },
+    {
+      "name": "Evasive Maneuvers",
+      "type": "ability",
+      "_id": "AtGc5cfPQ9y9diq2",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "",
+        "tags": [],
+        "identifier": "evasiveManeuvers",
+        "changes": {
+          "computed": [],
+          "conditional": []
+        },
+        "grants": [],
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "actions": {
+          "uses": {
+            "per": "unlimited",
+            "value": 0,
+            "max": 0,
+            "formula": ""
+          },
+          "items": {},
+          "pinned": false,
+          "notes": {
+            "effectNotes": [],
+            "footnotes": []
+          }
+        },
+        "active": true,
+        "showInCombatTab": false,
+        "xpCost": 650,
+        "prerequisites": "Agility: 45",
+        "summary": "When used, applies -20 Penalty to Attacks but gives +20 to Evasions and halves Reaction Penalties."
+      },
+      "effects": [],
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "wTOluckV4kCFDD8M": 3
+      },
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.365",
+        "systemId": "100dos",
+        "systemVersion": "0.0.1",
+        "createdTime": 1797626911321,
+        "modifiedTime": 1797626911321,
+        "lastModifiedBy": "wTOluckV4kCFDD8M",
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null
+      }
+    },
+    {
+      "name": "Quickdraw",
+      "type": "ability",
+      "_id": "fue9vwVC9yH1b8yF",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "",
+        "tags": [],
+        "identifier": "quickdraw",
+        "changes": {
+          "computed": [],
+          "conditional": []
+        },
+        "grants": [],
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "actions": {
+          "uses": {
+            "per": "unlimited",
+            "value": 0,
+            "max": 0,
+            "formula": ""
+          },
+          "items": {},
+          "pinned": false,
+          "notes": {
+            "effectNotes": [],
+            "footnotes": []
+          }
+        },
+        "active": true,
+        "showInCombatTab": false,
+        "xpCost": 250,
+        "prerequisites": "Agility: 40",
+        "summary": "Quickdraw allows a character to holster or equip a weapon or equipment as a Free Action."
+      },
+      "effects": [],
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "wTOluckV4kCFDD8M": 3
+      },
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.365",
+        "systemId": "100dos",
+        "systemVersion": "0.0.1",
+        "createdTime": 1797626943991,
+        "modifiedTime": 1797626943991,
+        "lastModifiedBy": "wTOluckV4kCFDD8M",
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null
+      }
+    },
+    {
+      "name": "Hand-To-Hand Basic",
+      "type": "ability",
+      "_id": "N3kqFaMV1CTlMvrX",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "",
+        "tags": [],
+        "identifier": "handToHandBasic",
+        "changes": {
+          "computed": [
+            {
+              "id": "3fRWr916xa9vLPCo",
+              "enabled": true,
+              "target": "meleeAttacks",
+              "mode": "add",
+              "formula": "5",
+              "source": {
+                "id": "RqMySfG85Hjo3DBE",
+                "name": "Hand-To-Hand Basic"
+              }
+            }
+          ],
+          "conditional": []
+        },
+        "grants": [],
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "actions": {
+          "uses": {
+            "per": "unlimited",
+            "value": 0,
+            "max": 0,
+            "formula": ""
+          },
+          "items": {},
+          "pinned": false,
+          "notes": {
+            "effectNotes": [],
+            "footnotes": []
+          }
+        },
+        "active": true,
+        "showInCombatTab": false,
+        "xpCost": 250,
+        "prerequisites": "Warfare Melee: 35",
+        "summary": "Gives an extra +5 To Hit with Melee Attacks and +5 to Parry with Melee Weapons"
+      },
+      "effects": [],
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "wTOluckV4kCFDD8M": 3
+      },
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.365",
+        "systemId": "100dos",
+        "systemVersion": "0.0.1",
+        "createdTime": 1797627022703,
+        "modifiedTime": 1797627022703,
+        "lastModifiedBy": "wTOluckV4kCFDD8M",
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null
+      }
+    },
+    {
+      "name": "Modern Army Combative",
+      "type": "ability",
+      "_id": "2wRaq0DU9JqLs8uD",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "",
+        "tags": [],
+        "identifier": "modernArmyCombative",
+        "changes": {
+          "computed": [
+            {
+              "id": "js3UVKzRmynkp1qr",
+              "enabled": true,
+              "target": "meleeAttacks",
+              "mode": "add",
+              "formula": "5",
+              "source": {
+                "id": "4jyeO8GkmYD5EWZO",
+                "name": "Modern Army Combative"
+              }
+            }
+          ],
+          "conditional": []
+        },
+        "grants": [],
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "actions": {
+          "uses": {
+            "per": "unlimited",
+            "value": 0,
+            "max": 0,
+            "formula": ""
+          },
+          "items": {},
+          "pinned": false,
+          "notes": {
+            "effectNotes": [],
+            "footnotes": []
+          }
+        },
+        "active": true,
+        "showInCombatTab": false,
+        "xpCost": 800,
+        "prerequisites": "Hand-To-Hand Basic",
+        "summary": "Opens availability to Advanced Melee Combat, gives an additional Melee Attack per Turn, and an additional +5 Bonus To Hit with Melee Weapons when used alongside Hand-To-Hand Basic."
+      },
+      "effects": [],
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "wTOluckV4kCFDD8M": 3
+      },
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.365",
+        "systemId": "100dos",
+        "systemVersion": "0.0.1",
+        "createdTime": 1797627241513,
+        "modifiedTime": 1797627241513,
+        "lastModifiedBy": "wTOluckV4kCFDD8M",
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null
+      }
+    },
+    {
+      "name": "Compass MJOLNIR Mk VI",
+      "type": "armor",
+      "_id": "NX4faxq0iTzCNbJK",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "",
+        "tags": [],
+        "identifier": "compassMjolnirMkVi",
+        "changes": {
+          "computed": [
+            {
+              "id": "tkOc308LuW9AD1OA",
+              "enabled": true,
+              "target": "str",
+              "mode": "add",
+              "formula": "20",
+              "source": {
+                "id": "Nv3GyH7kGDRIltHi",
+                "name": "Compass MJOLNIR Mk VI"
+              }
+            },
+            {
+              "id": "g0OseTLY8QcJevCt",
+              "enabled": true,
+              "target": "agi",
+              "mode": "add",
+              "formula": "10",
+              "source": {
+                "id": "Nv3GyH7kGDRIltHi",
+                "name": "Compass MJOLNIR Mk VI"
+              }
+            },
+            {
+              "id": "8tfuGUsIchp3h0Q1",
+              "enabled": true,
+              "target": "mythicStr",
+              "mode": "add",
+              "formula": "2",
+              "source": {
+                "id": "Nv3GyH7kGDRIltHi",
+                "name": "Compass MJOLNIR Mk VI"
+              }
+            },
+            {
+              "id": "yQCw8f2H5PhFKymJ",
+              "enabled": true,
+              "target": "mythicAgi",
+              "mode": "add",
+              "formula": "2",
+              "source": {
+                "id": "Nv3GyH7kGDRIltHi",
+                "name": "Compass MJOLNIR Mk VI"
+              }
+            },
+            {
+              "id": "717fyqLbgzYKRuzz",
+              "enabled": true,
+              "target": "perTests",
+              "mode": "add",
+              "formula": "25",
+              "source": {
+                "id": "Nv3GyH7kGDRIltHi",
+                "name": "Compass MJOLNIR Mk VI"
+              }
+            }
+          ],
+          "conditional": []
+        },
+        "grants": [],
+        "energyShield": {
+          "stacking": "exclusive",
+          "integrity": 125,
+          "rechargeDelay": 2,
+          "rechargeRate": 50
+        },
+        "senses": [],
+        "defenses": [],
+        "actions": {
+          "uses": {
+            "per": "unlimited",
+            "value": 0,
+            "max": 0,
+            "formula": ""
+          },
+          "items": {},
+          "pinned": false,
+          "notes": {
+            "effectNotes": [],
+            "footnotes": []
+          }
+        },
+        "carried": true,
+        "equipped": true,
+        "weight": {
+          "felt": {
+            "base": 220,
+            "each": 0,
+            "total": 0,
+            "contributions": []
+          },
+          "actual": {
+            "base": 220,
+            "each": 0,
+            "total": 0,
+            "contributions": []
+          }
+        },
+        "price": {
+          "base": 0,
+          "each": 0,
+          "total": 0,
+          "contributions": []
+        },
+        "containerId": null,
+        "carryingUnits": 0,
+        "faction": "",
+        "nickname": "Compass",
+        "powerType": "powered",
+        "weightClass": null,
+        "protection": {
+          "GOdeS8GkJ53C6u1z": {
+            "location": {
+              "type": "head",
+              "label": "Head",
+              "placement": "none",
+              "order": 0
+            },
+            "rating": {
+              "piercing": 27,
+              "slashing": 27,
+              "bludgeoning": 27
+            },
+            "permutationHardpoints": 3
+          },
+          "1JD0H1whWUrY72pN": {
+            "location": {
+              "type": "torso",
+              "label": "Torso",
+              "placement": "none",
+              "order": 0
+            },
+            "rating": {
+              "piercing": 28,
+              "slashing": 28,
+              "bludgeoning": 28
+            },
+            "permutationHardpoints": 6
+          },
+          "twLownLtCCzyhywJ": {
+            "location": {
+              "type": "arm",
+              "label": "Left Arm",
+              "placement": "left",
+              "order": 0
+            },
+            "rating": {
+              "piercing": 28,
+              "slashing": 28,
+              "bludgeoning": 28
+            },
+            "permutationHardpoints": 2
+          },
+          "Khhyg95mxdRGY4eT": {
+            "location": {
+              "type": "arm",
+              "label": "Right Arm",
+              "placement": "right",
+              "order": 0
+            },
+            "rating": {
+              "piercing": 28,
+              "slashing": 28,
+              "bludgeoning": 28
+            },
+            "permutationHardpoints": 2
+          },
+          "c7RfsfTmjglF0Ng6": {
+            "location": {
+              "type": "leg",
+              "label": "Left Leg",
+              "placement": "left",
+              "order": 0
+            },
+            "rating": {
+              "piercing": 26,
+              "slashing": 26,
+              "bludgeoning": 26
+            },
+            "permutationHardpoints": 3
+          },
+          "oVKqm61e5IzlVwlU": {
+            "location": {
+              "type": "leg",
+              "label": "Right Leg",
+              "placement": "right",
+              "order": 0
+            },
+            "rating": {
+              "piercing": 26,
+              "slashing": 26,
+              "bludgeoning": 26
+            },
+            "permutationHardpoints": 3
+          }
+        },
+        "weaponHardpoints": 4,
+        "don": {
+          "value": 0,
+          "unit": "halfAction"
+        },
+        "doff": {
+          "value": 0,
+          "unit": "halfAction"
+        }
+      },
+      "effects": [],
+      "flags": {},
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "wTOluckV4kCFDD8M": 3
+      },
+      "_stats": {
+        "coreVersion": "14.365",
+        "systemId": "100dos",
+        "systemVersion": "0.0.1",
+        "createdTime": 1797629121217,
+        "modifiedTime": 1797631671036,
+        "lastModifiedBy": "wTOluckV4kCFDD8M",
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null
+      }
+    },
+    {
+      "name": "Carry Weight",
+      "type": "trait",
+      "_id": "8OgTXPvIeQUOHs94",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "",
+        "tags": [],
+        "identifier": "carryWeight",
+        "changes": {
+          "computed": [
+            {
+              "id": "OBQ939zwEE6CKPqA",
+              "enabled": true,
+              "target": "carryWeight",
+              "mode": "add",
+              "formula": "(@str.value + @tou.value) / 2",
+              "source": {
+                "id": "8OgTXPvIeQUOHs94",
+                "name": "Carry Weight"
+              }
+            }
+          ],
+          "conditional": []
+        },
+        "grants": [],
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "actions": {
+          "uses": {
+            "per": "unlimited",
+            "value": 0,
+            "max": 0,
+            "formula": ""
+          },
+          "items": {},
+          "pinned": false,
+          "notes": {
+            "effectNotes": [],
+            "footnotes": []
+          }
+        },
+        "active": true,
+        "showInCombatTab": false
+      },
+      "effects": [],
+      "folder": null,
+      "sort": 0,
+      "ownership": {
+        "default": 0,
+        "wTOluckV4kCFDD8M": 3
+      },
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.365",
+        "systemId": "100dos",
+        "systemVersion": "0.0.1",
+        "createdTime": 1797631358965,
+        "modifiedTime": 1797648418996,
+        "lastModifiedBy": "wTOluckV4kCFDD8M",
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null
+      }
+    }
+  ],
+  "effects": [
+    {
+      "_id": "dos100CtlBleedOt",
+      "name": "Bleeding Out",
+      "img": "icons/svg/blood.svg",
+      "transfer": false,
+      "disabled": false,
+      "showIcon": 2,
+      "statuses": [],
+      "flags": {
+        "100dos": {
+          "statusTracker": {
+            "kind": "control",
+            "status": "bleedingOut"
+          }
+        }
+      },
+      "type": "base",
+      "system": {
+        "changes": []
+      },
+      "start": {
+        "time": 0,
+        "combat": null,
+        "combatant": null,
+        "initiative": null,
+        "round": null,
+        "turn": null
+      },
+      "duration": {
+        "value": null,
+        "units": "seconds",
+        "expiry": null,
+        "expired": false
+      },
+      "description": "",
+      "origin": null,
+      "tint": "#ffffff",
+      "folder": null,
+      "sort": 0,
+      "_stats": {
+        "coreVersion": "14.365",
+        "systemId": "100dos",
+        "systemVersion": "0.0.1",
+        "createdTime": 1797630591929,
+        "modifiedTime": 1797630591929,
+        "lastModifiedBy": "wTOluckV4kCFDD8M",
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null
+      }
+    },
+    {
+      "_id": "dos100CtlUncnscs",
+      "name": "Unconscious",
+      "img": "icons/svg/unconscious.svg",
+      "transfer": false,
+      "disabled": false,
+      "showIcon": 2,
+      "statuses": [],
+      "flags": {
+        "100dos": {
+          "statusTracker": {
+            "kind": "control",
+            "status": "unconscious"
+          }
+        }
+      },
+      "type": "base",
+      "system": {
+        "changes": []
+      },
+      "start": {
+        "time": 0,
+        "combat": null,
+        "combatant": null,
+        "initiative": null,
+        "round": null,
+        "turn": null
+      },
+      "duration": {
+        "value": null,
+        "units": "seconds",
+        "expiry": null,
+        "expired": false
+      },
+      "description": "",
+      "origin": null,
+      "tint": "#ffffff",
+      "folder": null,
+      "sort": 0,
+      "_stats": {
+        "coreVersion": "14.365",
+        "systemId": "100dos",
+        "systemVersion": "0.0.1",
+        "createdTime": 1797630607829,
+        "modifiedTime": 1797630607829,
+        "lastModifiedBy": "wTOluckV4kCFDD8M",
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null
+      }
+    }
+  ],
+  "folder": null,
+  "ownership": {
+    "default": 0
+  },
+  "flags": {},
+  "_stats": {
+    "coreVersion": "14.365",
+    "systemId": "100dos",
+    "systemVersion": "0.0.1",
+    "createdTime": 1797620002674,
+    "modifiedTime": 1797649231971,
+    "lastModifiedBy": "wTOluckV4kCFDD8M",
+    "compendiumSource": null,
+    "duplicateSource": null,
+    "exportSource": {
+      "worldId": "test-world",
+      "uuid": "Actor.lK2JAi5AcYO6WtCZ",
+      "coreVersion": "14.365",
+      "systemId": "100dos",
+      "systemVersion": "0.0.1"
+    }
+  }
+}
