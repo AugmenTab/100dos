@@ -44,6 +44,7 @@ import {
   WEAPON_TRAININGS,
   WOUND_UPGRADES,
 } from "./fixtures/sable-127/construction.js";
+import { collectedState } from "./support/projection.js";
 import {
   describeDifferences,
   differences,
@@ -52,9 +53,9 @@ import {
   semanticIds,
   userIds,
   type Json,
+  type JsonObject,
 } from "./support/semantic.js";
 
-type JsonObject = { [key: string]: Json };
 type WorldItem = {
   _id: string;
   name: string;
@@ -71,7 +72,12 @@ const worldItems = JSON.parse(
 ) as WorldItem[];
 const expectedDerived = JSON.parse(
   readFileSync(`${FIXTURES}/expected-derived.json`, "utf8"),
-) as { system: JsonObject; derivation: JsonObject; statuses: string[] };
+) as {
+  system: JsonObject;
+  derivation: JsonObject;
+  statuses: string[];
+  collected: JsonObject;
+};
 
 const worldItem = (name: string): WorldItem => {
   const item = worldItems.find((i) => i.name === name);
@@ -105,21 +111,35 @@ const PREPARED_FIELDS = [
   "educations",
 ];
 
+// The fixture world Items have fixed ids, so a leftover set (a run that was
+// killed outright) is removed first. The Actor is this run's own, found by
+// id; teardown runs whatever happened to the test.
 const test = base.extend<{ sable: Sable }>({
   sable: async ({ foundryPage: page }, use) => {
     const sable = new Sable(page);
-    await sable.clear();
-    await sable.stockWorld();
-    await use(sable);
-    await sable.clear();
+    await sable.removeWorldItems();
+    try {
+      await sable.stockWorld();
+      await use(sable);
+    } finally {
+      await sable.removeActor();
+      await sable.removeWorldItems();
+    }
   },
 });
 
 /** The table Sable is built at: the GM's world, the sidebar, the sheet. */
 class Sable {
   sheet!: Locator;
+  // The Actor this run created, once the sidebar has made it.
+  actorId: string | null = null;
 
   constructor(readonly page: Page) {}
+
+  get id(): string {
+    if (!this.actorId) throw new Error("Sable-127 hasn't been created yet.");
+    return this.actorId;
+  }
 
   get xpDialog(): Locator {
     return this.page.locator(".ability-acquisition-dialog");
@@ -136,16 +156,23 @@ class Sable {
     );
   }
 
-  async clear(): Promise<void> {
+  async removeWorldItems(): Promise<void> {
     await this.page.evaluate(
-      async ({ name, ids }) => {
-        for (const actor of game.actors.filter((a) => a.name === name))
-          await actor.delete();
+      async (ids) => {
         for (const item of game.items.filter((i) => ids.includes(i.id)))
           await item.delete();
       },
-      { name: ACTOR_NAME, ids: worldItems.map((i) => i._id) },
+      worldItems.map((i) => i._id),
     );
+  }
+
+  async removeActor(): Promise<void> {
+    if (!this.actorId) return;
+    await this.page.evaluate(
+      (id) => game.actors.get(id)?.delete(),
+      this.actorId,
+    );
+    this.actorId = null;
   }
 
   // ── Gestures ──────────────────────────────────────────────────────────
@@ -162,6 +189,10 @@ class Sable {
 
   /** Sidebar "Create Actor": name and type, then Foundry opens the sheet. */
   async createActor(): Promise<void> {
+    const before = await this.page.evaluate(
+      (name) => game.actors.filter((a) => a.name === name).map((a) => a.id),
+      ACTOR_NAME,
+    );
     const panel = await this.openDirectory("actors");
     await panel.locator('[data-action="createEntry"]').click();
     const dialog = this.page.locator("dialog.application.dialog", {
@@ -171,15 +202,23 @@ class Sable {
     await dialog.locator('select[name="type"]').selectOption("pc");
     await dialog.locator('button[data-action="ok"]').click();
     await expect(dialog).toHaveCount(0);
+    const created = await this.page.waitForFunction(
+      ({ name, before }) =>
+        game.actors
+          .filter((a) => a.name === name && !before.includes(a.id))
+          .map((a) => a.id)[0] ?? null,
+      { name: ACTOR_NAME, before },
+    );
+    this.actorId = (await created.jsonValue()) as string;
     await this.attachSheet();
   }
 
   /** The rendered sheet, moved clear of the sidebar it is dragged onto from. */
   async attachSheet(): Promise<void> {
-    const id = await this.page.waitForFunction((name) => {
-      const sheet = game.actors.getName(name)?.sheet;
+    const id = await this.page.waitForFunction((actorId) => {
+      const sheet = game.actors.get(actorId)?.sheet;
       return sheet?.rendered ? sheet.id : null;
-    }, ACTOR_NAME);
+    }, this.id);
     const sheetId = (await id.jsonValue()) as string;
     await this.page.evaluate(
       (id) =>
@@ -306,11 +345,11 @@ class Sable {
       .getByRole("button", { name: `Edit ${name}`, exact: true })
       .click();
     const id = await this.page.waitForFunction(
-      ({ actor, item }) => {
-        const sheet = game.actors.getName(actor)?.items.getName(item)?.sheet;
+      ({ actorId, item }) => {
+        const sheet = game.actors.get(actorId)?.items.getName(item)?.sheet;
         return sheet?.rendered ? sheet.id : null;
       },
-      { actor: ACTOR_NAME, item: name },
+      { actorId: this.id, item: name },
     );
     return this.page.locator(`#${(await id.jsonValue()) as string}`);
   }
@@ -322,27 +361,35 @@ class Sable {
 
   // ── Reading state (assertions only) ───────────────────────────────────
 
+  /** The Actor's stored source, for polling a write. */
+  async source(): Promise<JsonObject> {
+    return this.page.evaluate(
+      (id) => game.actors.get(id)!.toObject().system as JsonObject,
+      this.id,
+    );
+  }
+
   /** What "Export Data" would write for the Actor, as an object. */
   async exported(): Promise<JsonObject> {
-    return this.page.evaluate((name) => {
-      const actor = game.actors.getName(name) as unknown as {
+    return this.page.evaluate((id) => {
+      const actor = game.actors.get(id) as unknown as {
         toCompendium(pack: null, options: object): object;
       };
       return JSON.parse(
         JSON.stringify(actor.toCompendium(null, { clearSource: false })),
       ) as JsonObject;
-    }, ACTOR_NAME);
+    }, this.id);
   }
 
-  /** The latest preparation: published fields and the derivation's own stages. */
+  /** The latest preparation: published fields and every derivation stage. */
   async prepared(): Promise<{
     system: JsonObject;
     derivation: JsonObject;
     statuses: string[];
   }> {
     return this.page.evaluate(
-      ({ name, fields }) => {
-        const actor = game.actors.getName(name)!;
+      ({ id, fields }) => {
+        const actor = game.actors.get(id)!;
         const plain = (value: unknown) =>
           JSON.parse(
             JSON.stringify(value ?? null, (_k, x) =>
@@ -357,34 +404,28 @@ class Sable {
           fields.map((key) => [key, plain(actor.system[key])]),
         ) as JsonObject;
         const derivation = Object.fromEntries(
-          Object.entries(actor.derivation ?? {})
-            .filter(([key]) => key !== "collection" && key !== "containment")
-            .map(([key, value]) => [key, plain(value)]),
+          Object.entries(actor.derivation ?? {}).map(([key, value]) => [
+            key,
+            plain(value),
+          ]),
         ) as JsonObject;
         return { system, derivation, statuses: [...actor.statuses] };
       },
-      { name: ACTOR_NAME, fields: PREPARED_FIELDS },
+      { id: this.id, fields: PREPARED_FIELDS },
     );
   }
 
   /** Wait until every queued write (XP, ledger, Energy Shields) has landed. */
   async settle(ledgerLength: number): Promise<void> {
     await expect
-      .poll(async () =>
-        this.page.evaluate(
-          (name) =>
-            (
-              game.actors.getName(name)!.toObject().system.xp as {
-                ledger: unknown[];
-              }
-            ).ledger.length,
-          ACTOR_NAME,
-        ),
+      .poll(
+        async () =>
+          ((await this.source()).xp as { ledger: unknown[] }).ledger.length,
       )
       .toBe(ledgerLength);
     await this.page.evaluate(
-      (name) => game.dos100.energyShields.settled(game.actors.getName(name)!),
-      ACTOR_NAME,
+      (id) => game.dos100.energyShields.settled(game.actors.get(id)!),
+      this.id,
     );
   }
 }
@@ -446,8 +487,8 @@ async function assertCheckpoints(sable: Sable): Promise<void> {
     items.length,
     items.filter(
       (i) =>
-        (i.flags as JsonObject)?.["100dos"] &&
-        ((i.flags as JsonObject)["100dos"] as JsonObject).grantedBy,
+        ((i.flags as JsonObject)?.["100dos"] as JsonObject | undefined)
+          ?.grantedBy,
     ).length,
   ]).toEqual([27, 5]);
   expect((exported.effects as JsonObject[]).map((e) => e._id).sort()).toEqual([
@@ -463,17 +504,30 @@ async function assertCheckpoints(sable: Sable): Promise<void> {
   expect(found, describeDifferences(found)).toEqual([]);
 
   // Every prepared value, against the reviewed expected-derived fixture.
+  // The collection and containment stages are compared as their
+  // projection (support/projection.ts): effective activation, grants as
+  // collected, collected Changes and Notes, and containment.
+  const { collection, containment, ...stages } = derivation;
   const expectedSide = normalize(
     {
       system: expectedDerived.system,
       derivation: expectedDerived.derivation,
       statuses: expectedDerived.statuses,
+      collected: expectedDerived.collected,
     },
     semanticIds(reference),
     userIds(reference),
   );
   const actualSide = normalize(
-    { system, derivation, statuses },
+    {
+      system,
+      derivation: stages,
+      statuses,
+      collected: collectedState(
+        collection as JsonObject,
+        containment as JsonObject,
+      ),
+    },
     semanticIds(exported),
     userIds(exported),
   );
@@ -513,12 +567,7 @@ test("Sable-127 is built from scratch through the sheet and matches the referenc
         value,
       );
     await expect
-      .poll(() =>
-        page.evaluate(
-          (name) => game.actors.getName(name)!.toObject().system.basic,
-          ACTOR_NAME,
-        ),
-      )
+      .poll(async () => (await sable.source()).basic)
       .toEqual({
         height: BASICS.height,
         weight: Number(BASICS.weight),
@@ -556,16 +605,14 @@ test("Sable-127 is built from scratch through the sheet and matches the referenc
         String(points),
       );
     await expect
-      .poll(() =>
-        page.evaluate(
-          (name) =>
-            Object.fromEntries(
-              Object.entries(
-                game.actors.getName(name)!.toObject().system
-                  .characteristics as Record<string, { creation: number }>,
-              ).map(([id, c]) => [id, c.creation]),
-            ),
-          ACTOR_NAME,
+      .poll(async () =>
+        Object.fromEntries(
+          Object.entries(
+            (await sable.source()).characteristics as Record<
+              string,
+              { creation: number }
+            >,
+          ).map(([id, c]) => [id, c.creation]),
         ),
       )
       .toEqual(CREATION);
@@ -677,17 +724,14 @@ test("Sable-127 is built from scratch through the sheet and matches the referenc
         .locator(`select[name="system.skills.${edit.id}.characteristic"]`)
         .selectOption(edit.characteristic);
       await expect
-        .poll(() =>
-          page.evaluate(
-            ({ name, id }) =>
-              (
-                game.actors.getName(name)!.toObject().system.skills as Record<
-                  string,
-                  { characteristic: string; difficulty: string }
-                >
-              )[id],
-            { name: ACTOR_NAME, id: edit.id },
-          ),
+        .poll(
+          async () =>
+            (
+              (await sable.source()).skills as Record<
+                string,
+                { characteristic: string; difficulty: string }
+              >
+            )[edit.id],
         )
         .toMatchObject({
           characteristic: edit.characteristic,
@@ -727,15 +771,14 @@ test("Sable-127 is built from scratch through the sheet and matches the referenc
         .locator(`select[name="system.educations.${target.id}.selected"]`)
         .selectOption(target.skill);
       await expect
-        .poll(() =>
-          page.evaluate(
-            ({ name, id }) =>
-              (
-                game.actors.getName(name)!.toObject().system
-                  .educations as Record<string, { selected: string }>
-              )[id]!.selected,
-            { name: ACTOR_NAME, id: target.id },
-          ),
+        .poll(
+          async () =>
+            (
+              (await sable.source()).educations as Record<
+                string,
+                { selected: string }
+              >
+            )[target.id]!.selected,
         )
         .toBe(target.skill);
     }
@@ -780,12 +823,12 @@ test("Sable-127 is built from scratch through the sheet and matches the referenc
     await expect
       .poll(() =>
         page.evaluate(
-          (name) =>
+          (id) =>
             game.actors
-              .getName(name)!
+              .get(id)!
               .items.filter((i) => Boolean(i.getFlag("100dos", "grantedBy")))
               .length,
-          ACTOR_NAME,
+          sable.id,
         ),
       )
       .toBe(5);
@@ -819,12 +862,12 @@ test("Sable-127 is built from scratch through the sheet and matches the referenc
     await expect
       .poll(() =>
         page.evaluate(
-          ({ name, item, id }) =>
+          ({ actorId, item, id }) =>
             (
-              game.actors.getName(name)!.items.getName(item)!.system.changes
+              game.actors.get(actorId)!.items.getName(item)!.system.changes
                 .computed as Array<{ id: string; target: string }>
             ).find((c) => c.id === id)?.target,
-          { name: ACTOR_NAME, item: RETARGET.item, id: changeId },
+          { actorId: sable.id, item: RETARGET.item, id: changeId },
         ),
       )
       .toBe(RETARGET.to);
@@ -833,28 +876,18 @@ test("Sable-127 is built from scratch through the sheet and matches the referenc
 
   await test.step("pin Support Points to Quick Use and show it in Combat", async () => {
     const owned = await sable.ownedItemSheet(SUPPORT_POINTS);
+    const flags = () =>
+      page.evaluate(
+        ({ actorId, item }) => {
+          const system = game.actors.get(actorId)!.items.getName(item)!.system;
+          return [system.actions.pinned, system.showInCombatTab];
+        },
+        { actorId: sable.id, item: SUPPORT_POINTS },
+      );
     await owned.locator('input[name="system.actions.pinned"]').check();
-    await expect
-      .poll(() =>
-        page.evaluate(
-          ({ name, item }) =>
-            game.actors.getName(name)!.items.getName(item)!.system.actions
-              .pinned,
-          { name: ACTOR_NAME, item: SUPPORT_POINTS },
-        ),
-      )
-      .toBe(true);
+    await expect.poll(flags).toEqual([true, false]);
     await owned.locator('input[name="system.showInCombatTab"]').check();
-    await expect
-      .poll(() =>
-        page.evaluate(
-          ({ name, item }) =>
-            game.actors.getName(name)!.items.getName(item)!.system
-              .showInCombatTab,
-          { name: ACTOR_NAME, item: SUPPORT_POINTS },
-        ),
-      )
-      .toBe(true);
+    await expect.poll(flags).toEqual([true, true]);
     await sable.closeWindow(owned);
   });
 
@@ -870,8 +903,8 @@ test("Sable-127 is built from scratch through the sheet and matches the referenc
     await sable.drag(ARMOR, "inventory");
     const inventory = await sable.tab("inventory");
     const itemId = await page.evaluate(
-      ({ name, item }) => game.actors.getName(name)!.items.getName(item)!.id,
-      { name: ACTOR_NAME, item: ARMOR },
+      ({ actorId, item }) => game.actors.get(actorId)!.items.getName(item)!.id,
+      { actorId: sable.id, item: ARMOR },
     );
     const equip = inventory.locator(
       `[data-action="toggleItemEquipped"][data-item-id="${itemId}"]`,
@@ -892,49 +925,41 @@ test("Sable-127 is built from scratch through the sheet and matches the referenc
       CURRENT.luck,
     );
     await expect
-      .poll(() =>
-        page.evaluate((name) => {
-          const s = game.actors.getName(name)!.toObject().system as {
-            wounds: { value: number };
-            luck: { value: number };
-          };
-          return [s.wounds.value, s.luck.value];
-        }, ACTOR_NAME),
-      )
+      .poll(async () => {
+        const s = (await sable.source()) as {
+          wounds: { value: number };
+          luck: { value: number };
+        };
+        return [s.wounds.value, s.luck.value];
+      })
       .toEqual([Number(CURRENT.wounds), Number(CURRENT.luck)]);
   });
 
   await test.step("record and resolve the medical history on the Medical page", async () => {
     const medical = await sable.tab("medical");
     for (const step of MEDICAL_CONTROLS) {
-      const control = medical.locator(
-        `select[data-medical-control="${step.control}"]`,
-      );
-      await control.selectOption(step.state);
+      await medical
+        .locator(`select[data-medical-control="${step.control}"]`)
+        .selectOption(step.state);
       await expect(
         medical.locator(`select[data-medical-control="${step.control}"]`),
       ).toHaveAttribute("data-shown", step.state);
       if (step.then) {
-        const field = medical.locator(
-          `[data-medical-field="${step.then.field}"]`,
-        );
-        await field.selectOption(step.then.value);
+        await medical
+          .locator(`[data-medical-field="${step.then.field}"]`)
+          .selectOption(step.then.value);
         await expect(
           medical.locator(`[data-medical-field="${step.then.field}"]`),
         ).toHaveAttribute("data-shown", step.then.value);
       }
     }
     for (const step of BODY_LOCATIONS) {
-      await medical
-        .locator(
-          `select[data-body-field="condition"][data-location-id="${step.location}"]`,
-        )
-        .selectOption(step.condition);
-      await expect(
-        medical.locator(
-          `select[data-body-field="condition"][data-location-id="${step.location}"]`,
-        ),
-      ).toHaveAttribute("data-shown", step.condition);
+      const condition = `select[data-body-field="condition"][data-location-id="${step.location}"]`;
+      await medical.locator(condition).selectOption(step.condition);
+      await expect(medical.locator(condition)).toHaveAttribute(
+        "data-shown",
+        step.condition,
+      );
     }
     const prompt = medical.locator('[data-action="dismissDeathPrompt"]');
     if (await prompt.count()) await prompt.click();
@@ -948,8 +973,9 @@ test("Sable-127 is built from scratch through the sheet and matches the referenc
   await test.step("the character is the same after its sheet is closed and reopened", async () => {
     await sable.closeWindow(sable.sheet);
     await (await sable.openDirectory("actors"))
-      .locator(`.directory-item`, { hasText: ACTOR_NAME })
-      .locator('[data-action="activateEntry"]')
+      .locator(
+        `.directory-item[data-entry-id="${sable.id}"] [data-action="activateEntry"]`,
+      )
       .click();
     await sable.attachSheet();
     await assertCheckpoints(sable);
@@ -962,8 +988,8 @@ test("Sable-127 is built from scratch through the sheet and matches the referenc
       game.dos100.inventory.testing.setExecutorUser(game.user!.id),
     );
     await page.evaluate(
-      (name) => game.actors.getName(name)!.sheet.render(true),
-      ACTOR_NAME,
+      (id) => game.actors.get(id)!.sheet.render(true),
+      sable.id,
     );
     await sable.attachSheet();
     await assertCheckpoints(sable);

@@ -1,5 +1,5 @@
 {
-  "provenance": "Captured once from an isolated import of reference.json into the e2e test world (Foundry 14.365), reviewed against the Phase 18-R2 checkpoints, and committed. Never regenerated from the constructed Actor.",
+  "provenance": "Captured once from an isolated import of reference.json into the e2e test world (Foundry 14.365), reviewed against the Phase 18-R2 checkpoints, and committed. `collected` is the same capture's collection and containment stages, projected by support/projection.ts. Never regenerated from the constructed Actor.",
   "system": {
     "xp": {
       "ledger": [
@@ -4545,5 +4545,714 @@
     },
     "diagnostics": []
   },
-  "statuses": []
+  "statuses": [],
+  "collected": {
+    "items": {
+      "Im6rYu3k8kAhSAob": {
+        "type": "soldierType",
+        "name": "Spartan-II",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "0hrrtbBla0VZEvzk": {
+        "type": "template",
+        "name": "Upbringing: Military",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "lsEojXM0cWA7CDUT": {
+        "type": "template",
+        "name": "Environment: Country",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "ZeG0SVPrXQb8msQJ": {
+        "type": "template",
+        "name": "Lifestyle: Hunter (1-5)",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "cRp73K3enIQOn6io": {
+        "type": "template",
+        "name": "Lifestyle: Patient (1-6)",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "93V5A54Gsk3AeCYZ": {
+        "type": "template",
+        "name": "Lifestyle: Wild (6-9)",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "2PFSzp96MffQUi1i": {
+        "type": "trait",
+        "name": "Broken",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [
+          "Leo0CM2gf9Q6PCWd",
+          "sSuOybcPAJNCBZtl"
+        ],
+        "supplementItemIds": []
+      },
+      "Leo0CM2gf9Q6PCWd": {
+        "type": "ability",
+        "name": "Emotionally Broken",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": "2PFSzp96MffQUi1i",
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "sSuOybcPAJNCBZtl": {
+        "type": "ability",
+        "name": "Fast Foot",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": "2PFSzp96MffQUi1i",
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "HpB7bKhFSmYcgsli": {
+        "type": "trait",
+        "name": "Augmented (Spartan-II)",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [
+          "5kl9iRqD59E7gTkt",
+          "C0HyWUYdCnnjjrNl",
+          "HPVop79dySm1poAS"
+        ],
+        "supplementItemIds": []
+      },
+      "5kl9iRqD59E7gTkt": {
+        "type": "trait",
+        "name": "Occipital Capillary Reversal",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": "HpB7bKhFSmYcgsli",
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "C0HyWUYdCnnjjrNl": {
+        "type": "trait",
+        "name": "Carbide Ceramic Ossification",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": "HpB7bKhFSmYcgsli",
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "HPVop79dySm1poAS": {
+        "type": "trait",
+        "name": "Superconducting Fibrication of Neural Dendrites",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": "HpB7bKhFSmYcgsli",
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "MxH2VSmISeVWIjDi": {
+        "type": "ability",
+        "name": "Gather Senses",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "y2ruIsZtF3sXJ7EY": {
+        "type": "ability",
+        "name": "Mobile Fire",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "9gErOdmc8ZrBQIYR": {
+        "type": "ability",
+        "name": "Rapid Reload",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "x1xwktoXOfmwBhBR": {
+        "type": "trait",
+        "name": "Forte",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "C265MXtVtyCUvtwv": {
+        "type": "trait",
+        "name": "Robust",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "ArdZWf36Qjb6GVeo": {
+        "type": "trait",
+        "name": "Vigorous",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "JaBOqeTc5qWgmFDk": {
+        "type": "trait",
+        "name": "Support Points",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "CgQ6Q2qbwtX8IRej": {
+        "type": "ability",
+        "name": "Eagle Eye",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "AtGc5cfPQ9y9diq2": {
+        "type": "ability",
+        "name": "Evasive Maneuvers",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "fue9vwVC9yH1b8yF": {
+        "type": "ability",
+        "name": "Quickdraw",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "N3kqFaMV1CTlMvrX": {
+        "type": "ability",
+        "name": "Hand-To-Hand Basic",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "2wRaq0DU9JqLs8uD": {
+        "type": "ability",
+        "name": "Modern Army Combative",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "NX4faxq0iTzCNbJK": {
+        "type": "armor",
+        "name": "Compass MJOLNIR Mk VI",
+        "active": null,
+        "carried": true,
+        "equipped": true,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      },
+      "8OgTXPvIeQUOHs94": {
+        "type": "trait",
+        "name": "Carry Weight",
+        "active": true,
+        "carried": null,
+        "equipped": null,
+        "grantedBy": null,
+        "childItemIds": [],
+        "supplementItemIds": []
+      }
+    },
+    "race": {
+      "status": "none",
+      "itemId": null
+    },
+    "soldierType": {
+      "status": "selected",
+      "itemId": "Im6rYu3k8kAhSAob"
+    },
+    "templateItems": [
+      "lsEojXM0cWA7CDUT",
+      "ZeG0SVPrXQb8msQJ",
+      "cRp73K3enIQOn6io",
+      "93V5A54Gsk3AeCYZ",
+      "0hrrtbBla0VZEvzk"
+    ],
+    "physicalItems": [
+      "NX4faxq0iTzCNbJK"
+    ],
+    "contributingItems": [
+      "Im6rYu3k8kAhSAob",
+      "0hrrtbBla0VZEvzk",
+      "lsEojXM0cWA7CDUT",
+      "ZeG0SVPrXQb8msQJ",
+      "cRp73K3enIQOn6io",
+      "93V5A54Gsk3AeCYZ",
+      "2PFSzp96MffQUi1i",
+      "Leo0CM2gf9Q6PCWd",
+      "sSuOybcPAJNCBZtl",
+      "HpB7bKhFSmYcgsli",
+      "5kl9iRqD59E7gTkt",
+      "C0HyWUYdCnnjjrNl",
+      "HPVop79dySm1poAS",
+      "MxH2VSmISeVWIjDi",
+      "y2ruIsZtF3sXJ7EY",
+      "9gErOdmc8ZrBQIYR",
+      "x1xwktoXOfmwBhBR",
+      "C265MXtVtyCUvtwv",
+      "ArdZWf36Qjb6GVeo",
+      "JaBOqeTc5qWgmFDk",
+      "CgQ6Q2qbwtX8IRej",
+      "AtGc5cfPQ9y9diq2",
+      "fue9vwVC9yH1b8yF",
+      "N3kqFaMV1CTlMvrX",
+      "2wRaq0DU9JqLs8uD",
+      "NX4faxq0iTzCNbJK",
+      "8OgTXPvIeQUOHs94"
+    ],
+    "usableItems": [
+      "Im6rYu3k8kAhSAob",
+      "0hrrtbBla0VZEvzk",
+      "lsEojXM0cWA7CDUT",
+      "ZeG0SVPrXQb8msQJ",
+      "cRp73K3enIQOn6io",
+      "93V5A54Gsk3AeCYZ",
+      "2PFSzp96MffQUi1i",
+      "Leo0CM2gf9Q6PCWd",
+      "sSuOybcPAJNCBZtl",
+      "HpB7bKhFSmYcgsli",
+      "5kl9iRqD59E7gTkt",
+      "C0HyWUYdCnnjjrNl",
+      "HPVop79dySm1poAS",
+      "MxH2VSmISeVWIjDi",
+      "y2ruIsZtF3sXJ7EY",
+      "9gErOdmc8ZrBQIYR",
+      "x1xwktoXOfmwBhBR",
+      "C265MXtVtyCUvtwv",
+      "ArdZWf36Qjb6GVeo",
+      "JaBOqeTc5qWgmFDk",
+      "CgQ6Q2qbwtX8IRej",
+      "AtGc5cfPQ9y9diq2",
+      "fue9vwVC9yH1b8yF",
+      "N3kqFaMV1CTlMvrX",
+      "2wRaq0DU9JqLs8uD",
+      "NX4faxq0iTzCNbJK",
+      "8OgTXPvIeQUOHs94"
+    ],
+    "equipmentItems": [
+      "NX4faxq0iTzCNbJK"
+    ],
+    "equippedArmorItems": [
+      "NX4faxq0iTzCNbJK"
+    ],
+    "pinnedItems": [
+      "JaBOqeTc5qWgmFDk"
+    ],
+    "collectedActions": [],
+    "collectedChanges": [
+      {
+        "id": "pKAlMnMQkaSvX5hr",
+        "enabled": true,
+        "target": "crg",
+        "mode": "add",
+        "formula": "3",
+        "source": {
+          "id": "0hrrtbBla0VZEvzk",
+          "name": "Upbringing: Military"
+        },
+        "itemId": "0hrrtbBla0VZEvzk",
+        "sourceLabel": "Upbringing: Military"
+      },
+      {
+        "id": "aBlGBP2vKrNG5Y3u",
+        "enabled": true,
+        "target": "cha",
+        "mode": "add",
+        "formula": "-3",
+        "source": {
+          "id": "0hrrtbBla0VZEvzk",
+          "name": "Upbringing: Military"
+        },
+        "itemId": "0hrrtbBla0VZEvzk",
+        "sourceLabel": "Upbringing: Military"
+      },
+      {
+        "id": "9LeWvq8UFqMfmscR",
+        "enabled": true,
+        "target": "cha",
+        "mode": "add",
+        "formula": "-2",
+        "source": {
+          "id": "cRp73K3enIQOn6io",
+          "name": "Lifestyle: Patient (1-6)"
+        },
+        "itemId": "cRp73K3enIQOn6io",
+        "sourceLabel": "Lifestyle: Patient (1-6)"
+      },
+      {
+        "id": "rGZCxmlzIKS6gea3",
+        "enabled": true,
+        "target": "per",
+        "mode": "add",
+        "formula": "2",
+        "source": {
+          "id": "cRp73K3enIQOn6io",
+          "name": "Lifestyle: Patient (1-6)"
+        },
+        "itemId": "cRp73K3enIQOn6io",
+        "sourceLabel": "Lifestyle: Patient (1-6)"
+      },
+      {
+        "id": "bkMnCRBjYZfcGr7K",
+        "enabled": true,
+        "target": "per",
+        "mode": "add",
+        "formula": "5",
+        "source": {
+          "id": "lsEojXM0cWA7CDUT",
+          "name": "Environment: Country"
+        },
+        "itemId": "lsEojXM0cWA7CDUT",
+        "sourceLabel": "Environment: Country"
+      },
+      {
+        "id": "tjDXtUeYQY9fBTF1",
+        "enabled": true,
+        "target": "int",
+        "mode": "add",
+        "formula": "-3",
+        "source": {
+          "id": "ZeG0SVPrXQb8msQJ",
+          "name": "Lifestyle: Hunter (1-5)"
+        },
+        "itemId": "ZeG0SVPrXQb8msQJ",
+        "sourceLabel": "Lifestyle: Hunter (1-5)"
+      },
+      {
+        "id": "Jf3MAvLze5zuf4aG",
+        "enabled": true,
+        "target": "int",
+        "mode": "add",
+        "formula": "-5",
+        "source": {
+          "id": "lsEojXM0cWA7CDUT",
+          "name": "Environment: Country"
+        },
+        "itemId": "lsEojXM0cWA7CDUT",
+        "sourceLabel": "Environment: Country"
+      },
+      {
+        "id": "6SW6C7Ry1QBfiGTE",
+        "enabled": true,
+        "target": "wfr",
+        "mode": "add",
+        "formula": "3",
+        "source": {
+          "id": "ZeG0SVPrXQb8msQJ",
+          "name": "Lifestyle: Hunter (1-5)"
+        },
+        "itemId": "ZeG0SVPrXQb8msQJ",
+        "sourceLabel": "Lifestyle: Hunter (1-5)"
+      },
+      {
+        "id": "LyHSX0anDEVZdPIY",
+        "enabled": true,
+        "target": "tou",
+        "mode": "add",
+        "formula": "-3",
+        "source": {
+          "id": "93V5A54Gsk3AeCYZ",
+          "name": "Lifestyle: Wild (6-9)"
+        },
+        "itemId": "93V5A54Gsk3AeCYZ",
+        "sourceLabel": "Lifestyle: Wild (6-9)"
+      },
+      {
+        "id": "Sxex9FdpmxRb4dG0",
+        "enabled": true,
+        "target": "wounds",
+        "mode": "add",
+        "formula": "2",
+        "source": {
+          "id": "93V5A54Gsk3AeCYZ",
+          "name": "Lifestyle: Wild (6-9)"
+        },
+        "itemId": "93V5A54Gsk3AeCYZ",
+        "sourceLabel": "Lifestyle: Wild (6-9)"
+      },
+      {
+        "id": "M0p7qmdkK2v8qIul",
+        "enabled": true,
+        "target": "wounds",
+        "mode": "add",
+        "formula": "18",
+        "source": {
+          "id": "C265MXtVtyCUvtwv",
+          "name": "Robust"
+        },
+        "itemId": "C265MXtVtyCUvtwv",
+        "sourceLabel": "Robust"
+      },
+      {
+        "id": "7a0RntI96cKecrif",
+        "enabled": true,
+        "target": "mythicTou",
+        "mode": "add",
+        "formula": "1",
+        "source": {
+          "id": "x1xwktoXOfmwBhBR",
+          "name": "Forte"
+        },
+        "itemId": "x1xwktoXOfmwBhBR",
+        "sourceLabel": "Forte"
+      },
+      {
+        "id": "ahyouJoeeLQESZmB",
+        "enabled": true,
+        "target": "naturalHealing",
+        "mode": "add",
+        "formula": "1",
+        "source": {
+          "id": "ArdZWf36Qjb6GVeo",
+          "name": "Vigorous"
+        },
+        "itemId": "ArdZWf36Qjb6GVeo",
+        "sourceLabel": "Vigorous"
+      },
+      {
+        "id": "js3UVKzRmynkp1qr",
+        "enabled": true,
+        "target": "meleeAttacks",
+        "mode": "add",
+        "formula": "5",
+        "source": {
+          "id": "4jyeO8GkmYD5EWZO",
+          "name": "Modern Army Combative"
+        },
+        "itemId": "2wRaq0DU9JqLs8uD",
+        "sourceLabel": "Modern Army Combative"
+      },
+      {
+        "id": "3fRWr916xa9vLPCo",
+        "enabled": true,
+        "target": "meleeAttacks",
+        "mode": "add",
+        "formula": "5",
+        "source": {
+          "id": "RqMySfG85Hjo3DBE",
+          "name": "Hand-To-Hand Basic"
+        },
+        "itemId": "N3kqFaMV1CTlMvrX",
+        "sourceLabel": "Hand-To-Hand Basic"
+      },
+      {
+        "id": "tkOc308LuW9AD1OA",
+        "enabled": true,
+        "target": "str",
+        "mode": "add",
+        "formula": "20",
+        "source": {
+          "id": "Nv3GyH7kGDRIltHi",
+          "name": "Compass MJOLNIR Mk VI"
+        },
+        "itemId": "NX4faxq0iTzCNbJK",
+        "sourceLabel": "Compass MJOLNIR Mk VI"
+      },
+      {
+        "id": "g0OseTLY8QcJevCt",
+        "enabled": true,
+        "target": "agi",
+        "mode": "add",
+        "formula": "10",
+        "source": {
+          "id": "Nv3GyH7kGDRIltHi",
+          "name": "Compass MJOLNIR Mk VI"
+        },
+        "itemId": "NX4faxq0iTzCNbJK",
+        "sourceLabel": "Compass MJOLNIR Mk VI"
+      },
+      {
+        "id": "8tfuGUsIchp3h0Q1",
+        "enabled": true,
+        "target": "mythicStr",
+        "mode": "add",
+        "formula": "2",
+        "source": {
+          "id": "Nv3GyH7kGDRIltHi",
+          "name": "Compass MJOLNIR Mk VI"
+        },
+        "itemId": "NX4faxq0iTzCNbJK",
+        "sourceLabel": "Compass MJOLNIR Mk VI"
+      },
+      {
+        "id": "yQCw8f2H5PhFKymJ",
+        "enabled": true,
+        "target": "mythicAgi",
+        "mode": "add",
+        "formula": "2",
+        "source": {
+          "id": "Nv3GyH7kGDRIltHi",
+          "name": "Compass MJOLNIR Mk VI"
+        },
+        "itemId": "NX4faxq0iTzCNbJK",
+        "sourceLabel": "Compass MJOLNIR Mk VI"
+      },
+      {
+        "id": "717fyqLbgzYKRuzz",
+        "enabled": true,
+        "target": "perTests",
+        "mode": "add",
+        "formula": "25",
+        "source": {
+          "id": "Nv3GyH7kGDRIltHi",
+          "name": "Compass MJOLNIR Mk VI"
+        },
+        "itemId": "NX4faxq0iTzCNbJK",
+        "sourceLabel": "Compass MJOLNIR Mk VI"
+      },
+      {
+        "id": "OBQ939zwEE6CKPqA",
+        "enabled": true,
+        "target": "carryWeight",
+        "mode": "add",
+        "formula": "(@str.value + @tou.value) / 2",
+        "source": {
+          "id": "8OgTXPvIeQUOHs94",
+          "name": "Carry Weight"
+        },
+        "itemId": "8OgTXPvIeQUOHs94",
+        "sourceLabel": "Carry Weight"
+      }
+    ],
+    "collectedConditionalNotes": [
+      {
+        "id": "OCkhLILQhEd7Mh82",
+        "enabled": true,
+        "target": "crgTests",
+        "value": "+20 to Fear Tests",
+        "source": {
+          "id": "t4PXcKcPmrgZ5lOW",
+          "name": "Emotionally Broken"
+        },
+        "itemId": "Leo0CM2gf9Q6PCWd",
+        "sourceLabel": "Emotionally Broken"
+      },
+      {
+        "id": "e0FzO4GzzK8PTwo8",
+        "enabled": true,
+        "target": "crgTests",
+        "value": "-30 to Shock Tests",
+        "source": {
+          "id": "t4PXcKcPmrgZ5lOW",
+          "name": "Emotionally Broken"
+        },
+        "itemId": "Leo0CM2gf9Q6PCWd",
+        "sourceLabel": "Emotionally Broken"
+      },
+      {
+        "id": "PFoQWWnYfu4GHS2C",
+        "enabled": true,
+        "target": "perTests",
+        "value": "+10 Visual",
+        "source": {
+          "id": "D6XFBD3U8ySMqbDk",
+          "name": "Eagle Eye"
+        },
+        "itemId": "CgQ6Q2qbwtX8IRej",
+        "sourceLabel": "Eagle Eye"
+      }
+    ],
+    "collectedEnergyShields": [
+      {
+        "itemId": "NX4faxq0iTzCNbJK",
+        "name": "Compass MJOLNIR Mk VI",
+        "img": "icons/svg/item-bag.svg",
+        "grant": {
+          "stacking": "exclusive",
+          "integrity": 125,
+          "rechargeDelay": 2,
+          "rechargeRate": 50
+        }
+      }
+    ],
+    "collectedSenses": [],
+    "collectedDefenses": [],
+    "selectedSense": null,
+    "staleSense": false,
+    "containment": {
+      "graphItems": [
+        "NX4faxq0iTzCNbJK"
+      ],
+      "parent": {
+        "NX4faxq0iTzCNbJK": null
+      },
+      "holder": {},
+      "children": {},
+      "diagnostics": {},
+      "containers": {}
+    }
+  }
 }
