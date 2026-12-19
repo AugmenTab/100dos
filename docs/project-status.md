@@ -552,7 +552,7 @@ special rule or opposed test (see §4).
 ### Infrastructure
 
 - Vite build, strict TypeScript, ESLint and Prettier.
-- 1192 Vitest unit tests (as of Phase 18-R).
+- 1193 Vitest unit tests (as of Phase 18-R).
 - Two Playwright tiers: 206 browser-tier template tests, and 135
   live-Foundry tests (e2e and player simulations), including a
   second-client race and a Phase 01 world-migration fixture.

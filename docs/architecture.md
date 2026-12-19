@@ -905,7 +905,7 @@ their tooltips say why. Stages still report the repeats themselves (so
 each stays diagnosable alone); the filter runs once, on the finished
 run.
 The PC sheet shows them as one compact line beside the character's name on
-the Dashboard ("Calculation problems (n)"), only when there are any, with
+the Dashboard ("Calculation Problems (n)"), only when there are any, with
 each localized sentence (Item name, target, detail; repeats removed) in its
 tooltip (`derivation-notices.ts`). It shares the name row, so it costs no
 height and moves nothing when it appears; when the identity column is
@@ -1532,7 +1532,7 @@ table only while a source protects the Actor: the primary's Integrity
 that one field, expecting the primary and the value shown) over its
 maximum with the Overshield beside it, never folded
 into it, then the primary's Delay and Recharge. Only Overshields reads
-"No primary", distinct from a depleted 0. Beside Mythic Characteristics
+"No Primary", distinct from a depleted 0. Beside Mythic Characteristics
 the full table doesn't fit one line at the default width (measured), so
 there it keeps Integrity only. The header carries the refresh and a
 source-management dialog (the primary choice, and each contributing
@@ -1599,7 +1599,8 @@ its turn: a deletion never erases an entry appended meanwhile nor
 restores one deleted meanwhile, and an id already gone is a no-op. XP
 appends stay with the XP executor, whose write appends likewise.
 Both ledgers keep creation order in storage; the Game Date header's
-arrow switches the sheet's view between oldest and newest first
+small triangle (▲ oldest first, ▼ newest first, with `aria-sort` to
+match; `ledgerOrderIndicator`) switches the sheet's view between them
 (`orderedLedger`). That is view state of the sheet instance, kept
 across closing and reopening it until the client reloads, never
 stored, so editing a row never moves it.
