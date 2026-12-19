@@ -47,7 +47,7 @@ test("switching movement mode changes the active bar track — 3 base / 4 swim /
   await expect(sheet.locator(".pc-encumbrance-bar-label").first()).toContainText("Normal (40 kgs)");
 
   const storedMode = () => page.evaluate((actorId) => (game.actors.get(actorId)!.toObject().system["movement"] as { mode: string }).mode, actorId);
-  const selector = sheet.getByRole("combobox", { name: "Movement mode" });
+  const selector = sheet.getByRole("combobox", { name: "Movement Mode" });
   const openTab = (tab: string) => sheet.locator(`[role="tab"][data-group="primary"][data-tab="${tab}"]`).click();
 
   // The mode is where the Actor is now: one it doesn't have is never

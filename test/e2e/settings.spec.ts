@@ -55,7 +55,7 @@ test("Settings: formula overrides, validation, movement configuration and the Pr
   const panel = sheet.locator('[data-tab="settings"]');
 
   // A custom Wounds baseline on INT keeps the upgrade and the Change; current Wounds stays as it was.
-  const wounds = panel.getByRole("textbox", { name: "Baseline formula override for Wounds" });
+  const wounds = panel.getByRole("textbox", { name: "Baseline Formula Override for Wounds" });
   await wounds.fill("40 + 2 * @int.mod");
   await wounds.press("Tab");
   await expect.poll(async () => (await prepared(page, actorId)).wounds.max).toBe(63);
@@ -64,7 +64,7 @@ test("Settings: formula overrides, validation, movement configuration and the Pr
   expect(w.contributions.map((c) => [c.label, c.value])).toEqual([["Custom Baseline", 48], ["Wound upgrades", 10], ["[E2E] Plating", 5]]);
 
   // A formula that can't be calculated: Luck is unavailable, never the default, and flagged.
-  const luck = panel.getByRole("textbox", { name: "Baseline formula override for Luck" });
+  const luck = panel.getByRole("textbox", { name: "Baseline Formula Override for Luck" });
   await luck.fill("@int.mod +");
   await luck.press("Tab");
   await expect.poll(async () => (await prepared(page, actorId)).luck.max).toBeNull();
@@ -91,12 +91,12 @@ test("Settings: formula overrides, validation, movement configuration and the Pr
   await expect(validation).toHaveCount(0);
 
   // Movement: a Land traversal formula, and its restoration.
-  await panel.getByRole("button", { name: "Edit Land movement" }).click();
+  await panel.getByRole("button", { name: "Edit Land Movement" }).click();
   let dialog = page.locator('[data-movement-config="land"]');
   await dialog.getByRole("textbox", { name: "Formula for Jump" }).fill("3");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect.poll(async () => (await prepared(page, actorId)).movement.base.jump).toEqual(expect.objectContaining({ formula: "3", value: 3 }));
-  await panel.getByRole("button", { name: "Edit Land movement" }).click();
+  await panel.getByRole("button", { name: "Edit Land Movement" }).click();
   dialog = page.locator('[data-movement-config="land"]');
   await dialog.getByRole("textbox", { name: "Formula for Jump" }).fill("");
   await dialog.getByRole("button", { name: "Save" }).click();
@@ -104,7 +104,7 @@ test("Settings: formula overrides, validation, movement configuration and the Pr
   await expect.poll(async () => (await prepared(page, actorId)).movement.base.jump.value).toBe(0.75);
 
   // Flight authored, chosen as the current mode, then removed: back to Land in the same write.
-  await panel.getByRole("button", { name: "Edit Fly movement" }).click();
+  await panel.getByRole("button", { name: "Edit Fly Movement" }).click();
   dialog = page.locator('[data-movement-config="fly"]');
   await dialog.getByRole("checkbox", { name: "Available" }).check();
   await dialog.getByRole("textbox", { name: "Formula for Half" }).fill("5");
@@ -127,8 +127,8 @@ test("Settings: formula overrides, validation, movement configuration and the Pr
   await expect(dashboardMode).toHaveValue("land");
   await openTab(sheet, "settings");
   await page.evaluate((actorId) => game.actors.get(actorId)!.update({ "system.movement.mode": "fly" }), actorId);
-  await expect(panel.locator('[data-movement-row="fly"] td').first()).toHaveText("Current mode");
-  await panel.getByRole("button", { name: "Edit Fly movement" }).click();
+  await expect(panel.locator('[data-movement-row="fly"] td').first()).toHaveText("Current Mode");
+  await panel.getByRole("button", { name: "Edit Fly Movement" }).click();
   dialog = page.locator('[data-movement-config="fly"]');
   await dialog.getByRole("checkbox", { name: "Available" }).uncheck();
   await expect(dialog.getByRole("textbox", { name: "Formula for Half" })).toBeDisabled();
@@ -144,7 +144,7 @@ test("Settings: formula overrides, validation, movement configuration and the Pr
 
   // A dialog opened on unavailable Flight, while Flight is enabled and
   // configured elsewhere: its save would overwrite that, so nothing is written.
-  await panel.getByRole("button", { name: "Edit Fly movement" }).click();
+  await panel.getByRole("button", { name: "Edit Fly Movement" }).click();
   dialog = page.locator('[data-movement-config="fly"]');
   await page.evaluate((actorId) => game.actors.get(actorId)!.update({ "system.movement.fly": { half: { formula: "9" }, full: { formula: "18" }, charge: { formula: "" }, run: { formula: "" }, sprint: null } }), actorId);
   await dialog.getByRole("checkbox", { name: "Available" }).check();
@@ -154,7 +154,7 @@ test("Settings: formula overrides, validation, movement configuration and the Pr
   const fly = (await prepared(page, actorId)).movement.fly;
   expect([fly?.half.formula, fly?.full.formula]).toEqual(["9", "18"]);
   // An edit elsewhere in the group is kept: the save writes only its own formula.
-  await panel.getByRole("button", { name: "Edit Land movement" }).click();
+  await panel.getByRole("button", { name: "Edit Land Movement" }).click();
   dialog = page.locator('[data-movement-config="land"]');
   await page.evaluate((actorId) => game.actors.get(actorId)!.update({ "system.movement.base.leap.formula": "6" }), actorId);
   await dialog.getByRole("textbox", { name: "Formula for Jump" }).fill("3");

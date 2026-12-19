@@ -113,8 +113,8 @@ test("advancement controls: minus, pips of the applied count, plus; disabled at 
   await expect(str.locator(".dos100-pip")).toHaveCount(5);
   await expect(str.locator(".dos100-pip.filled")).toHaveCount(3);
   await expect(str.locator(".dos100-pips")).toHaveAttribute("data-tooltip-html", /Race: Spartan/);
-  await expect(str.getByRole("button", { name: "Purchase a Strength advancement" })).toBeEnabled();
-  await expect(str.getByRole("button", { name: "Refund a Strength advancement" })).toBeEnabled();
+  await expect(str.getByRole("button", { name: "Purchase a Strength Advancement" })).toBeEnabled();
+  await expect(str.getByRole("button", { name: "Refund a Strength Advancement" })).toBeEnabled();
   // Nothing purchased: nothing to refund.
   await expect(page.locator('[data-advance-control="characteristic-tou"] [data-xp-direction="refund"]')).toBeDisabled();
 
@@ -179,12 +179,12 @@ test("Size is read-only and Languages are pills under a count / limit header wit
   expect(races.x + races.width).toBeLessThanOrEqual(soldierTypes.x);
 
   const languages = page.locator("[data-basics-languages]");
-  await expect(languages.getByLabel("Languages known")).toHaveText("2");
-  await expect(languages.getByLabel("Language limit")).toHaveText("3");
+  await expect(languages.getByLabel("Languages Known")).toHaveText("2");
+  await expect(languages.getByLabel("Language Limit")).toHaveText("3");
   // The whole "2 / 3" reading carries the limit's breakdown; Add is outside it.
   const capacity = languages.locator("[data-capacity]");
   await expect(capacity).toHaveText(/2\s*\/\s*3/);
-  await expect(capacity).toHaveAttribute("data-tooltip-html", /Language limit/);
+  await expect(capacity).toHaveAttribute("data-tooltip-html", /Language Limit/);
   await expect(capacity.locator('[data-action="acquireLanguage"]')).toHaveCount(0);
   await expect(languages.locator('[data-action="acquireLanguage"]')).toHaveAttribute("aria-label", "Acquire a Language");
   await expect(languages.locator("li")).toHaveText(["English", "Sangheili"]);
@@ -226,8 +226,8 @@ test("Senses are pills, selectable ones marked and dimmed until chosen as the se
   await expect(pills.nth(1).locator(".fa-eye")).toHaveAttribute("aria-label", "Selectable");
   await expect(pills.nth(1)).toHaveAttribute("data-tooltip-html", /From VISR Helmet.*Light Amplification \(30 m\).*1 Changes/);
   await expectCanonicalPills(senses.locator("ul"));
-  const mode = senses.getByRole("combobox", { name: "Sensory mode" });
-  await expect(mode.locator("option")).toHaveText(["Ordinary vision", "VISR (VISR Helmet)"]);
+  const mode = senses.getByRole("combobox", { name: "Sensory Mode" });
+  await expect(mode.locator("option")).toHaveText(["Ordinary Vision", "VISR (VISR Helmet)"]);
   await expect(mode).toHaveValue("");
   // The mode select sits on the heading's line at its own width, not across it.
   const heading = (await senses.locator("h3").boundingBox())!;

@@ -91,6 +91,6 @@ test("other XP operations keep their subject, detail and editable default amount
   // A refund defaults to what was paid, zero included (a free starting Language).
   await page.setContent(dialog({ title: "Refund XP", subject: "Common", detail: "Language: Common", direction: "refund", defaultCost: 0 }));
   await expect(page.locator("input[name='amount']")).toHaveValue("0");
-  await expect(page.locator("label[for='xp-operation-amount']")).toHaveText("XP refunded");
+  await expect(page.locator("label[for='xp-operation-amount']")).toHaveText("XP Refunded");
   await expect(page.locator("body")).not.toContainText("Standard refund");
 });

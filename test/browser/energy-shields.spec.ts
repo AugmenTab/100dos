@@ -40,14 +40,14 @@ test("the Item sheet's Energy Shield section: empty with an add control, then th
   await expect(section.getByRole("button", { name: "Add Energy Shield" })).toHaveCount(0);
   await expect(row.getByRole("button", { name: "Edit Energy Shield" })).toHaveAttribute("data-action", "editEnergyShield");
   await expect(row.getByRole("button", { name: "Remove Energy Shield" })).toHaveAttribute("data-action", "deleteEnergyShield");
-  await expect(row.getByRole("button", { name: "Use as primary shield" })).toHaveCount(0);
+  await expect(row.getByRole("button", { name: "Use as Primary Shield" })).toHaveCount(0);
 
   await page.setContent(renderDetails({ grant, status: { role: "overshield", roleLabelKey: "DOS100.energyShield.role.overshield", integrity: 20, maximum: 25, canSelect: true } }));
   await expect(section.locator("[data-shield-role]")).toHaveText("Overshield (20 / 25)");
-  await expect(section.getByRole("button", { name: "Use as primary shield" })).toHaveAttribute("data-action", "selectPrimaryEnergyShield");
+  await expect(section.getByRole("button", { name: "Use as Primary Shield" })).toHaveAttribute("data-action", "selectPrimaryEnergyShield");
 
   await page.setContent(renderDetails({ grant, status: { role: "unavailable", roleLabelKey: "DOS100.energyShield.role.unavailable", integrity: null, maximum: null, canSelect: false } }));
-  await expect(section.locator("[data-shield-role]")).toHaveText("Not active");
+  await expect(section.locator("[data-shield-role]")).toHaveText("Not Active");
 });
 
 test("the grant editor offers the three stacking policies and requires whole-number figures", async ({ page }) => {
@@ -95,7 +95,7 @@ test("the replacement dialog compares the current primary with the candidate; a 
   expect(await page.locator(".dense-table-wrap").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   const radios = page.locator("input[type='radio'][name='primary']");
   await expect(radios).toHaveCount(2);
-  await expect(page.getByRole("radio", { name: "Use Mjolnir Shield as the primary shield" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "Use Mjolnir Shield as the Primary Shield" })).toBeChecked();
   await expect(page.locator('button[data-action="confirm"]')).toHaveText("Select");
   await expect(page.locator("[data-decision-changed]")).toHaveText("The shields changed while you were deciding. These are the current figures.");
 });
@@ -109,11 +109,11 @@ test("the source-management dialog edits each contributing source's state and pi
     primarySourceId: "armor",
     rows: [row("armor", "primary", true, 40, 1), row("ring", "overshield", false, 10, 0), row("spare", "unselected", true, null, null)],
   }));
-  await expect(page.getByRole("radio", { name: "Use armor as the primary shield" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "Use armor as the Primary Shield" })).toBeChecked();
   await expect(page.locator("tr[data-shield-source='ring'] input[type='radio']")).toHaveCount(0);
   await expect(page.locator("tr[data-shield-source='spare'] input[type='radio']")).toHaveCount(1);
   await expect(page.getByRole("spinbutton", { name: "armor Integrity" })).toHaveValue("40");
-  await expect(page.getByRole("spinbutton", { name: "armor remaining delay" })).toHaveValue("1");
+  await expect(page.getByRole("spinbutton", { name: "armor Remaining Delay" })).toHaveValue("1");
   await expect(page.getByRole("spinbutton", { name: "ring Integrity" })).toHaveValue("10");
   // An unselected source keeps no state, so there's nothing to edit.
   await expect(page.locator("tr[data-shield-source='spare'] input[type='number']")).toHaveCount(0);

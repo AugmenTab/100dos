@@ -101,7 +101,7 @@ test("a Sense authored in the Builder is selected on Basics, drives the token, a
   const sheet = page.locator(`#${await openPcSheet(page, actorId)}`);
   await openTab(sheet, "record");
   const senses = sheet.locator('[data-tab="basics"] [data-basics-senses]');
-  const mode = senses.getByRole("combobox", { name: "Sensory mode" });
+  const mode = senses.getByRole("combobox", { name: "Sensory Mode" });
   await mode.selectOption({ label: "VISR ([E2E] Spartan)" });
   await expect.poll(async () => (await state(page, actorId)).selected?.itemId).toBe(raceId);
   // PER 40 → mod 4 → 20 m.
@@ -121,7 +121,7 @@ test("a Sense authored in the Builder is selected on Basics, drives the token, a
 
   // Withdrawn (ordinary vision again): the token's own configuration is
   // back, prepared exactly as before, and its stored data never changed.
-  await mode.selectOption({ label: "Ordinary vision" });
+  await mode.selectOption({ label: "Ordinary Vision" });
   await expect.poll(async () => (await state(page, actorId)).selected).toBeNull();
   await expect.poll(placedState).toEqual(original);
 
@@ -203,7 +203,7 @@ test("system-managed vision follows the world, Actor and token settings, and swi
     // The Actor turns it off: its inheriting token is back to its own configuration; the explicit System token isn't.
     const sheet = page.locator(`#${await openPcSheet(page, actorId)}`);
     await openTab(sheet, "settings");
-    await sheet.getByRole("checkbox", { name: "System-managed token vision" }).uncheck();
+    await sheet.getByRole("checkbox", { name: "System-Managed Token Vision" }).uncheck();
     await expect.poll(() => page.evaluate((actorId) => (game.actors.get(actorId)!.system as { automation: { tokenVision: boolean } }).automation.tokenVision, actorId)).toBe(false);
     await expect.poll(vision).toEqual([own, own, managed]);
     // The character keeps its Senses' Changes and Conditional Notes.
@@ -227,7 +227,7 @@ test("system-managed vision follows the world, Actor and token settings, and swi
     // Back to inheriting the Actor (still off), then the Actor on again.
     await page.evaluate(({ sceneId, id, systemId }) => game.scenes.get(sceneId)!.tokens.get(id)!.update({ [`flags.${systemId}.visionAutomation`]: "inherit" }), { sceneId, id: tokens[0]!, systemId: SYSTEM_ID });
     await expect.poll(vision).toEqual([own, own, managed]);
-    await sheet.getByRole("checkbox", { name: "System-managed token vision" }).check();
+    await sheet.getByRole("checkbox", { name: "System-Managed Token Vision" }).check();
     await expect.poll(vision).toEqual([managed, own, managed]);
     // Only flags changed in storage; vision and detection never did.
     const after = await stored();
@@ -433,7 +433,7 @@ test("a lost selection stays lost through an immediate return, and the cleanup n
     const playerSheet = player.page.locator(`#${await openPcSheet(player.page, actorId)}`);
     await openTab(playerSheet, "record");
     const { blocker: held } = await holdQueue(gm, actorId);
-    await playerSheet.locator('[data-tab="basics"] [data-basics-senses]').getByRole("combobox", { name: "Sensory mode" }).selectOption({ label: "Motion Tracker ([E2E] Tracker)" });
+    await playerSheet.locator('[data-tab="basics"] [data-basics-senses]').getByRole("combobox", { name: "Sensory Mode" }).selectOption({ label: "Motion Tracker ([E2E] Tracker)" });
     await gm.waitForFunction(() => (window as unknown as Gate).__queued === 1);
     await gm.evaluate(({ actorId, helmet }) => {
       const gate = window as unknown as Gate;

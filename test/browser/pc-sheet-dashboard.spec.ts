@@ -130,10 +130,10 @@ test("calculation problems show as one compact line beside the name with each in
   const line = page.locator(".pc-dashboard-name-xp [data-derivation-notices]");
   await expect(line).toHaveText("(2)");
   await expect(line.locator("i.fa-triangle-exclamation")).toHaveCount(1);
-  await expect(line).toHaveAttribute("aria-label", "Calculation problems (2)");
+  await expect(line).toHaveAttribute("aria-label", "Calculation Problems (2)");
   // The tooltip lists each problem as a bullet.
   const tooltip = await line.getAttribute("data-tooltip-html");
-  expect(tooltip).toContain("Calculation problems");
+  expect(tooltip).toContain("Calculation Problems");
   for (const notice of notices) expect(tooltip).toContain(`<li>${notice}</li>`);
 
   await page.setContent(render(buildDashboardContext()));
@@ -254,7 +254,7 @@ test("Energy Shields join the resource row only while a source protects: the pri
   expect(await shields.locator("h3 [data-tooltip-html]").getAttribute("data-tooltip-html")).toContain("1 / 2");
 
   await page.setContent(render(buildDashboardContext({ energyShields: { primary: null, overshield: { value: 20, max: 25 }, sources: [halo] } })));
-  await expect(shields.locator("[data-no-primary-shield]")).toHaveText("No primary");
+  await expect(shields.locator("[data-no-primary-shield]")).toHaveText("No Primary");
   await expect(shields.locator("input")).toHaveCount(0);
   await expect(shields.locator("[data-overshield]")).toHaveText("(+20)");
 });
@@ -305,7 +305,7 @@ test("the mode selector offers the available modes and shows the current one, wh
   } as Parameters<typeof buildDashboardContext>[0]);
   await page.setContent(render(context));
 
-  const select = page.getByRole("combobox", { name: "Movement mode" });
+  const select = page.getByRole("combobox", { name: "Movement Mode" });
   await expect(select).toHaveValue("fly");
   await expect(select.locator("option")).toHaveText(["Land", "Fly"]);
   await expect(page.getByRole("region", { name: "Movement" }).locator('[data-tooltip-html*="Sprint"]')).toHaveText("40");

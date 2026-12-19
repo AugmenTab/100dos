@@ -909,13 +909,13 @@
         "hint": "Minimum die result counted as a Critical Failure (90–100)."
       },
       "tokenVisionAutomation": {
-        "name": "System-managed Token Vision",
+        "name": "System-Managed Token Vision",
         "hint": "Apply each character's Senses to its tokens' vision and detection. When off, every token uses its own Foundry vision configuration; Senses still apply to the character's statistics."
       }
     },
     "validation": {
       "title": "Actor Validation: {name}",
-      "summary": "Calculation problems: {count}. Nothing here changes the character.",
+      "summary": "Calculation Problems: {count}. Nothing here changes the character.",
       "success": "Validation passed: everything could be calculated.",
       "close": "Close",
       "source": "Source: {name}",
@@ -1046,10 +1046,10 @@
       "refresh": "Refresh Energy Shields",
       "refreshHint": "Refresh: every shield that recharges returns to full with no delay.",
       "primaryIntegrityFor": "{name} Integrity",
-      "noPrimary": "No primary",
+      "noPrimary": "No Primary",
       "noPrimaryHint": "Only Overshields protect this character; no primary shield is selected.",
       "overshieldHint": "Overshield: {value} / {max}, the sum of every Overshield's own pool.",
-      "useAsPrimary": "Use as primary shield",
+      "useAsPrimary": "Use as Primary Shield",
       "stacking": {
         "label": "Stacking",
         "hint": "Exclusive: only ever the primary shield. Stackable: the primary, or an Overshield beside another primary. Overshield Only: never the primary.",
@@ -1062,7 +1062,7 @@
         "primary": "Primary",
         "overshield": "Overshield",
         "unselected": "Unselected",
-        "unavailable": "Not active"
+        "unavailable": "Not Active"
       },
       "grant": {
         "addTitle": "Add Energy Shield",
@@ -1083,7 +1083,7 @@
         "chooseQuestion": "{name} gained several Energy Shields that could be primary. Which one?",
         "changed": "The shields changed while you were deciding. These are the current figures.",
         "current": "Current",
-        "useAsPrimary": "Use {name} as the primary shield",
+        "useAsPrimary": "Use {name} as the Primary Shield",
         "switch": "Switch",
         "select": "Select",
         "cancel": "Cancel"
@@ -1092,7 +1092,7 @@
         "title": "Manage Energy Shields",
         "hint": "Adjusts each shield's own remaining Integrity and recharge delay. A newly selected primary that held no state starts full.",
         "integrityFor": "{name} Integrity",
-        "remainingDelayFor": "{name} remaining delay",
+        "remainingDelayFor": "{name} Remaining Delay",
         "invalid": "Enter a whole number, 0 or more."
       },
       "errors": {
@@ -1275,8 +1275,8 @@
         }
       },
       "notices": {
-        "label": "Calculation problems",
-        "summary": "Calculation problems ({count})",
+        "label": "Calculation Problems",
+        "summary": "Calculation Problems ({count})",
         "count": "({count})"
       },
       "diagnostics": {
@@ -1368,7 +1368,7 @@
     },
     "movement": {
       "label": "Movement",
-      "modeSelect": "Movement mode",
+      "modeSelect": "Movement Mode",
       "speed": "Speed",
       "jumpLeap": "Jump / Leap",
       "climb": "Climb",
@@ -1392,7 +1392,7 @@
     },
     "characteristic": {
       "label": "Characteristics",
-      "temporaryModifierFor": "Temporary modifier for {name}",
+      "temporaryModifierFor": "Temporary Modifier for {name}",
       "temporaryModifierAbbr": "TEMP",
       "advancement": "Advancement",
       "advancementFor": "{name} Advancements",
@@ -1585,7 +1585,7 @@
         "markDead": "Mark Dead",
         "markDeadHint": "Set the Dead Status. Nothing else changes.",
         "dismiss": "Dismiss",
-        "prompt": "Possible death",
+        "prompt": "Possible Death",
         "causes": {
           "head": "Every Head is Lost or Destroyed.",
           "torso": "Every Torso is Lost or Destroyed."
@@ -1593,13 +1593,13 @@
       },
       "concerns": {
         "label": "Immediate Concerns",
-        "urgent": "Urgent medical Effects"
+        "urgent": "Urgent Medical Effects"
       },
       "reference": {
-        "bleedoutRate": "Default rate",
-        "unconsciousDuration": "Base duration",
+        "bleedoutRate": "Default Rate",
+        "unconsciousDuration": "Base Duration",
         "breathCapacity": "Capacity",
-        "loomingDeathBonus": "Looming Death bonus"
+        "loomingDeathBonus": "Looming Death Bonus"
       },
       "values": {
         "woundsPerTurn": "{value} / Turn",
@@ -1636,7 +1636,7 @@
       },
       "respiration": {
         "label": "Respiration",
-        "turns": "Breath left",
+        "turns": "Breath Left",
         "state": {
           "normal": "Normal",
           "holdingBreath": "Holding Breath",
@@ -1671,7 +1671,7 @@
     "effects": {
       "statuses": {
         "label": "Statuses",
-        "journal": "View rules for {name}"
+        "journal": "View Rules for {name}"
       },
       "linked": {
         "label": "Linked",
@@ -1825,7 +1825,7 @@
       "felt": "Felt Weight",
       "total": "Total Weight",
       "carriedValue": "Carried Value",
-      "bars": "Carrying capacity load",
+      "bars": "Carrying Capacity Load",
       "thresholds": {
         "carry": "Carry Weight",
         "lift": "Lift Weight",
@@ -1870,8 +1870,8 @@
     },
     "pc": {
       "nav": {
-        "primaryLabel": "Character navigation",
-        "recordLabel": "Record navigation",
+        "primaryLabel": "Character Navigation",
+        "recordLabel": "Record Navigation",
         "primary": {
           "dashboard": "Dashboard",
           "record": "Record",
@@ -1902,7 +1902,7 @@
           "label": "Statistic Formulas",
           "statistic": "Statistic",
           "override": "Baseline Formula Override",
-          "overrideFor": "Baseline formula override for {name}",
+          "overrideFor": "Baseline Formula Override for {name}",
           "systemDefault": "System Default",
           "tooltip": "Default baseline: {default}. Still applied after any baseline: {retained}.",
           "problem": "This formula can't be calculated ({detail}), so the statistic is unavailable until it's corrected or cleared.",
@@ -1954,10 +1954,10 @@
           "label": "Movement Configuration",
           "mode": "Movement",
           "status": "Status",
-          "inUse": "Current mode",
+          "inUse": "Current Mode",
           "isAvailable": "Available",
-          "notAvailable": "Not available",
-          "edit": "Edit {name} movement",
+          "notAvailable": "Not Available",
+          "edit": "Edit {name} Movement",
           "title": "{mode} Movement: {name}",
           "available": "Available",
           "availableHint": "Whether this character has this movement mode. Removing the mode it's currently in returns it to Land; restoring a mode doesn't select it.",
@@ -2001,7 +2001,7 @@
         },
         "automation": {
           "label": "Automation",
-          "tokenVision": "System-managed token vision",
+          "tokenVision": "System-Managed Token Vision",
           "tokenVisionHint": "Apply this character's Senses to its tokens' vision and detection. A token's own configuration can override this. Senses still apply to the character's statistics either way.",
           "worldDisabled": "System-managed token vision is turned off for the whole world, so tokens use their own vision configuration."
         }
@@ -2332,11 +2332,11 @@
         "creationTotal": "Allocated Creation Points",
         "creationTotalHint": "The stored allocation across all ten Characteristics, including any kept for an absent one. No allowance is enforced.",
         "grantedBase": "No foundational value: granted by Changes",
-        "notApplicable": "Not applicable"
+        "notApplicable": "Not Applicable"
       },
       "advance": {
-        "purchase": "Purchase a {name} advancement",
-        "refund": "Refund a {name} advancement",
+        "purchase": "Purchase a {name} Advancement",
+        "refund": "Refund a {name} Advancement",
         "pips": "{name}: {count} of {max}"
       },
       "races": {
@@ -2354,7 +2354,7 @@
         "none": "No Soldier Type"
       },
       "secondary": {
-        "label": "Size and upgrades",
+        "label": "Size and Upgrades",
         "sizeUnavailable": "No Race or Soldier Type supplies a Base Size."
       },
       "upgrades": {
@@ -2577,8 +2577,8 @@
         "detectionRange": "Enter a detection range, or leave it blank for none."
       },
       "basics": {
-        "mode": "Sensory mode",
-        "ordinary": "Ordinary vision",
+        "mode": "Sensory Mode",
+        "ordinary": "Ordinary Vision",
         "empty": "No Senses.",
         "passive": "Passive",
         "selectable": "Selectable",
@@ -2607,8 +2607,8 @@
       "remove": "Remove {name}",
       "empty": "No Languages acquired.",
       "name": "Name",
-      "count": "Languages known",
-      "limit": "Language limit",
+      "count": "Languages Known",
+      "limit": "Language Limit",
       "overLimit": "More Languages than the limit: the GM decides what follows.",
       "errors": {
         "blankName": "Enter the Language's name.",
@@ -2674,7 +2674,7 @@
       },
       "breakpoints": {
         "label": "Breakpoints",
-        "currentFor": "{name} current Breakpoints"
+        "currentFor": "{name} Current Breakpoints"
       },
       "reload": {
         "halfActions": "{value} Half Actions",
@@ -2764,8 +2764,8 @@
       },
       "energyShields": {
         "integrityFor": "{name} Integrity",
-        "delayFor": "{name} remaining delay",
-        "select": "Make {name} the primary"
+        "delayFor": "{name} Remaining Delay",
+        "select": "Make {name} the Primary"
       }
     },
     "xpOperation": {
@@ -2784,8 +2784,8 @@
       "factionTraining": "Faction Training: {name}",
       "acquireFactionTraining": "Purchase Faction Training",
       "amount": {
-        "purchase": "XP spent",
-        "refund": "XP refunded"
+        "purchase": "XP Spent",
+        "refund": "XP Refunded"
       },
       "confirm": {
         "purchase": "Purchase",

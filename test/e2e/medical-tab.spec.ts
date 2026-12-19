@@ -308,7 +308,7 @@ test("a second client sees and keeps Medical edits, and without ownership can't 
     await expect(gm.tab.locator("tr[data-location='fr'] input[data-body-field='splinted']")).toBeChecked();
     // The GM's edit lands in the player's window too.
     await gm.tab.getByRole("group", { name: "Respiration" }).getByRole("combobox", { name: "Respiration" }).selectOption("holdingBreath");
-    await expect(mine.tab.getByRole("group", { name: "Respiration" }).getByLabel("Breath left")).toBeVisible();
+    await expect(mine.tab.getByRole("group", { name: "Respiration" }).getByLabel("Breath Left")).toBeVisible();
 
     // After a reload, everything stands.
     await player.reload();

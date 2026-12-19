@@ -55,7 +55,7 @@ test("Combat lays out its sections in order, collapsed, with the statistics stri
   const sizeTip = (await tab.locator("[data-combat-statistics] [data-tooltip-html]").first().getAttribute("data-tooltip-html"))!;
   expect(sizeTip).toMatch(/header-value">Normal<.*Spartan-II \(Base\)<.*>Large<.*Shrink Ray<.*>-1</s);
   // Not a named form field: each page's selector has its own handler.
-  const mode = page.getByRole("combobox", { name: "Movement mode" });
+  const mode = page.getByRole("combobox", { name: "Movement Mode" });
   await expect(mode).toHaveAttribute("data-movement-mode", "");
   await expect(mode).not.toHaveAttribute("name", /.+/);
   const order = await tab.locator(":scope > section, :scope > [data-movement]").evaluateAll((els) => els.map((el) => el.getAttributeNames().find((n) => n.startsWith("data-"))));
@@ -97,7 +97,7 @@ test("an expanded Weapon is one detail region: figures, Attacks, the mixed defin
   const detail = page.locator("[data-weapon-detail='rifle']");
   const region = detail.locator("[data-weapon-region='rifle']");
   await expect(region.locator("[data-weapon-classification]")).toHaveText("Firearm · Rifle · UNSC");
-  await expect(region.getByRole("spinbutton", { name: "Bessie current Breakpoints" })).toHaveValue("150");
+  await expect(region.getByRole("spinbutton", { name: "Bessie Current Breakpoints" })).toHaveValue("150");
   await expect(region.locator("[data-breakpoint-condition]")).toContainText("Cracked");
   await expect(region.locator("[data-weapon-reload]")).toContainText("1 Half Actions");
   // Its blocks, in order, each table in its own wrapper; never a table
@@ -273,8 +273,8 @@ test("Natural and Other Attacks name their source; Damage Resistance expands int
   const shields = page.locator("[data-combat-shields]");
   await expect(shields).toHaveAttribute("data-shown-primary", "vest");
   await expect(shields.getByRole("spinbutton", { name: "Vest Integrity" })).toHaveValue("40");
-  await expect(shields.getByRole("spinbutton", { name: "Bubble remaining delay" })).toHaveValue("0");
-  await expect(shields.getByRole("button", { name: "Make Bubble the primary" })).toHaveAttribute("data-action", "selectPrimaryShield");
+  await expect(shields.getByRole("spinbutton", { name: "Bubble Remaining Delay" })).toHaveValue("0");
+  await expect(shields.getByRole("button", { name: "Make Bubble the Primary" })).toHaveAttribute("data-action", "selectPrimaryShield");
   // Never named fields of the sheet's form.
   await expect(shields.locator("input[name]")).toHaveCount(0);
   // Manage, then Refresh, as on the Dashboard.

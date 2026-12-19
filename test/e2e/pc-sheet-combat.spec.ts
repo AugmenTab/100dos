@@ -276,10 +276,10 @@ test("Magazines install, swap and eject, and each one's contents are managed fro
   // ── Movement Mode: chosen here, shown on the Dashboard ─────────────
   await page.evaluate(async ({ actorId, swim }) => game.actors.get(actorId)!.update({ "system.movement.swim": swim }), { actorId, swim: SWIM });
   const mode = () => page.evaluate((actorId) => (game.actors.get(actorId)!.toObject().system["movement"] as { mode: string }).mode, actorId);
-  await sheet.getByRole("combobox", { name: "Movement mode" }).selectOption("swim");
+  await sheet.getByRole("combobox", { name: "Movement Mode" }).selectOption("swim");
   await expect.poll(mode).toBe("swim");
   await openTab(sheet, "dashboard");
-  await expect(sheet.getByRole("combobox", { name: "Movement mode" })).toHaveValue("swim");
+  await expect(sheet.getByRole("combobox", { name: "Movement Mode" })).toHaveValue("swim");
   await openTab(sheet, "combat");
 
   // ── Armor Fitting: both regions of one Armor in one save, a mixed
