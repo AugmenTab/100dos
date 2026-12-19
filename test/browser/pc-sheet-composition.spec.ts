@@ -32,8 +32,59 @@ test("the Dashboard has independent Race and Soldier Type selectors, each with N
   await expect(soldierType.locator("option:checked")).toHaveText("None");
   await expect(page.locator('[data-composition-type="soldierType"] img')).toHaveCount(0);
 
+  // The selected Race's image posts the selected Race; an unselected
+  // Soldier Type has no posting control.
+  const raceImage = page.locator('[data-composition-type="race"] .item-image-button');
+  await expect(raceImage).toHaveAttribute("data-action", "postItemDescription");
+  await expect(raceImage).toHaveAttribute("data-item-id", "human");
+  await expect(raceImage).toHaveAttribute("aria-label", "Post Human to Chat");
+  expect(await raceImage.locator("img").evaluate((el) => [el.getBoundingClientRect().width, el.getBoundingClientRect().height])).toEqual([28, 28]);
+  await expect(page.locator('[data-composition-type="soldierType"] .item-image-button')).toHaveCount(0);
+
   await expect(page.locator('button[data-action="createOwnedItem"][data-type="race"]')).toHaveAttribute("aria-label", "Add Race");
   await expect(page.locator('button[data-action="createOwnedItem"][data-type="soldierType"]')).toHaveAttribute("aria-label", "Add Soldier Type");
+});
+
+test("Race and Soldier Type images resolve independently: a Soldier Type alone posts the Soldier Type", async ({ page }) => {
+  const partials = ["actors/pc/shared/movement.hbs", "actors/pc/shared/resources.hbs"];
+  // As Sable-127: a Soldier Type selected, no Race.
+  await page.setContent(
+    renderPage("actors/pc/dashboard.hbs", buildDashboardContext({ races: [{ id: "human", name: "Human" }], soldierTypes: [{ id: "spartan", name: "Spartan-II", active: true }] }), { wrapperClass: "pc-sheet-body", partials }),
+  );
+  await expect(page.locator('[data-composition-type="race"] .item-image-button')).toHaveCount(0);
+  await expect(page.locator('[data-composition-type="soldierType"] .item-image-button')).toHaveAttribute("data-item-id", "spartan");
+
+  await page.setContent(
+    renderPage(
+      "actors/pc/dashboard.hbs",
+      buildDashboardContext({ races: [{ id: "human", name: "Human", active: true }], soldierTypes: [{ id: "spartan", name: "Spartan-II", active: true }] }),
+      { wrapperClass: "pc-sheet-body", partials },
+    ),
+  );
+  await expect(page.locator(".pc-dashboard-composition-row .item-image-button")).toHaveCount(2);
+  await expect(page.locator('[data-composition-type="race"] .item-image-button')).toHaveAttribute("data-item-id", "human");
+  await expect(page.locator('[data-composition-type="soldierType"] .item-image-button')).toHaveAttribute("aria-label", "Post Spartan-II to Chat");
+});
+
+test("the Dashboard's active Effect Items post from their images; Status rows and Quick Use keep their own controls", async ({ page }) => {
+  await page.setContent(
+    renderPage(
+      "actors/pc/dashboard.hbs",
+      buildDashboardContext({
+        activeEffects: [{ item: { id: "stim", name: "Stimulant", img: "icons/svg/item-bag.svg", system: { duration: { kind: "indefinite" } } }, hasActions: false, uses: null }],
+        activeStatuses: [{ id: "prone", label: "Prone", img: "icons/svg/falling.svg", sources: [{ kind: "manual", label: "Manual", itemId: null, remaining: null }] }],
+        quickUseItems: [{ id: "grenade", name: "Grenade", img: "icons/svg/item-bag.svg", tooltip: "Grenade", unavailable: false }],
+      }),
+      { wrapperClass: "pc-sheet-body", partials: ["actors/pc/shared/movement.hbs", "actors/pc/shared/resources.hbs"] },
+    ),
+  );
+  const effects = page.locator(".pc-dashboard-effects-list");
+  await expect(effects.locator(".item-image-button")).toHaveCount(1);
+  await expect(effects.locator(".item-image-button")).toHaveAttribute("data-item-id", "stim");
+  expect(await effects.locator(".item-image-button img").evaluate((el) => el.getBoundingClientRect().width)).toBe(24);
+  await expect(effects.locator('[data-status-id="prone"] .item-image-button')).toHaveCount(0);
+  await expect(page.locator(".pc-dashboard-quick-use-item")).toHaveAttribute("data-action", "useQuickItem");
+  await expect(page.locator(".pc-dashboard-quick-use .item-image-button")).toHaveCount(0);
 });
 
 test("with nothing owned, both selectors offer only None", async ({ page }) => {
@@ -71,6 +122,9 @@ test("the Features Templates section lists Templates, inactive ones dimmed, with
   // Activation lives on the Template's own sheet; the inactive one is still editable here.
   await expect(page.locator("input[type='checkbox']")).toHaveCount(0);
   await expect(templates.locator('button[data-action="editItem"][data-item-id="zom"]')).toHaveCount(1);
+  // Each image posts its own Item's description, an inactive one's too.
+  await expect(templates.locator('.item-image-button[data-action="postItemDescription"]')).toHaveCount(2);
+  await expect(templates.locator('.item-image-button[data-item-id="zom"]')).toHaveAttribute("aria-label", "Post Zombie to Chat");
   // The same columns as the other Features tables, and the empty state spans them.
   for (const name of ["Templates", "Abilities"]) await expect(page.getByRole("region", { name }).locator("thead th")).toHaveCount(4);
 });

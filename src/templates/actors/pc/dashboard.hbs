@@ -78,8 +78,9 @@
             <div class="pc-dashboard-composition-select-group" data-composition-type="{{this.type}}">
               <label class="eyebrow-label" for="{{../sheetId}}-composition-{{this.type}}">{{this.label}}</label>
               <div>
-                {{#if this.selectedImg}}
-                  <img src="{{this.selectedImg}}" alt="" />
+                {{!-- Only a selection has a description to post. --}}
+                {{#if this.selectedId}}
+                  {{> "systems/100dos/templates/shared/item-image-button.hbs" itemId=this.selectedId name=this.selectedName img=this.selectedImg}}
                 {{/if}}
                 <select id="{{../sheetId}}-composition-{{this.type}}" data-composition-select="{{this.type}}">
                   {{selectOptions this.options selected=this.selectedId blank=this.noneLabel}}
@@ -414,7 +415,7 @@
             {{/each}}
             {{#each activeEffects}}
               <li>
-                <img src="{{this.item.img}}" alt="" />
+                {{> "systems/100dos/templates/shared/item-image-button.hbs" itemId=this.item.id name=this.item.name img=this.item.img}}
                 <span>{{this.item.name}}</span>
                 <span>
                   {{#if this.hasActions}}

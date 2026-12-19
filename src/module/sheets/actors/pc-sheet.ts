@@ -41,6 +41,8 @@ import { worldVisionAutomation } from "../../documents/token.js";
 import type { StatusSource } from "../../status-grants.js";
 import type { DurationReading } from "../../items/effect-duration.js";
 import { deadStatusId, dismissDeath, pendingDeathCauses } from "../../death-prompts.js";
+import { type ItemCardSource, isRecordKind, itemCardSourceFromItem, itemCardSourceFromRecord } from "../../chat/item-card-source.js";
+import { postItemCard } from "../../chat/item-card.js";
 
 // game.i18n.format, or localize when there's nothing to fill in.
 const i18nFormat = (key: string, data?: Record<string, unknown>): string => (data ? game.i18n.format(key, data as Record<string, string>) : game.i18n.localize(key));
@@ -162,6 +164,7 @@ export type CompositionSelector = {
   options: { value: string; label: string }[];
   selectedId: string;
   selectedImg: string | null;
+  selectedName: string | null;
 };
 
 // Item types the sheet can create blank (and open for editing) from an Add
@@ -266,8 +269,42 @@ export class PcActorSheet extends Dos100ActorSheet {
       markDead: PcActorSheet.prototype.onMarkDead,
       reviveActor: PcActorSheet.prototype.onReviveActor,
       dismissDeathPrompt: PcActorSheet.prototype.onDismissDeathPrompt,
+      postItemDescription: PcActorSheet.prototype.onPostItemDescription,
+      postRecordDescription: PcActorSheet.prototype.onPostRecordDescription,
     },
   };
+
+  // ── Sharing descriptions in chat ──────────────────────────────────────
+
+  // Posts in progress from this sheet, by source, so a second activation
+  // while the first is still being written can't post the same thing twice.
+  private readonly posting = new Set<string>();
+
+  private async postDescription(key: string, source: ItemCardSource | null, relativeTo: object | null): Promise<void> {
+    if (!source || this.posting.has(key)) return;
+    this.posting.add(key);
+    try {
+      await postItemCard(source, { actor: this.actor, token: this.token }, relativeTo);
+    } finally {
+      this.posting.delete(key);
+    }
+  }
+
+  // An Item's image, wherever the sheet shows one: the Item as it is now,
+  // whatever its state (inactive, unequipped, stored, granted, depleted).
+  private async onPostItemDescription(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const item = target.dataset.itemId ? this.actor.items.get(target.dataset.itemId) : undefined;
+    if (item) await this.postDescription(`item:${item.id}`, itemCardSourceFromItem(item), item);
+  }
+
+  // A Skill's or Education's book button: the Actor's own record, which
+  // needs no Item behind it.
+  private async onPostRecordDescription(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const { recordKind: kind, identifier } = target.dataset;
+    if (!isRecordKind(kind) || !identifier) return;
+    const records = kind === "skill" ? this.system.skills : this.system.educations;
+    await this.postDescription(`${kind}:${identifier}`, itemCardSourceFromRecord(kind, identifier, records), null);
+  }
 
   // ── Combat ────────────────────────────────────────────────────────────
 
@@ -924,6 +961,7 @@ export class PcActorSheet extends Dos100ActorSheet {
       options: owned.map((item) => ({ value: item.id, label: item.name })),
       selectedId: selectedId ?? "",
       selectedImg: selected?.img ?? null,
+      selectedName: selected?.name ?? null,
     };
   }
 

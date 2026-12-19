@@ -259,7 +259,23 @@ declare const game: {
     filter(fn: (scene: E2ESceneDocument) => boolean): E2ESceneDocument[];
     get(id: string): E2ESceneDocument | undefined;
   };
+  messages: {
+    readonly contents: E2EChatMessage[];
+    get(id: string): E2EChatMessage | undefined;
+  };
 };
+
+// A chat message as stored, and whether the current user may see it.
+interface E2EChatMessage {
+  readonly id: string;
+  readonly content: string;
+  readonly speaker: { actor?: string | null; token?: string | null; scene?: string | null; alias?: string };
+  readonly whisper: string[];
+  readonly blind: boolean;
+  readonly visible: boolean;
+  readonly flags: Record<string, unknown>;
+  delete(): Promise<unknown>;
+}
 
 // A Combatant, as core's Combat Tracker handler takes it.
 interface E2ECombatantDocument {
@@ -297,7 +313,7 @@ interface E2ETokenDocument {
 
 interface E2ESceneDocument {
   readonly id: string;
-  readonly tokens: { get(id: string): E2ETokenDocument | undefined };
+  readonly tokens: { get(id: string): E2ETokenDocument | undefined; find(fn: (token: E2ETokenDocument) => boolean): E2ETokenDocument | undefined };
   getFlag(scope: string, key: string): unknown;
   createEmbeddedDocuments(type: "Token", data: object[]): Promise<E2ETokenDocument[]>;
   delete(): Promise<unknown>;
@@ -311,6 +327,10 @@ declare const ui: {
   notifications: { clear(): void };
   // Core's Combat Tracker; its skull control's handler.
   combat: { _onToggleDefeatedStatus(combatant: E2ECombatantDocument): Promise<void> };
+  // The sidebar, and its chat log.
+  sidebar: { expand(): void; changeTab(tab: string, group: string): unknown };
+  // Renders a message afresh from its stored data.
+  chat: { updateMessage(message: E2EChatMessage): Promise<unknown> };
 };
 
 interface E2EApplication {

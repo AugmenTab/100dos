@@ -175,9 +175,19 @@ test("an expanded Weapon is one detail region: figures, Attacks, the mixed defin
   await expect(region.locator("[data-loose-ammunition]")).toContainText("FMJ ×40");
 
   // The compact list, with why the stored pistol can't be equipped.
-  await expect(page.locator("[data-unequipped-weapon='carbine'] button")).toBeEnabled();
-  await expect(page.locator("[data-unequipped-weapon='pistol'] button")).toBeDisabled();
+  await expect(page.locator("[data-unequipped-weapon='carbine'] [data-action='equipWeapon']")).toBeEnabled();
+  await expect(page.locator("[data-unequipped-weapon='pistol'] [data-action='equipWeapon']")).toBeDisabled();
   await expect(page.locator("[data-unequipped-weapons]")).toContainText("Stored in Pack: take it out in the Inventory to equip it.");
+
+  // Every Weapon's image posts its description, equipped or not; the
+  // expand control beside it is a separate button.
+  for (const id of ["rifle"]) {
+    await expect(page.locator(`[data-weapon='${id}'] .item-image-button`)).toHaveAttribute("data-item-id", id);
+  }
+  for (const id of ["carbine", "pistol"]) {
+    await expect(page.locator(`[data-unequipped-weapon='${id}'] .item-image-button`)).toHaveAttribute("data-action", "postItemDescription");
+  }
+  await expect(page.locator("[data-weapon='rifle'] .item-image-button")).not.toHaveAttribute("data-expand-key", /./);
 });
 
 test("a Weapon loaded with one definition shows no comparison, and its contents once", async ({ page }) => {

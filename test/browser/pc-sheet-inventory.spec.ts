@@ -267,6 +267,51 @@ test("Containers list root Containers, expand into contents at depth, and stored
   await expect(page.getByRole("region", { name: "Containers" }).locator('[data-action="takeOutItem"], .fa-arrow-up-from-bracket')).toHaveCount(0);
 });
 
+test("every Inventory row's image posts that Item's description: a keyboard button the image's own size, with hover and focus feedback", async ({ page }) => {
+  const physical = { carried: true, equipped: false, weight: { actual: { total: 1 }, felt: { total: 1 } } };
+  const fmj = ammo("fmj", "Full Metal Jacket", 40, { abbreviation: "FMJ" });
+  const items = [
+    ...containerItems(),
+    { id: "w2", name: "M90 Shotgun", img: "", type: "weapon", system: { ...physical, ammunition: { type: "internal", magazineId: "m2", magazine: { name: "", caliber: "8 gauge", capacity: 6, storageType: "tube" } } } },
+    { id: "m2", name: "M90 Tube", img: "", type: "magazine", system: { ...physical, caliber: "8 gauge", capacity: 6, storage: loaded([]) } },
+    { id: "a1", name: "Full Metal Jacket", img: "", type: "ammunition", system: { ...physical, ...fmj.system } },
+    { id: "r1", name: "Centaur Barding", img: "", type: "armor", system: { ...physical } },
+  ];
+  await page.setContent(renderInventory({ items, expanded: ["Backpack", "Pouch"] }));
+
+  // One per row, naming the row's own Item: root and stored rows, and a
+  // locked internal Magazine, which can't be dragged but can be shared.
+  const rows = page.locator("tr[data-item-row]");
+  const ids = await rows.evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.itemRow));
+  expect(ids.sort()).toEqual(["Backpack", "Coins", "Knife", "Pouch", "Rope", "a1", "m2", "r1", "w2"]);
+  for (const id of ids) {
+    const control = page.locator(`tr[data-item-row="${id}"] .item-image-button`);
+    await expect(control, id).toHaveCount(1);
+    await expect(control, id).toHaveAttribute("data-action", "postItemDescription");
+    await expect(control, id).toHaveAttribute("data-item-id", id!);
+    await expect(control, id).toHaveAttribute("type", "button");
+  }
+  const rope = page.locator('tr[data-item-row="Rope"] .item-image-button');
+  await expect(rope).toHaveAttribute("aria-label", "Post Rope to Chat");
+  await expect(rope).toHaveAttribute("data-tooltip", "Post Rope to Chat");
+  // The image keeps its size and isn't dragged itself: a drag is the row's.
+  const image = rope.locator("img.dense-table-item-img");
+  await expect(image).toHaveAttribute("draggable", "false");
+  const [buttonBox, imageBox] = [(await rope.boundingBox())!, (await image.boundingBox())!];
+  expect([imageBox.width, imageBox.height]).toEqual([24, 24]);
+  expect([buttonBox.width, buttonBox.height]).toEqual([24, 24]);
+
+  // Hover dims it like any glyph control; keyboard focus outlines it.
+  await rope.hover();
+  expect(await rope.evaluate((el) => getComputedStyle(el).opacity)).toBe("0.7");
+  await page.mouse.move(0, 0);
+  await page.keyboard.press("Tab");
+  await rope.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  expect(await rope.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("solid");
+});
+
 test("the Containers hierarchy fits without overflow at representative sheet widths", async ({ page }) => {
   await page.setContent(renderInventory({ items: containerItems(), expanded: ["Backpack", "Pouch"] }));
   for (const width of [1000, 720, 480]) {

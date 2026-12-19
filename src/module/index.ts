@@ -140,6 +140,7 @@ Hooks.once("init", (): void => {
     "systems/100dos/templates/actors/pc/combat/loaded-sequence.hbs",
     "systems/100dos/templates/shared/pill.hbs",
     "systems/100dos/templates/shared/list-editor.hbs",
+    "systems/100dos/templates/shared/item-image-button.hbs",
     "systems/100dos/templates/actors/pc/shared/movement.hbs",
     "systems/100dos/templates/actors/pc/shared/resources.hbs",
     "systems/100dos/templates/actors/dialogs/armor-fitting.hbs",
