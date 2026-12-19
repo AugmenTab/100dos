@@ -88,12 +88,17 @@
                 </select>
               </td>
               <td>
-                {{!-- TODO: not wired up yet — no Skill roll/use behavior exists. --}}
+                {{!-- Click opens the Test dialog; Shift + Click rolls one
+                     Test with defaults (sheets/actors/test-dialog.ts). --}}
                 <button
                   type="button"
                   class="simple-button"
-                  data-tooltip-html="{{contributionTooltipHtml this.name this.value this.contributions}}"
+                  data-action="rollTest"
+                  data-test-kind="skill"
+                  data-test-id="{{this.identifier}}"
+                  data-tooltip-html="{{contributionTooltipHtml this.name this.value this.contributions (localize "DOS100.test.help")}}"
                   aria-label="{{localize "DOS100.skills.table.roll" name=this.name}}"
+                  aria-description="{{localize "DOS100.test.help"}}"
                 >{{localizeNumber this.value}}</button>
               </td>
             </tr>
@@ -215,12 +220,17 @@
                   </select>
                 </td>
                 <td>
-                  {{!-- TODO: not wired up yet — no Education roll/use behavior exists. --}}
+                  {{!-- Click opens the Test dialog; Shift + Click rolls one
+                       Test with defaults (sheets/actors/test-dialog.ts). --}}
                   <button
                     type="button"
                     class="simple-button"
-                    data-tooltip-html="{{contributionTooltipHtml this.name this.value this.contributions}}"
+                    data-action="rollTest"
+                    data-test-kind="education"
+                    data-test-id="{{this.identifier}}"
+                    data-tooltip-html="{{contributionTooltipHtml this.name this.value this.contributions (localize "DOS100.test.help")}}"
                     aria-label="{{localize "DOS100.educations.table.roll" name=this.name}}"
+                    aria-description="{{localize "DOS100.test.help"}}"
                   >{{localizeNumber this.value}}</button>
                 </td>
               </tr>

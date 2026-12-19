@@ -50,6 +50,16 @@ test("a representative Skill renders its stored schema data, with Type shown as 
   await expect(book).toHaveAttribute("data-identifier", "pilotGround");
   await expect(book).toHaveAttribute("aria-label", "Post Pilot (Ground) to Chat");
   await expect(book).toHaveAttribute("data-tooltip", "Post Pilot (Ground) to Chat");
+
+  // The target is the Test control: the Skill by identifier, its breakdown
+  // and the Click / Shift + Click help. The book only posts.
+  const target = row.locator("button.simple-button");
+  await expect(target).toHaveAttribute("data-action", "rollTest");
+  await expect(target).toHaveAttribute("data-test-kind", "skill");
+  await expect(target).toHaveAttribute("data-test-id", "pilotGround");
+  await expect(target).toHaveAttribute("aria-description", /Shift \+ Click/);
+  expect(await target.getAttribute("data-tooltip-html")).toContain("dos100-tooltip-hint");
+  await expect(book).not.toHaveAttribute("data-test-kind", /.*/);
 });
 
 test("the header row has no textual label for Pinned, Name spans both columns, and the final column's header is the inert Add control", async ({

@@ -43,6 +43,8 @@ import type { DurationReading } from "../../items/effect-duration.js";
 import { deadStatusId, dismissDeath, pendingDeathCauses } from "../../death-prompts.js";
 import { type ItemCardSource, isRecordKind, itemCardSourceFromItem, itemCardSourceFromRecord } from "../../chat/item-card-source.js";
 import { postItemCard } from "../../chat/item-card.js";
+import { TestDialog } from "./test-dialog.js";
+import { quickTest, testEntryFrom, testEntryKey } from "./test-flow.js";
 
 // game.i18n.format, or localize when there's nothing to fill in.
 const i18nFormat = (key: string, data?: Record<string, unknown>): string => (data ? game.i18n.format(key, data as Record<string, string>) : game.i18n.localize(key));
@@ -271,8 +273,37 @@ export class PcActorSheet extends Dos100ActorSheet {
       dismissDeathPrompt: PcActorSheet.prototype.onDismissDeathPrompt,
       postItemDescription: PcActorSheet.prototype.onPostItemDescription,
       postRecordDescription: PcActorSheet.prototype.onPostRecordDescription,
+      rollTest: PcActorSheet.prototype.onRollTest,
     },
   };
+
+  // ── Tests ─────────────────────────────────────────────────────────────
+
+  // Quick rolls in progress from this sheet, by entry: a second Shift +
+  // Click while the first is still posting rolls nothing.
+  private readonly quickTesting = new Set<string>();
+
+  // A Characteristic, Skill or Education value (and the Dashboard's pinned
+  // Skills and Educations): Click opens the Test dialog, Shift + Click
+  // rolls one Test at once with fresh defaults. One delegated action, so a
+  // rerender never adds a second handler.
+  private async onRollTest(event: PointerEvent, target: HTMLElement): Promise<void> {
+    const entry = testEntryFrom(target.dataset);
+    if (!entry) return;
+    const speaker = { actor: this.actor, token: this.token };
+    if (!event.shiftKey) {
+      void TestDialog.open(speaker, entry);
+      return;
+    }
+    const key = testEntryKey(entry);
+    if (this.quickTesting.has(key)) return;
+    this.quickTesting.add(key);
+    try {
+      await quickTest(speaker, entry);
+    } finally {
+      this.quickTesting.delete(key);
+    }
+  }
 
   // ── Sharing descriptions in chat ──────────────────────────────────────
 

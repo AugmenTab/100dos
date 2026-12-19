@@ -111,9 +111,8 @@
             data-characteristic-id="{{@key}}"
           >
             <h3 class="pc-dashboard-characteristic-abbr" aria-hidden="true">{{localize (concat "DOS100.characteristic." @key ".abbr")}}</h3>
-            {{!-- TODO: not wired up yet — no roll system exists to trigger a
-                 Characteristic test. --}}
-            {{!-- An absent Characteristic (the profile intentionally omits
+            {{!-- A Characteristic's value opens its Test dialog; Shift +
+                 Click rolls one Test with defaults. An absent Characteristic (the profile intentionally omits
                  it) or an incomplete profile has no value: a disabled dash,
                  no Test, and no temporary adjustment (its stored value is
                  kept for if it returns). --}}
@@ -136,7 +135,11 @@
               <button
                 type="button"
                 class="simple-button"
-                data-tooltip-html="{{contributionTooltipHtml (localize (concat "DOS100.characteristic." @key ".full")) (localizeNumber this.value) this.contributions}}"
+                data-action="rollTest"
+                data-test-kind="characteristic"
+                data-test-id="{{@key}}"
+                data-tooltip-html="{{contributionTooltipHtml (localize (concat "DOS100.characteristic." @key ".full")) (localizeNumber this.value) this.contributions (localize "DOS100.test.help")}}"
+                aria-description="{{localize "DOS100.test.help"}}"
               >{{localizeNumber this.value}}</button>
             {{/if}}
             <label class="pc-dashboard-characteristic-modifier">
@@ -378,14 +381,14 @@
           {{#if pinnedSkills.length}}
             <ul class="pc-dashboard-pinned-skills-list">
               {{#each pinnedSkills}}
-                <li><button type="button" class="simple-button">{{this.name}}</button></li>
+                <li><button type="button" class="simple-button" data-action="rollTest" data-test-kind="skill" data-test-id="{{this.identifier}}" data-tooltip="{{localize "DOS100.test.help"}}" aria-description="{{localize "DOS100.test.help"}}">{{this.name}}</button></li>
               {{/each}}
             </ul>
           {{/if}}
           {{#if pinnedEducations.length}}
             <ul class="pc-dashboard-pinned-skills-list">
               {{#each pinnedEducations}}
-                <li><button type="button" class="simple-button">{{this.name}}</button></li>
+                <li><button type="button" class="simple-button" data-action="rollTest" data-test-kind="education" data-test-id="{{this.identifier}}" data-tooltip="{{localize "DOS100.test.help"}}" aria-description="{{localize "DOS100.test.help"}}">{{this.name}}</button></li>
               {{/each}}
             </ul>
           {{/if}}

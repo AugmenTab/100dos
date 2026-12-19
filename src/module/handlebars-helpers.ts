@@ -84,11 +84,12 @@ export function registerHandlebarsHelpers(): void {
   // attribute-context escaping is what makes this round-trip correctly
   // through the browser's own attribute parsing back into real markup once
   // TooltipManager reads it.
-  Handlebars.registerHelper(
-    "contributionTooltipHtml",
-    (label: unknown, value: unknown, contributions: unknown) =>
-      `<div class="dos100-tooltip">${tooltipHeader(label, value)}${tooltipRows(contributions as TooltipRow[])}</div>`,
-  );
+  // An optional fourth argument is a hint shown beneath the breakdown (a
+  // rollable value's Click and Shift + Click help).
+  Handlebars.registerHelper("contributionTooltipHtml", (label: unknown, value: unknown, contributions: unknown, hint: unknown) => {
+    const footer = typeof hint === "string" && hint !== "" ? `<p class="dos100-tooltip-hint">${foundry.utils.escapeHTML(hint)}</p>` : "";
+    return `<div class="dos100-tooltip">${tooltipHeader(label, value)}${tooltipRows(contributions as TooltipRow[])}${footer}</div>`;
+  });
 
   // A Damage Resistance location's tooltip, in the same markup: the
   // location and its Universal (weakest) figure, then each damage type's

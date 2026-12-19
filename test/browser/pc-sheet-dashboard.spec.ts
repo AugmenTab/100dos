@@ -181,6 +181,13 @@ test("unavailable values read as a dash that says why: a Characteristic, Initiat
   await expect(str).toHaveAttribute("data-tooltip", /Base Characteristics/);
   await expect(str).toBeDisabled();
   await expect(page.locator('[data-characteristic-id="tou"] button')).toHaveText("40");
+  // A Characteristic with a value is its Test control; one without has none.
+  const tou = page.locator('[data-characteristic-id="tou"] button');
+  await expect(tou).toHaveAttribute("data-action", "rollTest");
+  await expect(tou).toHaveAttribute("data-test-kind", "characteristic");
+  await expect(tou).toHaveAttribute("data-test-id", "tou");
+  await expect(tou).toHaveAttribute("aria-description", /Shift \+ Click/);
+  await expect(str).not.toHaveAttribute("data-action", /.*/);
   // An intentionally absent Characteristic says so, not "missing", and has
   // no Test or temporary adjustment; its stored temp isn't submitted.
   const ldr = page.locator('[data-characteristic-id="ldr"]');
