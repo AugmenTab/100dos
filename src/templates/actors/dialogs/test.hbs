@@ -1,0 +1,99 @@
+{{!-- The Test dialog (sheets/actors/test-dialog.ts): a Characteristic,
+     Skill or Education Test's transient choices. Rendered once when it
+     opens; every later edit updates these same elements in place (so a
+     half-typed "-" survives), from the model in
+     test-resolution/dialog-model.ts. The Target's number explains itself
+     on hover, focus or tap. Nothing here is saved. --}}
+<form class="dos100-foundation-form dos100-test-dialog" data-test-dialog autocomplete="off" novalidate>
+  <div class="dos100-test-target">
+    <div>
+      <span class="eyebrow-label" data-test-caption>{{model.caption}}</span>
+      <strong data-test-basis>{{model.basis}}</strong>
+    </div>
+    <output
+      tabindex="0"
+      data-test-target
+      data-test-tooltip
+      data-tooltip-html="{{model.tooltipHtml}}"
+      aria-label="{{model.caption}}"
+    >{{#if (eq model.target null)}}—{{else}}{{model.target}}{{/if}}</output>
+  </div>
+  <p class="dos100-hint" data-test-notice role="status" hidden></p>
+
+  {{#if model.routeOptions}}
+    <div class="dos100-form-group">
+      <label for="{{dialogId}}-route">{{localize "DOS100.test.testUsing"}}</label>
+      <select id="{{dialogId}}-route" name="route">
+        {{selectOptions model.routeOptions selected=state.route}}
+      </select>
+    </div>
+  {{/if}}
+
+  <div class="dos100-form-group">
+    <label for="{{dialogId}}-characteristic">{{localize "DOS100.test.characteristic"}}</label>
+    <select id="{{dialogId}}-characteristic" name="characteristic"{{#unless model.characteristicChoice}} disabled{{/unless}}>
+      {{selectOptions model.characteristicOptions selected=state.characteristic}}
+    </select>
+  </div>
+
+  <div class="dos100-form-group">
+    <label for="{{dialogId}}-education">{{localize "DOS100.test.education"}}</label>
+    {{#if model.fixedEducation}}
+      <input type="text" id="{{dialogId}}-education" value="{{model.fixedEducation}}" readonly />
+    {{else}}
+      <select id="{{dialogId}}-education" name="education"{{#unless model.educationOptions.length}} disabled{{/unless}}>
+        <option value="">{{#if model.educationOptions.length}}{{localize "DOS100.test.educationNone"}}{{else}}{{localize "DOS100.test.educationNoneApplicable"}}{{/if}}</option>
+        {{selectOptions model.educationOptions selected=state.education}}
+      </select>
+    {{/if}}
+  </div>
+
+  <div class="dos100-form-group">
+    <label for="{{dialogId}}-difficulty">{{localize "DOS100.test.difficultyLabel"}}</label>
+    <select id="{{dialogId}}-difficulty" name="difficulty">
+      {{selectOptions model.difficultyOptions selected=state.difficulty}}
+    </select>
+  </div>
+
+  <div class="dos100-form-group">
+    <label for="{{dialogId}}-situational">{{localize "DOS100.test.situational"}}</label>
+    <input type="number" id="{{dialogId}}-situational" name="situational" step="1" placeholder="0" value="{{state.situational}}" />
+  </div>
+  <ul class="dos100-test-notes" data-test-notes aria-label="{{localize "DOS100.test.card.notes"}}"{{#unless model.notes.length}} hidden{{/unless}}>
+    {{#each model.notes}}<li>{{this}}</li>{{/each}}
+  </ul>
+
+  <div class="dos100-form-group" data-test-mythic{{#unless model.mythicLabel}} hidden{{/unless}}>
+    <label for="{{dialogId}}-mythic" data-test-mythic-label>{{model.mythicLabel}}</label>
+    <input type="checkbox" id="{{dialogId}}-mythic" name="applyMythic"{{#if state.applyMythic}} checked{{/if}} />
+  </div>
+
+  <fieldset class="dos100-test-repeat">
+    <div class="dos100-form-group">
+      <label for="{{dialogId}}-count">{{localize "DOS100.test.count"}}</label>
+      <input type="number" id="{{dialogId}}-count" name="count" required min="1" max="99" step="1" value="{{state.count}}" />
+    </div>
+    <div data-test-many{{#unless model.multiple}} hidden{{/unless}}>
+      <div class="dos100-form-group">
+        <label for="{{dialogId}}-step">{{localize "DOS100.test.stackingPenalty"}}</label>
+        <input type="number" id="{{dialogId}}-step" name="stackingPenalty" max="0" step="1" value="{{state.stackingPenalty}}" />
+      </div>
+      <div class="dos100-test-sequence">
+        <span class="eyebrow-label">{{localize "DOS100.test.targetsInOrder"}}</span>
+        <p data-test-sequence>{{#each model.targets}}{{#unless @first}} · {{/unless}}{{this}}{{/each}}</p>
+      </div>
+    </div>
+  </fieldset>
+
+  <div class="dos100-form-group">
+    <label for="{{dialogId}}-mode">{{localize "DOS100.test.visibility"}}</label>
+    <select id="{{dialogId}}-mode" name="mode">
+      {{selectOptions modeOptions selected=mode}}
+    </select>
+  </div>
+
+  <footer>
+    <button type="button" data-action="cancelDialog">{{localize "DOS100.test.cancel"}}</button>
+    <button type="submit" data-test-roll{{#if model.invalid}} disabled{{/if}}>{{model.rollLabel}}</button>
+  </footer>
+</form>

@@ -224,10 +224,11 @@ export class Table {
 
   // ── Bookkeeping ────────────────────────────────────────────────────────
 
-  /** Removes every world Actor, Item and Combat this lane's simulations made. */
+  /** Removes every world Actor, Item, Combat and chat message this lane's simulations made. */
   async clear(): Promise<void> {
     await this.page.evaluate(
       async ({ prefix, systemId, lane }) => {
+        for (const message of game.messages.contents.filter((m) => m.speaker.alias?.startsWith(prefix))) await message.delete();
         for (const combat of game.combats.filter((c) => c.getFlag(systemId, "simLane") === lane)) await combat.delete();
         for (const actor of game.actors.filter((a) => a.name.startsWith(prefix))) await actor.delete();
         for (const item of game.items.filter((i) => i.name.startsWith(prefix))) await item.delete();

@@ -66,6 +66,7 @@ import {
 import * as planners from "./inventory/planners.js";
 import { snapshotAmmunition } from "./items/ammunition-snapshot.js";
 import { copyTree, deleteContainer, duplicateTree, moveToContainer } from "./items/container-operations.js";
+import { bindFocusTooltips } from "./tooltip-focus.js";
 
 const containerOperations = { copyTree, deleteContainer, duplicateTree, moveToContainer };
 
@@ -211,7 +212,16 @@ Hooks.once("init", (): void => {
     "systems/100dos/templates/actors/pc/inventory/physical-cells.hbs",
     "systems/100dos/templates/actors/pc/inventory/row-controls.hbs",
     "systems/100dos/templates/chat/item-card.hbs",
+    "systems/100dos/templates/chat/test-card.hbs",
+    "systems/100dos/templates/actors/dialogs/test.hbs",
   ]);
+
+  // A Test card's Roll and Target explain themselves on focus and tap as
+  // well as hover, wherever core renders the message (log, popout,
+  // notification).
+  Hooks.on("renderChatMessageHTML", (_message, html) => {
+    if (html instanceof HTMLElement && html.querySelector("[data-test-card]")) bindFocusTooltips(html);
+  });
 
   game.settings.register(game.system.id, "debugMode", {
     name: "DOS100.setting.debugMode.name",

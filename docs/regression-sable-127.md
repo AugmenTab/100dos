@@ -68,7 +68,14 @@ and to read state for the assertions.
   described below. It was captured once from an isolated import of
   `reference.json` into the test world, checked against the checkpoints
   below, and committed. It is never regenerated from the constructed Actor.
-  Its Item ids are the reference's.
+  Its Item ids are the reference's. A deliberate change to what preparation
+  publishes is written into it by hand, from `reference.json` and the rule,
+  and listed here:
+  - Phase 19.2 review: each Skill's `noteTargets`, and each Education's
+    tested through a Skill, gained the narrow Skill scopes after
+    `skill:<identifier>` (its types, its types with its selected
+    Characteristic, then `skillCharacteristic:<identifier>.<id>`), from
+    each reference Skill's `type` and `characteristic`. No value changed.
 
 ## What is compared
 

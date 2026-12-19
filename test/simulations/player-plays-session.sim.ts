@@ -12,8 +12,12 @@ test("a player plays through a combat encounter", async ({ table }) => {
 
   await table.givenCharacter("a built character with a pinned once-per-encounter attack and an Energy Shield", {
     name: hero,
-    system: { wounds: { value: 20, max: 20 } },
+    system: {
+      wounds: { value: 20, max: 20 },
+      skills: { investigation: { name: "Investigation", difficulty: "basic", type: [], training: "plus20", characteristic: "int", characteristics: ["int", "per", "cha"], pinned: false, description: "" } },
+    },
     items: [
+      { name: table.name("Human"), type: "race", system: { active: true, baseCharacteristics: Object.fromEntries(["str", "tou", "agi", "wfr", "wfm", "int", "per", "crg", "cha", "ldr"].map((id) => [id, 40])), baseSize: "normal", bodyLocations: {} } },
       { name: table.name("Shield Harness"), type: "gear", system: { equipped: true, energyShield: { stacking: "exclusive", integrity: 60, rechargeDelay: 2, rechargeRate: 10 } } },
       {
         name: strike,
@@ -127,7 +131,25 @@ test("a player plays through a combat encounter", async ({ table }) => {
     await expect(pc.root.getByRole("group", { name: "Energy Shields" }).getByRole("spinbutton")).toHaveValue("60");
   });
 
-  await table.pending("make a Skill test", "Skill roll buttons are inert");
+  await table.beat("make a Hard Investigation test and read the result in chat", async () => {
+    const skills = await pc.tab("skills");
+    await skills.locator('[data-action="rollTest"][data-test-id="investigation"]').click();
+    const dialog = table.page.locator(".dos100-test-dialog-window");
+    // INT 40 + 20, then Hard (-20).
+    await expect(dialog.locator("output[data-test-target]")).toHaveText("60");
+    await dialog.getByLabel("Difficulty").selectOption({ label: "Hard (-20)" });
+    await expect(dialog.locator("output[data-test-target]")).toHaveText("40");
+    await dialog.getByRole("button", { name: "Roll Test" }).click();
+    await expect(dialog).toHaveCount(0);
+    await table.page.evaluate(async () => {
+      ui.sidebar.expand();
+      await ui.sidebar.changeTab("chat", "primary");
+    });
+    const card = table.page.locator("#chat .dos100-test-card").last();
+    await expect(card.locator("summary strong")).toHaveText("Investigation Test");
+    await expect(card.getByRole("button", { name: "Target 40" })).toBeVisible();
+    await expect(card.locator("[data-test-outcome]")).toHaveText(/Success|Failure/);
+  });
   await table.pending("rest to recover Wounds and Fatigue", "the Rest button has no handler");
 
   await table.close(pc.root);

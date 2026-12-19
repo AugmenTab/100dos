@@ -111,6 +111,8 @@ declare const CONFIG: {
   statusEffects: { id: string; name: string; img: string }[];
   specialStatusEffects: { DEFEATED: string };
   Item: { documentClass: new (data: object, context?: object) => E2EItemDocument };
+  // Core's source of every die face, replaceable to fix a roll's result.
+  Dice: { randomUniform: () => number };
 };
 
 declare const Actor: {
@@ -273,8 +275,11 @@ interface E2EChatMessage {
   readonly whisper: string[];
   readonly blind: boolean;
   readonly visible: boolean;
+  // Whether the current user may see the content, not just the message.
+  readonly isContentVisible: boolean;
+  readonly author: { id: string };
   // Rolls evaluated into the message (none for an inert card).
-  readonly rolls: unknown[];
+  readonly rolls: { total?: number }[];
   readonly flags: Record<string, unknown>;
   delete(): Promise<unknown>;
 }

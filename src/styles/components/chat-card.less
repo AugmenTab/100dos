@@ -97,3 +97,246 @@
     }
   }
 }
+
+/* A Test card (templates/chat/test-card.hbs): the Item card's header with
+   a die, then one result (Roll, Target, outcome) or a totals line over an
+   ordered table, then any Conditional Notes. Success and failure differ
+   in colour and always in words. Numbers line up (tabular figures); a
+   Roll or Target is a plain-looking button whose dotted underline says it
+   explains itself. */
+.dos100-test-card {
+  /* Subdued accents: core's success and error levels mixed mostly toward
+     the theme's own text color, at full opacity. Core always renders chat
+     in the light theme (the log, its notifications and popouts), so that
+     is the light theme's dark ink. Only a result and its degrees carry
+     them; everything else on the card stays neutral. The words (Success,
+     Critical Failure, DoS, DoF) say the same, for anyone who can't tell
+     the colors apart. */
+  --dos100-test-success: color-mix(in oklab, var(--color-level-success, #26b231) 45%, var(--color-text-primary, #191813));
+  --dos100-test-failure: color-mix(in oklab, var(--color-level-error, #d72828) 45%, var(--color-text-primary, #191813));
+
+  font-variant-numeric: tabular-nums;
+
+  /* In the image's place: a die. */
+  > summary > .dos100-test-card-die {
+    display: block;
+    flex: 0 0 2rem;
+    font-size: 1.5rem;
+    line-height: 2rem;
+    text-align: center;
+  }
+
+  /* The header label wraps at narrow widths rather than overflowing. */
+  > summary .eyebrow-label {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  /* A result and its degrees, in a row or a single Test's outcome. */
+  [data-outcome="success"] [data-test-accent] {
+    color: var(--dos100-test-success);
+  }
+
+  [data-outcome="failure"] [data-test-accent] {
+    color: var(--dos100-test-failure);
+  }
+
+  .dos100-test-card-inspect {
+    display: inline;
+    width: auto;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    line-height: inherit;
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+    cursor: help;
+
+    &:hover {
+      box-shadow: none;
+      text-decoration-style: solid;
+    }
+
+    &:focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: 2px;
+      box-shadow: none;
+    }
+  }
+
+  /* One Test: three equal columns, the outcome a little wider. */
+  .dos100-test-card-score {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1.5fr;
+    text-align: center;
+    color: inherit;
+
+    > div {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.125rem;
+      min-width: 0;
+      padding: 0 0.25rem;
+
+      + div {
+        border-left: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+      }
+
+      > .dos100-test-card-inspect,
+      > strong {
+        font-size: 1.375rem;
+        font-weight: 700;
+        line-height: 1.25;
+      }
+    }
+
+    /* The outcome's label is read, not skimmed: full opacity. */
+    > [data-test-outcome] > .eyebrow-label {
+      opacity: 1;
+    }
+  }
+
+  .dos100-test-card-totals {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.25rem 0.5rem;
+    padding-bottom: 0.375rem;
+    font-size: var(--font-size-12, 0.75rem);
+    font-weight: 700;
+  }
+
+  /* Rows stay in rolling order; a narrow log scrolls the table, never the
+     card. */
+  table.dos100-test-card-table {
+    display: table;
+    width: 100%;
+    margin: 0;
+    border-collapse: collapse;
+    font-size: var(--font-size-12, 0.75rem);
+    text-align: right;
+
+    th,
+    td {
+      padding: 0.1875rem 0.25rem;
+      border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+    }
+
+    th {
+      font-size: var(--font-size-10, 0.625rem);
+      text-transform: uppercase;
+      opacity: 0.75;
+      background: none;
+    }
+
+    th:nth-child(4),
+    td:nth-child(4) {
+      text-align: left;
+    }
+
+    td:nth-child(4),
+    td:nth-child(5) {
+      font-weight: 700;
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+  }
+
+  .dos100-test-card-notes {
+    margin: 0.5rem 0 0;
+    padding: 0.375rem 0.5rem;
+    list-style: none;
+    background: color-mix(in srgb, currentColor 6%, transparent);
+    font-size: var(--font-size-12, 0.75rem);
+    overflow-wrap: anywhere;
+
+    > li + li {
+      margin-top: 0.125rem;
+    }
+  }
+}
+
+/* The Test dialog's target (templates/actors/dialogs/test.hbs): the basis
+   on the left, the number on the right; the number explains itself on
+   hover, focus or tap. Notes and the sequence read as asides. */
+.dos100-test-dialog {
+  /* A row that doesn't apply (Mythic, the repeat controls) is gone, even
+     where a form-group's own display would show it. */
+  [hidden] {
+    display: none !important;
+  }
+
+  .dos100-test-target {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    border-left: 3px solid var(--color-warm-2, #c45000);
+    background: color-mix(in srgb, currentColor 8%, transparent);
+
+    > div {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    > output {
+      font-size: 2rem;
+      font-weight: 700;
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+      border-bottom: 1px dotted currentColor;
+      cursor: help;
+
+      &:focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: 2px;
+      }
+    }
+  }
+
+  .dos100-test-notes,
+  .dos100-test-sequence {
+    margin: 0;
+    padding: 0.375rem 0.625rem;
+    list-style: none;
+    font-size: var(--font-size-12, 0.75rem);
+    background: color-mix(in srgb, currentColor 6%, transparent);
+    overflow-wrap: anywhere;
+  }
+
+  .dos100-test-sequence {
+    margin-top: 0.25rem;
+    font-variant-numeric: tabular-nums;
+
+    > p {
+      margin: 0.125rem 0 0;
+      max-height: 6rem;
+      overflow-y: auto;
+    }
+  }
+
+  .dos100-test-repeat {
+    margin: 0;
+    padding: 0.25rem 0;
+    border: none;
+    border-block: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  }
+
+  input[type="number"] {
+    text-align: right;
+  }
+
+  input[aria-invalid="true"] {
+    outline: 2px solid var(--color-level-error, #a8402a);
+  }
+}

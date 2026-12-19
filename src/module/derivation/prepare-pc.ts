@@ -190,7 +190,7 @@ const CONSUMED_TARGETS: ReadonlySet<string> = new Set([
 
 // Dynamic targets a stage consumes whole: a location or Skill that exists
 // takes its Changes, and one that doesn't is diagnosed by that stage.
-const CONSUMED_PREFIXES = ["drLocation:", "skill:"];
+const CONSUMED_PREFIXES = ["drLocation:", "skill:", "skillCharacteristic:"];
 
 const consumed = (target: string) => CONSUMED_TARGETS.has(target) || CONSUMED_PREFIXES.some((prefix) => target.startsWith(prefix));
 

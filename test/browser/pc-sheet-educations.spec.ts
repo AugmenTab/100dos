@@ -118,6 +118,14 @@ test("Name includes Edit, Info, and a Delete affordance carrying the Education's
   const nameControls = row.locator(".dense-table-name-inner button");
   await expect(nameControls).toHaveCount(3);
   await expect(nameControls.nth(2)).toHaveClass(/dense-table-delete/);
+
+  // The target is the Education's Test, by identifier; the book only posts.
+  const target = row.locator("button.simple-button");
+  await expect(target).toHaveAttribute("data-action", "rollTest");
+  await expect(target).toHaveAttribute("data-test-kind", "education");
+  await expect(target).toHaveAttribute("data-test-id", "engineering");
+  await expect(target).toHaveAttribute("aria-description", /Shift \+ Click/);
+  await expect(infoControl).not.toHaveAttribute("data-test-kind", /.*/);
 });
 
 test("the pin control represents the persisted pinned state without requiring toggle behavior", async ({ page }) => {

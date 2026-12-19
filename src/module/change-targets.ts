@@ -1,4 +1,11 @@
+import { isCharacteristicId } from "./characteristic.js";
 import type { ChangeTarget, StaticChangeTarget } from "./change.js";
+import {
+  SKILL_TYPE_CHARACTERISTIC_TARGETS,
+  SKILL_TYPE_TARGETS,
+  parseSkillCharacteristicTarget,
+  skillCharacteristicTarget,
+} from "./skill-targets.js";
 
 export type ChangeTargetCategoryId =
   | "characteristicTests"
@@ -9,6 +16,7 @@ export type ChangeTargetCategoryId =
   | "health"
   | "miscellaneous"
   | "skills"
+  | "skillTypes"
   | "speed";
 
 export type ChangeTargetEntry = {
@@ -24,7 +32,7 @@ export type ChangeTargetCategory = {
 
 export type ActorContext = {
   system: {
-    skills?: Record<string, { name: string }>;
+    skills?: Record<string, { name: string; characteristics?: readonly string[] }>;
     dr?: Record<string, { label: string; sourceItemId: string }>;
   };
 } | null;
@@ -110,6 +118,11 @@ const STATIC_CATEGORY_DEFS: readonly StaticCategoryDef[] = [
     ],
   },
   {
+    id: "skillTypes",
+    labelKey: "DOS100.item.changeTargetCategory.skillTypes",
+    targets: [...SKILL_TYPE_TARGETS, ...SKILL_TYPE_CHARACTERISTIC_TARGETS],
+  },
+  {
     id: "speed",
     labelKey: "DOS100.item.changeTargetCategory.speed",
     targets: [
@@ -127,7 +140,37 @@ const STATIC_CATEGORY_DEFS: readonly StaticCategoryDef[] = [
 // Every static Change target, for validating authored data.
 export const STATIC_CHANGE_TARGETS: ReadonlySet<string> = new Set(STATIC_CATEGORY_DEFS.flatMap((def) => def.targets));
 
-export const DYNAMIC_CHANGE_TARGET_PREFIXES = ["skill:", "drLocation:"] as const;
+export const DYNAMIC_CHANGE_TARGET_PREFIXES = ["skill:", "skillCharacteristic:", "drLocation:"] as const;
+
+// Every owned Skill, and each Skill with each Characteristic it allows, as
+// picker entries: "Investigation", "Investigation (Perception)". Sorted by
+// label, so a Skill's pairings follow it.
+export function skillTargetEntries(
+  localize: (key: string) => string,
+  skills: NonNullable<NonNullable<ActorContext>["system"]["skills"]>,
+): ChangeTargetEntry[] {
+  return Object.entries(skills)
+    .flatMap(([key, skill]) => [
+      { target: `skill:${key}`, label: skill.name },
+      ...[...new Set(skill.characteristics ?? [])]
+        .filter(isCharacteristicId)
+        .map((id) => ({ target: skillCharacteristicTarget(key, id), label: skillCharacteristicLabel(localize, skill.name, id) })),
+    ])
+    .sort((a, b) => a.label.localeCompare(b.label));
+}
+
+function skillCharacteristicLabel(localize: (key: string) => string, skill: string, id: string): string {
+  return `${skill} (${localize(`DOS100.characteristic.${id}.full`)})`;
+}
+
+// A skillCharacteristic: target's label, or null when it isn't one; the raw
+// target when the Skill isn't the Actor's.
+export function resolveSkillCharacteristicLabel(target: string, localize: (key: string) => string, actor: ActorContext): string | null {
+  if (!target.startsWith("skillCharacteristic:")) return null;
+  const parsed = parseSkillCharacteristicTarget(target);
+  const skill = parsed ? actor?.system.skills?.[parsed.identifier] : undefined;
+  return parsed && skill ? skillCharacteristicLabel(localize, skill.name, parsed.characteristic) : target;
+}
 
 // An exact-location Damage Resistance target names the location by its
 // anatomy source (the owned Race or Soldier Type supplying Body Locations)
@@ -152,6 +195,7 @@ export function parseDrLocationTarget(target: string): { sourceItemId: string; l
 // on a given Actor is the consuming stage's question.
 export function isChangeTarget(target: string): target is ChangeTarget {
   if (STATIC_CHANGE_TARGETS.has(target)) return true;
+  if (target.startsWith("skillCharacteristic:")) return parseSkillCharacteristicTarget(target) !== null;
   return DYNAMIC_CHANGE_TARGET_PREFIXES.some((prefix) => target.startsWith(prefix) && target.length > prefix.length);
 }
 
@@ -165,12 +209,7 @@ export function buildChangeTargetCategories(
       label: localize(`DOS100.item.changeTarget.${t}`),
     }));
 
-    if (def.id === "skills" && actor?.system.skills) {
-      const dynamic = Object.entries(actor.system.skills)
-        .map(([key, skill]) => ({ target: `skill:${key}`, label: skill.name }))
-        .sort((a, b) => a.label.localeCompare(b.label));
-      targets.push(...dynamic);
-    }
+    if (def.id === "skills" && actor?.system.skills) targets.push(...skillTargetEntries(localize, actor.system.skills));
 
     if (def.id === "defense" && actor?.system.dr) {
       const dynamic = Object.entries(actor.system.dr)
@@ -205,6 +244,8 @@ export function resolveTargetLabel(
   actor: ActorContext = null,
 ): string {
   if (!target) return localize("DOS100.item.changeEditor.targetNone");
+  const pairing = resolveSkillCharacteristicLabel(target, localize, actor);
+  if (pairing !== null) return pairing;
   if (target.startsWith("skill:")) {
     const key = target.slice("skill:".length);
     return actor?.system.skills?.[key]?.name ?? target;
