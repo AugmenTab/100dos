@@ -301,6 +301,209 @@ test("Click opens the Test dialog and Roll posts one card of native Rolls; Shift
   }
 });
 
+test("a dialog whose Actor or Token is gone rolls nothing, and closing it while a Roll is pending never contradicts what posts", async ({ foundryPage: page, fixtureLane }) => {
+  const { actorId } = await setup(page, fixtureLane);
+  await setMessageMode(page, "public");
+  const dialog = page.locator(".dos100-test-dialog-window");
+  const notifications = page.locator("#notifications");
+  const expectCards = async (count: number) => expect.poll(async () => (await cards(page, actorId)).length).toBe(count);
+  // Counts every die face drawn, and lets the test hold the dice or the
+  // message open until it releases them, or make the message fail.
+  await page.evaluate(() => {
+    type Gate = { promise: Promise<void>; release: () => void } | null;
+    const state = window as unknown as { faces: number; diceGate: Gate; createGate: Gate; failCreate: boolean; uniform?: () => number; evaluate?: unknown; create?: unknown };
+    const gate = (): NonNullable<Gate> => {
+      let release!: () => void;
+      const promise = new Promise<void>((resolve) => (release = resolve));
+      return { promise, release };
+    };
+    (window as unknown as { makeGate: typeof gate }).makeGate = gate;
+    state.faces = 0;
+    state.diceGate = null;
+    state.createGate = null;
+    state.failCreate = false;
+    state.uniform = CONFIG.Dice.randomUniform;
+    CONFIG.Dice.randomUniform = () => {
+      state.faces += 1;
+      return state.uniform!();
+    };
+    const roll = (globalThis as unknown as { Roll: { prototype: { evaluate: (...args: unknown[]) => Promise<unknown> } } }).Roll.prototype;
+    const original = roll.evaluate;
+    state.evaluate = original;
+    roll.evaluate = async function (this: unknown, ...args: unknown[]) {
+      if (state.diceGate) await state.diceGate.promise;
+      return original.apply(this, args);
+    };
+    const messages = (globalThis as unknown as { ChatMessage: { implementation: { create: (...args: unknown[]) => Promise<unknown> } } }).ChatMessage.implementation;
+    const create = messages.create;
+    state.create = create;
+    messages.create = async function (this: unknown, ...args: unknown[]) {
+      if (state.createGate) await state.createGate.promise;
+      if (state.failCreate) {
+        state.failCreate = false;
+        throw new Error("E2E: message creation refused");
+      }
+      return create.apply(this, args);
+    };
+  });
+  const faces = () => page.evaluate(() => (window as unknown as { faces: number }).faces);
+  const hold = (which: "diceGate" | "createGate") =>
+    page.evaluate((which) => {
+      const state = window as unknown as Record<string, unknown> & { makeGate: () => unknown };
+      state[which] = state.makeGate();
+    }, which);
+  const release = (which: "diceGate" | "createGate") =>
+    page.evaluate((which) => {
+      const state = window as unknown as Record<string, { release: () => void } | null>;
+      state[which]?.release();
+      state[which] = null;
+    }, which);
+  // A Scene per Token: without a canvas (session.ts) core can't delete a
+  // single Token, so the doomed one goes with its Scene.
+  const scenes = await page.evaluate(
+    async ({ actorId, systemId, lane }) => {
+      for (const scene of game.scenes.filter((s) => s.getFlag(systemId, "e2eLane") === lane)) await scene.delete();
+      const ids: Record<string, string> = {};
+      for (const name of ["Doomed", "Swapped"]) {
+        const scene = (await Scene.create({ name: `[E2E] ${name}`, flags: { [systemId]: { e2eLane: lane } } }))!;
+        await scene.createEmbeddedDocuments("Token", [{ name, actorId, actorLink: false, x: 100, y: 100 }]);
+        ids[name] = scene.id;
+      }
+      return ids as { Doomed: string; Swapped: string };
+    },
+    { actorId, systemId: SYSTEM_ID, lane: fixtureLane },
+  );
+  try {
+    const sheetId = await openPcSheet(page, actorId);
+    const sheet = page.locator(`#${sheetId}`);
+    await tab(sheet, "skills").click();
+
+    // Cancel while the dice are held: the prompt answers false and,
+    // released, nothing posts.
+    await hold("diceGate");
+    await testControl(sheet, "skill", "investigation").click();
+    await dialog.locator("[data-test-roll]").click();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toHaveCount(0);
+    // The entry opens afresh meanwhile.
+    await testControl(sheet, "skill", "investigation").click();
+    await expect(dialog).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await release("diceGate");
+    await page.waitForTimeout(400);
+    await expectCards(0);
+
+    // Close requests while the message is being written are held: it
+    // posts once, then the dialog closes as rolled.
+    await hold("createGate");
+    await testControl(sheet, "skill", "investigation").click();
+    await dialog.locator("[data-test-roll]").click();
+    await expect.poll(faces).toBeGreaterThan(0);
+    await page.waitForTimeout(200);
+    await dialog.getByLabel("Situational Modifier").focus();
+    await page.keyboard.press("Escape");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toHaveCount(1);
+    await release("createGate");
+    await expectCards(1);
+    await expect(dialog).toHaveCount(0);
+
+    // A failed post keeps the dialog and its inputs, posts nothing, and
+    // the next Roll works. (The failure it logs is this test's own,
+    // dropped here so only an unexpected error fails the run.)
+    await page.evaluate(() => {
+      const state = window as unknown as { failCreate: boolean; consoleError?: typeof console.error };
+      state.failCreate = true;
+      state.consoleError = console.error;
+      console.error = (...args: unknown[]) => {
+        if (String(args[1] ?? "").includes("E2E: message creation refused")) return;
+        state.consoleError!(...args);
+      };
+    });
+    await testControl(sheet, "skill", "investigation").click();
+    await dialog.getByLabel("Situational Modifier").fill("-5");
+    await dialog.locator("[data-test-roll]").click();
+    await expect(notifications).toContainText("The Test couldn't be posted.");
+    await expect(dialog).toHaveCount(1);
+    await expect(dialog.getByLabel("Situational Modifier")).toHaveValue("-5");
+    await expect(dialog.locator("[data-test-roll]")).toBeEnabled();
+    await expectCards(1);
+    await page.evaluate(() => {
+      const state = window as unknown as { consoleError?: typeof console.error };
+      if (state.consoleError) console.error = state.consoleError;
+    });
+    await dialog.locator("[data-test-roll]").click();
+    await expectCards(2);
+    await expect(dialog).toHaveCount(0);
+    await page.evaluate((id) => foundry.applications.instances.get(id)?.close(), sheetId);
+    await page.evaluate(() => ui.notifications.clear());
+
+    // Each source gone with its dialog open: a warning, the dialog
+    // closes, no dice, no message. A Token's sheet; the Token deleted.
+    const tokenSheet = async (name: "Doomed" | "Swapped") => {
+      const ids = await page.evaluate(
+        async ({ sceneId, name }) => {
+          const token = game.scenes.get(sceneId)!.tokens.find((t) => t.name === name)!;
+          await token.actor!.sheet.render(true);
+          return { tokenId: token.id, sheetId: token.actor!.sheet.id };
+        },
+        { sceneId: scenes[name], name },
+      );
+      const located = page.locator(`#${ids.sheetId}`);
+      await tab(located, "skills").click();
+      return { ...ids, sheet: located };
+    };
+    const before = await faces();
+    const doomed = await tokenSheet("Doomed");
+    await testControl(doomed.sheet, "skill", "evasion").click();
+    await expect(dialog).toHaveCount(1);
+    await page.evaluate((sceneId) => game.scenes.get(sceneId)!.delete(), scenes.Doomed);
+    await expect(dialog).toHaveCount(0);
+    await expect(notifications).toContainText("no longer exists");
+    await page.evaluate((id) => foundry.applications.instances.get(id)?.close(), doomed.sheetId);
+
+    // The Token given another Actor.
+    const swapped = await tokenSheet("Swapped");
+    await testControl(swapped.sheet, "skill", "evasion").click();
+    await expect(dialog).toHaveCount(1);
+    const otherId = await page.evaluate(
+      async ({ sceneId, tokenId, systemId, lane }) => {
+        const other = (await Actor.create({ name: "[E2E] Other", type: "pc", flags: { [systemId]: { e2eFixture: "pc", e2eLane: lane } } }))!;
+        await game.scenes.get(sceneId)!.tokens.get(tokenId)!.update({ actorId: other.id });
+        return other.id;
+      },
+      { sceneId: scenes.Swapped, tokenId: swapped.tokenId, systemId: SYSTEM_ID, lane: fixtureLane },
+    );
+    await expect(dialog).toHaveCount(0);
+    await page.evaluate((id) => foundry.applications.instances.get(id)?.close(), swapped.sheetId);
+
+    // The world Actor deleted, from its own sheet's dialog.
+    const sheet2 = page.locator(`#${await openPcSheet(page, actorId)}`);
+    await tab(sheet2, "skills").click();
+    await testControl(sheet2, "skill", "evasion").click();
+    await expect(dialog).toHaveCount(1);
+    await page.evaluate(async ({ actorId, otherId }) => {
+      await game.actors.get(otherId)?.delete();
+      await game.actors.get(actorId)!.delete();
+    }, { actorId, otherId });
+    await expect(dialog).toHaveCount(0);
+    expect(await faces()).toBe(before);
+    await expectCards(2);
+  } finally {
+    await page.evaluate(() => {
+      const state = window as unknown as { uniform?: () => number; evaluate?: unknown; create?: unknown };
+      if (state.uniform) CONFIG.Dice.randomUniform = state.uniform;
+      const g = globalThis as unknown as { Roll: { prototype: { evaluate: unknown } }; ChatMessage: { implementation: { create: unknown } } };
+      if (state.evaluate) g.Roll.prototype.evaluate = state.evaluate;
+      if (state.create) g.ChatMessage.implementation.create = state.create;
+    });
+    await deleteCards(page, actorId);
+    await page.evaluate(async (ids) => {
+      for (const id of ids) await game.scenes.get(id)?.delete();
+    }, Object.values(scenes));
+  }
+});
+
 test("each visibility reaches the right people, from the dialog's choice or the current mode, and speaks as the Token", async ({ foundryPage: page, fixtureLane, browser }) => {
   const { actorId } = await setup(page, fixtureLane);
   const sceneId = await page.evaluate(

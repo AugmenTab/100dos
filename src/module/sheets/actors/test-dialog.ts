@@ -6,6 +6,7 @@ import {
   initialTestMessageMode,
   isTestMessageMode,
   postTestCard,
+  speakerIsLive,
 } from "../../chat/test-card.js";
 import type { ItemCardSpeaker } from "../../chat/item-card.js";
 import {
@@ -29,6 +30,7 @@ import {
   testActorView,
   testEntryKey,
   warnFailed,
+  warnGone,
   warnUnavailable,
 } from "./test-flow.js";
 
@@ -54,6 +56,12 @@ export class TestDialog extends PromptDialog<boolean> {
   // The targets the form shows: what the player confirms by rolling.
   #shown: string | null = null;
   #pending = false;
+  // Closed (Cancel, Escape, the close control, a deleted source) while a
+  // Roll was pending: nothing posts.
+  #cancelled = false;
+  // The message is being written: it will post, so the dialog stays open
+  // until it has and then closes as rolled.
+  #committing = false;
   #hooks: [string, number][] = [];
 
   /** Opens the entry's dialog, or raises the one already open. */
@@ -61,6 +69,10 @@ export class TestDialog extends PromptDialog<boolean> {
     speaker: ItemCardSpeaker,
     entry: TestEntry,
   ): Promise<boolean> {
+    if (!speakerIsLive(speaker)) {
+      warnGone();
+      return false;
+    }
     if (!canTest(speaker.actor)) return false;
     const key = `${speaker.actor.uuid}:${testEntryKey(entry)}`;
     const existing = TestDialog.#open.get(key);
@@ -169,6 +181,17 @@ export class TestDialog extends PromptDialog<boolean> {
         "deleteItem",
       ])
         this.#hooks.push([hook, Hooks.on(hook, refresh)]);
+      // The Actor deleted, or the Token deleted (alone or with its Scene)
+      // or given another Actor: the dialog closes, and a pending Roll
+      // posts nothing.
+      const identity = () => this.#onIdentityChange();
+      for (const hook of [
+        "deleteActor",
+        "deleteToken",
+        "updateToken",
+        "deleteScene",
+      ])
+        this.#hooks.push([hook, Hooks.on(hook, identity)]);
     }
     // Ready for a modifier straight away.
     form
@@ -177,6 +200,11 @@ export class TestDialog extends PromptDialog<boolean> {
   }
 
   override async close(options?: Record<string, unknown>): Promise<this> {
+    // Once the message is being written it will post: closing now would
+    // report a cancellation that didn't happen. The dialog closes as
+    // rolled when it's done.
+    if (this.#committing) return this;
+    if (this.#pending) this.#cancelled = true;
     for (const [hook, id] of this.#hooks) Hooks.off(hook, id);
     this.#hooks = [];
     if (TestDialog.#open.get(this.#key) === this)
@@ -193,6 +221,12 @@ export class TestDialog extends PromptDialog<boolean> {
 
   #targetsKey(model: TestDialogModel | null): string | null {
     return model?.resolved ? model.targets.join(",") : null;
+  }
+
+  #onIdentityChange(): void {
+    if (this.#committing || speakerIsLive(this.#speaker)) return;
+    warnGone();
+    void this.close();
   }
 
   // The Actor or one of its Items changed: show what the Test would be now.
@@ -395,6 +429,11 @@ export class TestDialog extends PromptDialog<boolean> {
     this.#pending = true;
     this.#sync();
     try {
+      if (!speakerIsLive(this.#speaker)) {
+        warnGone();
+        await this.close();
+        return;
+      }
       if (!canTest(this.#actor)) return;
       // Revalidated against the Actor as it is now.
       const view = testActorView(this.#actor);
@@ -411,15 +450,31 @@ export class TestDialog extends PromptDialog<boolean> {
         this.#notice(game.i18n.localize(`${P}.notice.changed`));
         return;
       }
-      const message = await postTestCard(
+      // Cancelling while the dice roll posts nothing; once the message is
+      // being written, closing waits for it (see close).
+      const posted = await postTestCard(
         model.resolved,
         this.#speaker,
         this.#mode,
+        {
+          proceed: () => !this.#cancelled,
+          onCommit: () => {
+            this.#committing = true;
+          },
+        },
       );
-      if (!message) throw new Error("No message was created");
+      this.#committing = false;
+      if (posted === "stopped") return;
+      if (posted === "gone") {
+        warnGone();
+        await this.close();
+        return;
+      }
+      if (!posted) throw new Error("No message was created");
       this.#pending = false;
       await this.settle(true);
     } catch (error) {
+      this.#committing = false;
       warnFailed(error);
     } finally {
       this.#pending = false;

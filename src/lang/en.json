@@ -3020,6 +3020,7 @@
       "warning": {
         "permission": "You don't have permission to roll this character's Tests.",
         "unavailable": "This Test can't be rolled: its source is missing or unavailable.",
+        "gone": "The character or Token this Test was for no longer exists. Nothing was rolled.",
         "failed": "The Test couldn't be posted. Nothing was rolled to chat."
       }
     }

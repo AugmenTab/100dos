@@ -6,6 +6,7 @@ import {
   type TestMessageMode,
   initialTestMessageMode,
   postTestCard,
+  speakerIsLive,
 } from "../../chat/test-card.js";
 import {
   initialDialogState,
@@ -66,6 +67,11 @@ export function warnUnavailable(): void {
   ui.notifications?.warn(game.i18n.localize(`${P}.warning.unavailable`));
 }
 
+// The Actor or Token the Test was made for was deleted or reassigned.
+export function warnGone(): void {
+  ui.notifications?.warn(game.i18n.localize(`${P}.warning.gone`));
+}
+
 export function warnFailed(error: unknown): void {
   console.error("100DOS | Test failed", error);
   ui.notifications?.error(game.i18n.localize(`${P}.warning.failed`));
@@ -79,6 +85,10 @@ export async function quickTest(
   entry: TestEntry,
   mode: TestMessageMode = initialTestMessageMode(),
 ): Promise<ChatMessage | null> {
+  if (!speakerIsLive(speaker)) {
+    warnGone();
+    return null;
+  }
   if (!canTest(speaker.actor)) return null;
   const view = testActorView(speaker.actor);
   const state = view ? initialDialogState(view, entry) : null;
@@ -91,7 +101,10 @@ export async function quickTest(
     return null;
   }
   try {
-    return await postTestCard(resolved, speaker, mode);
+    const posted = await postTestCard(resolved, speaker, mode);
+    if (posted === "gone") warnGone();
+    if (typeof posted === "string" || !posted) return null;
+    return posted;
   } catch (error) {
     warnFailed(error);
     return null;

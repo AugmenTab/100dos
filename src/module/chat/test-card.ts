@@ -71,15 +71,62 @@ export type TestCardFlag = {
 };
 
 /**
+ * Whether the speaker is still what the Test was opened for: a sidebar
+ * Actor still in the world (never a Token's synthetic Actor standing in
+ * for it), or a Token still placed in a Scene, still representing the same
+ * Actor, whose base Actor still exists. A deleted or reassigned source
+ * rolls nothing; nothing falls back to another Actor.
+ */
+export function speakerIsLive({ actor, token }: ItemCardSpeaker): boolean {
+  if (!token) {
+    const isToken = (actor as Actor & { isToken?: boolean }).isToken === true;
+    return !isToken && game.actors.get(actor.id) === actor;
+  }
+  if (
+    token.actor !== actor ||
+    !token.actorId ||
+    !game.actors.get(token.actorId)
+  )
+    return false;
+  for (const scene of game.scenes ?? []) {
+    for (const placed of scene.tokens) if (placed === token) return true;
+  }
+  return false;
+}
+
+export type PostTestOptions = {
+  // Checked before the dice and again before the message: false rolls or
+  // posts nothing (the caller cancelled, say).
+  proceed?: () => boolean;
+  // Called once the message is being created: from then on it will post.
+  onCommit?: () => void;
+};
+
+/** Why postTestCard posted nothing: the source is gone, or the caller's
+ * `proceed` said stop. */
+export type PostTestRefusal = "gone" | "stopped";
+
+/**
  * Rolls `resolved` and posts its card as `speaker`, under `mode`. One
  * message, with every evaluated Roll in order, or nothing: an error
- * before the message is created leaves no partial card.
+ * before the message is created leaves no partial card. Before rolling
+ * and again before writing, the speaker must still be live and `proceed`
+ * must allow it; otherwise nothing is posted and the refusal is returned.
  */
 export async function postTestCard(
   resolved: ResolvedTest,
   speaker: ItemCardSpeaker,
   mode: TestMessageMode,
-): Promise<ChatMessage | null> {
+  options: PostTestOptions = {},
+): Promise<ChatMessage | PostTestRefusal | null> {
+  const refusal = (): PostTestRefusal | null =>
+    !speakerIsLive(speaker)
+      ? "gone"
+      : options.proceed && !options.proceed()
+        ? "stopped"
+        : null;
+  const before = refusal();
+  if (before) return before;
   const rolls = await evaluateTestRolls(resolved.sequence.targets.length);
   const snapshot = testSnapshot(resolved, rolls.map(rawResult));
   const content = await testCardContent(snapshot);
@@ -89,6 +136,9 @@ export async function postTestCard(
     entry: snapshot.entry,
     count: snapshot.results.length,
   };
+  const after = refusal();
+  if (after) return after;
+  options.onCommit?.();
   const message = await ChatMessage.implementation.create(
     {
       author: game.user?.id,

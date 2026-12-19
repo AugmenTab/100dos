@@ -452,6 +452,10 @@ declare namespace foundry {
     // and detection modes are prepared in prepareBaseData, which calls
     // _prepareDetectionModes last (Foundry 14, client/documents/token.mjs).
     class TokenDocument {
+      readonly id: string | null;
+      // The base Actor's id (for an unlinked Token, its synthetic Actor's
+      // source).
+      readonly actorId: string | null;
       readonly actor: Actor | null;
       readonly sight: { enabled: boolean; range: number; visionMode: string };
       readonly detectionModes: Record<string, { enabled?: boolean; range?: number | null }>;
