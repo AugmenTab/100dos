@@ -530,8 +530,9 @@ test("Rest asks first, then applies one day's healing, daily Action uses and pos
   const dialog = page.locator("[data-rest-dialog]");
   // Each healing option shows its daily amount: 1 natural, TOU mod 5 assisted.
   await sheet.getByRole("button", { name: "Rest", exact: true }).click();
-  await expect(dialog.getByRole("radio", { name: "Natural Healing (+1 Wounds)" })).toBeChecked();
-  await expect(dialog.getByRole("radio", { name: "Assisted Healing (+5 Wounds)" })).not.toBeChecked();
+  const healing = dialog.getByRole("combobox", { name: "Healing" });
+  await expect(healing.locator("option")).toHaveText(["Natural Healing (+1 Wounds)", "Assisted Healing (+5 Wounds)"]);
+  await expect(healing).toHaveValue("natural");
   await expect(dialog.getByRole("checkbox", { name: "Restore Action Charges" })).toBeChecked();
   await expect(dialog.getByRole("checkbox", { name: "Recharge Energy Shields" })).toBeChecked();
   await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -541,7 +542,7 @@ test("Rest asks first, then applies one day's healing, daily Action uses and pos
   // Assisted, everything restored: once, within maximums. The positive
   // Overshield refills; zero and negative Rates stay as they are.
   await sheet.getByRole("button", { name: "Rest", exact: true }).click();
-  await dialog.getByRole("radio", { name: "Assisted Healing (+5 Wounds)" }).check();
+  await healing.selectOption("assisted");
   await dialog.getByRole("button", { name: "Rest", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   const rested = { wounds: 15, daily: 3, hourly: 2, battery: 0, strike: 2, harness: 50, decaying: 3, booster: 12, spent: 1 };

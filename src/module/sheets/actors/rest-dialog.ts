@@ -47,7 +47,7 @@ export class RestDialog extends PromptDialog<RestChoice | null> {
         return {
           value,
           label: game.i18n.format(`${P}.option`, { option: game.i18n.localize(`${P}.${value}`), amount: amountLabel }),
-          checked: value === initial,
+          selected: value === initial,
           disabled: amount === null,
         };
       }),
@@ -56,7 +56,7 @@ export class RestDialog extends PromptDialog<RestChoice | null> {
 
   protected async _onConfirm(_event: PointerEvent, _target: HTMLElement): Promise<void> {
     const checked = (name: string) => this.element.querySelector<HTMLInputElement>(`input[name='${name}']`)?.checked ?? false;
-    const healing = this.element.querySelector<HTMLInputElement>("input[name='healing']:checked")?.value ?? null;
+    const healing = this.element.querySelector<HTMLSelectElement>("select[name='healing']")?.value || null;
     const choice = parseRestChoice({ healing, restoreActions: checked("restoreActions"), rechargeShields: checked("rechargeShields") }, this.#amounts);
     if (choice === null) {
       ui.notifications?.warn(game.i18n.localize("DOS100.pc.dashboard.restDialog.noHealing"));
