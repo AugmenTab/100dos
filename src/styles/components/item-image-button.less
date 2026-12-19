@@ -1,0 +1,14 @@
+/* An Item's image as a control (shared/item-image-button.hbs): it posts
+   the Item's description to chat. It adds no box of its own, so the image
+   keeps the size, and its row the height, that the context gives it. It
+   answers hover and press like every glyph control, and keyboard focus
+   shows .bare-button()'s outline. Unscoped, like the other shared
+   components. */
+
+.item-image-button {
+  .bare-button();
+  display: inline-flex;
+  flex: 0 0 auto;
+  line-height: 0;
+  .control-feedback-glyph();
+}

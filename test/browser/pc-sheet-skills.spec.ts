@@ -41,6 +41,15 @@ test("a representative Skill renders its stored schema data, with Type shown as 
   await expect(row).toContainText("Movement, Fieldcraft");
   await expect(row.locator("select").nth(0)).toHaveValue("plus10");
   await expect(row.locator("button.simple-button")).toHaveText("62");
+
+  // The book posts the Actor's own record, found by its kind and identifier.
+  const book = row.locator("button").filter({ has: page.locator("i.fa-book-open") });
+  await expect(book).toHaveAttribute("type", "button");
+  await expect(book).toHaveAttribute("data-action", "postRecordDescription");
+  await expect(book).toHaveAttribute("data-record-kind", "skill");
+  await expect(book).toHaveAttribute("data-identifier", "pilotGround");
+  await expect(book).toHaveAttribute("aria-label", "Post Pilot (Ground) to Chat");
+  await expect(book).toHaveAttribute("data-tooltip", "Post Pilot (Ground) to Chat");
 });
 
 test("the header row has no textual label for Pinned, Name spans both columns, and the final column's header is the inert Add control", async ({

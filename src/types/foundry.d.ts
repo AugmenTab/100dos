@@ -69,6 +69,33 @@ declare const ui: {
   };
 };
 
+// Who a ChatMessage is spoken by (common/documents/_types.mjs).
+interface ChatSpeakerData {
+  scene: string | null;
+  actor: string | null;
+  token: string | null;
+  alias: string;
+}
+
+declare class ChatMessage {
+  readonly id: string;
+  readonly content: string;
+  readonly speaker: ChatSpeakerData;
+  // User ids it is whispered to; empty for a public message.
+  readonly whisper: string[];
+  readonly blind: boolean;
+  readonly flags: Record<string, Record<string, unknown> | undefined>;
+  static get implementation(): typeof ChatMessage;
+  // Given a Token, speaks as it; given an Actor, as one of its own active
+  // Tokens (a controlled one first) or the Actor; given neither, infers
+  // one from the canvas's controlled Tokens.
+  static getSpeaker(options?: { actor?: Actor; token?: foundry.documents.TokenDocument; alias?: string }): ChatSpeakerData;
+  // `messageMode` (a key of CONFIG.ChatMessage.modes) is applied in
+  // _preCreate; without it the data's own whisper/blind stand.
+  static create(data: Record<string, unknown>, options?: { messageMode?: string; chatBubble?: boolean } & Record<string, unknown>): Promise<ChatMessage | undefined>;
+  delete(): Promise<this>;
+}
+
 declare class Combatant {
   actor: Actor | null;
 }
@@ -151,6 +178,9 @@ declare class Actor {
   readonly img: string;
   readonly system: object;
   readonly items: Collection<Item>;
+  // A synthetic (unlinked Token) Actor's Token; null otherwise.
+  readonly token: foundry.documents.TokenDocument | null;
+  readonly isToken: boolean;
   testUserPermission(user: User, permission: "NONE" | "LIMITED" | "OBSERVER" | "OWNER", options?: { exact?: boolean }): boolean;
   // Live Set of currently-active status ids, derived from this Actor's
   // embedded ActiveEffect documents — not our own Item type of the same
@@ -315,6 +345,9 @@ declare namespace foundry {
     function hasProperty(object: object, key: string): boolean;
     function setProperty(object: object, key: string, value: unknown): boolean;
     function getProperty(object: object, key: string): unknown;
+    // A relative UUID (".id") resolves against `relative`, a Document;
+    // null when it can't be resolved.
+    function parseUuid(uuid: string, options?: { relative?: object }): { uuid: string } | null;
   }
   namespace abstract {
     class TypeDataModel {
@@ -545,11 +578,15 @@ declare namespace foundry {
       // Fetches and registers each path as a Handlebars partial (keyed by
       // its own path), so it can be referenced elsewhere via {{> "path"}}.
       function loadTemplates(paths: string[]): Promise<unknown[]>;
+      // Renders a template (fetched and cached on first use) to HTML.
+      function renderTemplate(path: string, data: object): Promise<string>;
     }
     namespace sheets {
       class ActorSheetV2 extends api.ApplicationV2 {
         get actor(): Actor;
         get document(): Actor;
+        // The Token whose synthetic Actor this sheet shows, if any.
+        get token(): foundry.documents.TokenDocument | null;
         get isEditable(): boolean;
         _prepareContext(options: Record<string, unknown>): Promise<Record<string, unknown>>;
         _onDrop(event: DragEvent): void | Promise<void>;

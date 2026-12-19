@@ -72,7 +72,7 @@
                       aria-label="{{#if this.expanded}}{{localize "DOS100.combat.collapse" name=this.name}}{{else}}{{localize "DOS100.combat.expand" name=this.name}}{{/if}}">
                       <i class="fa-solid {{#if this.expanded}}fa-caret-down{{else}}fa-caret-right{{/if}}" inert></i>
                     </button>
-                    <img class="dense-table-item-img" src="{{this.img}}" alt="" />
+                    {{> "systems/100dos/templates/shared/item-image-button.hbs" itemId=this.id name=this.name img=this.img imgClass="dense-table-item-img"}}
                     <span>{{this.name}}</span>
                   </div>
                 </td>
@@ -125,7 +125,7 @@
                   <tr data-unequipped-weapon="{{this.id}}">
                     <td class="dense-table-flexible">
                       <div class="dense-table-name-inner">
-                        <img class="dense-table-item-img" src="{{this.img}}" alt="" />
+                        {{> "systems/100dos/templates/shared/item-image-button.hbs" itemId=this.id name=this.name img=this.img imgClass="dense-table-item-img"}}
                         <a data-action="editItem" data-item-id="{{this.id}}">{{this.name}}</a>
                       </div>
                     </td>
@@ -245,7 +245,7 @@
                 <tr data-shield-source="{{this.itemId}}" data-role="{{this.role}}">
                   <td class="dense-table-flexible">
                     <div class="dense-table-name-inner">
-                      <img class="dense-table-item-img" src="{{this.img}}" alt="" />
+                      {{> "systems/100dos/templates/shared/item-image-button.hbs" itemId=this.itemId name=this.name img=this.img imgClass="dense-table-item-img"}}
                       <a data-action="editItem" data-item-id="{{this.itemId}}">{{this.name}}</a>
                     </div>
                   </td>

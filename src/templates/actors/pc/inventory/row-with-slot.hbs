@@ -1,7 +1,7 @@
 <tr class="draggable" data-item-id="{{this.item.id}}">
   <td class="dense-table-flexible">
     <div class="dense-table-name-inner">
-      <img class="dense-table-item-img" src="{{this.item.img}}" alt="" />
+      {{> "systems/100dos/templates/shared/item-image-button.hbs" itemId=this.item.id name=this.item.name img=this.item.img imgClass="dense-table-item-img"}}
       <span{{#if (eq this.item.system.quantity 0)}} class="depleted"{{/if}}>
         {{this.item.name}}{{#if (gt this.item.system.quantity 1)}} (&times;{{localizeNumber this.item.system.quantity}}){{/if}}
       </span>

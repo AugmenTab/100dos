@@ -54,7 +54,7 @@
                     {{#if this.selected}}checked{{/if}}
                     aria-label="{{localize (concat ../labelKey ".select") name=this.name}}"
                   />
-                  <img class="dense-table-item-img" src="{{this.img}}" alt="" />
+                  {{> "systems/100dos/templates/shared/item-image-button.hbs" itemId=this.id name=this.name img=this.img imgClass="dense-table-item-img"}}
                   <span>{{this.name}}</span>
                 </div>
               </td>

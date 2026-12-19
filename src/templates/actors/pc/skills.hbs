@@ -55,12 +55,15 @@
                     data-identifier="{{this.identifier}}"
                     aria-label="{{localize "DOS100.skills.table.edit" name=this.name}}"
                   ><i class="fa-solid fa-pen-to-square" inert></i></button>
-                  {{!-- TODO: not wired up yet — no description popup exists. --}}
+                  {{!-- Posts the Actor's own record's description to chat. --}}
                   <button
                     type="button"
                     class="icon-button"
+                    data-action="postRecordDescription"
+                    data-record-kind="skill"
                     data-identifier="{{this.identifier}}"
-                    aria-label="{{localize "DOS100.skills.table.viewDescription" name=this.name}}"
+                    data-tooltip="{{localize "DOS100.chat.itemCard.post" name=this.name}}"
+                    aria-label="{{localize "DOS100.chat.itemCard.post" name=this.name}}"
                   ><i class="fa-solid fa-book-open" inert></i></button>
                 </div>
               </td>
@@ -173,12 +176,15 @@
                       data-identifier="{{this.identifier}}"
                       aria-label="{{localize "DOS100.educations.table.edit" name=this.name}}"
                     ><i class="fa-solid fa-pen-to-square" inert></i></button>
-                    {{!-- TODO: not wired up yet — no description popup exists. --}}
+                    {{!-- Posts the Actor's own record's description to chat. --}}
                     <button
                       type="button"
                       class="icon-button"
+                      data-action="postRecordDescription"
+                      data-record-kind="education"
                       data-identifier="{{this.identifier}}"
-                      aria-label="{{localize "DOS100.educations.table.viewDescription" name=this.name}}"
+                      data-tooltip="{{localize "DOS100.chat.itemCard.post" name=this.name}}"
+                      aria-label="{{localize "DOS100.chat.itemCard.post" name=this.name}}"
                     ><i class="fa-solid fa-book-open" inert></i></button>
                     <button
                       type="button"

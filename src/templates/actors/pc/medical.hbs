@@ -213,7 +213,7 @@
                 </td>
                 <td class="dense-table-flexible">
                   <div class="dense-table-name-inner">
-                    <img class="dense-table-item-img" src="{{this.img}}" alt="" />
+                    {{> "systems/100dos/templates/shared/item-image-button.hbs" itemId=this.id name=this.name img=this.img imgClass="dense-table-item-img"}}
                     {{#if this.urgent}}<i class="fa-solid fa-diamond" data-tooltip="{{localize "DOS100.effect.medical.urgent"}}" aria-label="{{localize "DOS100.effect.medical.urgent"}}" role="img"></i>{{/if}}
                     <button type="button" data-action="editItem" data-item-id="{{this.id}}"><span{{#unless this.effective}} class="depleted"{{/unless}}>{{this.name}}</span></button>
                   </div>

@@ -1,0 +1,5 @@
+{{!-- An Item's image as the control that posts its description to chat
+     (the sheet's postItemDescription). Takes itemId, name, img and, in a
+     table row, imgClass. The image keeps whatever size its context gives
+     it; it isn't draggable itself, so a drag from it is the row's. --}}
+<button type="button" class="item-image-button" data-action="postItemDescription" data-item-id="{{itemId}}" data-tooltip="{{localize "DOS100.chat.itemCard.post" name=name}}" aria-label="{{localize "DOS100.chat.itemCard.post" name=name}}"><img{{#if imgClass}} class="{{imgClass}}"{{/if}} src="{{img}}" alt="" draggable="false" /></button>

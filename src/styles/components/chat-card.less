@@ -1,0 +1,99 @@
+/* A 100DOS chat card (templates/chat/item-card.hbs): a bordered native
+   disclosure whose header (image, type, name, chevron) toggles everything
+   beneath it. Every rule is under the card's own class, so Foundry's chat
+   log and other systems' messages are untouched. Colours come from the
+   text colour, so the card reads in the light and dark chat themes; the
+   accent is the warm orange the sheets' fill bars use. Later Test and
+   Attack cards share the header and body. */
+
+.dos100-chat-card {
+  margin: 0;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-radius: 4px;
+  overflow: hidden;
+
+  > summary {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem;
+    border-left: 3px solid var(--color-warm-2, #c45000);
+    background: color-mix(in srgb, currentColor 8%, transparent);
+    list-style: none;
+    cursor: pointer;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    &:hover {
+      background: color-mix(in srgb, currentColor 12%, transparent);
+    }
+
+    &:focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: -2px;
+    }
+
+    > img {
+      flex: 0 0 auto;
+      width: 2rem;
+      height: 2rem;
+      border: none;
+      object-fit: cover;
+    }
+
+    /* Type over name; a long name wraps rather than widening the card. */
+    > span {
+      display: flex;
+      flex: 1 1 auto;
+      flex-direction: column;
+      min-width: 0;
+
+      > strong {
+        font-size: 0.9375rem;
+        line-height: 1.25;
+        overflow-wrap: anywhere;
+      }
+    }
+
+    > i {
+      flex: 0 0 auto;
+      font-size: 0.75rem;
+      opacity: 0.7;
+      transition: transform 120ms ease-out;
+    }
+  }
+
+  &:not([open]) > summary > i {
+    transform: rotate(-90deg);
+  }
+
+  /* The description: rich content kept inside a narrow sidebar. A wide
+     table scrolls in place; images and long links shrink or wrap. */
+  > div {
+    padding: 0.625rem;
+    font-size: var(--font-size-14, 0.875rem);
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+
+    > :first-child {
+      margin-top: 0;
+    }
+
+    > :last-child {
+      margin-bottom: 0;
+    }
+
+    img {
+      max-width: 100%;
+      height: auto;
+    }
+
+    table {
+      display: block;
+      max-width: 100%;
+      overflow-x: auto;
+    }
+  }
+}

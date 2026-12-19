@@ -105,7 +105,9 @@ test("Name includes Edit, Info, and a Delete affordance carrying the Education's
 
   const infoControl = row.locator("button").filter({ has: page.locator("i.fa-book-open") });
   await expect(infoControl).toHaveAttribute("data-identifier", "engineering");
-  await expect(infoControl).toHaveAttribute("aria-label", "View Education Description: Engineering");
+  await expect(infoControl).toHaveAttribute("aria-label", "Post Engineering to Chat");
+  await expect(infoControl).toHaveAttribute("data-action", "postRecordDescription");
+  await expect(infoControl).toHaveAttribute("data-record-kind", "education");
 
   const deleteControl = row.locator("button.dense-table-delete");
   await expect(deleteControl).toHaveCount(1);

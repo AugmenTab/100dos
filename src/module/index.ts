@@ -140,6 +140,7 @@ Hooks.once("init", (): void => {
     "systems/100dos/templates/actors/pc/combat/loaded-sequence.hbs",
     "systems/100dos/templates/shared/pill.hbs",
     "systems/100dos/templates/shared/list-editor.hbs",
+    "systems/100dos/templates/shared/item-image-button.hbs",
     "systems/100dos/templates/actors/pc/shared/movement.hbs",
     "systems/100dos/templates/actors/pc/shared/resources.hbs",
     "systems/100dos/templates/actors/dialogs/armor-fitting.hbs",
@@ -209,6 +210,7 @@ Hooks.once("init", (): void => {
     "systems/100dos/templates/actors/pc/inventory/table-containers.hbs",
     "systems/100dos/templates/actors/pc/inventory/physical-cells.hbs",
     "systems/100dos/templates/actors/pc/inventory/row-controls.hbs",
+    "systems/100dos/templates/chat/item-card.hbs",
   ]);
 
   game.settings.register(game.system.id, "debugMode", {

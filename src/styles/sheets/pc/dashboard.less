@@ -113,7 +113,8 @@
   }
 
   /* One Race/Soldier Type selector: label above, then the selected Item's
-     image, the select, and its Add control on one line. */
+     image (which posts its description), the select, and its Add control
+     on one line. */
   .pc-dashboard-composition-select-group {
     display: flex;
     flex-direction: column;
@@ -127,7 +128,7 @@
       gap: 0.25rem;
       min-width: 0;
 
-      > img {
+      > .item-image-button > img {
         width: 1.75rem;
         height: 1.75rem;
         object-fit: cover;

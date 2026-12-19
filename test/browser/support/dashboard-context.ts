@@ -62,6 +62,7 @@ export function buildCompositionSelector(
     options: owned.map((item) => ({ value: item.id, label: item.name })),
     selectedId: selected?.id ?? "",
     selectedImg: selected ? (selected.img ?? "icons/svg/item-bag.svg") : null,
+    selectedName: selected?.name ?? null,
   };
 }
 

@@ -184,7 +184,7 @@ test.describe("Skills page", () => {
 
     const descriptionControl = row.locator("button").filter({ has: page.locator("i.fa-book-open") });
     await expect(descriptionControl).toHaveAttribute("data-identifier", "pilotGround");
-    await expect(descriptionControl).toHaveAttribute("aria-label", "View Skill Description: Pilot (Ground)");
+    await expect(descriptionControl).toHaveAttribute("aria-label", "Post Pilot (Ground) to Chat");
 
     // INT 30 − 5 Fatigue + 10 training + 5 from the Trait.
     const rollButton = row.locator("button.simple-button");

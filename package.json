@@ -20,6 +20,7 @@
     "eslint": "^10.4.0",
     "eslint-config-prettier": "^10.1.8",
     "handlebars": "4.7.9",
+    "jsdom": "^31.3.0",
     "less": "^4.9.0",
     "prettier": "^3.8.3",
     "typescript": "^5",
