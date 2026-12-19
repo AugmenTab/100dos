@@ -64,7 +64,7 @@ async function tooltipRows(page: Page, selector: string): Promise<string[][]> {
   return page.locator(selector).evaluate((el) => {
     const holder = document.createElement("div");
     holder.innerHTML = el.getAttribute("data-tooltip-html") ?? "";
-    return [...holder.querySelectorAll(".dos100-tooltip-header, .dos100-tooltip-row")].map((row) => [...row.children].map((cell) => cell.textContent ?? ""));
+    return Array.from(holder.querySelectorAll(".dos100-tooltip-header, .dos100-tooltip-row")).map((row) => Array.from(row.children).map((cell) => cell.textContent ?? ""));
   });
 }
 
@@ -103,7 +103,7 @@ test("nine Evasions: totals, a step, and nine rows in rolling order with critica
   await expect(card.locator(".dos100-test-card-totals")).toHaveText(/5 Successes\s*-10 \/ Step\s*4 Failures/);
   const rows = card.locator("tbody tr");
   await expect(rows).toHaveCount(9);
-  expect(await rows.evaluateAll((trs) => trs.map((tr) => [...tr.children].map((td) => td.textContent?.trim())))).toEqual([
+  expect(await rows.evaluateAll((trs) => trs.map((tr) => Array.from(tr.children).map((td) => td.textContent?.trim())))).toEqual([
     ["1", "58", "84", "Success", "2 DoS"],
     ["2", "76", "74", "Failure", "0 DoF"],
     ["3", "64", "64", "Success", "0 DoS"],
@@ -180,7 +180,7 @@ for (const width of [280, 340, 420]) {
     const box = (await card.boundingBox())!;
     expect(box.width).toBeLessThanOrEqual(width + 0.5);
     // Nothing spills past the card.
-    const overflow = await card.evaluate((el) => [...el.querySelectorAll("*")].some((child) => child.getBoundingClientRect().right > el.getBoundingClientRect().right + 0.5));
+    const overflow = await card.evaluate((el) => Array.from(el.querySelectorAll("*")).some((child) => child.getBoundingClientRect().right > el.getBoundingClientRect().right + 0.5));
     expect(overflow).toBe(false);
     await expect(card.locator("tbody tr")).toHaveCount(3);
     await expect(card.locator("[data-test-row='1'] td").nth(2)).toHaveText("-5");

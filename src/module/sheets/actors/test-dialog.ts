@@ -150,6 +150,15 @@ export class TestDialog extends PromptDialog<boolean> {
       event.preventDefault();
       void this.#submit();
     });
+    // Core ignores Escape while a field has focus, and this form opens
+    // with one focused: Escape cancels from anywhere in it. (A tooltip
+    // shown by focus takes the first Escape; see tooltip-focus.ts.)
+    form.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      event.stopPropagation();
+      void this.close();
+    });
     bindFocusTooltips(form);
     if (this.#hooks.length === 0) {
       const refresh = (document: unknown) => this.#onDocumentChange(document);
