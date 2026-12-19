@@ -227,7 +227,6 @@ function breakdownHtml(
     resolved.contributions
       .map((c) => row(c.label, signed(c.value, text)))
       .join("") +
-    row(caption, total) +
     `</div>`
   );
 }

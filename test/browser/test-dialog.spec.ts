@@ -35,7 +35,7 @@ const skills = {
   evasion: skill({ name: "Evasion", training: "plus10", characteristic: "agi", characteristics: ["agi", "wfm"] }),
 };
 const educations = { bartering: education({ name: "Bartering", selected: "investigation", skills: [{ identifier: "investigation", name: "Investigation" }] }) };
-const view: TestActorView = { skills, educations, derivation: preparePc({ items: [race, eagleEye], source: blankPcSource({ skills, educations }) }), labels: derivationLabels(text) };
+const view: TestActorView = { skills, educations, derivation: preparePc({ items: [race, eagleEye], source: blankPcSource({ skills, educations }), text }), labels: derivationLabels(text) };
 
 async function renderDialog(page: Page, entry: TestEntry, patch: Partial<TestDialogState> = {}): Promise<void> {
   const state = { ...initialDialogState(view, entry)!, ...patch };
@@ -54,6 +54,17 @@ test("a Skill opens on its Target, then Characteristic, Education, Difficulty, m
   await expect(form.locator("[data-test-basis]")).toHaveText("INT + Investigation");
   await expect(form.locator("output[data-test-target]")).toHaveText("53");
   await expect(form.locator("output[data-test-target]")).toHaveAttribute("tabindex", "0");
+  // Its breakdown: the total once, then each contribution.
+  const rows = await form.locator("output[data-test-target]").evaluate((el) => {
+    const holder = document.createElement("div");
+    holder.innerHTML = el.getAttribute("data-tooltip-html") ?? "";
+    return Array.from(holder.querySelectorAll(".dos100-tooltip-header, .dos100-tooltip-row")).map((row) => Array.from(row.children).map((cell) => cell.textContent));
+  });
+  expect(rows).toEqual([
+    ["Target", "53"],
+    ["Intellect", "+33"],
+    ["+20", "+20"],
+  ]);
   expect(await labels(page)).toEqual(["Characteristic", "Education", "Difficulty", "Situational Modifier", "Tests", "Visibility"]);
   await expect(form.getByLabel("Characteristic")).toBeEnabled();
   await expect(form.getByLabel("Characteristic").locator("option")).toHaveText(["Intellect", "Perception", "Charisma"]);
