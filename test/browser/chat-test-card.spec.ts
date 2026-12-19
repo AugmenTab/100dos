@@ -79,6 +79,23 @@ test("one Test: header, then Roll, Target and a worded outcome side by side", as
   await expect(score.getByRole("button", { name: "Roll 32" })).toHaveText("32");
   await expect(score.getByRole("button", { name: "Target 53" })).toHaveText("53");
   await expect(score.locator("[data-test-outcome]")).toHaveText(/Success\s*2 DoS/);
+  // The outcome's label and degrees are accented at full opacity; Roll,
+  // Target and the dividers stay neutral.
+  const single = await score.evaluate((el) => {
+    const style = (selector: string) => getComputedStyle(el.querySelector(selector)!);
+    return {
+      text: getComputedStyle(el.closest("details")!).color,
+      label: style("[data-test-outcome] .eyebrow-label"),
+      degrees: style("[data-test-outcome] strong").color,
+      roll: style("[aria-label='Roll 32']").color,
+      dividers: [style("[data-test-outcome]").borderLeftColor, style(".dos100-test-card-score > div:nth-child(2)").borderLeftColor],
+    };
+  });
+  expect(single.label.color).toBe(single.degrees);
+  expect(single.label.opacity).toBe("1");
+  expect(single.degrees).not.toBe(single.text);
+  expect(single.roll).toBe(single.text);
+  expect(single.dividers[0]).toBe(single.dividers[1]);
   // Side by side.
   const tops = await score.locator("> div").evaluateAll((cells) => cells.map((c) => Math.round(c.getBoundingClientRect().top)));
   expect(new Set(tops).size).toBe(1);
@@ -134,9 +151,24 @@ test("nine Evasions: totals, a step, and nine rows in rolling order with critica
   ]);
   // Notes once, beneath the results.
   await expect(card.locator(".dos100-test-card-notes li")).toHaveText(["Eagle Eye · +10 Visual."]);
-  // Success and failure read differently in colour as well as in words.
-  const colours = await card.evaluate((el) => [el.querySelector("[data-test-row='1']"), el.querySelector("[data-test-row='2']")].map((r) => getComputedStyle(r!).color));
-  expect(colours[0]).not.toBe(colours[1]);
+  // Only a result and its degrees carry the accent: a success and its DoS
+  // share one, a failure and its DoF another; the number, roll, target,
+  // totals and header stay the card's own text color.
+  const colours = await card.evaluate((el) => {
+    const color = (selector: string) => getComputedStyle(el.querySelector(selector)!).color;
+    const cell = (row: number, column: number) => color(`[data-test-row='${row}'] td:nth-child(${column})`);
+    return {
+      text: getComputedStyle(el).color,
+      success: [cell(1, 4), cell(1, 5), cell(4, 4), cell(4, 5)],
+      failure: [cell(2, 4), cell(2, 5), cell(7, 4), cell(7, 5)],
+      neutral: [cell(1, 1), color("[data-test-row='1'] button"), color("[data-test-row='2'] td:nth-child(3) button"), color(".dos100-test-card-totals > span"), color("th")],
+    };
+  });
+  expect(new Set(colours.success).size).toBe(1);
+  expect(new Set(colours.failure).size).toBe(1);
+  expect(colours.success[0]).not.toBe(colours.failure[0]);
+  expect(colours.success[0]).not.toBe(colours.text);
+  for (const neutral of colours.neutral) expect(neutral).toBe(colours.text);
 });
 
 test("authored names and notes are escaped, and the header collapses the whole body", async ({ page }) => {

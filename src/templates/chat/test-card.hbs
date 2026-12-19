@@ -26,16 +26,16 @@
           <button type="button" class="dos100-test-card-inspect" data-test-tooltip data-tooltip-html="{{single.targetTooltip}}" aria-label="{{single.targetLabel}}">{{single.target}}</button>
         </div>
         <div data-test-outcome>
-          <span class="eyebrow-label">{{single.outcomeLabel}}</span>
-          <strong>{{single.degreesLabel}}</strong>
+          <span class="eyebrow-label" data-test-accent>{{single.outcomeLabel}}</span>
+          <strong data-test-accent>{{single.degreesLabel}}</strong>
         </div>
       </div>
     {{/if}}
     {{#if multiple}}
       <div class="dos100-test-card-totals">
-        <span data-outcome="success">{{multiple.successes}}</span>
+        <span>{{multiple.successes}}</span>
         <span>{{multiple.step}}</span>
-        <span data-outcome="failure">{{multiple.failures}}</span>
+        <span>{{multiple.failures}}</span>
       </div>
       <table class="dos100-test-card-table">
         <thead>
@@ -53,8 +53,8 @@
               <td>{{this.index}}</td>
               <td><button type="button" class="dos100-test-card-inspect" data-test-tooltip data-tooltip-html="{{this.rollTooltip}}" aria-label="{{this.rollLabel}}">{{this.roll}}</button></td>
               <td><button type="button" class="dos100-test-card-inspect" data-test-tooltip data-tooltip-html="{{this.targetTooltip}}" aria-label="{{this.targetLabel}}">{{this.target}}</button></td>
-              <td>{{this.outcomeLabel}}</td>
-              <td>{{this.degreesLabel}}</td>
+              <td data-test-accent>{{this.outcomeLabel}}</td>
+              <td data-test-accent>{{this.degreesLabel}}</td>
             </tr>
           {{/each}}
         </tbody>
