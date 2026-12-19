@@ -2852,6 +2852,12 @@
           "none": "None"
         }
       }
+    },
+    "chat": {
+      "itemCard": {
+        "post": "Post {name} to Chat",
+        "empty": "{name} has no description to post."
+      }
     }
   }
 }

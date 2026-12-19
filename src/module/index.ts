@@ -209,6 +209,7 @@ Hooks.once("init", (): void => {
     "systems/100dos/templates/actors/pc/inventory/table-containers.hbs",
     "systems/100dos/templates/actors/pc/inventory/physical-cells.hbs",
     "systems/100dos/templates/actors/pc/inventory/row-controls.hbs",
+    "systems/100dos/templates/chat/item-card.hbs",
   ]);
 
   game.settings.register(game.system.id, "debugMode", {

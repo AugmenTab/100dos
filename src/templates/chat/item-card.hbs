@@ -1,0 +1,17 @@
+{{!-- An Item description card (chat/item-card.ts): rendered once, when
+     it is posted, and stored as the message's content, so it keeps the
+     Item as it was shared. The header (image, type, name, chevron) toggles
+     the body. A native disclosure: its open state belongs to whoever is
+     viewing and is never written to the message. Later Test and Attack
+     cards reuse the header and disclosure. --}}
+<details class="dos100-chat-card" open>
+  <summary>
+    <img src="{{img}}" alt="" />
+    <span>
+      <span class="eyebrow-label">{{typeLabel}}</span>
+      <strong>{{name}}</strong>
+    </span>
+    <i class="fa-solid fa-chevron-down" inert></i>
+  </summary>
+  <div>{{{description}}}</div>
+</details>
