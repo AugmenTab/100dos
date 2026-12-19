@@ -351,12 +351,12 @@ In rough order of how much they block:
    thresholds. On a fresh PC they're all 0, and the only way to change them
    is a macro (e.g. `.local/seed-test-pc.js`). Characteristic `temp` and the
    resource current values are the only editable stats.
-3. **No roll engine.** No `Roll`, no Test or Attack chat card, no degrees
-   of success, no crit handling anywhere in `src/`. (The one chat card is
-   the Item description card, Phase 19.1.) Every roll icon on the sheet (Skills,
-   Educations, Characteristics, Initiative, Feature/Effect/Inventory rows) is
-   an inert button. The crit threshold settings exist but are only read as
-   defaults for new Action attacks.
+3. **Only Tests roll.** Characteristic, Skill and Education Tests roll
+   and post a chat card (Phase 19.2, "Tests" below). Nothing else does:
+   no Attack, damage or opposed roll, and the Initiative and
+   Feature/Effect/Inventory roll icons are still inert. The crit threshold
+   settings are only read as defaults for new Action attacks; a Test's
+   01 and 100 are fixed.
 4. **No Changes engine.** Changes can be fully authored on Abilities,
    Traits, Effects, Races, Soldier Types and Templates, with a complete
    target vocabulary. Nothing gathers, evaluates
@@ -451,6 +451,28 @@ Corrections from the owner's walkthrough of the whole sheet
   secret-only description warns and posts nothing.
 - The Energy Shield choice dialogs' images don't post (they're
   decisions, not the sheet).
+
+### Tests (Phase 19.2)
+
+- Every Characteristic on the Dashboard, every Skill and Education value,
+  and the pinned Skills and Educations are Test controls. Click opens the
+  Test dialog; Shift + Click rolls one Test at once with the defaults.
+  See docs/architecture.md, "Tests and Test cards".
+- The dialog chooses the Characteristic (from the Skill's valid ones), an
+  optional Education (for an Education, the Skill or Characteristic it is
+  tested with), a Difficulty (Trivial +60 to Hellish −60), a Situational
+  Modifier, Apply Mythic (offsetting penalties, Mythic STR, TOU and AGI
+  only), a number of Tests (1–99) with a Stacking Penalty, and the
+  visibility. It shows the target and its breakdown as it changes, and
+  follows the Actor while open.
+- One chat message holds every Test's native 1d100 Roll and a card: Roll,
+  Target and outcome with degrees for one, or totals and a table for
+  several. 01 is a critical success (at least the Characteristic's modifier
+  in degrees), 100 a critical failure. The card is a snapshot and renders
+  the same after its sources change.
+- Not yet: opposed and extended Tests, rerolls, Luck, Fatigue costs, and
+  Tests from anything but the PC sheet. A Stacking Penalty is entered by
+  hand; nothing infers it.
 
 ### Skills and Educations (the most complete Actor feature)
 
@@ -567,10 +589,10 @@ special rule or opposed test (see §4).
 ### Infrastructure
 
 - Vite build, strict TypeScript, ESLint and Prettier.
-- 1230 Vitest unit tests (as of Phase 19.1).
-- Two Playwright tiers: 213 browser-tier template tests, and 138
+- 1272 Vitest unit tests (as of Phase 19.2).
+- Two Playwright tiers: 226 browser-tier template tests, and 140
   live-Foundry tests (e2e, player simulations and the Sable-127
-  regression; as of Phase 19.1), including a
+  regression; as of Phase 19.2), including a
   second-client race and a Phase 01 world-migration fixture.
 - Three typecheck configs: `typecheck`, `typecheck:e2e` and
   `typecheck:browser`.
@@ -583,14 +605,13 @@ special rule or opposed test (see §4).
 
 | Where | What's inert |
 |---|---|
-| Dashboard | Rest button (no replenishment trigger); Characteristic and Initiative roll buttons. (The Race and Soldier Type selectors and their Add controls are wired.) |
+| Dashboard | Rest button (no replenishment trigger); the Initiative roll button. (The Race and Soldier Type selectors and their Add controls, and the Characteristic and pinned Test controls, are wired.) |
 | Record → Basics | Placeholder page. |
 | Record → XP / Finances | Add opens a transaction dialog (type, description, whole positive amount) and the summaries derive from the ledger. There's no delete. |
 | Combat | Attack Roll buttons (no roll engine). |
 | Spells | Placeholder page ("This page doesn't have any content yet"). `spellSources` is an empty tab group extension point. |
 | Features | Templates, Abilities, Traits and Miscellaneous tables render owned Items. The Template Add button creates a blank Template and opens it; the Ability, Trait and Miscellaneous Add buttons are inert (no add flow, no Miscellaneous Item type). Row roll icons are inert. |
 | Inventory | The Miscellaneous table renders permanently empty (no such Item type). Row roll buttons are inert. There is no gift control; gifting is a possible future feature. |
-| Skills / Educations | Roll buttons are inert. (The book buttons post the description to chat.) |
 | Effects | Each status's rules/journal icon is inert. |
 | NPC / Vehicle | Name and type label only; no schema. |
 
@@ -675,8 +696,9 @@ should be derived, with no derivation anywhere in `src/`.
 - **Changes application.** Gather from active owned Items, evaluate, apply
   `add`/`set`, fill `contributions`. The model doesn't use bonus types,
   per `architecture.md`.
-- **The d100 roll-under test.** Degrees of success, crit thresholds (the
-  settings exist), difficulty modifiers and a chat card.
+- ~~**The d100 roll-under test.**~~ Characteristic, Skill and Education
+  Tests with degrees, fixed 01 and 100 criticals, Difficulty and a chat
+  card (Phase 19.2). The crit threshold settings still only seed attacks.
 - **Attack, damage, special rules and opposed tests.** Fully authorable,
   never executed. This includes firing and round consumption, spending
   Reload Time, firing modes and Charge, outcomes, Breakpoint damage, Rail
@@ -740,9 +762,8 @@ pure-function-first and Vitest-covered:
    Make `base` and `advancement` editable (likely the Settings or Basics
    page) so a PC can be entered without a macro. This alone makes the sheet
    usable for play.
-2. **The d100 test and a chat card.** Wire the existing Skill, Education
-   and Characteristic roll buttons. Crit thresholds come from the existing
-   settings.
+2. ~~**The d100 test and a chat card.**~~ Done for Characteristic, Skill
+   and Education Tests (Phase 19.2).
 3. **A formula evaluator over a defined roll-data context, returning
    `Result`.** This unblocks movement, uses-max, charge costs and Effect
    durations.

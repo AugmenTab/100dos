@@ -2510,7 +2510,8 @@ layout:
 
 Phase 19.1 posts an Item's description to chat from the PC sheet. It's
 the first 100DOS chat card, built in four layers that later Test and
-Attack cards can reuse in part. There's no roll infrastructure.
+Attack cards can reuse in part. It rolls nothing (Tests came in Phase
+19.2, below).
 
 - **Source resolution** (`chat/item-card-source.ts`, pure). An embedded
   Item, or a Skill or Education record of the Actor (looked up by kind
@@ -2561,6 +2562,87 @@ a drag still moves the row. The Skills and Educations book buttons use
 `postRecordDescription`. Both are delegated `data-action` handlers (no
 duplicates on rerender), and the sheet ignores a second activation for
 the same source while the first is still being written.
+
+---
+
+## Tests and Test cards
+
+Phase 19.2 rolls Characteristic, Skill and Education Tests from the PC
+sheet: the first rolls in the system. The layers run from pure rules to
+one chat message, and every number a player sees comes from the same
+model.
+
+- **Rules** (`test-resolution/rules.ts`, pure). The Difficulty ladder
+  (Trivial +60 to Hellish −60, Challenging 0 by default), the input limits
+  (1–99 Tests, ±999 modifiers, a Stacking Penalty of 0 or less), and the
+  calculation: the penalties eligible for Mythic mitigation are a negative
+  Difficulty and a negative Situational Modifier; mitigation is at most
+  10 × the Mythic rating when applied; the first target is base +
+  Difficulty + Situational + mitigation, and each later one adds the
+  Stacking Penalty. Targets are never clamped. `classifyRoll` decides
+  each result: 01 is a critical success with at least the
+  Characteristic's prepared modifier in degrees, 100 a critical failure,
+  otherwise roll ≤ target succeeds. Degrees are whole tens of the
+  difference; the margin (target − roll) is kept for the tooltip only.
+  `parseModifiers` accepts plain integers only, so the dialog and Shift +
+  Click validate alike.
+- **Selection** (`test-resolution/selection.ts`, pure, over a
+  `TestActorView` of the Actor's records and its prepared derivation). An
+  entry (a Characteristic, Skill or Education, by stable key) resolves to
+  a Characteristic, an optional Skill and an optional Education. A Skill
+  offers its own valid Characteristics and the Educations associated with
+  it; a Characteristic offers the Educations listing it (Intellect offers
+  every one). An Education is tested through a route: its selected
+  Skill or Characteristic, else its first owned testable Skill in sheet
+  order, else Intellect, which is always offered. The base target is the
+  Characteristic Test or the Skill's Test target computed by the same
+  `skillTestFor` the sheet uses (Fatigue, Changes and load included),
+  plus the Education's +5 or +10, with every contribution and the
+  applicable Conditional Notes.
+- **Resolution** (`test-resolution/resolve.ts`, pure). The base and the
+  player's choices become targets and contributions; with the rolled
+  faces, a `TestSnapshot` (version 1): what was tested, every choice,
+  every row's roll, target, outcome, degrees and margin, and the notes.
+- **Dialog** (`sheets/actors/test-dialog.ts`, a `PromptDialog`, with its
+  model in `test-resolution/dialog-model.ts`). Rendered once, then updated
+  in place from a fresh model on every edit, so a half-typed sign or a
+  focused field survives. One dialog per Actor and entry; a second
+  activation raises it. Actor and Item hooks refresh the preview while it's
+  open: a choice that no longer applies is cleared (never swapped for
+  another), a changed target is announced, and a removed entry closes it.
+  Roll revalidates against the Actor as it is: if the targets differ from
+  those shown, it shows the new ones and waits. Submission is guarded
+  against repeats, and a failure keeps the inputs and posts nothing.
+  Escape cancels from anywhere in the form (core ignores it in a focused
+  field).
+- **Card** (`chat/test-card-view.ts`, `templates/chat/test-card.hbs`,
+  `chat/test-card.ts`). The snapshot is rendered once into the message
+  content, using the Item card's `<details>` header with a die and the
+  kind, Characteristic and Education over the Test name (× N). One Test
+  shows Roll, Target and outcome; several show totals, the step and a
+  table. Each Roll and Target is a button whose tooltip holds the die and
+  margin (and the critical rule) or that row's calculation with the
+  cumulative stacking; `tooltip-focus.ts` also opens it on focus and tap.
+  The message carries every native `1d100` Roll in order, so core's
+  dice handling, roll sounds and message modes apply. Because the content
+  has elements, core appends no roll markup of its own, and for a viewer
+  who may not see the content it renders its private-roll stand-in in its
+  place. The mode is the dialog's choice (Public, GM, Blind, Self, opening
+  on the user's current mode), or the current mode for Shift + Click.
+  `flags.100dos.testCard` holds provenance only (Actor UUID, entry,
+  count), never results. Rendering never looks the Actor up, so the card
+  stays as rolled.
+
+The sheet's value buttons carry `data-action="rollTest"` with the entry's
+kind and identifier, one delegated handler, the breakdown tooltip with a
+Click / Shift + Click line, and an accessible description. Shift + Click
+uses the same model with the entry's defaults and is guarded per entry.
+
+Limits: whispered content still reaches every client's message data, as
+it does for any native roll. The crit threshold settings don't apply to
+Tests. The Dashboard's Characteristic shows the Characteristic's value;
+its Test target (with Fatigue and Characteristic Test Changes) is in the
+dialog.
 
 ---
 

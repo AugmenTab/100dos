@@ -122,7 +122,7 @@ Each journey lists its beats, with **(pending)** marking beats the system can't 
 7. **(pending)** See the stun penalize tests.
 8. Gain a temporary Effect and switch it on.
 9. The GM runs the encounter to its end, and Power Strike comes back.
-10. **(pending)** Make a Skill test.
+10. Make a Hard Investigation test and read the result in chat.
 11. **(pending)** Rest to recover Wounds and Fatigue.
 
 **`player-manages-ammunition.sim.ts`: a player loads, swaps and replenishes Magazines between fights.**

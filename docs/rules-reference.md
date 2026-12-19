@@ -12,6 +12,13 @@ Living reference for the mechanical framework of the 100DOS system as implemente
 - **Critical Failure**: Natural roll of 100
 - Difficulty modifiers apply directly to the target number, not the roll
 
+### Rolling a Test on the PC sheet
+
+- **Click** a Characteristic on the Dashboard, or a Skill or Education value (on Skills, or pinned on the Dashboard), to open its Test dialog. Choose the Characteristic, an Education, the Difficulty, a Situational Modifier (blank is 0), Apply Mythic where offered, and Visibility (Public, GM, Blind, Self; it opens on your current chat mode). The target updates as you go; hover, focus or tap it for its breakdown. Enter or **Roll Test** rolls; Escape or Cancel closes without rolling.
+- **Shift + Click** rolls one Test straight away with the defaults, using your current chat mode.
+- **Several Tests** (such as repeated Evasions): set **Tests** above 1 and enter the **Stacking Penalty** by hand (for example −10). Each Test's target is shown in order before you roll; nothing infers the penalty for you.
+- The chat card shows Roll, Target and the outcome with its degrees, or totals and a table for several Tests. Hover, focus or tap a Roll or Target for its details, including the margin. Click the card's header to collapse it.
+
 ---
 
 ## Characteristics
