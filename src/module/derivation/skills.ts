@@ -120,9 +120,30 @@ function prepareSkill(
   labels: DerivationLabels,
   diagnostics: Diagnostics,
 ): PreparedTest {
+  return skillTestFor(identifier, skill, skill.characteristic, { characteristicTests, load, changes, scope: stage.scope, labels, diagnostics });
+}
+
+// What a Skill's Test target needs from the earlier stages. A Test made
+// later (the Test dialog) passes the Actor's finished derivation, so it
+// resolves exactly what the sheet resolves.
+export type SkillTestContext = {
+  characteristicTests: Record<CharacteristicId, PreparedTest>;
+  load: LoadStage;
+  changes: ChangeIndex;
+  scope: CharacteristicStage["scope"];
+  labels: DerivationLabels;
+  diagnostics: Diagnostics;
+};
+
+// A Skill's Test target with the given Characteristic: the record's
+// selected one when preparing the Actor, or any other it allows when a
+// Test is made with another. Every Change and Conditional Note scoped to
+// that Characteristic is resolved afresh from its source, never adjusted
+// from another Characteristic's total.
+export function skillTestFor(identifier: string, skill: ActorSkill, id: CharacteristicId, context: SkillTestContext): PreparedTest {
+  const { characteristicTests, load, changes, labels, diagnostics } = context;
   const training = skill.training;
   const untrained = training === "none";
-  const id = skill.characteristic;
   const noteTargets: ConditionalNoteTarget[] = [
     "allCharacteristicTests",
     `${id}Tests`,
@@ -155,7 +176,7 @@ function prepareSkill(
     `skill:${identifier}`,
   ];
   const result = applyChanges({ value: sum(contributions), contributions }, changesFor(changes, targets), {
-    scope: stage.scope,
+    scope: context.scope,
     labels: labels.changes,
     diagnostics,
     integer: true,
@@ -180,9 +201,14 @@ function prepareEducation(
   }
   // The underlying Test's notes, not added again.
   if (base.value === null) return UNAVAILABLE(base.noteTargets);
-  const bonus = education.training === "plus10" ? 10 : 5;
+  const bonus = educationBonus(education);
   const contributions = [...base.contributions, { label: labels.text.localize(`DOS100.educations.training.${education.training}`), value: bonus }];
   return { value: base.value + bonus, contributions, noteTargets: base.noteTargets };
+}
+
+// What an Education adds to the Test it augments: +5 or +10 by training.
+export function educationBonus(education: Pick<ActorEducation, "training">): number {
+  return education.training === "plus10" ? 10 : 5;
 }
 
 const sum = (contributions: readonly Contribution[]) => contributions.reduce((total, entry) => total + entry.value, 0);
