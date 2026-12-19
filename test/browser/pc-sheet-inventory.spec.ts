@@ -312,6 +312,52 @@ test("every Inventory row's image posts that Item's description: a keyboard butt
   expect(await rope.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("solid");
 });
 
+// Dragging a row by its image is the row's own drag, in every engine:
+// Foundry's DragDrop starts on the `.draggable` row (its dragSelector) and
+// reads the row's data-item-id. Firefox starts no drag from inside a
+// <button>, so this runs there as well as in Chromium. The drop target
+// and the payload stand in for Foundry's handlers, which aren't loaded.
+for (const browserName of ["chromium", "firefox"] as const) {
+  test(`in ${browserName}, dragging a row by its Item image starts that row's drag, with its Item, and posts nothing`, async ({ playwright }) => {
+    const browser = await playwright[browserName].launch();
+    try {
+      const page = await browser.newPage();
+      await page.setContent(renderInventory({ items: containerItems() }));
+      await page.evaluate(() => {
+        // As DragDrop#bind does for its dragSelector.
+        document.querySelectorAll(".draggable").forEach((row) => row.setAttribute("draggable", "true"));
+        const log: string[] = [];
+        (window as unknown as { dragLog: string[] }).dragLog = log;
+        document.addEventListener("dragstart", (event) => {
+          const row = (event.target as Element).closest?.(".draggable") as HTMLElement | null;
+          log.push(`dragstart:${row?.dataset.itemId ?? "none"}`);
+          event.dataTransfer?.setData("text/plain", JSON.stringify({ type: "Item", id: row?.dataset.itemId }));
+        });
+        document.addEventListener("click", (event) => {
+          const action = (event.target as Element).closest?.("[data-action]") as HTMLElement | null;
+          if (action) log.push(`click:${action.dataset.action}`);
+        });
+        const zone = document.createElement("div");
+        zone.id = "drop-zone";
+        zone.style.cssText = "position:fixed;right:0;bottom:0;width:200px;height:200px";
+        zone.addEventListener("dragover", (event) => event.preventDefault());
+        zone.addEventListener("drop", (event) => {
+          event.preventDefault();
+          log.push(`drop:${event.dataTransfer?.getData("text/plain")}`);
+        });
+        document.body.append(zone);
+      });
+      await page.locator('[data-item-row="Knife"] .item-image-button img').dragTo(page.locator("#drop-zone"));
+      expect(await page.evaluate(() => (window as unknown as { dragLog: string[] }).dragLog)).toEqual([
+        "dragstart:Knife",
+        'drop:{"type":"Item","id":"Knife"}',
+      ]);
+    } finally {
+      await browser.close();
+    }
+  });
+}
+
 test("the Containers hierarchy fits without overflow at representative sheet widths", async ({ page }) => {
   await page.setContent(renderInventory({ items: containerItems(), expanded: ["Backpack", "Pouch"] }));
   for (const width of [1000, 720, 480]) {

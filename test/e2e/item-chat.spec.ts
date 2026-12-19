@@ -11,7 +11,7 @@ import { resetFixtures } from "./support/fixtures.js";
 import { openPcSheet, rerenderPcSheet } from "./support/pc-sheet.js";
 import { collectPageErrors, openPlayerClient } from "./support/second-client.js";
 
-type Card = { id: string; content: string; speaker: { actor?: string | null; token?: string | null; alias?: string }; whisper: string[]; blind: boolean; flag: { name: string; type: string; img: string; source: Record<string, unknown> } };
+type Card = { id: string; content: string; speaker: { actor?: string | null; token?: string | null; alias?: string }; whisper: string[]; blind: boolean; rolls: number; flag: { name: string; type: string; img: string; source: Record<string, unknown> } };
 
 // Every card posted by this lane's Actor or one of its Tokens' synthetic
 // Actors (which share its id), oldest first.
@@ -23,7 +23,7 @@ async function cards(page: Page, actorId: string): Promise<Card[]> {
           const owner = (m.flags[systemId] as { itemCard?: { actorUuid: string } } | undefined)?.itemCard?.actorUuid;
           return owner !== undefined && owner.endsWith(`Actor.${actorId}`);
         })
-        .map((m) => ({ id: m.id, content: m.content, speaker: m.speaker, whisper: m.whisper, blind: m.blind, flag: (m.flags[systemId] as { itemCard: Card["flag"] }).itemCard })),
+        .map((m) => ({ id: m.id, content: m.content, speaker: m.speaker, whisper: m.whisper, blind: m.blind, rolls: m.rolls.length, flag: (m.flags[systemId] as { itemCard: Card["flag"] }).itemCard })),
     { actorId, systemId: SYSTEM_ID },
   );
 }
@@ -77,14 +77,14 @@ async function setup(page: Page, lane: number) {
         name: "Broken",
         type: "trait",
         system: {
-          description: `<p>Begins with the @UUID[${fastFoot!.uuid}]{Fast Foot} Ability and the @UUID[Item.missing0000000000]{Emotionally Broken} Ability. Roll [[/r 1d10]].</p><section class="secret" id="secret-a"><p>GM eyes only.</p></section>`,
+          description: `<p>Begins with the @UUID[${fastFoot!.uuid}]{Fast Foot} Ability and the @UUID[Item.missing0000000000]{Emotionally Broken} Ability. Roll [[/r 1d10]] or &#091;&#091;1d10&#093;&#093;.</p><section title="a > b" class="secret" id="secret-a"><p>GM eyes only.</p></section>`,
         },
       },
       { name: "Spartan-II", type: "soldierType", system: { active: true, description: "" } },
       { name: "Human", type: "race", system: { active: true, description: "<p>An ordinary human.</p>" } },
       { name: "Veteran", type: "template", system: { active: false, description: "<p>Years of service.</p>" } },
-      { name: "Whispers", type: "trait", system: { description: '<section class="secret" id="secret-b"><p>Only the GM knows.</p></section>' } },
-      { name: "Blank", type: "trait", system: { description: "<p><br></p><p>&nbsp;</p>" } },
+      { name: "Whispers", type: "trait", system: { description: '<section data-class="note" class="secret" id="secret-b"><p>Only the GM knows.</p></section>' } },
+      { name: "Blank", type: "trait", system: { description: "<p><br></p><p>&nbsp;</p><p>&ZeroWidthSpace;</p>" } },
       { name: "Carbine", type: "weapon", system: { carried: true, equipped: false, description: "<p>A short rifle.</p>" } },
       { name: "Rope", type: "gear", system: { containerId: pack!.id, description: "<p>Fifteen metres.</p>" } },
       { name: "Plating", type: "armor", system: { carried: true, description: "<p>Layered plates.</p>" } },
@@ -131,10 +131,22 @@ test("Item images and record books post one snapshot card each, from every surfa
     await expectCards(2);
     await post(ids.broken).click();
     await expectCards(3);
+    // Secret-only (behind a data-class attribute) and blank (a named
+    // zero-width reference) each warn, and nothing at all is created.
+    // Every creation this Actor's sheet attempts, posted or not.
+    const hookId = await page.evaluate((actorId) => {
+      (window as unknown as { cardAttempts: number }).cardAttempts = 0;
+      return Hooks.on("preCreateChatMessage", (message) => {
+        if (message.speaker.actor === actorId) (window as unknown as { cardAttempts: number }).cardAttempts += 1;
+      });
+    }, actorId);
     for (const [id, name] of [[ids.whispers, "Whispers"], [ids.blank, "Blank"]] as const) {
       await post(id).click();
       await expect(page.locator("#notifications")).toContainText(`${name} has no description to post.`);
     }
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => (window as unknown as { cardAttempts: number }).cardAttempts)).toBe(0);
+    await page.evaluate((hookId) => Hooks.off("preCreateChatMessage", hookId), hookId);
     await expectCards(3);
     await post(ids.veteran).click();
     await post(ids.hide).click();
@@ -177,21 +189,53 @@ test("Item images and record books post one snapshot card each, from every surfa
     await expectCards(15);
     await page.waitForTimeout(300);
     await expectCards(15);
+    // An image control by keyboard: Enter, then Space, each exactly once.
+    await post(ids.robust).focus();
+    await page.keyboard.press("Enter");
+    await expectCards(16);
+    await page.keyboard.press("Space");
+    await expectCards(17);
+    await page.waitForTimeout(300);
+    await expectCards(17);
 
-    // A drag that starts on the image moves the row, never posts.
+    // A drag that starts on the image is the row's own drag: Foundry's
+    // DragDrop starts it with that Item as the payload, and nothing posts.
+    // It's released over empty space, so nothing is dropped or sorted.
+    await page.evaluate((sheetId) => foundry.applications.instances.get(sheetId)!.setPosition({ left: 420, top: 40 }), sheetId);
     await tab(sheet, "inventory").click();
-    const plating = post(ids.plating);
-    const box = (await plating.boundingBox())!;
+    await page.evaluate(() => {
+      const payloads: string[] = [];
+      (window as unknown as { dragPayloads: string[] }).dragPayloads = payloads;
+      // Captured before the sheet's own handler runs (which may stop the
+      // event), recording what that handler writes as the drag's data.
+      window.addEventListener(
+        "dragstart",
+        (event) => {
+          const transfer = event.dataTransfer;
+          if (!transfer) return;
+          const setData = transfer.setData.bind(transfer);
+          transfer.setData = (format: string, data: string) => {
+            if (format === "text/plain") payloads.push(data);
+            setData(format, data);
+          };
+        },
+        { capture: true, once: true },
+      );
+    });
+    const box = (await post(ids.plating).boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
-    await page.mouse.move(box.x + 60, box.y + 40, { steps: 6 });
-    await page.mouse.move(box.x + 120, box.y + 80, { steps: 6 });
+    await page.mouse.move(box.x - 40, box.y + 40, { steps: 6 });
+    await page.mouse.move(200, 600, { steps: 6 });
     await page.mouse.up();
+    const payloads = await page.evaluate(() => (window as unknown as { dragPayloads: string[] }).dragPayloads);
+    expect(payloads).toHaveLength(1);
+    expect(JSON.parse(payloads[0]!)).toMatchObject({ type: "Item", uuid: `Actor.${actorId}.Item.${ids.plating}` });
     await page.waitForTimeout(300);
-    await expectCards(15);
+    await expectCards(17);
 
     const posted = await cards(page, actorId);
-    expect(posted.map((c) => c.flag.name)).toEqual(["Human", "Fast Foot", "Broken", "Veteran", "Thick Hide", "Carbine", "Plating", "Rope", "Carbine", "Venom", "Pilot (Ground)", "Scrounge", "Engineering", "Engineering", "Robust"]);
+    expect(posted.map((c) => c.flag.name)).toEqual(["Human", "Fast Foot", "Broken", "Veteran", "Thick Hide", "Carbine", "Plating", "Rope", "Carbine", "Venom", "Pilot (Ground)", "Scrounge", "Engineering", "Engineering", "Robust", "Robust", "Robust"]);
     expect(posted.map((c) => c.flag.type).slice(0, 3)).toEqual(["Race", "Ability", "Trait"]);
     // The sheet's own Actor speaks; nothing posted is whispered.
     for (const card of posted) {
@@ -202,15 +246,19 @@ test("Item images and record books post one snapshot card each, from every surfa
     expect(posted[11]!.flag.img).toBe("icons/svg/book.svg");
     expect(posted[1]!.flag.source).toMatchObject({ kind: "item", itemId: ids.fastFoot, type: "ability" });
 
-    // Content: formatting kept, the secret gone, links kept unresolved
-    // (each viewer resolves them), the roll inert.
+    // Content: formatting kept, the secret gone (behind a `>` in its
+    // title), links kept unresolved (each viewer resolves them), and both
+    // rolls (literal and as character references) inert: no `[[` in the
+    // stored string, and nothing was rolled at creation.
     const broken = posted[2]!.content;
     expect(posted[1]!.content).toContain("<strong>+1 Agility</strong>");
     expect(posted[1]!.content).toContain("<li>Sprinting</li>");
     expect(broken).not.toContain("GM eyes only");
     expect(broken).not.toContain("secret");
     expect(broken).toContain(`@UUID[${ids.fastFootUuid}]{Fast Foot}`);
-    expect(broken).not.toMatch(/\[\[\/r/);
+    expect(broken).not.toContain("[[");
+    expect(broken.match(/\[\u200b\[(\/r )?1d10]]/g)).toHaveLength(2);
+    expect(posted.every((c) => c.rolls === 0)).toBe(true);
 
     // Nothing about the Actor or its Items changed; nothing was equipped.
     expect(await stored(page, actorId)).toBe(before);
@@ -220,12 +268,13 @@ test("Item images and record books post one snapshot card each, from every surfa
     // collapses and expands it, and nothing was rolled. The sheet would
     // cover the log.
     await page.evaluate((sheetId) => foundry.applications.instances.get(sheetId)?.close(), sheetId);
-    const card =page.locator(`#chat [data-message-id="${posted[2]!.id}"] details.dos100-chat-card`);
+    const card = page.locator(`#chat [data-message-id="${posted[2]!.id}"] details.dos100-chat-card`);
     await card.scrollIntoViewIfNeeded();
     await expect(card).toHaveAttribute("open", "");
     await expect(card.locator("a.content-link", { hasText: "Fast Foot" })).toHaveAttribute("data-uuid", ids.fastFootUuid);
     await expect(card.locator("a.content-link.broken")).toContainText("Emotionally Broken");
     await expect(card.locator(".inline-roll")).toHaveCount(0);
+    await expect(card).toContainText("1d10]] or");
     await card.locator("a.content-link", { hasText: "Fast Foot" }).click();
     await expect(page.locator(".application.sheet", { hasText: "Fast Foot" }).first()).toBeVisible();
     await expect(card).toHaveAttribute("open", "");
@@ -252,6 +301,8 @@ test("Item images and record books post one snapshot card each, from every surfa
     await expect(rerendered.locator("summary strong")).toHaveText("Broken");
     await expect(rerendered).toContainText("Begins with the");
     await expect(rerendered.locator("a.content-link.broken")).toHaveCount(2);
+    await expect(rerendered.locator(".inline-roll")).toHaveCount(0);
+    expect((await cards(page, actorId))[2]!.rolls).toBe(0);
   } finally {
     await deleteCards(page, actorId);
   }

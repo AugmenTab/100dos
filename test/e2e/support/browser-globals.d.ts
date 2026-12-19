@@ -273,6 +273,8 @@ interface E2EChatMessage {
   readonly whisper: string[];
   readonly blind: boolean;
   readonly visible: boolean;
+  // Rolls evaluated into the message (none for an inert card).
+  readonly rolls: unknown[];
   readonly flags: Record<string, unknown>;
   delete(): Promise<unknown>;
 }
@@ -321,6 +323,12 @@ interface E2ESceneDocument {
 
 declare const Scene: {
   create(data: object): Promise<E2ESceneDocument | undefined>;
+};
+
+// Core's hooks, for a test to watch a document's creation being attempted.
+declare const Hooks: {
+  on(hook: "preCreateChatMessage", fn: (message: E2EChatMessage) => void): number;
+  off(hook: string, id: number): void;
 };
 
 declare const ui: {
