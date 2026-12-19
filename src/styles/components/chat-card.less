@@ -106,10 +106,12 @@
    explains itself. */
 .dos100-test-card {
   /* Subdued accents: core's success and error levels mixed mostly toward
-     the theme's own text color, so they read in either theme at full
-     opacity. Only a result and its degrees carry them; everything else on
-     the card stays neutral. The words (Success, Critical Failure, DoS,
-     DoF) say the same, for anyone who can't tell the colors apart. */
+     the theme's own text color, at full opacity. Core always renders chat
+     in the light theme (the log, its notifications and popouts), so that
+     is the light theme's dark ink. Only a result and its degrees carry
+     them; everything else on the card stays neutral. The words (Success,
+     Critical Failure, DoS, DoF) say the same, for anyone who can't tell
+     the colors apart. */
   --dos100-test-success: color-mix(in oklab, var(--color-level-success, #26b231) 45%, var(--color-text-primary, #191813));
   --dos100-test-failure: color-mix(in oklab, var(--color-level-error, #d72828) 45%, var(--color-text-primary, #191813));
 
