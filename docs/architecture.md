@@ -2506,6 +2506,56 @@ layout:
 
 ---
 
+## Chat: Item description cards
+
+Phase 19.1 posts an Item's description to chat from the PC sheet. It's
+the first 100DOS chat card, built in four layers that later Test and
+Attack cards can reuse in part. There's no roll infrastructure.
+
+- **Source resolution** (`chat/item-card-source.ts`, pure). An embedded
+  Item, or a Skill or Education record of the Actor (looked up by kind
+  and identifier, so a record made by hand works with no Item behind it),
+  becomes one `ItemCardSource`: name, type label key, image (Foundry's
+  bag or book icon as fallback), the raw description and provenance.
+- **Message preparation** (`chat/shareable-description.ts`, pure). HTML
+  comments and every `section.secret` (revealed ones too) are removed
+  first, then the result is tested for meaning: empty-editor markup, bare
+  whitespace or a secret-only description is empty, while an image, an
+  embed or any text counts. Relative `@UUID`/`@Embed` references are made
+  absolute against the source Item, and inline rolls are made inert so
+  nothing is evaluated at posting or on render. Document links stay
+  unenriched in the stored content: core's `ChatMessage#renderHTML`
+  enriches them per viewer, so each viewer resolves links with their own
+  permissions, and a missing document renders as a broken link.
+- **Presentation** (`templates/chat/item-card.hbs`). One template for
+  every type: a native `<details open>` whose `<summary>` is the header
+  (image, type, name, chevron) and whose body is the description. The
+  collapse state is the viewer's own DOM, never written back. A link
+  click is an ordinary click inside the body, so it doesn't toggle. The
+  styles are scoped under `.dos100-chat-card` (`components/chat-card.less`).
+- **Posting** (`chat/item-card.ts`). One `ChatMessage.create`, with no
+  dialog. The speaker is the sheet's Token if it has one, otherwise the
+  sheet's Actor (core's `getSpeaker` only infers from controlled Tokens
+  when given neither). The user's `core.messageMode` (Public, In
+  Character, GM, Blind, Self) is passed for core to apply, and In
+  Character makes no speech bubble. The content is the snapshot: editing
+  or deleting the source later changes nothing, and rendering never looks
+  the source up. `flags.100dos.itemCard` keeps lightweight provenance
+  (version, name, type, image, Actor UUID, and the Item's id/UUID/type or
+  the record's kind and identifier). Nothing about the Actor or its Items
+  is written.
+
+On the sheet, every Item image is the shared
+`templates/shared/item-image-button.hbs` partial: a `type="button"` with
+the "Post {name} to Chat" name and tooltip, glyph-control hover and focus
+feedback, and an image that keeps its size and isn't draggable itself, so
+a drag still moves the row. The Skills and Educations book buttons use
+`postRecordDescription`. Both are delegated `data-action` handlers (no
+duplicates on rerender), and the sheet ignores a second activation for
+the same source while the first is still being written.
+
+---
+
 ## Character creation wizard is post-MVP
 
 No interactive character creation flow is planned during skeleton or initial sheet development. Characters are created by filling in sheet fields directly. A guided wizard may be added after the core sheet and data model are stable.

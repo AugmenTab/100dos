@@ -351,8 +351,9 @@ In rough order of how much they block:
    thresholds. On a fresh PC they're all 0, and the only way to change them
    is a macro (e.g. `.local/seed-test-pc.js`). Characteristic `temp` and the
    resource current values are the only editable stats.
-3. **No roll engine.** No `Roll`, no chat card, no degrees of success, no
-   crit handling anywhere in `src/`. Every roll icon on the sheet (Skills,
+3. **No roll engine.** No `Roll`, no Test or Attack chat card, no degrees
+   of success, no crit handling anywhere in `src/`. (The one chat card is
+   the Item description card, Phase 19.1.) Every roll icon on the sheet (Skills,
    Educations, Characteristics, Initiative, Feature/Effect/Inventory rows) is
    an inert button. The crit threshold settings exist but are only read as
    defaults for new Action attacks.
@@ -436,6 +437,20 @@ Corrections from the owner's walkthrough of the whole sheet
 - The Templates table has no Active column. The duplicate Prototype
   Token button is gone. Every outlined and icon control shares one hover
   and pressed style (`control-feedback.less`). Test buttons are one width.
+
+### Item description chat cards (Phase 19.1)
+
+- Every Item image on the PC sheet is a button that posts that Item's
+  description to chat: Dashboard (the selected Race and Soldier Type,
+  active Effects), Basics composition tables, Features, Inventory, Combat,
+  Effects and Medical. The Skills and Educations book buttons post the
+  Actor's own record. See docs/architecture.md, "Chat: Item description
+  cards".
+- The card is a snapshot (name, type, image, description), collapsible
+  per viewer, posted under the user's current message mode. An empty or
+  secret-only description warns and posts nothing.
+- The Energy Shield choice dialogs' images don't post (they're
+  decisions, not the sheet).
 
 ### Skills and Educations (the most complete Actor feature)
 
@@ -552,9 +567,10 @@ special rule or opposed test (see §4).
 ### Infrastructure
 
 - Vite build, strict TypeScript, ESLint and Prettier.
-- 1193 Vitest unit tests (as of Phase 18-R).
-- Two Playwright tiers: 206 browser-tier template tests, and 135
-  live-Foundry tests (e2e and player simulations), including a
+- 1230 Vitest unit tests (as of Phase 19.1).
+- Two Playwright tiers: 213 browser-tier template tests, and 138
+  live-Foundry tests (e2e, player simulations and the Sable-127
+  regression; as of Phase 19.1), including a
   second-client race and a Phase 01 world-migration fixture.
 - Three typecheck configs: `typecheck`, `typecheck:e2e` and
   `typecheck:browser`.
@@ -574,7 +590,7 @@ special rule or opposed test (see §4).
 | Spells | Placeholder page ("This page doesn't have any content yet"). `spellSources` is an empty tab group extension point. |
 | Features | Templates, Abilities, Traits and Miscellaneous tables render owned Items. The Template Add button creates a blank Template and opens it; the Ability, Trait and Miscellaneous Add buttons are inert (no add flow, no Miscellaneous Item type). Row roll icons are inert. |
 | Inventory | The Miscellaneous table renders permanently empty (no such Item type). Row roll buttons are inert. There is no gift control; gifting is a possible future feature. |
-| Skills / Educations | Description popups and roll buttons are inert. |
+| Skills / Educations | Roll buttons are inert. (The book buttons post the description to chat.) |
 | Effects | Each status's rules/journal icon is inert. |
 | NPC / Vehicle | Name and type label only; no schema. |
 
