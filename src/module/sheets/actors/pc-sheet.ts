@@ -14,7 +14,7 @@ import { type EncumbranceBand, encumbranceBands } from "../../encumbrance.js";
 import { EXPERIENCE_TRANSACTION_TYPES, type ExperienceLedgerItem, type ExperienceTransactionType } from "../../xp.js";
 import { FINANCE_TRANSACTION_TYPES, type FinanceLedgerItem, type FinanceTransactionType } from "../../finances.js";
 import { LedgerTransactionDialog } from "./ledger-transaction-dialog.js";
-import { LEDGER_KINDS, type LedgerKind, type LedgerOrder, isLedgerKind, nextLedgerOrder, orderedLedger } from "../../ledger-view.js";
+import { LEDGER_KINDS, type LedgerKind, type LedgerOrder, isLedgerKind, ledgerOrderIndicator, nextLedgerOrder, orderedLedger } from "../../ledger-view.js";
 import type { LedgerPlan } from "../../ledger-operations.js";
 import { submitLedgerPlan } from "../../ledger-commit.js";
 import {
@@ -674,7 +674,7 @@ export class PcActorSheet extends Dos100ActorSheet {
       ledgerOrder: Object.fromEntries(
         LEDGER_KINDS.map((kind) => {
           const order = this.ledgerOrder[kind];
-          return [kind, { order, icon: order === "oldest" ? "fa-arrow-down" : "fa-arrow-up", tooltip: game.i18n.localize(`DOS100.ledger.order.${order}`) }];
+          return [kind, { order, ...ledgerOrderIndicator(order), tooltip: game.i18n.localize(`DOS100.ledger.order.${order}`) }];
         }),
       ),
       skillRows: this.skillRows(),

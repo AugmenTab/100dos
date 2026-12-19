@@ -106,6 +106,22 @@
     text-align: right;
   }
 
+  /* A sortable column's order toggle (aria-sort on its header: the XP and
+     Finances Game Date) is a small triangle beside the label, set in the
+     label's own text: an icon button's full 1.25rem box would sit on the
+     label's line and push the label off its neighbours' baseline. */
+  thead th[aria-sort] > .icon-button {
+    display: inline-block;
+    width: auto;
+    height: auto;
+    margin-inline-start: 0.25rem;
+    vertical-align: baseline;
+
+    i {
+      font-size: inherit;
+    }
+  }
+
   /* Nested (not a sibling rule) so this outranks the base `td` rule's own
      text-align — a bare `.dense-table-empty-state` selector is no more
      specific than `.dense-table td` and loses the cascade tie to it. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ledgerWithout, nextLedgerOrder, orderedLedger } from "./ledger-view.js";
+import { ledgerOrderIndicator, ledgerWithout, nextLedgerOrder, orderedLedger } from "./ledger-view.js";
 import { xpSummary, type ExperienceLedgerItem } from "./xp.js";
 
 const row = (id: string, type: ExperienceLedgerItem["type"], value: number): ExperienceLedgerItem => ({ id, type, description: id, value, recordedBy: null, worldTime: null, realTime: 0 });
@@ -12,6 +12,11 @@ describe("orderedLedger", () => {
     expect(rows.map((r) => r.id)).toEqual(["a", "b", "c"]);
     expect(nextLedgerOrder("oldest")).toBe("newest");
     expect(nextLedgerOrder("newest")).toBe("oldest");
+  });
+
+  it("indicates oldest first as ascending (▲) and newest first as descending (▼)", () => {
+    expect(ledgerOrderIndicator("oldest")).toEqual({ sort: "ascending", icon: "fa-caret-up" });
+    expect(ledgerOrderIndicator("newest")).toEqual({ sort: "descending", icon: "fa-caret-down" });
   });
 });
 

@@ -26,6 +26,12 @@ export function nextLedgerOrder(order: LedgerOrder): LedgerOrder {
   return order === "oldest" ? "newest" : "oldest";
 }
 
+// The Game Date header's indicator: oldest first ascends (aria-sort and a
+// small upward triangle), newest first descends (a downward one).
+export function ledgerOrderIndicator(order: LedgerOrder): { sort: "ascending" | "descending"; icon: "fa-caret-up" | "fa-caret-down" } {
+  return order === "oldest" ? { sort: "ascending", icon: "fa-caret-up" } : { sort: "descending", icon: "fa-caret-down" };
+}
+
 // The ledger without the row with this id, or null when no row has it
 // (already deleted, say), so nothing is written.
 export function ledgerWithout<T extends { id: string }>(ledger: readonly T[], id: string): T[] | null {

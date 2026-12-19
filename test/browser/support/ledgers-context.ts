@@ -7,6 +7,7 @@
 // own), so tests that specifically verify the fallback stayed real-Foundry.
 // Rows here just need a plausible value, never asserted on by content.
 import { type Finances } from "../../../src/module/finances.js";
+import { ledgerOrderIndicator } from "../../../src/module/ledger-view.js";
 import { type ExperienceLedger } from "../../../src/module/xp.js";
 import { type FinanceLedgerRow, type XpLedgerRow } from "../../../src/module/sheets/actors/pc-sheet.js";
 
@@ -36,7 +37,7 @@ export type LedgerOrderFixture = "oldest" | "newest";
 function orderContext(order: LedgerOrderFixture) {
   return {
     order,
-    icon: order === "oldest" ? "fa-arrow-down" : "fa-arrow-up",
+    ...ledgerOrderIndicator(order),
     tooltip: order === "oldest" ? "Oldest first (as recorded). Click for newest first." : "Newest first. Click for oldest first (as recorded).",
   };
 }
