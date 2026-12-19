@@ -14,8 +14,16 @@ It runs with the rest of the Playwright suite, in its own project:
 npx playwright test --project=regressions
 ```
 
-It takes about a minute. It uses fixed world Item ids and one Actor name,
-so run repeats one at a time (`--repeat-each=N --workers=1`).
+It takes about a minute. It uses fixed world Item ids, so run repeats one
+at a time (`--repeat-each=N --workers=1`). Leftover fixture world Items
+(from a run that was killed outright) are removed before it starts. The
+Actor it builds is found by its own id, never by name. Teardown runs in a
+`finally`, whatever happened to the test, and deletes only that Actor and
+the fixture world Items.
+
+The comparison helpers have unit tests, which run with the rest of the
+unit suite (`npx vitest run test/regressions`, no Foundry needed):
+`test/regressions/support/semantic.test.ts`.
 
 ## How it builds the character
 
@@ -54,12 +62,13 @@ and to read state for the assertions.
   references resolve as they did there. Carry Weight existed only on the
   Actor; its world definition is the embedded copy without Actor state.
 - `construction.ts`: the ordered construction steps, as data.
-- `expected-derived.json`: every prepared value (the fields preparation
-  publishes onto `actor.system`, and the derivation's stages apart from the
-  Item collection and containment). It was captured once from an isolated
-  import of `reference.json` into the test world, checked against the
-  checkpoints below, and committed. It is never regenerated from the
-  constructed Actor. Its Item ids are the reference's.
+- `expected-derived.json`: every prepared value: the fields preparation
+  publishes onto `actor.system`, every derivation stage, and (as
+  `collected`) the projection of the collection and containment stages
+  described below. It was captured once from an isolated import of
+  `reference.json` into the test world, checked against the checkpoints
+  below, and committed. It is never regenerated from the constructed Actor.
+  Its Item ids are the reference's.
 
 ## What is compared
 
@@ -73,6 +82,23 @@ and to read state for the assertions.
 2. The whole exported Actor (what "Export Data" writes) against
    `reference.json`, semantically.
 3. Every prepared value against `expected-derived.json`, semantically.
+   The collection and containment stages hold whole Item documents in
+   collection order, so they are compared through a projection
+   (`support/projection.ts`) of what preparation decided:
+   - each Item's activation inputs (active, carried, equipped) and its
+     grant relationships as collected (granting parent, children,
+     supplements);
+   - the Race and Soldier Type selections;
+   - the effective-activation lists: contributing, usable, equipment,
+     equipped Armor, pinned Items, Templates, physical Items and Actions;
+   - every collected Change and Conditional Note, with its source and
+     owning Item, and the collected Energy Shields, Senses and Defenses;
+   - containment: each physical Item's parent and holder, Container
+     children, containment diagnostics and Containers.
+
+   For Sable that is 27 Items, all contributing and usable; Spartan-II
+   selected; Broken's and Augmented's 5 children under their parents; 21
+   Changes and 3 Conditional Notes; and the Compass equipped, uncontained.
 4. On screen: Evasion and Aeronautics pinned on the Dashboard, Support Points
    in Quick Use, and Validate Actor reporting no problems.
 
@@ -95,9 +121,19 @@ comparing, by these rules and no others:
   `start.time`. The last is the world clock when the Effect was made: the
   shared test world's clock has moved on, the reference world's was 0.
 - Embedded Items and Effects compare by identity, not collection order.
-  `contributions`, `advancementContributions`, `childItemIds` and
-  `supplementItemIds` compare as multisets. Ledger order, grant order and
-  grant slots are compared as stored.
+  `contributions`, `advancementContributions`, `childItemIds`,
+  `supplementItemIds` and the projection's lists compare as multisets.
+  Ledger order, grant order and grant slots are compared as stored.
+
+Normalization never merges records. These all throw a `SemanticCollision`
+instead of one record silently replacing another:
+
+- two Items of one type and name;
+- two Languages or two Faction Trainings of one name;
+- an id used twice (Items, ledger entries, Effects);
+- an id that is also a user id;
+- two keys of one object that normalize alike (for example, ownership
+  granted to two users).
 
 Nothing else is ignored: any extra or missing record fails, and a failure
 lists each differing path with the expected and actual values.
