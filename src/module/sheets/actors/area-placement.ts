@@ -42,17 +42,18 @@ const env = globalThis as unknown as {
   };
   PIXI?: { Graphics: new () => Graphics };
   CONST: { GRID_SNAPPING_MODES: { CENTER: number; VERTEX: number }; REGION_VISIBILITY: { ALWAYS: number; OBSERVER: number; GAMEMASTER: number } };
-  game: { scenes?: { viewed?: SceneDoc | null }; user?: { isGM: boolean; can(permission: string): boolean } };
+  game: { scenes?: { viewed?: SceneDoc | null; active?: SceneDoc | null }; user?: { isGM: boolean; can(permission: string): boolean } };
 };
 
 const METRES = ["m", "meter", "meters", "metre", "metres"];
 
 export type SceneFrame = { scene: SceneDoc; pixelsPerMetre: number };
 
-// The Scene areas are placed on: the canvas's, or the viewed one when the
-// canvas is off. Null when there is none or it doesn't measure in metres.
+// The Scene areas are placed on: the canvas's, or with the canvas off
+// (where nothing is "viewed") the active one. Null when there is none or
+// it doesn't measure in metres.
 export function sceneFrame(): SceneFrame | null {
-  const scene = env.canvas?.scene ?? env.game.scenes?.viewed ?? null;
+  const scene = env.canvas?.scene ?? env.game.scenes?.viewed ?? env.game.scenes?.active ?? null;
   if (!scene) return null;
   const { size, distance, units } = scene.grid;
   if (!METRES.includes((units ?? "").trim().toLowerCase()) || !(size > 0) || !(distance > 0)) return null;
@@ -82,6 +83,13 @@ export function candidates(frame: SceneFrame, shooterTokenId: string | null): (C
       self: t.id === shooterTokenId,
       friendly: !!shooter && t.id !== shooterTokenId && t.disposition === shooter.disposition,
     }));
+}
+
+// The shooter's token on the frame's Scene: the one it acts through, or
+// else its first token there.
+export function shooterToken(frame: SceneFrame, actor: Actor, preferred: string | null): string | null {
+  if (preferred && frame.scene.tokens.get(preferred)) return preferred;
+  return Array.from(frame.scene.tokens).find((t) => t.actor?.id === actor.id)?.id ?? null;
 }
 
 export function shooterPoint(frame: SceneFrame, tokenId: string | null): Point | null {

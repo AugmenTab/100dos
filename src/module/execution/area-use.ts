@@ -116,7 +116,8 @@ export function finalAreas(landings: readonly Landing[], plan: { origin: Templat
     const placement = placementFor(plan.origin, shooter, l.final, l.scatter?.ok ? l.scatter.heading : null);
     if (!placement) return { landing: l, placement: null, recipients: [] };
     const includeSelf = l.area.kind === "radii" || plan.origin !== "user";
-    const caught = coverage(l.area, placement, candidates, { includeSelf });
+    // Nearest first: the centre of the area outward.
+    const caught = coverage(l.area, placement, candidates, { includeSelf }).sort((a, b) => a.distance - b.distance);
     return { landing: l, placement, recipients: caught.map((c) => ({ ...c, amount: l.damage === null ? null : zoneDamage(l.damage, c.zone) })) };
   });
 }

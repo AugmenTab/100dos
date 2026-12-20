@@ -178,6 +178,70 @@ Every path first refuses a use its resources can't cover.
 resolution, spending, deliveries). `src/module/sheets/actors/action-use-dialog.ts`
 and `src/module/execution/run-action.ts` are its Foundry side.
 
+## Areas and Scatter (Phase 19.6)
+
+An Attack with an area (Blast and Kill, or its template's Circle, Cone,
+Ray or Rectangle), or one whose misses scatter, adds an **Area** section
+to the same dialog. There is still only one roller and one card.
+
+- **Aim.** Choose Place Template. The dialog minimizes and a local preview
+  follows the pointer. It snaps to the grid; hold Alt to place freely.
+  Turn a directional shape with the wheel or Q / E (5°, or 15° with
+  Shift), and move the aim with the arrow keys. Every control also has a
+  button. Left-click or Enter accepts; right-click or Escape cancels and
+  leaves nothing behind. The preview highlights the tokens the area would
+  catch. It never targets them and never writes to the Scene. Accepting an
+  aim never fires the weapon: Roll still does. Without a canvas, type the
+  Range to Aim and Facing instead. Reposition moves an aim you already
+  set.
+- **What the dialog shows.** Each Test's range to the aimed point, the
+  projected recipients nearest first with their zone (Kill ×2, Blast, In
+  Area) and distance, and a warning when a friendly token or you are
+  inside. Explosions catch everyone, you and your allies included. A spray
+  anchored on you leaves you out. A token counts when its centre is in the
+  shape, boundary included. Its size never widens the area. A token in
+  both Kill and Blast is listed once, in Kill.
+- **Rounds.** Each round fired brings its own Blast and Kill after its
+  Magazine and round overrides, so a mixed load places mixed areas. Each
+  projectile released is its own area and its own Scatter, even from one
+  aim.
+- **Scatter.** A hit lands on the aim. A miss scatters when its template's
+  Scatter allows it: Automatic for thrown objects and explosives, On Miss
+  for any other Attack, Never for none. The direction is 1D10 relative to
+  the attack's bearing (1–2 forward, 3 forward right, 4 right, 5 back
+  right, 6–7 back, 8 back left, 9 left, 10 forward left), never screen
+  north. The distance is (1 + Degrees of Failure)D10 metres, doubled
+  beyond the weapon's maximum, ×4 beyond twice it, and halved for a WFM
+  throw. A throw never lands behind the thrower or beyond its revised
+  reach. The card notes the limit, and the raw roll is kept. All of these
+  are native dice on the same card.
+- **Review.** When anything scattered, the dialog becomes Review Impact.
+  For each landing it shows the roll, any limit and the final recipients.
+  Move Impact corrects a landing, on the canvas or by metres toward a
+  bearing. Restore Roll puts it back. Neither rerolls nor spends again.
+  Confirm Impact finishes the use. The dice are already rolled, so closing
+  the review also confirms; there is no free reroll.
+- **What stays.** Each confirmed area becomes a Region on the Scene (Blast
+  and Kill together), linked to the use, its Test and its hit. Regions stay
+  until deleted, and their visibility follows the roll mode: a blind roll
+  shows them to the GM only. The card's Areas section freezes the aim, the
+  Scatter, any correction, and each recipient's zone, distance and amount
+  (Kill doubles the rolled total, never Pierce). Later token moves or
+  Region deletions don't change it. Damage is never applied automatically.
+- **By hand.** Without a Scene measured in metres, or without an aim, the
+  roll proceeds and the card says to adjudicate the area. Without
+  permission to create Regions, the card records the area and the Scene
+  doesn't. A mortar's own Scatter pool isn't modelled: adjudicate it.
+- **Spread.** +10 to hit; +1D10 at Close, another at Point Blank; −1D10
+  and half Pierce at Long, −2D10 and no Pierce at Extreme. A Cone under
+  Spread defaults to a 1 m half-width per 20 m. A chemical sprayer deals
+  no damage beyond its maximum. At Point Blank, check Pierce Through
+  before including others.
+
+`src/module/execution/area.ts`, `scatter.ts` and `area-use.ts` are the pure
+geometry, Scatter and landing model. `src/module/sheets/actors/area-placement.ts`
+is the Scene side: preview, candidates and Regions.
+
 ---
 
 ## Activation types

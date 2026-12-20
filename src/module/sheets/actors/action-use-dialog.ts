@@ -4,7 +4,7 @@ import { effectiveTemplate } from "../../items/action-authoring.js";
 import { type Area, type Candidate, type Point, coverage, distance, offset } from "../../execution/area.js";
 import { type Aim, type AreaPlan, type FinalArea, type Landing, type Projectile, finalAreas, landing, moveLanding, needsLanding, placementFor, projectileArea, restoreLanding } from "../../execution/area-use.js";
 import { scatterDice } from "../../execution/scatter.js";
-import { type SceneFrame, canCreateRegions, canPreview, candidates as sceneCandidates, createRegions, pickAim, sceneFrame, shooterPoint } from "./area-placement.js";
+import { type SceneFrame, canCreateRegions, canPreview, candidates as sceneCandidates, createRegions, pickAim, sceneFrame, shooterPoint, shooterToken } from "./area-placement.js";
 import type { ItemCardSpeaker } from "../../chat/item-card.js";
 import { TEST_MESSAGE_MODES, type TestMessageMode, initialTestMessageMode, isTestMessageMode, speakerIsLive } from "../../chat/test-card.js";
 import { gameText } from "../../derivation/foundry-adapter.js";
@@ -249,8 +249,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const scatters = template.scatter === "onMiss" || (template.scatter === "automatic" && (thrown || area !== null));
     if (area === null && !scatters) return null;
     const frame = sceneFrame();
-    const token = speakerToken(source.actor);
-    const onScene = frame && token && frame.scene.tokens.get(token.id!) ? token.id! : null;
+    const onScene = frame ? shooterToken(frame, source.actor, this.#speaker.token?.id ?? speakerToken(source.actor)?.id ?? null) : null;
     return {
       frame,
       shooter: frame ? shooterPoint(frame, onScene) : null,
@@ -285,7 +284,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const placement = placementFor(context.origin, context.shooter, aim.point, aim.direction);
     if (!placement) return { count: "", rows: [], warnings: [] };
     const includeSelf = area.kind === "radii" || context.origin !== "user";
-    const caught = coverage(area, placement, context.candidates, { includeSelf });
+    const caught = coverage(area, placement, context.candidates, { includeSelf }).sort((a, b) => a.distance - b.distance);
     const byId = new Map(context.candidates.map((c) => [c.id, c]));
     const warnings: string[] = [];
     if (caught.some((c) => byId.get(c.id)?.self)) warnings.push(game.i18n.localize(`${P}.area.self`));

@@ -5,7 +5,8 @@
 // and the gallery widths. Rolling and posting are the live tier's.
 import { type Page, expect, test } from "@playwright/test";
 import { formatLang, renderPage } from "./support/render.js";
-import { type ActionCardMeta, attackCardView, otherCardView } from "../../src/module/chat/action-card-view.js";
+import { type ActionCardMeta, attackCardView, cardAreas, otherCardView } from "../../src/module/chat/action-card-view.js";
+import { finalAreas, landing, projectileArea } from "../../src/module/execution/area-use.js";
 import { type Dice, type PlannedAttack, type PlannedRound, executeAttacks } from "../../src/module/execution/attack-execution.js";
 import { DEFAULT_CRITICAL, damageResult } from "../../src/module/execution/attack-resolution.js";
 
@@ -99,6 +100,37 @@ test("Burst children and a failed Drop that stops the sequence", async ({ page }
   await render(page, attackCardView(meta(), dropped, 9, text), 340);
   await expect(page.locator("[data-card-row]")).toHaveCount(3);
   await expect(page.locator("[data-card-stop]")).toContainText("6 of 9 Tests skipped");
+});
+
+test("Areas: the Launcher's scattered landing and its final recipients, a thrown displacement, at 280 px", async ({ page }) => {
+  // One missed Launcher Test (1 DoF) and its landing 10 m right of the aim.
+  const launcher = plan([null]);
+  const missed = await executeAttacks(launcher, { critical: DEFAULT_CRITICAL, characteristicModifier: 6, rollOnMiss: true, earlyHalves: 0, drop: null }, dice([75]));
+  const shooter = { x: 0, y: 0 };
+  const area = projectileArea({ template: { shape: "automatic", size: "", angle: "", width: "", origin: "selectedPoint", count: "1", scatter: "automatic" }, evaluate: Number, spread: false, thrown: false }, { blast: 8, kill: 3 });
+  if (area === "invalid" || area === null) throw new Error("no area");
+  const tokens = [
+    { id: "kestrel", center: { x: 44, y: 5 } },
+    { id: "finch", center: { x: 41, y: 11 } },
+  ];
+  const landed = landing({ test: 1, hit: 1, succeeded: false, degreesOfFailure: 1, damage: 24, area }, { point: { x: 40, y: 0 }, direction: 0 }, shooter, { face: 4, dice: [4, 6] }, { maximum: 100, wfm: false, reach: null });
+  const knife = landing({ test: 2, hit: 1, succeeded: false, degreesOfFailure: 0, damage: 7, area: null }, { point: { x: 15, y: 0 }, direction: 0 }, shooter, { face: 1, dice: [9] }, { maximum: 18, wfm: false, reach: 18 });
+  const areas = finalAreas([landed, knife], { origin: "selectedPoint" }, shooter, tokens);
+  const names = new Map([["kestrel", "Kestrel"], ["finch", "Finch"]]);
+  await render(page, attackCardView(meta({ areas: cardAreas(areas, names, false, text) }), missed, 1, text), 280);
+  const section = page.locator("[data-card-areas]");
+  await expect(section).toHaveAttribute("aria-label", "Areas");
+  await expect(section.locator("[data-card-area='0']")).toHaveText("Test 1 · Blast 8 m · Kill 3 m");
+  await expect(section).toContainText("Missed · Scatter 4 · Right · 4 + 6 = 10 m");
+  await expect(section).toContainText("Damage rolled 24");
+  const recipients = section.locator("[data-card-area-recipient]");
+  await expect(recipients.locator("strong")).toHaveText(["Finch", "Kestrel"]);
+  await expect(recipients.locator("span")).toHaveText(["Kill ×2 · 1.4 m · 48", "Blast · 6.4 m · 24"]);
+  await expect(recipients.first()).toHaveAttribute("data-zone", "kill");
+  await expect(section.locator("[data-card-area='1']")).toHaveText("Test 2 · Displacement");
+  await expect(section).toContainText("Limited · within the revised reach");
+  const overflow = await page.locator("details.dos100-action-card").evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
 });
 
 test("Healing: the Test only when tested, one shared amount, each recipient", async ({ page }) => {

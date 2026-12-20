@@ -36,13 +36,14 @@ describe("an Action use's areas", () => {
     expect(l.final.x).toBeCloseTo(40, 9);
     expect(l.final.y).toBeCloseTo(10, 9);
     const [area] = finalAreas([l], { origin: "selectedPoint" }, shooter, tokens);
-    expect(area!.recipients.map((r) => [r.id, r.zone, r.amount])).toEqual([["kestrel", "blast", 24], ["finch", "kill", 48]]);
+    // Nearest first.
+    expect(area!.recipients.map((r) => [r.id, r.zone, r.amount])).toEqual([["finch", "kill", 48], ["kestrel", "blast", 24]]);
 
     // The card keeps the face, direction, dice and distance, and each
     // recipient once with its own amount.
     const [card] = cardAreas([area!], new Map([["kestrel", "Kestrel"], ["finch", "Finch"]]), false, text);
     expect(card!.lines[0]).toBe("scatter(4|direction.90|4 + 6|10)");
-    expect(card!.recipients.map((r) => [r.name, r.text])).toEqual([["Kestrel", "recipientDamage(zone.blast|6.4|24)"], ["Finch", "recipientDamage(zone.kill|1.4|48)"]]);
+    expect(card!.recipients.map((r) => [r.name, r.text])).toEqual([["Finch", "recipientDamage(zone.kill|1.4|48)"], ["Kestrel", "recipientDamage(zone.blast|6.4|24)"]]);
   });
 
   it("finalizes a hit on the aim without a roll, and an explosion still catches the shooter beside it", () => {
