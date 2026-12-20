@@ -51,6 +51,8 @@ export type AttackUseInput = {
   perceptiveRange: number | null;
   longBarrel: boolean;
   shortRangePenalty: boolean;
+  spread?: boolean;
+  limitToMax?: boolean;
   melee: { perHalf: number; cost: MeleeCost; slow: boolean } | null;
   drawback: { strengthModifier: number; mythicStrength: number };
   targets: UseTarget[];
@@ -193,6 +195,8 @@ export function attackUseModel(input: AttackUseInput, state: AttackUseState, tex
             state: target?.state ?? NO_TARGET_STATE,
             rounds: fires ? rounds.map((r) => r.toHit) : [],
             called: called.location !== null,
+            spread: !!input.spread,
+            limitToMax: !!input.limitToMax,
           },
           text,
         );

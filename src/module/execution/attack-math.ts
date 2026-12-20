@@ -44,6 +44,7 @@ export type RowText = {
   helpless: string;
   round: string;
   calledShot: string;
+  spread?: string;
 };
 
 export type RowInput = {
@@ -68,6 +69,10 @@ export type RowInput = {
   // empty when nothing is fired.
   rounds: readonly number[];
   called: boolean;
+  // The Spread Special Rule; a weapon that can't damage beyond its optimal
+  // maximum (a chemical sprayer, by its classification).
+  spread?: boolean;
+  limitToMax?: boolean;
 };
 
 export type DamageBand = "full" | "halfPierce" | "noPierce" | "none";
@@ -83,6 +88,11 @@ export type RowMath = {
   damage: DamageBand;
   // Helpless melee: automatic success and the better of two damage rolls.
   automatic: boolean;
+  // Spread: damage dice added (Close, Point Blank) or removed (Long,
+  // Extreme); and a Point Blank Spread that normally takes the whole
+  // attack unless it Pierces Through (shown for adjudication).
+  diceDelta?: number;
+  pointBlankSpread?: boolean;
 };
 
 const sum = (list: readonly Contribution[]) => list.reduce((total, entry) => total + entry.value, 0);
@@ -93,10 +103,14 @@ export function rowMath(input: RowInput, text: RowText): RowMath {
     if (value !== 0) parts.push({ label, value });
   };
   add(text.firingMode, input.firingBonus);
+  // Spread: +10, and the range bands add or remove damage dice (19.6).
+  if (input.spread) add(text.spread ?? "Spread", 10);
   add(text.switches, -10 * input.switches);
 
   let blocked: RowMath["blocked"] = null;
   let damage: DamageBand = "full";
+  let diceDelta = 0;
+  let pointBlankSpread = false;
   const d = input.distance;
   if (d !== null && Number.isFinite(d) && d >= 0) {
     if (input.family !== "melee" && input.bands.type === "optimal") {
@@ -104,17 +118,28 @@ export function rowMath(input: RowInput, text: RowText): RowMath {
       if (input.unbracedLongBarrel) add(text.longBarrel, d <= 10 ? -10 : 0);
       else {
         // Close and Point Blank stack when both apply.
-        if (min !== null && d < min) add(text.close, 5);
-        if (input.family === "ranged" && d <= 3) add(text.pointBlank, 20);
+        if (min !== null && d < min) {
+          add(text.close, 5);
+          if (input.spread) diceDelta += 1;
+        }
+        if (input.family === "ranged" && d <= 3) {
+          add(text.pointBlank, 20);
+          if (input.spread) {
+            diceDelta += 1;
+            pointBlankSpread = true;
+          }
+        }
       }
       if (max !== null && max > 0) {
-        if (d > 3 * max) damage = "none";
+        if (d > 3 * max || (input.limitToMax && d > max)) damage = "none";
         else if (d > 2 * max) {
           add(text.extreme, -80);
           damage = "noPierce";
+          if (input.spread) diceDelta -= 2;
         } else if (d > max) {
           add(text.long, -40);
           damage = "halfPierce";
+          if (input.spread) diceDelta -= 1;
         }
       }
     }
@@ -149,7 +174,7 @@ export function rowMath(input: RowInput, text: RowText): RowMath {
   const ordinary = sum(parts);
   const calledPenalty = input.called ? (helpless && input.family !== "melee" ? -5 : -30) : 0;
   const contributions = calledPenalty !== 0 ? [...parts, { label: text.calledShot, value: calledPenalty }] : parts;
-  return { contributions, ordinary, target: ordinary + calledPenalty, calledPenalty, blocked, damage, automatic };
+  return { contributions, ordinary, target: ordinary + calledPenalty, calledPenalty, blocked, damage, automatic, diceDelta, pointBlankSpread };
 }
 
 // Each Test's cumulative switch count: a change between known targets

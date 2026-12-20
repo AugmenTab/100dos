@@ -58,6 +58,7 @@ function rowText(text: DerivationText): RowText {
     helpless: l("helpless"),
     round: l("round"),
     calledShot: l("calledShot"),
+    spread: l("spread"),
   };
 }
 

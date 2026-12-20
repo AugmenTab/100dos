@@ -154,7 +154,8 @@ export async function executeAttacks(planned: readonly PlannedAttack[], options:
         hits.push({ round: meta, outcome: null, die: "d10", types: [], damage: null, alternate: null, specialDamage: 0 });
         continue;
       }
-      let damage = round.damage;
+      // Spread's range dice change the count, never below none.
+      let damage = math.diceDelta ? { ...round.damage, count: Math.max(0, round.damage.count + math.diceDelta) } : round.damage;
       let outcome: ExecutedHit["outcome"] = null;
       let pierceZero = false;
       if (result.hit && round.outcomes.length > 0) {

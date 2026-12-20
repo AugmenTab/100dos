@@ -333,6 +333,8 @@ export function attackInputs(
       perceptiveRange: derivation.resources.perceptiveRange.value,
       longBarrel: !!rule(rules, "longBarrel"),
       shortRangePenalty: !!rule(rules, "shortRangePenalty"),
+      spread: !!rule(rules, "spread"),
+      limitToMax: isWeapon && (source.item.system as WeaponData).classification?.type === "chemicalSprayer",
       melee,
       drawback: { strengthModifier: strength.modifier, mythicStrength: strength.mythic },
       targets,

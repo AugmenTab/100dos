@@ -734,7 +734,8 @@
         "round": "Round",
         "calledShot": "Called Shot",
         "training": "Weapon Training missing",
-        "bonus": "Bonus"
+        "bonus": "Bonus",
+        "spread": "Spread"
       }
     },
     "delivery": {
