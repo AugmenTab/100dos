@@ -592,6 +592,8 @@ test("each visibility reaches the right people, from the dialog's choice or the 
     expect(mine.map((c) => c.author)).toEqual([player.userId, player.userId]);
     expect(mine[1]!.blind).toBe(true);
     const ids = mine.map((c) => c.id);
+    // The GM's log can list them before the Player's client has both.
+    await expect.poll(() => player.page.evaluate((ids) => ids.every((id) => Boolean(game.messages.get(id))), ids)).toBe(true);
     expect(await seen(player.page, ids)).toEqual([
       { visible: true, content: true },
       { visible: true, content: false },
