@@ -88,11 +88,17 @@ async function setup(page: Page, lane: number) {
     if (!plan.ok) throw new Error(JSON.stringify(plan));
     await api.submit(actor, plan.value, "[E2E] setup");
     await actor.items.get(id("Rifle"))!.update({ "system.ammunition.magazineId": id("Box") });
-    for (const token of [...game.user.targets]) token.setTarget(false, { releaseOthers: false });
     await game.settings.set("core", "messageMode", "public");
     return { actorId, rifle: id("Rifle"), box: id("Box"), kit: id("Medkit"), effect: effect!.id };
   }, { actorId, rifleAction: RIFLE_ACTION, kitAction: KIT_ACTION, systemId: SYSTEM_ID });
 }
+
+// The one entry point every sheet control calls (Dos100Item.useAction).
+const use = (page: Page, actorId: string, itemId: string, actionId: string) =>
+  page.evaluate(({ actorId, itemId, actionId }) => {
+    const item = game.actors.get(actorId)!.items.get(itemId) as unknown as { useAction(id: string): Promise<void> };
+    void item.useAction(actionId);
+  }, { actorId, itemId, actionId });
 
 const state = (page: Page, ids: { actorId: string; rifle: string; box: string; kit: string }) =>
   page.evaluate(({ actorId, rifle, box, kit, rifleAction, kitAction, systemId }) => {
@@ -145,7 +151,7 @@ test("Attacks and Healing are used through one dialog: plan, cancel, roll once, 
 
   // Roll: three Tests fired, three rounds and three charges spent, one
   // card of native Rolls (a d100 and the damage for each Test).
-  await page.evaluate(({ actorId, rifle, action }) => void game.actors.get(actorId)!.items.get(rifle)!.useAction(action), { actorId, rifle: ids.rifle, action: RIFLE_ACTION });
+  await use(page, actorId, ids.rifle, RIFLE_ACTION);
   await expect(dialog).toHaveCount(1);
   await dialog.locator("[data-use-roll]").click();
   await expect(dialog).toHaveCount(0);
@@ -158,7 +164,7 @@ test("Attacks and Healing are used through one dialog: plan, cancel, roll once, 
   await expect.poll(async () => (await state(page, ids)).rounds).toBe(7);
   expect((await state(page, ids)).rifleCharges).toBe(2);
   // Only two charges are left: the plan shortens to two Tests and says so.
-  await page.evaluate(({ actorId, rifle, action }) => void game.actors.get(actorId)!.items.get(rifle)!.useAction(action), { actorId, rifle: ids.rifle, action: RIFLE_ACTION });
+  await use(page, actorId, ids.rifle, RIFLE_ACTION);
   await expect(dialog.locator("[data-use-row]")).toHaveCount(2);
   await expect(dialog).toContainText("Reduced from 3 to 2 Tests · Action charges.");
   await dialog.locator("[data-action='cancelDialog']").click();
@@ -178,7 +184,7 @@ test("Attacks and Healing are used through one dialog: plan, cancel, roll once, 
   try {
     for (const roll of [20, 95]) {
       await fix([roll]);
-      await page.evaluate(({ actorId, kit, action }) => void game.actors.get(actorId)!.items.get(kit)!.useAction(action), { actorId, kit: ids.kit, action: KIT_ACTION });
+      await use(page, actorId, ids.kit, KIT_ACTION);
       const other = dialog.locator("form[data-action-use='other']");
       await expect(other).toHaveCount(1);
       await expect(other.locator(".dos100-test-target output")).toHaveText("50");

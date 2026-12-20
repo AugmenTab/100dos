@@ -57,7 +57,7 @@ const meta = (patch: Partial<ActionCardMeta> = {}): ActionCardMeta => ({
   ...patch,
 });
 
-async function render(page: Page, view: unknown, width: number): Promise<void> {
+async function render(page: Page, view: Record<string, unknown>, width: number): Promise<void> {
   await page.setViewportSize({ width: width + 32, height: 1600 });
   await page.setContent(renderPage("chat/action-card.hbs", view));
 }
