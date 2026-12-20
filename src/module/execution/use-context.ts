@@ -1,0 +1,342 @@
+import type { PcSystem } from "../actors/pc.js";
+import type { Contribution } from "../contribution.js";
+import type { Dos100Actor } from "../documents/actor.js";
+import type { DerivationLabels } from "../derivation/labels.js";
+import type { ProjectedAttack, ProjectedDamage } from "../derivation/attack-projection.js";
+import { attackTestFor } from "../derivation/attacks.js";
+import type { Resolved } from "../derivation/numeric-override.js";
+import type { EffectiveSpecialRule } from "../derivation/special-rule-evaluation.js";
+import { orderedBodyLocations } from "../body-location.js";
+import { locationState } from "../body-state.js";
+import { type ActionData, type QuantityActionsPoolUses, isSingleUsePool, resolvedChargeCost } from "../items/action.js";
+import { effectiveTests, type TestOption } from "../items/action-authoring.js";
+import { definitionKeyer } from "../items/ammunition-snapshot.js";
+import type { MagazineData } from "../items/magazine.js";
+import { isDiscreteStorage } from "../items/storage.js";
+import type { WeaponData } from "../items/weapon.js";
+import { weaponTrainingFor } from "../weapon-training.js";
+import type { RoundDamage, RoundOutcome } from "./attack-execution.js";
+import type { DeliverySource } from "./deliveries.js";
+import type { AttackFamily, RangeBands, TargetState } from "./attack-math.js";
+import type { AttackUseInput, FiringOption, UseRound, UseTarget } from "./attack-use-model.js";
+import type { FiringCapacity } from "./firing-plan.js";
+import { type MeleeCost, meleeAttacksPerHalf } from "./melee-plan.js";
+import type { PoolState } from "./spending.js";
+import { type Arm, type WieldResult, wield } from "./wielding.js";
+
+// ── Live inputs for using an Action (Phase 19.5) ────────────────────────
+//
+// Reads what an Action use needs from the Actor's finished derivation,
+// its Items and the user's targeted tokens, fresh for every preview and
+// again at submission. Nothing here writes.
+
+export const FAMILY: Record<string, AttackFamily> = {
+  rangedAttack: "ranged",
+  meleeAttack: "melee",
+  naturalAttack: "melee",
+  thrownAttack: "thrown",
+};
+
+export type UseSource = { actor: Dos100Actor; item: Item; actionId: string; action: ActionData };
+
+export function useSource(actor: Actor, itemId: string, actionId: string): UseSource | null {
+  const item = actor.items.get(itemId);
+  const actions = (item?.system as { actions?: { items: Record<string, ActionData> } } | undefined)?.actions;
+  const action = actions?.items[actionId];
+  if (!item || !action || !(actor as Dos100Actor).derivation) return null;
+  return { actor: actor as Dos100Actor, item, actionId, action };
+}
+
+export function projectedAttack(source: UseSource): ProjectedAttack | null {
+  return source.actor.derivation?.attacks.find((a) => a.itemId === source.item.id && a.actionId === source.actionId) ?? null;
+}
+
+const value = (resolved: Resolved | null | undefined): number | null => resolved?.value ?? null;
+
+// The Actor's arms on its current anatomy, with their recorded state.
+export function actorArms(actor: Dos100Actor): Arm[] {
+  const anatomy = actor.derivation?.composition.anatomy;
+  if (!anatomy) return [];
+  const bodyState = (actor.system as PcSystem).bodyState;
+  return orderedBodyLocations(anatomy.locations)
+    .filter((location) => location.type === "arm")
+    .map((location) => {
+      const state = locationState(bodyState, anatomy.source.itemId, location.key);
+      return { id: location.key, label: location.label, condition: state.condition, splinted: state.splinted };
+    });
+}
+
+// The Actor's body location labels, for Called Shots against it.
+export function actorLocations(actor: Actor): string[] | null {
+  const anatomy = (actor as Dos100Actor).derivation?.composition.anatomy;
+  return anatomy ? orderedBodyLocations(anatomy.locations).map((location) => location.label) : null;
+}
+
+function statusState(actor: Actor | null): TargetState {
+  const has = (id: string) => !!actor?.statuses?.has(id);
+  return { pinned: has("pinned"), stunned: has("stunned"), helpless: has("helpless") || has("asleep") || has("unconscious") };
+}
+
+type TokenDocument = foundry.documents.TokenDocument;
+type Point = { x: number; y: number };
+// The few canvas and targeting globals an Action use reads (Foundry 14:
+// client/canvas/board.mjs, client/documents/user.mjs).
+export const live = globalThis as unknown as {
+  canvas?: { grid?: { units?: string; measurePath?: (waypoints: Point[]) => { distance: number } }; scene?: { tokens: Collection<TokenDocument> } | null };
+  game: { user?: { targets?: Set<{ document: TokenDocument; actor: Actor | null }> } };
+};
+
+// Metres between two tokens on the canvas, when the Scene measures in
+// metres; null otherwise (no canvas, another unit).
+function measured(from: TokenDocument | null, to: TokenDocument): number | null {
+  const grid = live.canvas?.grid;
+  const a = (from as unknown as { object?: { center?: Point } } | null)?.object?.center;
+  const b = (to as unknown as { object?: { center?: Point } }).object?.center;
+  if (!grid?.measurePath || !a || !b) return null;
+  const units = (grid.units ?? "").trim().toLowerCase();
+  if (!["m", "meter", "meters", "metre", "metres"].includes(units)) return null;
+  const distance = grid.measurePath([a, b]).distance;
+  return Number.isFinite(distance) ? Math.round(distance * 10) / 10 : null;
+}
+
+// The user's targeted tokens, in targeting order.
+export function userTargets(from: TokenDocument | null): UseTarget[] {
+  const targets = Array.from(live.game.user?.targets ?? []);
+  return targets.map(({ document, actor }) => ({
+    id: document.id!,
+    name: document.name ?? actor?.name ?? "",
+    img: (document as unknown as { texture?: { src?: string } }).texture?.src ?? actor?.img ?? null,
+    measured: measured(from, document),
+    state: statusState(actor),
+    locations: actor ? actorLocations(actor) : null,
+  }));
+}
+
+export function speakerToken(actor: Actor): TokenDocument | null {
+  const active = (actor as unknown as { getActiveTokens?: (linked: boolean, document: boolean) => TokenDocument[] }).getActiveTokens?.(false, true) ?? [];
+  return active[0] ?? null;
+}
+
+// The pools an Item and its Action draw from, now.
+export function poolStates(source: UseSource): { item: PoolState; action: PoolState } {
+  const system = source.item.system as { actions: { uses: QuantityActionsPoolUses }; stacking?: { type: string; quantity: number } };
+  const shared = system.actions.uses;
+  const item: PoolState = isSingleUsePool(shared)
+    ? { kind: "quantity", value: system.stacking?.type === "stack" ? system.stacking.quantity : 0 }
+    : shared.per === "unlimited" ? { kind: "unlimited" } : { kind: "charges", value: shared.value };
+  const own = source.action.uses;
+  const action: PoolState = own.per === "unlimited" ? { kind: "unlimited" } : { kind: "charges", value: own.value };
+  return { item, action };
+}
+
+export function capacityPools(source: UseSource): FiringCapacity["pools"] {
+  const pools = poolStates(source);
+  const entry = (id: "item" | "action", pool: PoolState, cost: { value: number; formula: string; perAttack: boolean }) => {
+    const amount = resolvedChargeCost(cost);
+    return { id, available: pool.kind === "unlimited" ? null : pool.value, perTest: cost.perAttack ? amount : 0, perExecution: cost.perAttack ? 0 : amount };
+  };
+  return [entry("item", pools.item, source.action.uses.itemCost), entry("action", pools.action, source.action.uses.actionCost)];
+}
+
+function rule(rules: readonly EffectiveSpecialRule[], id: string): EffectiveSpecialRule | undefined {
+  return rules.find((r) => r.id === id && !r.unresolved);
+}
+
+function roundDamage(damage: ProjectedDamage | null): RoundDamage | null {
+  if (!damage) return null;
+  const count = value(damage.dice.count);
+  const base = value(damage.base);
+  const pierce = value(damage.pierce);
+  const special = value(damage.specialDamage);
+  if (count === null || base === null || pierce === null) return null;
+  return { count, die: damage.dice.die, base, pierce, specialDamage: special ?? 0, types: [...damage.types] };
+}
+
+function roundFrom(position: number | null, name: string | null, standard: boolean, toHit: number, damage: ProjectedDamage | null, rules: readonly EffectiveSpecialRule[], key: string | null = null): UseRound {
+  return {
+    key,
+    position,
+    name,
+    standard,
+    toHit,
+    damage: roundDamage(damage),
+    homing: !!rule(rules, "homing"),
+    diceMinimum: rule(rules, "diceMinimum")?.value ?? null,
+  };
+}
+
+// The next `count` rounds in firing order, each as the attack would be
+// with it (Magazine and round overrides), and its To Hit change.
+function upcomingRounds(source: UseSource, attack: ProjectedAttack, count: number): UseRound[] {
+  const weapon = source.item.system as WeaponData;
+  const magazineId = weapon.ammunition && weapon.ammunition.type !== "none" ? weapon.ammunition.magazineId : null;
+  const magazine = magazineId ? source.actor.items.get(magazineId) : undefined;
+  const storage = (magazine?.system as MagazineData | undefined)?.storage;
+  const projection = attack.projection;
+  const baseline = attack.test.value ?? 0;
+  if (!storage || !isDiscreteStorage(storage)) {
+    // A Battery or Tank fires its own homogeneous supply.
+    const delta = (value(projection.test) ?? baseline) - baseline;
+    return Array.from({ length: count }, (_, i) => roundFrom(i + 1, null, true, delta, projection.damage, projection.specialRules));
+  }
+  const keyOf = definitionKeyer();
+  const variants = new Map(projection.variants.map((v) => [v.key, v]));
+  // The most common definition is the standard one the header describes.
+  const standard = [...projection.variants].sort((a, b) => b.count - a.count)[0]?.key ?? null;
+  const rounds: UseRound[] = [];
+  for (const run of storage.sequence) {
+    const snapshot = storage.ammunition[run.ammunitionId];
+    if (!snapshot) continue;
+    const variant = variants.get(keyOf(snapshot));
+    for (let i = 0; i < run.quantity && rounds.length < count; i++) {
+      const delta = (value(variant?.test) ?? baseline) - baseline;
+      rounds.push(roundFrom(rounds.length + 1, snapshot.name, variant?.key === standard, delta, variant?.damage ?? projection.damage, variant?.specialRules ?? projection.specialRules, variant?.key ?? null));
+    }
+    if (rounds.length >= count) break;
+  }
+  return rounds;
+}
+
+// The deliveries a use can trigger: the Action's and the Magazine's once,
+// and each fired round's own, tied to that round's position.
+export function deliverySources(attack: ProjectedAttack, fired: readonly UseRound[]): DeliverySource[] {
+  const shared = attack.projection.deliveries.filter((d) => d.origin !== "round").map((d) => ({ ...d, round: null }));
+  const variants = new Map(attack.projection.variants.map((v) => [v.key, v]));
+  const own = fired.flatMap((round) =>
+    (round.key ? (variants.get(round.key)?.deliveries ?? []) : []).filter((d) => d.origin === "round").map((d) => ({ ...d, round: round.position })),
+  );
+  return [...shared, ...own];
+}
+
+export function roundsAvailable(source: UseSource, attack: ProjectedAttack): number | null {
+  const supply = attack.projection.supply;
+  switch (supply.status) {
+    case "none":
+      return null;
+    case "round": {
+      const magazine = source.actor.items.get(supply.magazineId)?.system as MagazineData | undefined;
+      const storage = magazine?.storage;
+      return storage && isDiscreteStorage(storage) ? storage.sequence.reduce((sum, run) => sum + run.quantity, 0) : 0;
+    }
+    case "tank":
+      return supply.value;
+    case "battery":
+      return supply.charge;
+    default:
+      return 0;
+  }
+}
+
+function bandsOf(attack: ProjectedAttack): RangeBands {
+  const range = attack.projection.range;
+  if (range.type === "optimal") return { type: "optimal", min: value(range.min), max: value(range.max) };
+  if (range.type === "reach") return { type: "reach", reach: value(range.value), weaponReach: null };
+  if (range.type === "meters") return { type: "optimal", min: null, max: value(range.value) };
+  return { type: "none" };
+}
+
+// A Melee or Natural Attack's cost: fixed Half or Full Actions, or its
+// Attack activation cost in Melee Attacks (1 when unset).
+function meleeCost(action: ActionData): MeleeCost {
+  if (action.activation.type === "half") return { type: "half" };
+  if (action.activation.type === "full") return { type: "full" };
+  return { type: "attacks", attacks: action.activation.type === "attack" ? Math.max(1, action.activation.cost ?? 1) : 1 };
+}
+
+export type WieldText =(part: WieldResult["parts"][number]) => string;
+
+export type AttackInputs = {
+  input: AttackUseInput;
+  option: TestOption;
+  wield: WieldResult | null;
+  strength: { value: number | null; modifier: number; mythic: number };
+  characteristicModifier: number | null;
+};
+
+// Everything the model needs for one Attack Action now.
+export function attackInputs(
+  source: UseSource,
+  attack: ProjectedAttack,
+  choice: { testId: string | null; hands: 1 | 2; braced: boolean; dual: boolean; arms: string[]; maxRounds: number },
+  labels: DerivationLabels,
+  text: { wield: WieldText; training: string; locations: string[] },
+  targets: UseTarget[],
+): AttackInputs | null {
+  const derivation = source.actor.derivation!;
+  const tests = effectiveTests(source.action);
+  const option = tests.find((t) => t.id === choice.testId) ?? tests[0];
+  if (!option) return null;
+  const family = FAMILY[source.action.type]!;
+  const isWeapon = source.item.type === "weapon";
+  const test = attackTestFor(option, source.action, { id: source.item.id!, weapon: isWeapon }, derivation.collection, derivation.characteristics, derivation.tests, labels, null);
+  const stage = derivation.characteristics;
+  const strength = { value: derivation.tests.characteristicTests.str.value, modifier: stage.characteristics.str.mod.value ?? 0, mythic: stage.mythic.str?.value ?? 0 };
+  const rules = attack.projection.specialRules;
+
+  // Wielding: a Weapon held by the Actor's current arms. Natural Attacks
+  // need no grip.
+  let wielded: WieldResult | null = null;
+  const adjustments: Contribution[] = [];
+  if (isWeapon && source.action.type !== "naturalAttack") {
+    const weapon = source.item.system as WeaponData;
+    const held = source.action.attack?.held ?? "default";
+    wielded = wield({
+      wielding: weapon.wielding,
+      weight: (weapon.weight as unknown as { assembled?: number }).assembled ?? null,
+      strengthModifier: strength.modifier,
+      mythicStrength: strength.mythic,
+      arms: actorArms(source.actor),
+      hands: held === "oneHanded" ? 1 : held === "twoHanded" ? 2 : choice.hands,
+      requiresTwo: held === "twoHanded",
+      dual: choice.dual,
+      braced: choice.braced,
+      melee: family === "melee",
+      chosen: choice.arms,
+    });
+    for (const part of wielded.parts) adjustments.push({ label: text.wield(part), value: part.value });
+    // Missing established weapon training: −20.
+    const training = weaponTrainingFor(weapon.classification.type);
+    if (training && !(source.actor.system as PcSystem).weaponTrainings?.[training]) adjustments.push({ label: text.training, value: -20 });
+  }
+
+  const firing: FiringOption[] = attack.projection.firingModes.map((mode) => ({ id: mode.id, type: mode.type, label: game.i18n.localize(mode.labelKey) + (mode.parameter?.value != null ? ` (${mode.parameter.value})` : ""), parameter: mode.parameter?.value ?? null }));
+  const available = roundsAvailable(source, attack);
+  const fires = available !== null;
+  const rounds = fires ? upcomingRounds(source, attack, Math.min(available, choice.maxRounds)) : [];
+  const attackRound = roundFrom(null, null, true, 0, attack.projection.damage, rules);
+  const outcomes: RoundOutcome[] = (source.action.outcomes ?? []).map((outcome) => {
+    const base = attackRound.damage ?? { count: 0, die: "d10" as const, base: 0, pierce: 0, specialDamage: 0, types: [] };
+    const overrides = outcome.overrides as { damageTypes?: string[]; pierce?: { type: string; formula: string } } & Record<string, unknown>;
+    const pierceZero = overrides.pierce?.type === "set" && overrides.pierce.formula.trim() === "0";
+    return { id: outcome.id, label: outcome.label, probability: outcome.probability, pierceZero, damage: { ...base, types: overrides.damageTypes?.length ? (overrides.damageTypes as RoundDamage["types"]) : base.types } };
+  });
+  const wfmMod = stage.characteristics.wfm.mod.value ?? 0;
+  const melee = family === "melee"
+    ? { perHalf: meleeAttacksPerHalf(wfmMod), cost: meleeCost(source.action), slow: !!rule(rules, "slow") }
+    : null;
+  return {
+    option,
+    wield: wielded,
+    strength,
+    characteristicModifier: option.basis.type === "characteristic" ? (stage.characteristics[option.basis.characteristic].mod.value ?? null) : null,
+    input: {
+      family,
+      base: { value: test.value, contributions: test.contributions },
+      adjustments,
+      firing,
+      roundsAvailable: available,
+      rounds,
+      attackRound,
+      outcomes,
+      capacity: capacityPools(source),
+      bands: bandsOf(attack),
+      perceptiveRange: derivation.resources.perceptiveRange.value,
+      longBarrel: !!rule(rules, "longBarrel"),
+      shortRangePenalty: !!rule(rules, "shortRangePenalty"),
+      melee,
+      drawback: { strengthModifier: strength.modifier, mythicStrength: strength.mythic },
+      targets,
+      genericLocations: text.locations,
+    },
+  };
+}

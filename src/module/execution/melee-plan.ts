@@ -14,7 +14,7 @@ export function meleeAttacksPerHalf(wfmModifier: number, cap = 4): number {
   return Math.min(cap, Math.max(1, Math.floor(wfmModifier / 2)));
 }
 
-export type MeleeCost = { type: "attacks"; attacks: number } | { type: "half" };
+export type MeleeCost = { type: "attacks"; attacks: number } | { type: "half" } | { type: "full" };
 
 export type MeleeInput = {
   perHalf: number;
@@ -37,6 +37,11 @@ export type MeleePlan = {
 
 export function meleePlan(input: MeleeInput): MeleePlan {
   const halves = input.length === "half" ? 1 : 2;
+  // A fixed Full Action: one Test, both halves.
+  if (input.cost.type === "full") {
+    if (halves < 2) return { capacity: 0, maximum: 0, tests: [], spent: 0, refusal: "noCapacity" };
+    return { capacity: 1, maximum: 1, tests: [{ index: 0, group: 0, slots: null }], spent: 2, refusal: null };
+  }
   if (input.cost.type === "half") {
     const maximum = halves;
     const count = input.length === "custom" ? Math.min(maximum, Math.max(1, Math.floor(input.custom))) : maximum;

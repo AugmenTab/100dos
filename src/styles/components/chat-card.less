@@ -263,6 +263,174 @@
   }
 }
 
+/* An Action card (templates/chat/action-card.hbs): the Test card's header,
+   accents and inspect buttons, with a compact Attack grid grouped under
+   each target, subordinate rows for a Test's several hits, and quiet
+   readouts for healing, Effects and resources. Fits 280 px: columns are
+   fractions, names wrap, nothing scrolls sideways. */
+.dos100-action-card {
+  .dos100-action-card-facts,
+  .dos100-action-card-resources {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.25rem 0.5rem;
+  }
+
+  .dos100-action-card-line {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 0.25rem;
+    margin: 0.125rem 0 0.25rem;
+    font-size: var(--font-size-12, 0.75rem);
+    opacity: 0.8;
+
+    > span + span::before {
+      content: "·";
+      margin-right: 0.25rem;
+    }
+  }
+
+  .dos100-action-card-grid {
+    display: grid;
+    grid-template-columns: 7% 11% 12% 18% 13% 24% 15%;
+    align-items: center;
+    min-height: 1.5rem;
+    text-align: center;
+    font-size: var(--font-size-12, 0.75rem);
+    border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+
+    > * {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    &.dos100-action-card-child {
+      grid-template-columns: 11% 35% 32% 22%;
+    }
+
+    [data-card-damage] {
+      font-weight: 700;
+    }
+
+    &[data-outcome="failure"] [data-card-damage] {
+      font-weight: 400;
+      opacity: 0.8;
+    }
+  }
+
+  .dos100-action-card-head {
+    min-height: 1.25rem;
+    font-size: var(--font-size-10, 0.625rem);
+    text-transform: uppercase;
+    opacity: 0.75;
+  }
+
+  .dos100-action-card-target {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    margin-top: 0.25rem;
+    padding: 0.1875rem 0.375rem;
+    background: color-mix(in srgb, currentColor 6%, transparent);
+    font-size: var(--font-size-12, 0.75rem);
+
+    > img {
+      flex: 0 0 auto;
+      width: 1.25rem;
+      height: 1.25rem;
+      border: none;
+      border-radius: 50%;
+      object-fit: cover;
+    }
+
+    > strong {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    > span,
+    > em {
+      white-space: nowrap;
+    }
+
+    > [data-manual] {
+      color: var(--dos100-test-failure);
+    }
+  }
+
+  .dos100-action-card-round {
+    margin: 0;
+    padding: 0 0.25rem 0.125rem;
+    font-size: var(--font-size-10, 0.625rem);
+    text-align: right;
+    opacity: 0.8;
+  }
+
+  .dos100-action-card-drop {
+    display: block;
+    width: 100%;
+    padding: 0.125rem 0.25rem;
+    font-size: var(--font-size-11, 0.6875rem);
+    text-align: left;
+  }
+
+  .dos100-action-card-note {
+    margin: 0.375rem 0 0;
+    padding: 0.375rem 0.5rem;
+    border-left: 3px solid var(--color-warm-2, #c45000);
+    background: color-mix(in srgb, currentColor 6%, transparent);
+    font-size: var(--font-size-12, 0.75rem);
+  }
+
+  .dos100-action-card-resources {
+    padding-top: 0.375rem;
+    font-size: var(--font-size-12, 0.75rem);
+  }
+
+  .dos100-action-card-testname {
+    margin: 0.25rem 0 0.125rem;
+    font-weight: 700;
+  }
+
+  .dos100-action-card-readout {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.375rem 0.125rem;
+    border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+
+    > div {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    > .dos100-test-card-inspect {
+      font-size: 1.25rem;
+      font-weight: 700;
+    }
+  }
+
+  .dos100-action-card-details {
+    margin-top: 0.375rem;
+    border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+    font-size: var(--font-size-12, 0.75rem);
+
+    > summary {
+      padding: 0.25rem 0;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    > p {
+      margin: 0.25rem 0;
+    }
+  }
+}
+
 /* The Test dialog's target (templates/actors/dialogs/test.hbs): the basis
    on the left, the number on the right; the number explains itself on
    hover, focus or tap. Notes and the sequence read as asides. */
@@ -338,5 +506,64 @@
 
   input[aria-invalid="true"] {
     outline: 2px solid var(--color-level-error, #a8402a);
+  }
+}
+
+/* The Action Use dialog (templates/actors/dialogs/action-use.hbs) builds
+   on the Test dialog above: its choices in a wrapping grid, the wielding
+   and override disclosures, blocking problems, and manual distances. */
+.dos100-action-use {
+  .dos100-action-use-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+    gap: 0.375rem 0.5rem;
+    align-items: end;
+
+    > .dos100-form-group {
+      flex-direction: column;
+      align-items: stretch;
+    }
+  }
+
+  .dos100-action-use-section {
+    border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+    padding: 0.25rem 0;
+
+    > summary {
+      cursor: pointer;
+      font-weight: 600;
+    }
+  }
+
+  .dos100-action-use-problem {
+    margin: 0.25rem 0;
+    padding: 0.375rem 0.625rem;
+    border-left: 3px solid var(--color-level-error, #a8402a);
+    background: color-mix(in srgb, var(--color-level-error, #a8402a) 10%, transparent);
+  }
+
+  input[data-manual] {
+    color: var(--color-warm-2, #c45000);
+    font-weight: 600;
+  }
+
+  .dense-table select,
+  .dense-table input {
+    width: 100%;
+    min-width: 0;
+  }
+
+  footer {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+
+    > select {
+      width: auto;
+    }
+
+    > [data-use-summary] {
+      margin-right: auto;
+    }
   }
 }

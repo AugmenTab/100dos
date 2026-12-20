@@ -221,6 +221,8 @@ Hooks.once("init", (): void => {
     "systems/100dos/templates/chat/item-card.hbs",
     "systems/100dos/templates/chat/test-card.hbs",
     "systems/100dos/templates/actors/dialogs/test.hbs",
+    "systems/100dos/templates/chat/action-card.hbs",
+    "systems/100dos/templates/actors/dialogs/action-use.hbs",
   ]);
 
   // A Test card's Roll and Target explain themselves on focus and tap as

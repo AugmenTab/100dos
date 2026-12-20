@@ -2,6 +2,7 @@ import { type GrantData } from "../items/grants.js";
 import { ABSTRACT_ITEM_TYPES, ACTIONS_ITEM_TYPES, COMPOSITION_ITEM_TYPES, QUANTITY_USES_ITEM_TYPES } from "../items/item-types.js";
 import { type Actions, type QuantityActionsPoolUses, type UsagePeriod, isSingleUsePool, shouldRecharge } from "../items/action.js";
 import { ACTION_USE_REFUSALS, planActionUse } from "../items/action-use.js";
+import { needsResolution } from "../items/action-authoring.js";
 import type { Dos100Actor } from "./actor.js";
 import type { GearData } from "../items/gear.js";
 import { type GearStacking, exhaustionAdjustment, gearJointErrors, stackingConversionError } from "../items/gear-stacking.js";
@@ -580,8 +581,19 @@ export class Dos100Item extends Item {
           }),
         );
         return;
-      case "use":
+      case "use": {
+        // Anything with something to resolve (an Attack, a Test, a payload,
+        // a delivered Effect) is used through the one Action Use dialog,
+        // which spends only what it performs. Plain uses spend at once.
+        const actor = this.parent as Dos100Actor | null;
+        const action = system.actions.items[actionId];
+        if (actor?.derivation && action && needsResolution(action)) {
+          const { ActionUseDialog } = await import("../sheets/actors/action-use-dialog.js");
+          await ActionUseDialog.open({ actor, token: actor.token }, this.id!, actionId);
+          return;
+        }
         if (Object.keys(plan.updates).length > 0) await this.update(plan.updates);
+      }
     }
   }
 

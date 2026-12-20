@@ -1,0 +1,189 @@
+{{!-- The Action Use dialog (sheets/actors/action-use-dialog.ts): a fresh
+     draft of one use, previewed from live data and never written back.
+     Every change re-renders from the model; each Test's target number
+     explains itself on hover, focus or tap. --}}
+<form class="dos100-foundation-form dos100-test-dialog dos100-action-use" data-action-use="{{view.kind}}" autocomplete="off" novalidate>
+  <div class="dos100-test-target">
+    <div>
+      <span class="eyebrow-label">{{view.eyebrow}}</span>
+      <strong>{{view.title}}</strong>
+      {{#if view.supply}}<span class="dos100-hint" data-use-supply>{{view.supply}}</span>{{/if}}
+    </div>
+    <output tabindex="0" data-test-tooltip data-tooltip-html="{{view.base.tip}}" aria-label="{{view.base.label}}">{{view.base.text}}</output>
+  </div>
+  <p class="dos100-hint" data-use-notice role="status"{{#unless view.notice}} hidden{{/unless}}>{{view.notice}}</p>
+
+  <div class="dos100-action-use-grid">
+    {{#if view.testOptions}}
+      <div class="dos100-form-group">
+        <label for="{{dialogId}}-test">{{localize "DOS100.actionUse.test"}}</label>
+        <select id="{{dialogId}}-test" name="testId">{{selectOptions view.testOptions selected=state.testId}}</select>
+      </div>
+    {{/if}}
+    {{#if view.modes}}
+      <div class="dos100-form-group">
+        <label for="{{dialogId}}-mode">{{localize "DOS100.actionUse.firingMode"}}</label>
+        <select id="{{dialogId}}-mode" name="modeId">{{selectOptions view.modes selected=state.attack.modeId}}</select>
+      </div>
+    {{/if}}
+    {{#if view.lengths}}
+      <div class="dos100-form-group">
+        <label for="{{dialogId}}-length">{{localize "DOS100.actionUse.length"}}</label>
+        <select id="{{dialogId}}-length" name="length">{{selectOptions view.lengths selected=state.attack.length}}</select>
+      </div>
+      <div class="dos100-form-group">
+        <label for="{{dialogId}}-custom">{{view.countLabel}}</label>
+        <input type="number" id="{{dialogId}}-custom" name="custom" min="1" step="1" value="{{view.count}}"{{#unless view.custom}} disabled{{/unless}} />
+      </div>
+    {{/if}}
+    {{#if view.drawback}}
+      <div class="dos100-form-group">
+        <label for="{{dialogId}}-drawn">{{localize "DOS100.actionUse.drawn"}}</label>
+        <input type="number" id="{{dialogId}}-drawn" name="drawn" min="1" step="1" value="{{view.drawback.drawn}}" placeholder="{{view.drawback.required}}" />
+      </div>
+    {{/if}}
+    {{#if view.grips}}
+      <div class="dos100-form-group">
+        <label for="{{dialogId}}-grip">{{localize "DOS100.actionUse.grip"}}</label>
+        <select id="{{dialogId}}-grip" name="grip">{{selectOptions view.grips selected=state.grip}}</select>
+      </div>
+    {{/if}}
+    <div class="dos100-form-group">
+      <label for="{{dialogId}}-situational">{{localize "DOS100.test.situational"}}</label>
+      <input type="number" id="{{dialogId}}-situational" name="situational" step="1" value="{{state.attack.situational}}" />
+    </div>
+  </div>
+
+  {{#if view.wield}}
+    <details class="dos100-action-use-section" data-use-wield{{#if view.wield.open}} open{{/if}}>
+      <summary>{{view.wield.summary}}</summary>
+      <p class="dos100-hint">{{view.wield.tag}}</p>
+      <div class="dos100-action-use-grid">
+        <div class="dos100-form-group">
+          <label for="{{dialogId}}-hands">{{localize "DOS100.actionUse.held"}}</label>
+          <select id="{{dialogId}}-hands" name="hands"{{#if view.wield.handsLocked}} disabled{{/if}}>{{selectOptions view.wield.handOptions selected=state.hands}}</select>
+        </div>
+        {{#each view.wield.armSelects}}
+          <div class="dos100-form-group">
+            <label for="{{../dialogId}}-arm{{@index}}">{{this.label}}</label>
+            <select id="{{../dialogId}}-arm{{@index}}" name="arm" data-arm="{{@index}}"{{#if this.locked}} disabled{{/if}}>{{selectOptions this.options selected=this.value}}</select>
+          </div>
+        {{/each}}
+      </div>
+      <div class="dos100-button-row">
+        <label><input type="checkbox" name="braced"{{#if state.braced}} checked{{/if}} /> {{localize "DOS100.actionUse.braced"}}</label>
+        <label><input type="checkbox" name="dual"{{#if state.dual}} checked{{/if}}{{#unless view.wield.dualAllowed}} disabled{{/unless}} /> {{localize "DOS100.actionUse.dual"}}</label>
+      </div>
+      <p class="dos100-hint">{{view.wield.parts}}</p>
+      {{#each view.wield.notes}}<p class="dos100-hint">{{this}}</p>{{/each}}
+    </details>
+  {{/if}}
+  {{#if view.thrown}}
+    <p class="dos100-hint" data-use-throw>{{view.thrown}}</p>
+  {{/if}}
+
+  {{#each view.problems}}<p class="dos100-action-use-problem" role="alert">{{this}}</p>{{/each}}
+  {{#each view.warnings}}<p class="dos100-hint" role="status">{{this}}</p>{{/each}}
+
+  {{#if view.rows.length}}
+    <h3 class="pc-section-heading">{{localize "DOS100.actionUse.targets"}} <span class="dos100-hint">{{view.assigned}}</span></h3>
+    <div class="dos100-button-row" data-use-bulk>
+      <label>{{localize "DOS100.actionUse.calledShot"}}
+        <select name="calledGlobal">{{selectOptions view.globalCalls selected=view.calledGlobal}}</select>
+      </label>
+      {{#if view.targetButtons.length}}
+        <span>{{localize "DOS100.actionUse.assign"}}</span>
+        <select name="from" aria-label="{{localize "DOS100.actionUse.from"}}">{{selectOptions view.testNumbers selected=state.from}}</select>
+        <select name="through" aria-label="{{localize "DOS100.actionUse.through"}}">{{selectOptions view.testNumbers selected=state.through}}</select>
+        {{#each view.targetButtons}}<button type="button" data-assign="{{this.id}}">{{this.label}}</button>{{/each}}
+      {{/if}}
+    </div>
+    <div class="dense-table-wrap">
+      <table class="dense-table" data-use-rows>
+        <thead>
+          <tr>
+            <th scope="col">#</th>
+            <th scope="col" class="dense-table-flexible">{{localize "DOS100.actionUse.target"}}</th>
+            <th scope="col">{{localize "DOS100.actionUse.range"}}</th>
+            {{#if view.fires}}<th scope="col">{{localize "DOS100.actionUse.round"}}</th>{{/if}}
+            <th scope="col" class="dense-table-value">{{localize "DOS100.actionUse.tn"}}</th>
+            <th scope="col"><span class="visually-hidden">{{localize "DOS100.actionUse.details"}}</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {{#each view.rows}}
+            {{#if this.groupHead}}
+              <tr class="dense-table-detail" data-use-group="{{this.group}}">
+                <td colspan="{{../view.columns}}">
+                  <div class="dense-table-detail-region">
+                    <strong>{{this.groupHead.label}}</strong>
+                    {{#each this.groupHead.calls}}
+                      <label>{{this.name}}
+                        <select name="call" data-group="{{this.group}}" data-target="{{this.target}}">{{selectOptions this.options selected=this.value}}</select>
+                      </label>
+                      {{#if this.warning}}<span class="dos100-hint">{{this.warning}}</span>{{/if}}
+                    {{/each}}
+                  </div>
+                </td>
+              </tr>
+            {{/if}}
+            <tr data-use-row="{{this.index}}">
+              <td>{{this.number}}</td>
+              <td class="dense-table-flexible">
+                <select name="target" data-row="{{this.index}}" aria-label="{{this.targetLabel}}">{{selectOptions this.targetOptions selected=this.target}}</select>
+                {{#each this.tags}}<small class="dos100-hint">{{this}}</small>{{/each}}
+              </td>
+              <td><input type="number" name="distance" data-row="{{this.index}}" min="0" step="any" value="{{this.distance}}" placeholder="—" aria-label="{{this.rangeLabel}}"{{#if this.manual}} data-manual{{/if}} /></td>
+              {{#if ../view.fires}}<td>{{this.rounds}}</td>{{/if}}
+              <td class="dense-table-value"><span tabindex="0" data-test-tooltip data-tooltip-html="{{this.tn.tip}}" aria-label="{{this.tn.label}}">{{this.tn.text}}</span></td>
+              <td><button type="button" class="icon-button" data-toggle-row="{{this.index}}" aria-expanded="{{this.open}}" aria-label="{{this.detailsLabel}}"><i class="fa-solid {{#if this.open}}fa-minus{{else}}fa-plus{{/if}}" inert></i></button></td>
+            </tr>
+            {{#if this.open}}
+              <tr class="dense-table-detail">
+                <td colspan="{{../view.columns}}">
+                  <div class="dense-table-detail-region">
+                    <label>{{localize "DOS100.actionUse.attackModifier"}}
+                      <input type="number" name="modifier" data-row="{{this.index}}" step="1" value="{{this.modifier}}" />
+                    </label>
+                    {{#if this.measured}}<button type="button" data-restore="{{this.index}}">{{this.measured}}</button>{{/if}}
+                    <p class="dos100-hint">{{this.breakdown}}</p>
+                  </div>
+                </td>
+              </tr>
+            {{/if}}
+          {{/each}}
+        </tbody>
+      </table>
+    </div>
+  {{/if}}
+
+  {{#if view.recipients}}
+    <h3 class="pc-section-heading">{{localize "DOS100.actionUse.recipients"}}</h3>
+    <p class="dos100-hint" data-use-recipients>{{view.recipients}}</p>
+  {{/if}}
+
+  {{#if view.payload}}
+    <details class="dos100-action-use-section">
+      <summary>{{view.payload.summary}}</summary>
+      <div class="dos100-action-use-grid">
+        <div class="dos100-form-group">
+          <label for="{{dialogId}}-damage">{{view.payload.formulaLabel}}</label>
+          <input type="text" id="{{dialogId}}-damage" name="damageOverride" value="{{state.attack.damageOverride}}" placeholder="{{view.payload.formula}}"{{#if view.payload.invalid}} aria-invalid="true"{{/if}} />
+        </div>
+        {{#if view.payload.pierce}}
+          <div class="dos100-form-group">
+            <label for="{{dialogId}}-pierce">{{localize "DOS100.actionUse.pierceOverride"}}</label>
+            <input type="number" id="{{dialogId}}-pierce" name="pierceOverride" min="0" step="1" value="{{state.attack.pierceOverride}}" placeholder="{{view.payload.pierce}}" />
+          </div>
+        {{/if}}
+      </div>
+    </details>
+  {{/if}}
+
+  <footer>
+    <select name="mode" aria-label="{{localize "DOS100.test.visibility"}}">{{selectOptions modeOptions selected=state.mode}}</select>
+    <span class="dos100-hint" data-use-summary>{{view.summary}}</span>
+    <button type="button" data-action="cancelDialog">{{localize "DOS100.test.cancel"}}</button>
+    <button type="submit" data-use-roll{{#unless view.ready}} disabled{{/unless}}>{{view.rollLabel}}</button>
+  </footer>
+</form>

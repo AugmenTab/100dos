@@ -455,6 +455,7 @@ declare namespace foundry {
     // _prepareDetectionModes last (Foundry 14, client/documents/token.mjs).
     class TokenDocument {
       readonly id: string | null;
+      readonly name: string | null;
       // The base Actor's id (for an unlinked Token, its synthetic Actor's
       // source).
       readonly actorId: string | null;

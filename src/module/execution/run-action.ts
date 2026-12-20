@@ -1,0 +1,231 @@
+import type { ItemCardSpeaker } from "../chat/item-card.js";
+import { itemCardSpeaker } from "../chat/item-card.js";
+import { type ActionCardMeta, type ActionCardView, type DeliveryLine, type ResourceLine } from "../chat/action-card-view.js";
+import { inertInlineRolls } from "../chat/shareable-description.js";
+import { type TestMessageMode, speakerIsLive } from "../chat/test-card.js";
+import { DELIVERY_TRIGGERS, effectiveOnFailure } from "../items/action-authoring.js";
+import type { EffectData } from "../items/effect.js";
+import type { MagazineData } from "../items/magazine.js";
+import { consumeRounds, isDiscreteStorage, pruneSnapshots } from "../items/storage.js";
+import type { Dice } from "./attack-execution.js";
+import type { Application, DeliverySource, PendingDelivery } from "./deliveries.js";
+import { overrideDuration, reapplication } from "./effect-application.js";
+import { type PoolState, chargesSpent, spendFrom } from "./spending.js";
+import type { UseSource } from "./use-context.js";
+import { live, poolStates } from "./use-context.js";
+
+type TokenDocument = foundry.documents.TokenDocument;
+
+// ── The Foundry side of an Action use (Phase 19.5) ──────────────────────
+//
+// Native Rolls for the dice, the resource writes, Effect application and
+// the one chat message. Everything is decided first and written after,
+// so a refused or failed use writes nothing; the dice are rolled once.
+
+export const ACTION_CARD_TEMPLATE = "systems/100dos/templates/chat/action-card.hbs";
+
+const P = "DOS100.actionCard";
+
+// Dice as native Rolls, kept in order for the message.
+export function nativeDice(): Dice & { rolls: Roll[] } {
+  const rolls: Roll[] = [];
+  const evaluate = async (formula: string) => {
+    const roll = await new Roll(formula).evaluate();
+    rolls.push(roll);
+    return roll;
+  };
+  return {
+    rolls,
+    d100: async () => {
+      const total = (await evaluate("1d100")).total;
+      if (typeof total !== "number" || total < 1 || total > 100) throw new Error(`Unexpected 1d100 result: ${String(total)}`);
+      return total;
+    },
+    damage: async (count, faces) => {
+      const roll = await evaluate(`${count}d${faces}`);
+      const term = (roll as unknown as { dice: { results: { result: number }[] }[] }).dice[0];
+      return term ? term.results.map((r) => r.result) : [];
+    },
+  };
+}
+
+// ── Resources ───────────────────────────────────────────────────────────
+
+export type Spend = {
+  item: Record<string, unknown>;
+  magazine: { id: string; update: Record<string, unknown> } | null;
+  lines: ResourceLine[];
+};
+
+const poolLine = (label: string, pool: PoolState, amount: number, rule: string): ResourceLine | null => {
+  const change = spendFrom(pool, amount);
+  if (pool.kind === "unlimited") return null;
+  const text = change ? `${change.before} → ${change.after}` : game.i18n.format(`${P}.unchanged`, { value: String(pool.value) });
+  return { label, text, tip: `<div class="dos100-tooltip"><div class="dos100-tooltip-header"><span class="dos100-tooltip-header-label">${rule}</span></div></div>` };
+};
+
+// The writes for what was performed: charges (per use or per Test under
+// the failure policy), rounds fired, and a thrown object's release.
+export function spendFor(source: UseSource, performed: { tests: number; succeeded: number }, fired: number, released: boolean): Spend {
+  const consume = effectiveOnFailure(source.action).consume;
+  const pools = poolStates(source);
+  const uses = source.action.uses;
+  const itemCost = chargesSpent({ amount: uses.itemCost.value, perAttack: uses.itemCost.perAttack }, performed, consume);
+  const actionCost = chargesSpent({ amount: uses.actionCost.value, perAttack: uses.actionCost.perAttack }, performed, consume);
+  const item: Record<string, unknown> = {};
+  const lines: ResourceLine[] = [];
+  const rule = game.i18n.localize(`${P}.${consume ? "spendAlways" : "spendOnSuccess"}`);
+  if (itemCost > 0 && pools.item.kind !== "unlimited") {
+    const after = Math.max(0, pools.item.value - itemCost);
+    item[pools.item.kind === "quantity" ? "system.stacking.quantity" : "system.actions.uses.value"] = after;
+  }
+  const itemLine = poolLine(game.i18n.localize(`${P}.itemCharges`), pools.item, itemCost, rule);
+  if (itemLine && (uses.itemCost.value > 0)) lines.push(itemLine);
+  if (actionCost > 0 && pools.action.kind !== "unlimited") item[`system.actions.items.${source.actionId}.uses.value`] = Math.max(0, pools.action.value - actionCost);
+  const actionLine = poolLine(game.i18n.localize(`${P}.actionCharges`), pools.action, actionCost, rule);
+  if (actionLine && uses.actionCost.value > 0) lines.push(actionLine);
+
+  let magazine: Spend["magazine"] = null;
+  const ammunition = (source.item.system as { ammunition?: { type: string; magazineId?: string | null } }).ammunition;
+  const magazineId = ammunition && ammunition.type !== "none" ? (ammunition.magazineId ?? null) : null;
+  const mag = magazineId ? source.actor.items.get(magazineId) : undefined;
+  if (fired > 0 && mag && mag.type === "magazine") {
+    const storage = (mag.system as MagazineData).storage;
+    if (isDiscreteStorage(storage)) {
+      const before = storage.sequence.reduce((sum, run) => sum + run.quantity, 0);
+      const next = pruneSnapshots(consumeRounds(storage, fired));
+      magazine = { id: mag.id!, update: { "system.storage": next } };
+      lines.push({ label: (mag.system as { nickname?: string }).nickname || mag.name || "", text: `${before} → ${before - Math.min(fired, before)}`, tip: null });
+    } else {
+      const before = storage.value;
+      magazine = { id: mag.id!, update: { "system.storage.value": Math.max(0, before - fired) } };
+      lines.push({ label: (mag.system as { nickname?: string }).nickname || mag.name || "", text: `${before} → ${Math.max(0, before - fired)}`, tip: null });
+    }
+  }
+  if (released) {
+    const system = source.item.system as { stacking?: { type: string; quantity: number }; carried?: boolean };
+    if (system.stacking?.type === "stack") {
+      item["system.stacking.quantity"] = Math.max(0, system.stacking.quantity - 1);
+      lines.push({ label: source.item.name ?? "", text: `${system.stacking.quantity} → ${Math.max(0, system.stacking.quantity - 1)}`, tip: null });
+    } else {
+      // An individual object leaves carried inventory, keeping its identity.
+      item["system.carried"] = false;
+      item["system.equipped"] = false;
+      lines.push({ label: source.item.name ?? "", text: game.i18n.localize(`${P}.released`), tip: null });
+    }
+  }
+  return { item, magazine, lines };
+}
+
+// Whether a thrown object can be released now.
+export function releasable(source: UseSource): boolean {
+  const system = source.item.system as { stacking?: { type: string; quantity: number }; carried?: boolean };
+  if (system.stacking?.type === "stack") return system.stacking.quantity > 0;
+  return system.carried !== false;
+}
+
+export async function writeSpend(source: UseSource, spend: Spend): Promise<void> {
+  if (Object.keys(spend.item).length > 0) await source.item.update(spend.item);
+  if (spend.magazine) await source.actor.items.get(spend.magazine.id)?.update(spend.magazine.update);
+}
+
+// ── Delivered Effects ───────────────────────────────────────────────────
+
+type Recipient = { actor: Actor; name: string } | null;
+
+function recipientFor(source: UseSource, recipient: Application["recipient"], speakerToken: TokenDocument | null): Recipient {
+  if (recipient === "user") return { actor: source.actor, name: speakerToken?.name ?? source.actor.name ?? "" };
+  if (recipient === null) return null;
+  const token = live.canvas?.scene?.tokens.get(recipient);
+  const actor = token?.actor ?? null;
+  return actor ? { actor, name: token?.name ?? actor.name ?? "" } : null;
+}
+
+function triggerText(delivery: DeliverySource): string {
+  return game.i18n.localize(DELIVERY_TRIGGERS[delivery.trigger]);
+}
+
+// Applies what is known now; reports the rest. A failure is shown, never
+// reported as applied.
+export async function applyDeliveries(source: UseSource, applications: readonly Application[], pending: readonly PendingDelivery[], speakerToken: TokenDocument | null): Promise<DeliveryLine[]> {
+  const lines: DeliveryLine[] = [];
+  const state = (key: DeliveryLine["state"]) => game.i18n.localize(`${P}.${key}`);
+  for (const application of applications) {
+    const { delivery } = application;
+    const recipient = recipientFor(source, application.recipient, speakerToken);
+    const detail = `${triggerText(delivery)}${recipient ? ` · ${recipient.name}` : ""}`;
+    if (!recipient) {
+      lines.push({ name: delivery.effect.name, detail, state: "manual", stateLabel: state("manual") });
+      continue;
+    }
+    if (!recipient.actor.isOwner) {
+      lines.push({ name: delivery.effect.name, detail, state: "failed", stateLabel: state("failed") });
+      continue;
+    }
+    try {
+      const effect = (await fromUuid(delivery.effect.uuid)) as Item | null;
+      if (!effect || effect.type !== "effect") throw new Error(`Effect ${delivery.effect.uuid} not found`);
+      const data = effect.system as EffectData;
+      const duration = overrideDuration(data.duration, delivery.duration);
+      const key = `${source.item.uuid}.${source.actionId}.${delivery.id}`;
+      const sys = game.system.id;
+      const existing = recipient.actor.items.filter((i) => (i.getFlag(sys, "delivered") as { key?: string } | undefined)?.key === key)[0];
+      const plan = reapplication(existing ? (existing.system as EffectData).duration : null, duration, data.stackingRule);
+      const flag = { key, actionId: source.actionId, sourceUuid: source.item.uuid, deliveryId: delivery.id, anchor: delivery.duration.anchor, user: source.actor.uuid };
+      if (plan.type === "create" || !existing) {
+        const created = effect.toObject() as Record<string, unknown> & { system: Record<string, unknown>; flags?: Record<string, Record<string, unknown>> };
+        delete (created as { _id?: string })._id;
+        created.system = { ...created.system, active: true, duration };
+        created.flags = { ...(created.flags ?? {}), [sys]: { ...(created.flags?.[sys] ?? {}), delivered: flag } };
+        await recipient.actor.createEmbeddedDocuments("Item", [created]);
+      } else {
+        await existing.update({ "system.active": true, "system.duration": plan.duration });
+      }
+      lines.push({ name: delivery.effect.name, detail, state: "applied", stateLabel: state("applied") });
+    } catch (error) {
+      console.error("100DOS | Effect delivery failed", error);
+      lines.push({ name: delivery.effect.name, detail, state: "failed", stateLabel: state("failed") });
+    }
+  }
+  for (const { delivery, reason } of pending) {
+    lines.push({ name: delivery.effect.name, detail: triggerText(delivery), state: "pending", stateLabel: game.i18n.localize(`${P}.pendingReason.${reason}`) });
+  }
+  return lines;
+}
+
+// ── The message ─────────────────────────────────────────────────────────
+
+export type ActionCardFlag = { version: 1; actorUuid: string; itemUuid: string; actionId: string };
+
+export async function postActionCard(view: ActionCardView, rolls: Roll[], speaker: ItemCardSpeaker, mode: TestMessageMode, source: UseSource): Promise<ChatMessage | null> {
+  const html = await foundry.applications.handlebars.renderTemplate(ACTION_CARD_TEMPLATE, view);
+  const flag: ActionCardFlag = { version: 1, actorUuid: source.actor.uuid, itemUuid: source.item.uuid, actionId: source.actionId };
+  const message = await ChatMessage.implementation.create(
+    { author: game.user?.id, speaker: itemCardSpeaker(speaker), content: inertInlineRolls(html), rolls, flags: { [game.system.id]: { actionCard: flag } } },
+    { messageMode: mode, chatBubble: false },
+  );
+  return message ?? null;
+}
+
+export function cardMeta(source: UseSource, patch: Partial<ActionCardMeta>): ActionCardMeta {
+  const item = source.item;
+  return {
+    source: (item.system as { nickname?: string }).nickname || item.name || "",
+    actionName: source.action.name,
+    typeLabel: game.i18n.localize(`DOS100.action.type.${source.action.type}`),
+    testLabel: null,
+    modeLabel: null,
+    timeLabel: game.i18n.localize(`DOS100.action.activation.types.${source.action.activation.type}`),
+    rangeLabel: null,
+    standard: null,
+    resources: [],
+    deliveries: [],
+    effectNotes: source.action.notes?.effectNotes ?? [],
+    footnotes: source.action.notes?.footnotes ?? [],
+    details: [],
+    notes: [],
+    ...patch,
+  };
+}
+
+export { speakerIsLive };

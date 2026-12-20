@@ -225,6 +225,7 @@ export class PcActorSheet extends Dos100ActorSheet {
   static override DEFAULT_OPTIONS = {
     actions: {
       useQuickItem: PcActorSheet.prototype.onUseQuickItem,
+      rollAttack: PcActorSheet.prototype.onRollAttack,
       togglePinnedSkill: PcActorSheet.prototype.onTogglePinnedSkill,
       createSkill: PcActorSheet.prototype.onCreateSkill,
       editSkill: PcActorSheet.prototype.onEditSkill,
@@ -1140,6 +1141,13 @@ export class PcActorSheet extends Dos100ActorSheet {
   // single-Action path. TODO: only
   // single-Action Items are wired up so far; the first (only) action id is
   // used directly. Multi-Action selection is a future workflow.
+  // A Combat Attack row: the same Action use as every other entry point.
+  private async onRollAttack(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const { itemId, actionId } = target.dataset;
+    const item = itemId ? this.actor.items.get(itemId) : undefined;
+    if (item && actionId) await (item as Dos100Item).useAction(actionId);
+  }
+
   private async onUseQuickItem(event: PointerEvent, target: HTMLElement): Promise<void> {
     const itemId = target.dataset.itemId;
     const item = itemId ? this.actor.items.get(itemId) : undefined;

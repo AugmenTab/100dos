@@ -321,6 +321,17 @@ export function dealsPayload(action: AuthoredAction): boolean {
   return (count !== "" && count !== "0") || (action.damage?.base ?? "").trim() !== "";
 }
 
+// Whether using the Action has anything to resolve: an Attack, a Test, a
+// payload with dice or a base, or a delivered Effect. Such a use goes
+// through the Action Use dialog; anything else just spends (19.5).
+export function needsResolution(action: AuthoredAction): boolean {
+  if (isAttack(action.type) || effectiveTests(action).length > 0 || (action.deliveries ?? []).length > 0) return true;
+  if (!dealsPayload(action)) return false;
+  const count = (action.damage?.dice?.count ?? "0").trim();
+  const base = (action.damage?.base ?? "").trim();
+  return (count !== "" && count !== "0") || (base !== "" && base !== "0");
+}
+
 // ── Effect delivery ─────────────────────────────────────────────────────
 
 export type DeliveryTrigger =
