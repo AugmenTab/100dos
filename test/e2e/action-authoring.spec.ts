@@ -38,11 +38,14 @@ test("an Action's Tests, Evasion, responses, delivered Effects, template and fai
   const actionId = await page.evaluate(() => foundry.utils.randomID());
   const { weaponId, effectUuid } = await page.evaluate(async ({ actorId, actionId, stub }) => {
     const actor = game.actors.get(actorId)!;
-    const [weapon, effect] = await actor.createEmbeddedDocuments("Item", [
+    // By name: a batch's results needn't come back in the order given.
+    const created = await actor.createEmbeddedDocuments("Item", [
       { name: "[E2E] Authoring Carbine", type: "weapon", system: { actions: { items: { [actionId]: { id: actionId, name: "Shot", type: "rangedAttack", range: { type: "none" }, ...stub } } } } },
       { name: "[E2E] Stunned", type: "effect" },
     ]);
-    return { weaponId: weapon!.id, effectUuid: effect!.uuid };
+    const weapon = created.find((i) => i.name === "[E2E] Authoring Carbine")!;
+    const effect = created.find((i) => i.name === "[E2E] Stunned")!;
+    return { weaponId: weapon.id, effectUuid: effect.uuid };
   }, { actorId, actionId, stub: ACTION_STUB });
   const actions = () => page.evaluate(({ actorId, weaponId }) =>
     JSON.parse(JSON.stringify((game.actors.get(actorId)!.items.get(weaponId)!.system as { actions: { items: Record<string, unknown> } }).actions.items)) as Record<string, StoredAction>, { actorId, weaponId });

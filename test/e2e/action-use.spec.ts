@@ -37,10 +37,11 @@ async function setup(page: Page, lane: number) {
       right: { type: "arm", label: "Right Arm", placement: "right", order: 0 },
     };
     const uses = (value: number) => ({ per: "day", value, max: value, formula: "", itemCost: { value: 0, formula: "", perAttack: false }, actionCost: { value: 1, formula: "", perAttack: true } });
-    const [, effect] = await actor.createEmbeddedDocuments("Item", [
+    // By name: a batch's results needn't come back in the order given.
+    const effect = (await actor.createEmbeddedDocuments("Item", [
       { name: "Human", type: "race", system: { active: true, baseCharacteristics: lineup, baseSize: "normal", bodyLocations: body } },
       { name: "Stimmed", type: "effect", system: { duration: { kind: "counted", formula: "", value: 1, unit: "round", expiration: null, event: null, remaining: 1 } } },
-    ]);
+    ])).find((i) => i.name === "Stimmed");
     await actor.createEmbeddedDocuments("Item", [
       {
         name: "Rifle",
