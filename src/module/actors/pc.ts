@@ -99,7 +99,8 @@ export type PcSystem = {
   medical: MedicalSource & MedicalStage;
   // Needles, Spikes, Arrows and Impaled Objects, with Supercombine
   // evidence (embedded-objects.ts). Authored state, never derived.
-  embedded: EmbeddedState;
+  // Absent until the Actor first holds an embedded object.
+  embedded?: EmbeddedState;
   energyShields: EnergyShields;
   movement: ActorMovement;
   encumbrance: Encumbrance;

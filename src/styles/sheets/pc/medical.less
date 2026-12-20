@@ -155,20 +155,21 @@
 
   /* Embedded objects' cells wrap, each secondary line under its figure,
      so the tables fit a narrow sheet rather than scrolling sideways. */
+  /* Short cells (kind, count, damage, controls) keep their words whole;
+     the long-text cells give way first, breaking anywhere if they must. */
   [data-medical-embedded] .dense-table td {
     white-space: normal;
     overflow-wrap: break-word;
+
+    &.dense-table-flexible,
+    &[colspan] {
+      overflow-wrap: anywhere;
+    }
 
     .dos100-hint {
       display: block;
     }
   }
-
-  /* A row's controls stay side by side. */
-  [data-medical-embedded] .dense-table td:last-child {
-    white-space: nowrap;
-  }
-
   /* A group's contributions: location, count, shooter, provenance and the
      row controls on one wrapping line each. */
   .pc-embedded-records {

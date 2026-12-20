@@ -27,6 +27,7 @@ export const EMBEDDED_QUERY = "dos100.commitEmbeddedObjects";
 
 export type EmbeddedCommit = { outcomes: ConsequenceOutcome[]; changed: boolean };
 
+// The stored state; an Actor that never held a record stores none.
 function stored(actor: Actor): EmbeddedState {
   const system = actor.toObject().system as { embedded?: EmbeddedState };
   return system.embedded ?? emptyEmbedded();
@@ -36,9 +37,10 @@ export function commitEmbeddedPlan(actor: Actor, plan: EmbeddedPlan): Promise<Pl
   if (!actor.isOwner) return Promise.resolve(planErr("permission"));
   return serialized(actor.id, async () => {
     const before = stored(actor);
+    const absent = (actor.toObject().system as { embedded?: unknown }).embedded === undefined;
     const result = planEmbedded(before, plan);
     if (!result.ok) return planErr(result.reason === "notFound" ? "notFound" : result.reason === "stale" ? "stale" : "invalidAmount", (result.problems ?? []).join(","));
-    const update = embeddedUpdate(before, result.change, () => new foundry.data.operators.ForcedDeletion());
+    const update = embeddedUpdate(before, result.change, () => new foundry.data.operators.ForcedDeletion(), absent);
     if (update === null) return planOk({ outcomes: result.change.outcomes, changed: false });
     let detail = "Foundry refused the change (see the notification)";
     try {

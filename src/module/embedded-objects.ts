@@ -548,8 +548,25 @@ export function ingestConsequences(state: EmbeddedState, consequences: readonly 
 
 // ── The update an applied change makes ─────────────────────────────────
 
+// The state a change leaves.
+export function appliedEmbedded(state: EmbeddedState, change: EmbeddedChange): EmbeddedState {
+  const objects = { ...state.objects, ...change.set };
+  for (const id of change.remove) delete objects[id];
+  return {
+    objects,
+    events: { ...state.events, ...change.events },
+    ingested: [...state.ingested, ...change.ingested],
+    sequence: change.sequence,
+  };
+}
+
 // Paths under `system.embedded`; a removal is the caller's ForcedDeletion.
-export function embeddedUpdate(state: EmbeddedState, change: EmbeddedChange, deletion: () => unknown): Record<string, unknown> | null {
+// An Actor that has never held a record stores no `embedded` at all (so
+// its export is what it was before 19.3), and its first change writes the
+// whole state.
+export function embeddedUpdate(state: EmbeddedState, change: EmbeddedChange, deletion: () => unknown, absent = false): Record<string, unknown> | null {
+  const changed = Object.keys(change.set).length > 0 || change.remove.length > 0 || Object.keys(change.events).length > 0 || change.ingested.length > 0 || change.sequence !== state.sequence;
+  if (absent) return changed ? { "system.embedded": appliedEmbedded(state, change) } : null;
   const update: Record<string, unknown> = {};
   for (const [id, object] of Object.entries(change.set)) update[`system.embedded.objects.${id}`] = object;
   for (const id of change.remove) update[`system.embedded.objects.${id}`] = deletion();
@@ -658,5 +675,5 @@ export function embeddedField(): foundry.data.fields.SchemaField {
     events: new TypedObjectField(new ObjectField({ required: true }), { required: true, initial: {} }),
     ingested: new ArrayField(new StringField({ required: true, blank: false }), { required: true, initial: [] }),
     sequence: new NumberField({ required: true, nullable: false, integer: true, min: 1, initial: 1 }),
-  });
+  }, { required: false });
 }

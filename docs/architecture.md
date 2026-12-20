@@ -2515,7 +2515,10 @@ layout:
 ### Embedded objects (Phase 19.3)
 
 Needles, Spikes, Arrows and Impaled Objects are Actor records
-(`system.embedded`, `embedded-objects.ts`), not Items: one record per
+(`system.embedded`, `embedded-objects.ts`), not Items. The field is
+absent until the Actor first holds a record (its first write stores the
+whole state), so a character without any exports exactly as before.
+There is one record per
 contribution, each with a stable id, its kind, an optional real Body
 Location (both keys, plus the label it had), the source weapon (a firing
 instance key, an Item UUID when known, and its label), the shooter's

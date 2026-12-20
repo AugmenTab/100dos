@@ -4,6 +4,7 @@ import {
   type EmbeddedDraft,
   type EmbeddedProvenance,
   type EmbeddedState,
+  appliedEmbedded,
   draftProblems,
   embeddedField,
   embeddedKindFor,
@@ -279,12 +280,27 @@ describe("manual operations", () => {
     expect(embeddedLanded(state, change)).toBe(false);
     expect(embeddedLanded(apply(state, change), change)).toBe(true);
   });
+
+  it("writes the whole state on an Actor that never held a record, and nothing for no change", () => {
+    const empty = emptyEmbedded();
+    const change = ingestConsequences(empty, [needleHit("e1", 0, 0)]);
+    const update = embeddedUpdate(empty, change, () => "DELETE", true)!;
+    expect(Object.keys(update)).toEqual(["system.embedded"]);
+    const written = update["system.embedded"] as EmbeddedState;
+    expect(written).toEqual(appliedEmbedded(empty, change));
+    expect(embeddedLanded(written, change)).toBe(true);
+    expect(embeddedUpdate(empty, ingestConsequences(empty, []), () => "DELETE", true)).toBeNull();
+  });
 });
 
 describe("embeddedField", () => {
   beforeAll(installFakeFoundryFields);
   it("defaults to no objects, events or ingested consequences", () => {
     const field = fake<FakeSchemaField>(embeddedField());
+    // Absent until first written, so an Actor without records exports as
+    // it did before (the Sable-127 reference export has no such field).
+    expect(field.options).toMatchObject({ required: false });
+    expect(field.options.initial).toBeUndefined();
     expect(Object.keys(field.fields)).toEqual(["objects", "events", "ingested", "sequence"]);
     expect(fake<FakeElementField>(field.fields.objects).options.initial).toEqual({});
     expect(fake<FakeElementField>(field.fields.events).options.initial).toEqual({});
