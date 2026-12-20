@@ -34,6 +34,8 @@ declare class Roll {
   readonly _evaluated: boolean;
   evaluate(options?: Record<string, unknown>): Promise<this>;
   toJSON(): Record<string, unknown>;
+  // Whether a formula parses as a Roll (no evaluation).
+  static validate(formula: string): boolean;
 }
 
 interface ClientSettings {

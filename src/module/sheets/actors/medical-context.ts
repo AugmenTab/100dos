@@ -9,6 +9,8 @@ import { type EffectDuration, type EffectLocation, durationReading } from "../..
 import { BLEEDOUT_STATES, CONSCIOUSNESS_STATES, MEDICAL_TIME_UNITS, type MedicalSource, RESPIRATION_STATES } from "../../medical.js";
 import type { ControlStatusId } from "../../status.js";
 import { shownValue } from "./medical-writes.js";
+import type { EmbeddedState } from "../../embedded-objects.js";
+import { type EmbeddedContext, type EmbeddedLink, embeddedContext, locationKey } from "./embedded-context.js";
 
 // The Medical tab's render context (templates/actors/pc/medical.hbs):
 // everything is prepared here from the Actor's stored state and its
@@ -48,6 +50,10 @@ export type MedicalInput = {
   // act on (death.ts; none for a user who can't edit), and whether the
   // user may revive.
   death: { dead: boolean; pending: readonly LethalCause[]; editable: boolean };
+  // Embedded objects (embedded-objects.ts) and which of their rows are
+  // expanded on this sheet.
+  embedded?: EmbeddedState;
+  embeddedExpanded?: ReadonlySet<string>;
 };
 
 type Choice = { value: string; label: string; selected: boolean };
@@ -226,6 +232,8 @@ export type LocationRow = {
   splintUse: BodyFieldUse;
   inoperative: boolean;
   injuries: { id: string; name: string }[];
+  // Embedded objects at this location, each opening its group or record.
+  embedded: EmbeddedLink[];
 };
 
 // Dead, with Revive for a user who may; or, while alive, the causes just
@@ -252,6 +260,7 @@ export type MedicalContext = {
   locations: LocationRow[];
   effects: MedicalEffectRow[];
   recovery: Figure[];
+  embedded: EmbeddedContext;
 };
 
 function anatomyLocations(anatomy: Anatomy | null): Record<string, AnatomyLocation> {
@@ -292,6 +301,8 @@ export function medicalContext(input: MedicalInput, text: MedicalText): MedicalC
     };
   });
 
+  const embedded = embeddedContext(input.embedded, { options, expanded: input.embeddedExpanded ?? new Set(), editable: input.death.editable }, text);
+
   // Each location's effective injuries, linked from its row.
   const injuriesAt = new Map<string, { id: string; name: string }[]>();
   for (const effect of input.effects) {
@@ -318,6 +329,7 @@ export function medicalContext(input: MedicalInput, text: MedicalText): MedicalC
       // Lost or Destroyed reads as not operational; it stays editable.
       inoperative: state.condition === "lost" || state.condition === "destroyed",
       injuries: injuriesAt.get(`${option.sourceItemId}\u0000${option.locationId}`) ?? [],
+      embedded: embedded.byLocation[locationKey(option)] ?? [],
     };
   });
 
@@ -338,5 +350,6 @@ export function medicalContext(input: MedicalInput, text: MedicalText): MedicalC
       figure(stage, "fatigueRecovery", `${P}.recovery.fatigue`, `${P}.values.perHour`, text),
       figure(stage, "fullFatigueRecovery", `${P}.recovery.fullRest`, `${P}.values.hours`, text),
     ],
+    embedded,
   };
 }

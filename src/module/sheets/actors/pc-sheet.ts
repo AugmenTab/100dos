@@ -62,6 +62,10 @@ import { type Actions } from "../../items/action.js";
 import { type EffectData, isMedicalEffect } from "../../items/effect.js";
 import { type MedicalContext, medicalContext } from "./medical-context.js";
 import { type WriteRefusal, planBodyWrite, planFieldWrite, planStateWrite } from "./medical-writes.js";
+import { type EmbeddedDraft, type EmbeddedLocation, type EmbeddedObject, type EmbeddedPlan, type EmbeddedState, draftProblems, emptyEmbedded, needleGroups } from "../../embedded-objects.js";
+import { submitEmbeddedPlan } from "../../embedded-commit.js";
+import { EmbeddedObjectDialog } from "./embedded-object-dialog.js";
+import { INVENTORY_ERROR_LABELS } from "../../inventory/plan.js";
 import { type ControlStatusId, type StatusId, STATUS_IDS, isControlStatus } from "../../status.js";
 import { EXCLUSIVE_ITEM_TYPES, exclusiveActivationUpdates, selectedItemId } from "../../exclusive-activation.js";
 import { type WeaponAmmunition } from "../../items/weapon-ammunition.js";
@@ -274,6 +278,12 @@ export class PcActorSheet extends Dos100ActorSheet {
       postItemDescription: PcActorSheet.prototype.onPostItemDescription,
       postRecordDescription: PcActorSheet.prototype.onPostRecordDescription,
       rollTest: PcActorSheet.prototype.onRollTest,
+      addEmbedded: PcActorSheet.prototype.onAddEmbedded,
+      editEmbedded: PcActorSheet.prototype.onEditEmbedded,
+      removeEmbedded: PcActorSheet.prototype.onRemoveEmbedded,
+      clearEmbeddedGroup: PcActorSheet.prototype.onClearEmbeddedGroup,
+      toggleEmbeddedExpanded: PcActorSheet.prototype.onToggleEmbeddedExpanded,
+      focusEmbedded: PcActorSheet.prototype.onFocusEmbedded,
     },
   };
 
@@ -1149,6 +1159,13 @@ export class PcActorSheet extends Dos100ActorSheet {
 
   override _onRender(context: Record<string, unknown>, options: Record<string, unknown>): void {
     super._onRender(context, options);
+    // A followed concern lands on its group or record.
+    if (this.embeddedFocus) {
+      const row = this.element.querySelector<HTMLElement>(`#${CSS.escape(`${this.id}-embedded-${this.embeddedFocus}`)}`);
+      this.embeddedFocus = null;
+      row?.focus({ preventScroll: true });
+      row?.scrollIntoView({ block: "nearest" });
+    }
     // Medical's controls (and the resources it shares with the Dashboard)
     // write one value each, never through the sheet's form.
     for (const control of Array.from(this.element.querySelectorAll<HTMLInputElement | HTMLSelectElement>("[data-medical-field]"))) {
@@ -1916,6 +1933,8 @@ export class PcActorSheet extends Dos100ActorSheet {
           pending: this.isEditable ? pendingDeathCauses(this.actor.uuid) : [],
           editable: this.isEditable,
         },
+        embedded: system.embedded,
+        embeddedExpanded: this.embeddedExpanded,
       },
       { format: i18nFormat, number: localizeNumber },
     );
@@ -1968,6 +1987,115 @@ export class PcActorSheet extends Dos100ActorSheet {
       return;
     }
     await (this.actor as Dos100Actor).setMedicalState(control, select.value);
+  }
+
+  // ── Embedded objects ──────────────────────────────────────────────────
+
+  // Which Needle groups and objects are expanded: view state of this
+  // sheet, kept across re-renders.
+  private readonly embeddedExpanded = new Set<string>();
+  // A row to focus once the next render lands (a concern was followed).
+  private embeddedFocus: string | null = null;
+  // One embedded edit at a time from this sheet (a double click).
+  private embeddedBusy = false;
+
+  private get embeddedState(): EmbeddedState {
+    return (this.actor.toObject().system as { embedded?: EmbeddedState }).embedded ?? emptyEmbedded();
+  }
+
+  // The current anatomy's locations, by both keys, with their labels.
+  private embeddedLocations(): EmbeddedLocation[] {
+    return this.medicalContext(this.derivation, []).locations.map((row) => ({ sourceItemId: row.sourceItemId, locationId: row.locationId, label: row.label }));
+  }
+
+  private async runEmbedded(plan: EmbeddedPlan): Promise<void> {
+    if (this.embeddedBusy) return;
+    this.embeddedBusy = true;
+    try {
+      const result = await submitEmbeddedPlan(this.actor, plan);
+      if (!result.ok) {
+        ui.notifications?.warn(game.i18n.format("DOS100.embedded.refused", { reason: game.i18n.localize(INVENTORY_ERROR_LABELS[result.error.reason]) }));
+        void this.render();
+      }
+    } finally {
+      this.embeddedBusy = false;
+    }
+  }
+
+  private async embeddedDialog(editing: EmbeddedObject | null, group: string | null): Promise<EmbeddedDraft | null> {
+    const state = this.embeddedState;
+    const groups = needleGroups(state).map((g, index) => ({
+      group: g.group,
+      weapon: g.weapon,
+      shooter: g.shooters.filter(Boolean).join(" / "),
+      threshold: g.threshold,
+      label: game.i18n.format("DOS100.embedded.groupOption", { n: localizeNumber(index + 1), weapon: g.weapon, shooters: g.shooters.map((s) => s || game.i18n.localize("DOS100.embedded.unknownSource")).join(" / "), count: localizeNumber(g.count), threshold: localizeNumber(g.threshold) }),
+    }));
+    const result = await EmbeddedObjectDialog.prompt({ editing, group, locations: this.embeddedLocations(), groups, validate: (draft) => draftProblems(this.embeddedState, editing ? { ...draft, group: null } : draft) });
+    return result.action === "save" ? result.draft : null;
+  }
+
+  private async onAddEmbedded(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    if (!this.isEditable) return;
+    const draft = await this.embeddedDialog(null, target.dataset.embeddedGroup ?? null);
+    if (!draft) return;
+    await this.runEmbedded({ kind: "add", id: foundry.utils.randomID(), draft });
+  }
+
+  private async onEditEmbedded(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    if (!this.isEditable) return;
+    const id = target.dataset.embeddedId ?? "";
+    const expected = this.embeddedState.objects[id];
+    if (!expected) return void this.render();
+    const draft = await this.embeddedDialog(expected, null);
+    if (!draft) return;
+    // Checked against the record as the dialog opened on it.
+    await this.runEmbedded({ kind: "edit", id, expected, draft });
+  }
+
+  private async onRemoveEmbedded(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    if (!this.isEditable) return;
+    const id = target.dataset.embeddedId ?? "";
+    const expected = this.embeddedState.objects[id];
+    if (!expected) return void this.render();
+    const confirmed = await foundry.applications.api.DialogV2.confirm({
+      window: { title: game.i18n.format("DOS100.embedded.removeTitle", { name: expected.source.label }) },
+      content: `<p>${foundry.utils.escapeHTML(game.i18n.localize("DOS100.embedded.removeText"))}</p>`,
+      rejectClose: false,
+    });
+    if (confirmed) await this.runEmbedded({ kind: "remove", id, expected });
+  }
+
+  private async onClearEmbeddedGroup(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    if (!this.isEditable) return;
+    const group = target.dataset.embeddedGroup ?? "";
+    const expectedIds = (target.dataset.embeddedIds ?? "").split(" ").filter(Boolean);
+    const shown = needleGroups(this.embeddedState).find((g) => g.group === group);
+    if (!shown) return void this.render();
+    const confirmed = await foundry.applications.api.DialogV2.confirm({
+      window: { title: game.i18n.format("DOS100.embedded.clearTitle", { name: shown.weapon }) },
+      content: `<p>${foundry.utils.escapeHTML(game.i18n.format("DOS100.embedded.clearText", { count: localizeNumber(shown.count) }))}</p>`,
+      rejectClose: false,
+    });
+    if (confirmed) await this.runEmbedded({ kind: "clearGroup", group, expectedIds });
+  }
+
+  private onToggleEmbeddedExpanded(_event: PointerEvent, target: HTMLElement): void {
+    const key = target.dataset.embeddedKey;
+    if (!key) return;
+    if (this.embeddedExpanded.has(key)) this.embeddedExpanded.delete(key);
+    else this.embeddedExpanded.add(key);
+    void this.render();
+  }
+
+  // A concern or a location's summary opens the group or record it names
+  // and moves focus to it.
+  private onFocusEmbedded(_event: PointerEvent, target: HTMLElement): void {
+    const key = target.dataset.embeddedKey;
+    if (!key) return;
+    this.embeddedExpanded.add(key);
+    this.embeddedFocus = key;
+    void this.render();
   }
 
   // One field of one Body Location, against the current anatomy.

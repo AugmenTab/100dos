@@ -8,6 +8,7 @@ import { type Fatigue, type FatigueSource } from "../fatigue.js";
 import { type ArmorAssignmentsSource, type DamageResistanceLocations } from "../damage-resistance.js";
 import { type BodyStateSource, bodyStateField } from "../body-state.js";
 import { type MedicalSource, medicalField } from "../medical.js";
+import { type EmbeddedState, embeddedField } from "../embedded-objects.js";
 import { type MedicalStage } from "../derivation/medical.js";
 import { type ActorMovement } from "../movement.js";
 import { type MovementSource } from "../derivation/movement.js";
@@ -96,6 +97,9 @@ export type PcSystem = {
   // The recorded Bleedout, Consciousness and Respiration, plus the derived
   // medical statistics and threshold warnings (derivation/medical.ts).
   medical: MedicalSource & MedicalStage;
+  // Needles, Spikes, Arrows and Impaled Objects, with Supercombine
+  // evidence (embedded-objects.ts). Authored state, never derived.
+  embedded: EmbeddedState;
   energyShields: EnergyShields;
   movement: ActorMovement;
   encumbrance: Encumbrance;
@@ -153,6 +157,10 @@ export class PcDataModel extends foundry.abstract.TypeDataModel {
       // happening, never set by a threshold. The medical statistics and
       // warnings are derived (derivation/medical.ts).
       medical: medicalField(),
+      // Objects lodged in the body, one record per contribution, and the
+      // evidence of each Supercombine (embedded-objects.ts). Written only
+      // through embedded-commit.ts.
+      embedded: embeddedField(),
       // The primary Energy Shield's owned Item id and each contributing
       // source's remaining Integrity and countdown; maxima, roles and
       // totals are derived (derivation/energy-shields.ts), and the

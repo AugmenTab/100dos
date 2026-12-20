@@ -1623,6 +1623,103 @@
         "managedTracker": "{name} follows its source and can't be changed or removed on its own."
       }
     },
+    "embedded": {
+      "label": "Embedded Objects",
+      "othersLabel": "Spikes, Arrows and Impaled Objects",
+      "add": "Add Embedded Object",
+      "addTo": "Add Needles from {name}",
+      "addTitle": "Add Embedded Object",
+      "editTitle": "Edit Embedded Object",
+      "edit": "Edit {name} at {location}",
+      "remove": "Remove {name} at {location}",
+      "removeTitle": "Remove {name}?",
+      "removeText": "This removes only this record. No damage is applied; resolve any removal damage separately.",
+      "clearGroup": "Clear Group",
+      "clearTitle": "Clear {name}?",
+      "clearText": "Remove all {count} Needles from this source, across every location. No damage is applied.",
+      "save": "Save Object",
+      "empty": "No embedded objects. Use Add to record one.",
+      "unspecified": "Unspecified",
+      "unknownSource": "Unknown source",
+      "locationUnavailable": "{label} (not in current anatomy)",
+      "manual": "Recorded by hand",
+      "fromAttack": "Attack Test {test}, hit {hit}",
+      "ofThreshold": "{count} / {threshold}",
+      "ready": "Ready",
+      "more": "{count} more",
+      "supercombineDice": "{dice}D10 · Blast (1)",
+      "damageBase": "Base",
+      "damageFull": "Full Roll",
+      "groupHint": "All locations count together. Dissolution after 3 Rounds is tracked by hand.",
+      "groupOption": "{n} · {weapon} / {shooters} ({count} / {threshold})",
+      "refused": "The embedded object wasn't changed: {reason}",
+      "invalid": "Check: {problems}.",
+      "needleCount": {
+        "one": "{count} Needle",
+        "other": "{count} Needles"
+      },
+      "locationSummary": {
+        "needle": "Needle × {count} · {weapon}",
+        "other": "{kind} · {weapon}"
+      },
+      "kinds": {
+        "needle": "Needle",
+        "needlePlural": "Needles",
+        "spike": "Spike",
+        "arrow": "Arrow",
+        "impaled": "Impaled Object"
+      },
+      "columns": {
+        "source": "Weapon / Shooter",
+        "embedded": "Embedded",
+        "locations": "Locations",
+        "supercombine": "Supercombine",
+        "kind": "Kind",
+        "damage": "Damage",
+        "trigger": "Trigger"
+      },
+      "triggers": {
+        "needle": "Supercombine at the threshold",
+        "spike": "Movement over 4 m, including forced · Once per Round",
+        "arrow": "Exceeds Half Move in a Turn or takes an Attack Action",
+        "impaled": "Movement · Half Damage"
+      },
+      "help": {
+        "needle": "Hits intercepted by Energy Shields don't lodge. All remaining Needles from this weapon count together. Supercombine deals XD10 ignoring Armor, Blast (1). Remove one per two points of Agility Modifier per Half Action; each costs 1 Damage ignoring DR unless removed medically. Dissolves after three Rounds without detonating, tracked by hand.",
+        "spike": "At least 4 Damage to Wounds. Movement over 4 m, forced movement included, deals Base Damage once per Round, bypassing Armor and Mythic Toughness. Remove up to two per Half Action with +20 Strength or a Medical Test; Strength removal costs 1 Damage each ignoring DR. Replaces the generic impalement rule.",
+        "arrow": "At least 4 Damage to Wounds. Exceeding Half Move in a Turn or taking an Attack Action deals Base Damage per Arrow, ignoring Armor, Mythic Toughness and half the Toughness Modifier. Remove one per Half Action with Strength or Medical; an assistant gets +30 Strength and one extra removal per Turn with a Full Action. Strength removal costs 1 Damage per Arrow ignoring DR.",
+        "impaled": "When the character moves, halve the object's Damage, ignoring Armor and Pierce. Removal takes a Reaction for small objects or a Full Action for large ones."
+      },
+      "concerns": {
+        "label": "Embedded objects needing attention",
+        "supercombine": "Supercombine · {weapon} · {shooters}",
+        "spike": "Spike × {count}",
+        "spikeTrigger": "Movement",
+        "arrow": "Arrow × {count}",
+        "arrowTrigger": "Move / Attack",
+        "impaled": "Impaled Object × {count}",
+        "impaledTrigger": "Movement"
+      },
+      "fields": {
+        "kind": "Kind",
+        "group": "Needle Source",
+        "newGroup": "New source",
+        "weapon": "Weapon or Object",
+        "shooter": "Shooter or Source",
+        "quantity": "Embedded Count",
+        "threshold": "Needle Threshold",
+        "baseDamage": "Base Damage",
+        "damageFormula": "Full Damage Formula",
+        "notes": "Notes"
+      },
+      "problems": {
+        "weapon": "a weapon or object name",
+        "quantity": "a whole count of at least 1",
+        "threshold": "a whole threshold of at least 1",
+        "damage": "a valid damage value or formula",
+        "group": "the Needle source, which no longer exists"
+      }
+    },
     "medical": {
       "vitals": "Vitals",
       "unknown": "Unknown",
@@ -2251,6 +2348,7 @@
         "edit": "Edit Special Rules",
         "acid": "Acid",
         "airburst": "Airburst",
+        "arrow": "Arrow",
         "blast": "Blast",
         "cauterize": "Cauterize",
         "cryo": "Cryo",

@@ -1,6 +1,9 @@
 export type SpecialRuleId =
   | "acid"
   | "airburst"
+  // A Medieval Ages rule of its own, independent of Spike: an Arrow that
+  // deals at least 4 damage to Wounds lodges (embedded-objects.ts).
+  | "arrow"
   | "blast"
   | "cauterize"
   | "cryo"
@@ -59,6 +62,7 @@ export type SpecialRuleEntry = {
 export const SPECIAL_RULES: Record<SpecialRuleId, SpecialRuleEntry> = {
   acid:              { name: "DOS100.action.specialRules.acid",              hasValue: true  },
   airburst:          { name: "DOS100.action.specialRules.airburst",          hasValue: true  },
+  arrow:             { name: "DOS100.action.specialRules.arrow",             hasValue: false },
   blast:             { name: "DOS100.action.specialRules.blast",             hasValue: true  },
   cauterize:         { name: "DOS100.action.specialRules.cauterize",         hasValue: false },
   cryo:              { name: "DOS100.action.specialRules.cryo",              hasValue: true  },

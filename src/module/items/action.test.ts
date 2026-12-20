@@ -384,8 +384,8 @@ describe("DamageRollContext", () => {
 describe("SPECIAL_RULES", () => {
   const ids = Object.keys(SPECIAL_RULES) as SpecialRuleId[];
 
-  it("contains exactly 32 entries", () => {
-    expect(ids).toHaveLength(32);
+  it("contains exactly 33 entries", () => {
+    expect(ids).toHaveLength(33);
   });
 
   it("has 17 valued rules", () => {
@@ -396,10 +396,10 @@ describe("SPECIAL_RULES", () => {
     }
   });
 
-  it("has 15 boolean rules", () => {
+  it("has 16 boolean rules", () => {
     const booleans = ids.filter(id => !SPECIAL_RULES[id].hasValue);
-    expect(booleans).toHaveLength(15);
-    for (const id of ["cauterize", "hardlight", "headshot", "homing", "kinetic", "longBarrel", "nonlethal", "penetrating", "shortRangePenalty", "singleUse", "slow", "spike", "spread", "sticky", "vehicleLock"] as SpecialRuleId[]) {
+    expect(booleans).toHaveLength(16);
+    for (const id of ["arrow", "cauterize", "hardlight", "headshot", "homing", "kinetic", "longBarrel", "nonlethal", "penetrating", "shortRangePenalty", "singleUse", "slow", "spike", "spread", "sticky", "vehicleLock"] as SpecialRuleId[]) {
       expect(SPECIAL_RULES[id]?.hasValue, id).toBe(false);
     }
   });

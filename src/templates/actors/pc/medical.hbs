@@ -126,6 +126,21 @@
           {{/each}}
         </ul>
       {{/if}}
+      {{!-- Embedded objects that need attention: each opens and focuses
+           its group or record below. --}}
+      {{#if medical.embedded.concerns.length}}
+        <ul class="pc-medical-alerts" aria-label="{{localize "DOS100.embedded.concerns.label"}}" data-embedded-concerns>
+          {{#each medical.embedded.concerns}}
+            <li>
+              <button type="button" data-action="focusEmbedded" data-embedded-key="{{this.key}}">
+                <i class="fa-solid fa-diamond" inert></i>
+                <span>{{this.text}}</span>
+                <span>{{this.detail}}</span>
+              </button>
+            </li>
+          {{/each}}
+        </ul>
+      {{/if}}
     </section>
 
     {{!-- 3. Body Locations: the current anatomy, in its order; three
@@ -172,7 +187,11 @@
                 <td class="dense-table-flexible" data-location-injuries>
                   {{#each this.injuries}}
                     <button type="button" data-action="editItem" data-item-id="{{this.id}}">{{this.name}}</button>
-                  {{else}}—{{/each}}
+                  {{/each}}
+                  {{#each this.embedded}}
+                    <button type="button" data-action="focusEmbedded" data-embedded-key="{{this.key}}" data-location-embedded>{{this.text}}</button>
+                  {{/each}}
+                  {{#unless (or this.injuries.length this.embedded.length)}}—{{/unless}}
                 </td>
               </tr>
             {{else}}
@@ -183,6 +202,147 @@
           </tbody>
         </table>
       </div>
+    </section>
+
+    {{!-- Embedded Objects (embedded-context.ts): Needle groups counted per
+         weapon instance across locations, each expanding into its
+         contributions; Spikes, Arrows and Impaled Objects one by one.
+         Every edit goes through the executor (embedded-commit.ts),
+         checked against what the row showed. Nothing applies damage. --}}
+    <section aria-labelledby="{{../sheetId}}-medical-embedded-heading" data-medical-embedded>
+      <h3 class="pc-section-heading pc-section-heading-value">
+        <span id="{{../sheetId}}-medical-embedded-heading">{{localize "DOS100.embedded.label"}}</span>
+        {{#if medical.embedded.editable}}
+          <button type="button" class="icon-button" data-action="addEmbedded" aria-label="{{localize "DOS100.embedded.add"}}" data-tooltip="{{localize "DOS100.embedded.add"}}"><i class="fa-solid fa-plus" inert></i></button>
+        {{/if}}
+      </h3>
+      {{#if medical.embedded.empty}}
+        <p class="dense-table-empty-state" data-embedded-empty>{{localize "DOS100.embedded.empty"}}</p>
+      {{/if}}
+      {{#if medical.embedded.needles.length}}
+        <div class="dense-table-wrap">
+          <table class="dense-table" data-embedded-needles aria-label="{{localize "DOS100.embedded.kinds.needlePlural"}}">
+            <thead>
+              <tr>
+                <th scope="col" class="dense-table-flexible">{{localize "DOS100.embedded.columns.source"}}</th>
+                <th scope="col">{{localize "DOS100.embedded.columns.embedded"}}</th>
+                <th scope="col" class="dense-table-flexible" data-medical-secondary>{{localize "DOS100.embedded.columns.locations"}}</th>
+                <th scope="col">{{localize "DOS100.embedded.columns.supercombine"}}</th>
+                <th scope="col"><span class="visually-hidden">{{localize "DOS100.combat.controls"}}</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {{#each medical.embedded.needles}}
+                <tr id="{{../../sheetId}}-embedded-{{this.key}}" tabindex="-1" data-embedded-row="{{this.key}}" data-embedded-group="{{this.group}}">
+                  <td class="dense-table-flexible">
+                    <div class="dense-table-name-inner">
+                      <button type="button" class="icon-button" data-action="toggleEmbeddedExpanded" data-embedded-key="{{this.key}}" aria-expanded="{{this.expanded}}"
+                        aria-label="{{#if this.expanded}}{{localize "DOS100.combat.collapse" name=this.weapon}}{{else}}{{localize "DOS100.combat.expand" name=this.weapon}}{{/if}}">
+                        <i class="fa-solid {{#if this.expanded}}fa-caret-down{{else}}fa-caret-right{{/if}}" inert></i>
+                      </button>
+                      <span><strong>{{this.weapon}}</strong> <span class="dos100-hint">{{this.shooters}}</span></span>
+                    </div>
+                  </td>
+                  <td data-embedded-count{{#if this.ready}} data-ready{{/if}}>
+                    <strong>{{this.count}}</strong>
+                    <span class="pc-embedded-pips" aria-hidden="true">{{#each this.pips}}<i{{#if this}} class="on"{{/if}}></i>{{/each}}</span>
+                  </td>
+                  <td class="dense-table-flexible" data-medical-secondary>{{this.locations}}</td>
+                  <td{{#if this.ready}} data-ready{{/if}}><strong>{{this.status}}</strong> <span class="dos100-hint">{{this.dice}}</span></td>
+                  <td>
+                    {{#if medical.embedded.editable}}
+                      <button type="button" class="icon-button" data-action="addEmbedded" data-embedded-group="{{this.group}}" aria-label="{{localize "DOS100.embedded.addTo" name=this.weapon}}" data-tooltip="{{localize "DOS100.embedded.addTo" name=this.weapon}}"><i class="fa-solid fa-plus" inert></i></button>
+                    {{/if}}
+                  </td>
+                </tr>
+                {{#if this.expanded}}
+                  <tr class="dense-table-detail" data-embedded-detail="{{this.key}}">
+                    <td colspan="5">
+                      <div class="dense-table-detail-region">
+                        <ul class="pc-embedded-records">
+                          {{#each this.records}}
+                            <li data-embedded-record="{{this.id}}">
+                              <span{{#if this.locationUnavailable}} data-location-unavailable{{/if}}>{{this.location}}</span>
+                              <span>{{this.quantity}}</span>
+                              <span>{{this.shooter}}</span>
+                              <span class="dos100-hint">{{this.provenance}}</span>
+                              {{#if medical.embedded.editable}}
+                                <span>
+                                  <button type="button" class="icon-button" data-action="editEmbedded" data-embedded-id="{{this.id}}" aria-label="{{localize "DOS100.embedded.edit" name=../weapon location=this.location}}"><i class="fa-solid fa-pen-to-square" inert></i></button>
+                                  <button type="button" class="icon-button" data-action="removeEmbedded" data-embedded-id="{{this.id}}" aria-label="{{localize "DOS100.embedded.remove" name=../weapon location=this.location}}"><i class="fa-solid fa-trash" inert></i></button>
+                                </span>
+                              {{/if}}
+                              {{#if this.notes}}<p>{{this.notes}}</p>{{/if}}
+                            </li>
+                          {{/each}}
+                        </ul>
+                        <p class="dos100-hint">
+                          {{localize "DOS100.embedded.groupHint"}}
+                          {{#if medical.embedded.editable}}
+                            <button type="button" class="simple-button" data-action="clearEmbeddedGroup" data-embedded-group="{{this.group}}" data-embedded-ids="{{this.recordIds}}">{{localize "DOS100.embedded.clearGroup"}}</button>
+                          {{/if}}
+                        </p>
+                      </div>
+                    </td>
+                  </tr>
+                {{/if}}
+              {{/each}}
+            </tbody>
+          </table>
+        </div>
+      {{/if}}
+      {{#if medical.embedded.others.length}}
+        <div class="dense-table-wrap">
+          <table class="dense-table" data-embedded-others aria-label="{{localize "DOS100.embedded.othersLabel"}}">
+            <thead>
+              <tr>
+                <th scope="col" class="dense-table-flexible">{{localize "DOS100.embedded.columns.source"}}</th>
+                <th scope="col">{{localize "DOS100.embedded.columns.kind"}}</th>
+                <th scope="col">{{localize "DOS100.effect.medical.location.label"}}</th>
+                <th scope="col">{{localize "DOS100.embedded.columns.damage"}}</th>
+                <th scope="col" class="dense-table-flexible" data-medical-secondary>{{localize "DOS100.embedded.columns.trigger"}}</th>
+                <th scope="col"><span class="visually-hidden">{{localize "DOS100.combat.controls"}}</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {{#each medical.embedded.others}}
+                <tr id="{{../../sheetId}}-embedded-{{this.key}}" tabindex="-1" data-embedded-row="{{this.key}}" data-embedded-kind="{{this.kind}}">
+                  <td class="dense-table-flexible">
+                    <div class="dense-table-name-inner">
+                      <button type="button" class="icon-button" data-action="toggleEmbeddedExpanded" data-embedded-key="{{this.key}}" aria-expanded="{{this.expanded}}"
+                        aria-label="{{#if this.expanded}}{{localize "DOS100.combat.collapse" name=this.weapon}}{{else}}{{localize "DOS100.combat.expand" name=this.weapon}}{{/if}}">
+                        <i class="fa-solid {{#if this.expanded}}fa-caret-down{{else}}fa-caret-right{{/if}}" inert></i>
+                      </button>
+                      <span><strong>{{this.weapon}}</strong> <span class="dos100-hint">{{this.shooter}}</span></span>
+                    </div>
+                  </td>
+                  <td>{{this.kindLabel}}</td>
+                  <td{{#if this.locationUnavailable}} data-location-unavailable{{/if}}>{{this.location}}</td>
+                  <td><strong>{{this.damage}}</strong> <span class="dos100-hint">{{this.damageNote}}</span></td>
+                  <td class="dense-table-flexible" data-medical-secondary>{{this.trigger}}</td>
+                  <td>
+                    {{#if medical.embedded.editable}}
+                      <button type="button" class="icon-button" data-action="editEmbedded" data-embedded-id="{{this.id}}" aria-label="{{localize "DOS100.embedded.edit" name=this.weapon location=this.location}}"><i class="fa-solid fa-pen-to-square" inert></i></button>
+                      <button type="button" class="icon-button" data-action="removeEmbedded" data-embedded-id="{{this.id}}" aria-label="{{localize "DOS100.embedded.remove" name=this.weapon location=this.location}}"><i class="fa-solid fa-trash" inert></i></button>
+                    {{/if}}
+                  </td>
+                </tr>
+                {{#if this.expanded}}
+                  <tr class="dense-table-detail" data-embedded-detail="{{this.key}}">
+                    <td colspan="6">
+                      <div class="dense-table-detail-region">
+                        <p><strong>{{this.trigger}}.</strong> {{this.help}}</p>
+                        <p class="dos100-hint">{{this.provenance}}</p>
+                        {{#if this.notes}}<p>{{this.notes}}</p>{{/if}}
+                      </div>
+                    </td>
+                  </tr>
+                {{/if}}
+              {{/each}}
+            </tbody>
+          </table>
+        </div>
+      {{/if}}
     </section>
 
     {{!-- 4. Injuries and Medical Effects: every medical Effect, the same

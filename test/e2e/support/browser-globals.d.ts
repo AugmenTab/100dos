@@ -61,6 +61,7 @@ interface E2EActorDocument {
     // The drop of an Item already resolved from its drag data.
     _onDropItem(event: object, item: E2EItemDocument): Promise<E2EItemDocument | null>;
     setPosition(position: { left?: number; top?: number; width?: number; height?: number }): unknown;
+    close(): Promise<unknown>;
   };
   readonly statuses: Set<string>;
   readonly effects: E2EEffects;
@@ -206,6 +207,12 @@ interface E2ESensesApi {
   testing: { setSubmitObserver(observer: ((plan: { expected: E2ESenseSelection; next: E2ESenseSelection }) => void) | null): void };
 }
 
+// The system's embedded-objects API (game.dos100.embedded).
+interface E2EEmbeddedApi {
+  submit(actor: E2EActorDocument, plan: object): Promise<E2EPlanResult>;
+  ingest(actor: E2EActorDocument, consequences: object[]): Promise<E2EPlanResult>;
+}
+
 // A collection an Item can live in, as the system addresses it.
 type E2ECollectionRef = { kind: "actor"; actor: E2EActorDocument } | { kind: "world" } | { kind: "pack"; pack: string };
 
@@ -239,6 +246,7 @@ declare const game: {
     xp: E2EXpApi;
     ledger: E2ELedgerApi;
     senses: E2ESensesApi;
+    embedded: E2EEmbeddedApi;
   };
   packs: { get(id: string): E2ECompendium | undefined };
   settings: { get(scope: string, key: string): unknown; set(scope: string, key: string, value: unknown): Promise<unknown> };
