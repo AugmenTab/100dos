@@ -78,11 +78,10 @@
         <section aria-label="{{labels.areas}}" data-card-areas>
           {{#each areas}}
             <div class="dos100-action-card-target" data-card-area="{{@index}}"><strong>{{this.title}}</strong></div>
-            {{#each this.lines}}<p class="dos100-action-card-round">{{this}}</p>{{/each}}
+            <p class="dos100-action-card-line">{{#each this.lines}}<span>{{this}}</span>{{/each}}{{#if this.empty}}<span>{{this.empty}}</span>{{/if}}</p>
             {{#each this.recipients}}
               <div class="dos100-action-card-target" data-card-area-recipient data-zone="{{this.zone}}"><strong>{{this.name}}</strong><span>{{this.text}}</span></div>
             {{/each}}
-            {{#if this.empty}}<p class="dos100-action-card-round">{{this.empty}}</p>{{/if}}
           {{/each}}
         </section>
       {{/if}}
