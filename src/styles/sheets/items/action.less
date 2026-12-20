@@ -1,25 +1,7 @@
-.dos100-opposed-tests-section {
-  > h4 {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-
-  > table {
-    margin-top: 0.25rem;
-  }
-
-  td:first-child i {
-    cursor: grab;
-    color: var(--color-text-light-6, currentColor);
-
-    &:active {
-      cursor: grabbing;
-    }
-  }
-}
-
-.opposed-test-dialog {
+// The Action editor's authoring dialogs (Phase 19.4): an initiating or
+// response Test option, inherited Evasion, a named response and a
+// delivered Effect share one compact form layout.
+.action-authoring-dialog {
   .window-content {
     padding: 0.75rem;
   }
@@ -28,6 +10,12 @@
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
+  }
+
+  fieldset {
+    border: none;
+    margin: 0;
+    padding: 0;
   }
 
   .dos100-characteristic-checkbox-grid {
@@ -48,6 +36,7 @@
   footer {
     display: flex;
     justify-content: flex-end;
+    gap: 0.5rem;
     margin-top: 0.25rem;
   }
 }

@@ -1,0 +1,44 @@
+<form data-response-dialog>
+  <div class="dos100-form-group">
+    <label for="{{dialogId}}-name">{{localize "DOS100.action.responses.name"}}</label>
+    <input type="text" name="name" id="{{dialogId}}-name" value="{{name}}" />
+  </div>
+  <div class="dos100-form-group">
+    <label for="{{dialogId}}-resolution">{{localize "DOS100.action.responses.resolution"}}</label>
+    <select name="resolution" id="{{dialogId}}-resolution">
+      {{#each resolutions}}
+        <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{localize this.labelKey}}</option>
+      {{/each}}
+    </select>
+  </div>
+  <div class="dense-table-wrap">
+    <table class="dense-table">
+      <thead>
+        <tr>
+          <th scope="col" class="dense-table-flexible">{{localize "DOS100.action.responses.options"}}</th>
+          <th scope="col">
+            <button type="button" class="icon-button" data-action="addResponseOption" aria-label="{{localize "DOS100.action.responses.addOption"}}"><i class="fa-solid fa-plus" inert></i></button>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {{#each options}}
+          <tr data-response-option="{{this.id}}">
+            <td class="dense-table-flexible">{{this.label}}</td>
+            <td>
+              <button type="button" class="icon-button" data-action="editResponseOption" data-option-id="{{this.id}}" aria-label="{{localize "DOS100.action.responses.editOption" name=this.label}}"><i class="fa-solid fa-pen-to-square" inert></i></button>
+              <button type="button" class="icon-button" data-action="removeResponseOption" data-option-id="{{this.id}}" aria-label="{{localize "DOS100.action.responses.removeOption" name=this.label}}"><i class="fa-solid fa-trash" inert></i></button>
+            </td>
+          </tr>
+        {{else}}
+          <tr><td colspan="2" class="dense-table-empty-state">{{localize "DOS100.action.responses.noOptions"}}</td></tr>
+        {{/each}}
+      </tbody>
+    </table>
+  </div>
+  <p class="dos100-hint">{{localize "DOS100.action.responses.hint"}}</p>
+  <footer>
+    <button type="button" data-action="saveResponse">{{localize "DOS100.dialog.save"}}</button>
+    <button type="button" data-action="cancelDialog">{{localize "DOS100.dialog.cancel"}}</button>
+  </footer>
+</form>

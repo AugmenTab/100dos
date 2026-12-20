@@ -452,6 +452,7 @@
         "pierce": "Pierce",
         "specialDamage": "Special Damage",
         "damageTypes": "Damage Types",
+        "effects": "Delivered Effects",
         "toHit": "To Hit",
         "rangeMin": "Range Minimum",
         "rangeMax": "Range Maximum"
@@ -463,7 +464,81 @@
         "value": "Value",
         "operationFor": "Operation: {target}",
         "valueFor": "Value: {target}",
-        "damageTypesHint": "Leave all unchecked to inherit the Attack's Damage Types."
+        "damageTypesHint": "Leave all unchecked to inherit the Attack's Damage Types.",
+        "effectsHint": "Each round fired with these overrides delivers these Effects on its own trigger. Loading delivers nothing."
+      },
+      "delivers": "Delivers {name}"
+    },
+    "delivery": {
+      "label": "Delivered Effects",
+      "add": "Add Delivered Effect",
+      "edit": "Edit {name}",
+      "remove": "Remove {name}",
+      "effect": "Effect",
+      "chooseEffect": "Choose an Effect",
+      "empty": "No Effects delivered by this Action.",
+      "drop": "Drop an Effect here to deliver it.",
+      "notEffect": "Only an Effect Item can be delivered.",
+      "addTitle": "Add Delivered Effect",
+      "editTitle": "Edit Delivered Effect",
+      "hint": "Reapplication uses the Effect's own stacking rule (Replace or Extend).",
+      "triggerLabel": "Trigger",
+      "trigger": {
+        "use": "On Use",
+        "success": "On Success",
+        "failure": "On Failure",
+        "criticalSuccess": "On Critical Success",
+        "criticalFailure": "On Critical Failure",
+        "hit": "On Hit",
+        "damage": "On Damage",
+        "responseSuccess": "On Response Success",
+        "responseFailure": "On Response Failure"
+      },
+      "response": "Response",
+      "recipientLabel": "Recipient",
+      "recipient": {
+        "user": "User",
+        "target": "Target"
+      },
+      "duration": {
+        "label": "Duration",
+        "override": "Override",
+        "amount": "Amount",
+        "expiration": "Expires",
+        "anchor": "Relative To",
+        "default": "Default",
+        "counted": "{amount} {unit}",
+        "choice": {
+          "default": "Effect Default",
+          "halfAction": "Half Action",
+          "turn": "Turn",
+          "round": "Round",
+          "minute": "Minute",
+          "hour": "Hour",
+          "day": "Day",
+          "indefinite": "Indefinite",
+          "endOfCombat": "End of Combat"
+        },
+        "anchors": {
+          "user": "User",
+          "recipient": "Recipient"
+        }
+      },
+      "problems": {
+        "effect": "Choose an Effect.",
+        "trigger": "Choose a trigger this Action has.",
+        "response": "Choose a response this Action has.",
+        "amount": "Enter a duration amount."
+      },
+      "refuse": {
+        "linked": "Change the linked Effect trigger first.",
+        "damage": "Change the On Damage Effect first.",
+        "type": "Review linked responses and Effects before changing Action type."
+      },
+      "repair": {
+        "title": "Change Action Type",
+        "content": "These delivered Effects would lose their trigger: {names}. Move them to On Use?",
+        "confirm": "Move to On Use"
       }
     },
     "workbench": {
@@ -630,8 +705,14 @@
           "description": "Description",
           "usage": "Usage",
           "action": "Action",
+          "damage": "Damage",
+          "healing": "Healing",
+          "targeting": "Targeting",
+          "effects": "Effects",
           "miscellaneous": "Miscellaneous"
         },
+        "views": "Description views",
+        "item": "Item",
         "placeholder": "This feature is not yet implemented."
       },
       "damageTypeDialog": {
@@ -2413,7 +2494,137 @@
         "delete": "Delete Outcome",
         "new": "New Outcome",
         "overCommitted": "Outcome chances can't total more than 100%.",
-        "chanceNotPositive": "An outcome's chance must be more than 0%."
+        "chanceNotPositive": "An outcome's chance must be more than 0%.",
+        "remaining": "Remaining probability"
+      },
+      "dealsDamage": "Deals Damage",
+      "tests": {
+        "label": "Initiating Tests",
+        "add": "Add Initiating Test",
+        "edit": "Edit {name}",
+        "remove": "Remove {name}",
+        "moveUp": "Move {name} up",
+        "testUsing": "Test Using",
+        "characteristics": "Characteristic",
+        "bonus": "Bonus",
+        "critical": "Critical",
+        "criticalRange": "≤ {success} · ≥ {failure}",
+        "default": "Default",
+        "empty": "No initiating Test required.",
+        "alternatives": "Choose one Test when using this Action. The first is the default.",
+        "required": "An initiating Test is required by this Action.",
+        "addTitle": "Add Initiating Test",
+        "editTitle": "Edit Initiating Test",
+        "optionTitle": "Test Option",
+        "type": "Test Type",
+        "skill": "Skill",
+        "characteristic": "Characteristic",
+        "skillName": "Skill Name",
+        "identifier": "Skill Identifier",
+        "allowed": "Allowed Characteristics",
+        "criticalSuccess": "Critical Success (at most)",
+        "criticalFailure": "Critical Failure (at least)",
+        "dropSkill": "Drop a Skill here to fill these in.",
+        "problems": {
+          "characteristic": "Choose a Characteristic.",
+          "skill": "Enter the Skill's name and identifier.",
+          "allowed": "Select at least one Characteristic.",
+          "bonus": "The bonus isn't a valid formula.",
+          "critical": "Critical thresholds must be whole numbers from 1 to 100, success below failure."
+        }
+      },
+      "onFailure": {
+        "label": "On Failure",
+        "consume": "Consume on Failure",
+        "rollDamage": "Roll Damage on Failure",
+        "rollHealing": "Roll Healing on Failure"
+      },
+      "evasion": {
+        "name": "Evasion",
+        "default": "Default",
+        "override": "Override",
+        "disabled": "Disabled",
+        "skill": "Skill",
+        "edit": "Edit Evasion",
+        "disable": "Disable",
+        "restore": "Restore",
+        "title": "Edit Inherited Evasion",
+        "allowed": "Allowed Characteristics",
+        "bonus": "Test Bonus",
+        "hint": "Only Characteristics valid for this Attack type are available. Restore returns to the inherited Skill settings.",
+        "needOne": "Select at least one Characteristic."
+      },
+      "responses": {
+        "label": "Responses",
+        "add": "Add Response",
+        "edit": "Edit {name}",
+        "remove": "Remove {name}",
+        "name": "Name",
+        "resolution": "Resolution",
+        "options": "Test Options",
+        "action": "Action",
+        "addOption": "Add Test Option",
+        "editOption": "Edit {name}",
+        "removeOption": "Remove {name}",
+        "empty": "No responses.",
+        "noOptions": "No Test options yet.",
+        "addTitle": "Add Response",
+        "editTitle": "Edit Response",
+        "hint": "To deliver an Effect, choose this response under On Response Success or On Response Failure.",
+        "legacyName": "Opposed Test",
+        "resolutions": {
+          "resistance": "Resistance",
+          "opposed": "Opposed"
+        },
+        "problems": {
+          "name": "Enter a name.",
+          "duplicate": "Enter a unique response name.",
+          "evasionAlias": "Use the inherited Evasion row.",
+          "options": "Add at least one Test option.",
+          "option": "Check every Test option.",
+          "opposedWithoutTest": "An Opposed response needs an initiating Test."
+        }
+      },
+      "template": {
+        "label": "Measured Template",
+        "shape": "Shape",
+        "shapes": {
+          "automatic": "Automatic",
+          "none": "None",
+          "circle": "Circle",
+          "cone": "Cone",
+          "ray": "Ray",
+          "rectangle": "Rectangle"
+        },
+        "radii": "Effective Radii",
+        "radius": "{rule} · {value} m",
+        "noRadii": "No Blast or Kill on this Action. Loaded rounds can supply their own radii.",
+        "automaticHint": "Automatic uses the effective Blast and Kill after Magazine and round overrides. Both rings share one placement and move together on Scatter.",
+        "size": "Radius or Length",
+        "sizeCircle": "Radius",
+        "sizeLength": "Length",
+        "angle": "Angle",
+        "width": "Width",
+        "origin": "Origin",
+        "origins": {
+          "user": "User",
+          "selectedPoint": "Selected Point"
+        },
+        "count": "Template Count",
+        "scatter": "Scatter",
+        "scatters": {
+          "automatic": "Automatic",
+          "onMiss": "On Miss",
+          "never": "Never"
+        },
+        "meters": "m",
+        "degrees": "°",
+        "problems": {
+          "size": "Enter a positive size or a valid formula.",
+          "angle": "Enter an angle above 0° and at most 360°, or a valid formula.",
+          "width": "Enter a positive width or a valid formula.",
+          "count": "Enter a whole template count of at least 1."
+        }
       },
       "opposedTest": {
         "label": "Opposed Tests",

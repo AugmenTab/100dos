@@ -8,9 +8,16 @@ import {
   overridesFromEditor,
 } from "../../items/overrides.js";
 import type { ActionSpecialRules } from "../../items/special-rules.js";
+import type { ItemRef } from "../../items/action.js";
+import { type AuthoredAction, type EffectDelivery, EVASION_RESPONSE_ID, availableTriggers, deliveryProblems } from "../../items/action-authoring.js";
 import { PromptDialog } from "../prompt-dialog.js";
+import { DeliveryDialog } from "./action-authoring-dialogs.js";
+import { deliveryRows } from "./action-editor-context.js";
 import { overrideEditorContext } from "./override-editor-context.js";
 import { SpecialRulesDialog } from "./special-rules-dialog.js";
+
+const ROUND_ATTACK: AuthoredAction = { type: "rangedAttack" };
+const ROUND_RESPONSES = () => [{ id: EVASION_RESPONSE_ID, name: game.i18n.localize("DOS100.action.evasion.name") }];
 
 // The one editor for typed Overrides wherever they occur: Ammunition and
 // Magazine Attack Overrides ("attack" scope) and probabilistic outcomes
@@ -40,6 +47,9 @@ export class OverrideEditorDialog extends PromptDialog<AttackOverrides | null> {
     actions: {
       saveOverrides: OverrideEditorDialog.prototype._onSave,
       editOverrideSpecialRules: OverrideEditorDialog.prototype._onEditSpecialRules,
+      addDelivery: OverrideEditorDialog.prototype._onAddDelivery,
+      editDelivery: OverrideEditorDialog.prototype._onEditDelivery,
+      removeDelivery: OverrideEditorDialog.prototype._onRemoveDelivery,
     },
   };
 
@@ -49,7 +59,60 @@ export class OverrideEditorDialog extends PromptDialog<AttackOverrides | null> {
 
   override async _prepareContext(_options: Record<string, unknown>): Promise<Record<string, unknown>> {
     const current = { ...this.#overrides, specialRules: this.#specialRules };
-    return { editor: overrideEditorContext(current, this.#scope, (key) => game.i18n.localize(key)) };
+    const text = { localize: (key: string) => game.i18n.localize(key), format: (key: string, data: Record<string, string>) => game.i18n.format(key, data) };
+    return {
+      editor: overrideEditorContext(current, this.#scope, (key) => game.i18n.localize(key)),
+      // Attack scope only: what each round fired with these overrides
+      // delivers, beside the Action's own.
+      deliveries: this.#scope === "attack" ? { rows: deliveryRows(this.#effects, ROUND_RESPONSES(), text) } : null,
+    };
+  }
+
+  get #effects(): EffectDelivery[] {
+    return this.#overrides.effects ?? [];
+  }
+
+  // A round can't know which Action fires it, so its deliveries are
+  // checked against a plain Attack: any Test trigger, On Hit, On Damage,
+  // or the inherited Evasion response.
+  async #deliveryDialog(delivery: EffectDelivery | null, effect: ItemRef | null): Promise<EffectDelivery | null> {
+    const effects = new Map<string, ItemRef>();
+    for (const item of game.items ?? []) {
+      const i = item as Item;
+      if (i.type === "effect") effects.set(i.uuid, { uuid: i.uuid, name: i.name ?? "", img: i.img ?? "" });
+    }
+    return DeliveryDialog.prompt({
+      delivery,
+      effect,
+      effects: [...effects.values()],
+      triggers: availableTriggers(ROUND_ATTACK),
+      responses: ROUND_RESPONSES(),
+      validate: (candidate) => deliveryProblems(candidate, ROUND_ATTACK),
+    });
+  }
+
+  protected async _onAddDelivery(): Promise<void> {
+    this.#overrides = this.#read();
+    const delivery = await this.#deliveryDialog(null, null);
+    if (!delivery) return;
+    this.#overrides = { ...this.#overrides, effects: [...this.#effects, delivery] };
+    await this.render();
+  }
+
+  protected async _onEditDelivery(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    this.#overrides = this.#read();
+    const opened = this.#effects.find((d) => d.id === target.dataset.deliveryId);
+    if (!opened) return;
+    const delivery = await this.#deliveryDialog(opened, null);
+    if (!delivery) return;
+    this.#overrides = { ...this.#overrides, effects: this.#effects.map((d) => (d.id === delivery.id ? delivery : d)) };
+    await this.render();
+  }
+
+  protected async _onRemoveDelivery(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    this.#overrides = this.#read();
+    this.#overrides = { ...this.#overrides, effects: this.#effects.filter((d) => d.id !== target.dataset.deliveryId) };
+    await this.render();
   }
 
   override _onRender(_context: Record<string, unknown>, _options: Record<string, unknown>): void {
@@ -80,7 +143,7 @@ export class OverrideEditorDialog extends PromptDialog<AttackOverrides | null> {
       .map((input) => input.value)
       .filter(isDamageType) as DamageType[];
     return overridesFromEditor(
-      { numeric, die, damageTypes: types.length > 0 ? normalizeDamageTypes(types) : null, specialRules: this.#specialRules },
+      { numeric, die, damageTypes: types.length > 0 ? normalizeDamageTypes(types) : null, specialRules: this.#specialRules, effects: this.#effects },
       this.#scope,
     );
   }

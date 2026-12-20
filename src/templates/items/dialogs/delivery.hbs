@@ -1,0 +1,69 @@
+<form data-delivery-dialog>
+  <div class="dos100-form-group">
+    <label for="{{dialogId}}-effect">{{localize "DOS100.delivery.effect"}}</label>
+    <select name="effect" id="{{dialogId}}-effect">
+      <option value="">{{localize "DOS100.delivery.chooseEffect"}}</option>
+      {{#each effects}}
+        <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>
+      {{/each}}
+    </select>
+  </div>
+  <p class="dos100-hint">{{localize "DOS100.delivery.drop"}}</p>
+  <div class="dos100-form-group">
+    <label for="{{dialogId}}-trigger">{{localize "DOS100.delivery.triggerLabel"}}</label>
+    <select name="trigger" id="{{dialogId}}-trigger">
+      {{#each triggers}}
+        <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{localize this.labelKey}}</option>
+      {{/each}}
+    </select>
+  </div>
+  <div class="dos100-form-group" data-delivery-response>
+    <label for="{{dialogId}}-response">{{localize "DOS100.delivery.response"}}</label>
+    <select name="response" id="{{dialogId}}-response">
+      {{#each responses}}
+        <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>
+      {{/each}}
+    </select>
+  </div>
+  <div class="dos100-form-group">
+    <label for="{{dialogId}}-recipient">{{localize "DOS100.delivery.recipientLabel"}}</label>
+    <select name="recipient" id="{{dialogId}}-recipient">
+      {{#each recipients}}
+        <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{localize this.labelKey}}</option>
+      {{/each}}
+    </select>
+  </div>
+  <div class="dos100-form-group">
+    <label for="{{dialogId}}-duration">{{localize "DOS100.delivery.duration.label"}}</label>
+    <select name="duration" id="{{dialogId}}-duration">
+      {{#each durations}}
+        <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{localize this.labelKey}}</option>
+      {{/each}}
+    </select>
+  </div>
+  <div class="dos100-form-group" data-delivery-amount>
+    <label for="{{dialogId}}-amount">{{localize "DOS100.delivery.duration.amount"}}</label>
+    <input type="text" name="amount" id="{{dialogId}}-amount" value="{{amount}}" />
+  </div>
+  <div class="dos100-form-group" data-delivery-expiry>
+    <label for="{{dialogId}}-expiration">{{localize "DOS100.delivery.duration.expiration"}}</label>
+    <select name="expiration" id="{{dialogId}}-expiration">
+      {{#each expirations}}
+        <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{localize this.labelKey}}</option>
+      {{/each}}
+    </select>
+  </div>
+  <div class="dos100-form-group" data-delivery-expiry>
+    <label for="{{dialogId}}-anchor">{{localize "DOS100.delivery.duration.anchor"}}</label>
+    <select name="anchor" id="{{dialogId}}-anchor">
+      {{#each anchors}}
+        <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{localize this.labelKey}}</option>
+      {{/each}}
+    </select>
+  </div>
+  <p class="dos100-hint">{{localize "DOS100.delivery.hint"}}</p>
+  <footer>
+    <button type="button" data-action="saveDelivery">{{localize "DOS100.dialog.save"}}</button>
+    <button type="button" data-action="cancelDialog">{{localize "DOS100.dialog.cancel"}}</button>
+  </footer>
+</form>

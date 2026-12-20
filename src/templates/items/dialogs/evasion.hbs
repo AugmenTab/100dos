@@ -1,0 +1,23 @@
+<form data-evasion-dialog>
+  <div class="dos100-form-group">
+    <span>{{localize "DOS100.action.evasion.skill"}}</span>
+    <span>{{localize "DOS100.action.evasion.name"}}</span>
+  </div>
+  <fieldset class="dos100-form-group">
+    <legend>{{localize "DOS100.action.evasion.allowed"}}</legend>
+    <div class="dos100-inline">
+      {{#each characteristics}}
+        <label><input type="checkbox" name="allowed" value="{{this.value}}"{{#if this.checked}} checked{{/if}} /> {{localize this.labelKey}}</label>
+      {{/each}}
+    </div>
+  </fieldset>
+  <div class="dos100-form-group">
+    <label for="{{dialogId}}-bonus">{{localize "DOS100.action.evasion.bonus"}}</label>
+    <input type="text" name="bonus" id="{{dialogId}}-bonus" value="{{bonus}}" placeholder="0" />
+  </div>
+  <p class="dos100-hint">{{localize "DOS100.action.evasion.hint"}}</p>
+  <footer>
+    <button type="button" data-action="saveEvasion">{{localize "DOS100.dialog.save"}}</button>
+    <button type="button" data-action="cancelDialog">{{localize "DOS100.dialog.cancel"}}</button>
+  </footer>
+</form>

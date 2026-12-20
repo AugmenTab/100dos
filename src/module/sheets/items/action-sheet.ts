@@ -1,12 +1,39 @@
 import { type Dos100Item } from "../../documents/item.js";
-import { ACTION_TYPES, ATTACK_ACTION_TYPES, ATTACK_CHARACTERISTIC_DEFAULTS, ACTIVATION_TYPES, COST_HIDDEN_TYPES, DAMAGE_DICE, DAMAGE_TYPE_TAGS, DURATION_TYPES, DURATION_VALUE_TYPES, FIRING_ACTION_TYPES, HELD_TYPES, RANGE_TYPES, RANGE_VALUE_TYPES, SPECIAL_RULES, USAGE_PERIODS, availableRangeTypes, changeFiringType, isFiringTypeId, normalizeFiring, ordinaryOutcomeProbability, type ActionAttack, type ActionDamage, type ActionData, type ActionDurationType, type ActionOutcome, type ActionRangeType, type ActionSpecialRules, type ActionType, type Actions, type ActivationType, type DamageDie, type FiringMode, type FiringModes, type ItemRef, type OpposedTestOption, type SpecialRuleId, type SpecialRuleOverride, type WeaponRange } from "../../items/action.js";
+import { ACTION_TYPES, ATTACK_ACTION_TYPES, ACTIVATION_TYPES, COST_HIDDEN_TYPES, DAMAGE_DICE, DAMAGE_TYPE_TAGS, DURATION_TYPES, DURATION_VALUE_TYPES, HELD_TYPES, RANGE_TYPES, RANGE_VALUE_TYPES, SPECIAL_RULES, USAGE_PERIODS, availableRangeTypes, changeFiringType, isFiringTypeId, normalizeFiring, ordinaryOutcomeProbability, type ActionDamage, type ActionData, type ActionDurationType, type ActionOutcome, type ActionRangeType, type ActionSpecialRules, type ActionType, type Actions, type ActivationType, type DamageDie, type FiringMode, type FiringModes, type ItemRef, type SpecialRuleId, type SpecialRuleOverride, type WeaponRange } from "../../items/action.js";
+import {
+  DEFAULT_ATTACK_CHARACTERISTIC,
+  EVASION_ALLOWED,
+  EVASION_RESPONSE_ID,
+  availableTriggers,
+  characteristicTest,
+  danglingDeliveries,
+  dealsPayload,
+  deliveryProblems,
+  effectiveDeliveries,
+  effectiveEvasion,
+  effectiveOnFailure,
+  effectiveResponses,
+  effectiveTemplate,
+  effectiveTests,
+  linkableResponses,
+  moveTest,
+  repairDeliveries,
+  responseProblems,
+  retypedTests,
+  setEvasionOverride,
+  templateProblems,
+  type ActionResponse,
+  type AuthoredAction,
+  type EffectDelivery,
+  type TestOption,
+} from "../../items/action-authoring.js";
 import { type SkillData } from "../../items/skill.js";
 import { authoredSpecialRuleText } from "../../items/special-rules.js";
-import { CHARACTERISTIC_IDS } from "../../characteristic.js";
-import { buildActionUpdates, buildOpposedTestRows, deleteOpposedTestOption, firingModeRows, inheritedRangeLabel, outcomeRows, rangeFormData, reorderOpposedTestOptions } from "./action-updates.js";
+import { buildActionUpdates, firingModeRows, inheritedRangeLabel, onFailureFromForm, outcomeRows, rangeFormData, templateFromForm } from "./action-updates.js";
+import { authoringContext, type EditorText } from "./action-editor-context.js";
+import { DeliveryDialog, EvasionDialog, ResponseDialog, TestOptionDialog } from "./action-authoring-dialogs.js";
 import { OverrideEditorDialog } from "./override-editor-dialog.js";
 import { DamageTypeDialog } from "./damage-type-dialog.js";
-import { OpposedTestDialog } from "./opposed-test-dialog.js";
 import { SpecialRulesDialog, specialRulesUpdate } from "./special-rules-dialog.js";
 import { attackIdentity } from "../../attack-identity.js";
 import { type IdentitySummary, identitySummary, sameStoredSet } from "../identity-editor.js";
@@ -20,6 +47,22 @@ const ATTACK_IDENTITY_FIELDS = [
   { field: "properties", label: "DOS100.identity.attackProperties" },
 ] as const;
 
+// The Phase 19.4 fields the editor writes whole.
+type AuthoredPatch = Partial<Pick<AuthoredAction, "tests" | "evasion" | "responses" | "deliveries" | "template" | "onFailure" | "dealsDamage">>;
+
+const editorText = (): EditorText => ({
+  localize: (key) => game.i18n.localize(key),
+  format: (key, data) => game.i18n.format(key, data),
+});
+const legacyName = (): string => game.i18n.localize("DOS100.action.responses.legacyName");
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+// A new Test's thresholds: the world's.
+const worldCritical = (): { success: number; failure: number } => ({
+  success: game.settings.get(game.system.id, "criticalSuccessThreshold") as number,
+  failure: game.settings.get(game.system.id, "criticalFailureThreshold") as number,
+});
+const warn = (key: string): void => void ui.notifications?.warn(game.i18n.localize(key));
+
 export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications.api.ApplicationV2) {
   #item: Dos100Item;
   #actionId: string;
@@ -28,7 +71,7 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
 
   static override DEFAULT_OPTIONS = {
     classes: ["dos100", "sheet", "action-sheet"],
-    position: { width: 600, height: 480 },
+    position: { width: 640, height: 520 },
     window: { resizable: true, title: "DOS100.item.actionSheet.title" },
     form: { submitOnChange: true },
     actions: {
@@ -39,12 +82,19 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       editDamageTypes: ActionSheet.prototype._onEditDamageTypes,
       editSpecialRules: ActionSheet.prototype._onEditSpecialRules,
       editImage: ActionSheet.prototype._onEditImage,
-      addOpposedTest: ActionSheet.prototype._onAddOpposedTest,
-      editOpposedTest: ActionSheet.prototype._onEditOpposedTest,
-      deleteOpposedTest: ActionSheet.prototype._onDeleteOpposedTest,
-      createOpposedTestEffect: ActionSheet.prototype._onCreateOpposedTestEffect,
-      editOpposedTestEffect: ActionSheet.prototype._onEditOpposedTestEffect,
-      deleteOpposedTestEffect: ActionSheet.prototype._onDeleteOpposedTestEffect,
+      addTest: ActionSheet.prototype._onAddTest,
+      editTest: ActionSheet.prototype._onEditTest,
+      removeTest: ActionSheet.prototype._onRemoveTest,
+      moveTestUp: ActionSheet.prototype._onMoveTestUp,
+      editEvasion: ActionSheet.prototype._onEditEvasion,
+      disableEvasion: ActionSheet.prototype._onDisableEvasion,
+      restoreEvasion: ActionSheet.prototype._onRestoreEvasion,
+      addResponse: ActionSheet.prototype._onAddResponse,
+      editResponse: ActionSheet.prototype._onEditResponse,
+      removeResponse: ActionSheet.prototype._onRemoveResponse,
+      addDelivery: ActionSheet.prototype._onAddDelivery,
+      editDelivery: ActionSheet.prototype._onEditDelivery,
+      removeDelivery: ActionSheet.prototype._onRemoveDelivery,
       addFiringMode: ActionSheet.prototype._onAddFiringMode,
       deleteFiringMode: ActionSheet.prototype._onDeleteFiringMode,
       addOutcome: ActionSheet.prototype._onAddOutcome,
@@ -61,9 +111,21 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
         { id: "description", label: "DOS100.item.actionSheet.tabs.description" },
         { id: "usage", label: "DOS100.item.actionSheet.tabs.usage" },
         { id: "action", label: "DOS100.item.actionSheet.tabs.action" },
-        // TODO: Reintroduce the Action Miscellaneous tab post-MVP.
-        // Planned features include optional Action sound effects and
-        // measured-template configuration for area-of-effect placement.
+        // Shown only when the Action has a payload; Healing for Healing.
+        { id: "damage", label: "DOS100.item.actionSheet.tabs.damage" },
+        { id: "targeting", label: "DOS100.item.actionSheet.tabs.targeting" },
+        { id: "effects", label: "DOS100.item.actionSheet.tabs.effects" },
+        // TODO: Reintroduce the Action Miscellaneous tab post-MVP for
+        // optional Action sound effects; measured-template configuration now lives on Targeting.
+      ],
+    },
+    // The Description tab's views.
+    views: {
+      initial: "text",
+      tabs: [
+        { id: "text", label: "DOS100.item.actionSheet.tabs.description" },
+        { id: "effectNotes", label: "DOS100.item.effectNotes.label" },
+        { id: "footnotes", label: "DOS100.item.footnotes.label" },
       ],
     },
   };
@@ -118,26 +180,10 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       label,
       selected: value === (action.type ?? "other"),
     }));
-    const parentPoolUnlimited = system.actions.uses.per === "unlimited";
-
-    const attackData: ActionAttack = {
-      held: action.attack?.held ?? "default",
-      characteristic: action.attack?.characteristic ?? (ATTACK_CHARACTERISTIC_DEFAULTS[action.type as ActionType] ?? "wfm"),
-      bonus: action.attack?.bonus ?? "",
-      critical: {
-        success: action.attack?.critical?.success ?? 1,
-        failure: action.attack?.critical?.failure ?? 100,
-      },
-    };
     const heldTypes = Object.entries(HELD_TYPES).map(([value, label]) => ({
       value,
       label,
-      selected: value === attackData.held,
-    }));
-    const characteristicTypes = CHARACTERISTIC_IDS.map((id) => ({
-      value: id,
-      label: `DOS100.characteristic.${id}.full`,
-      selected: id === attackData.characteristic,
+      selected: value === (action.attack?.held ?? "default"),
     }));
 
     const damageData: ActionDamage = {
@@ -157,12 +203,6 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
     }));
     const damageTypeLabel = damageData.types.map(t => DAMAGE_TYPE_TAGS[t]).join(" ");
 
-    const opposedTestRows = buildOpposedTestRows(
-      action.opposedTest?.options ?? [],
-      (key: string) => game.i18n.localize(key),
-    );
-    const targetFailureEffect = action.opposedTest?.targetFailureEffect ?? null;
-
     const specialRulesMap: ActionSpecialRules = action.specialRules ?? {};
     const specialRulePills = (Object.entries(specialRulesMap) as [SpecialRuleId, SpecialRuleOverride][]).map(([id, override]) => {
       const displayName = game.i18n.localize(SPECIAL_RULES[id]?.name ?? id);
@@ -173,12 +213,18 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       return { label, variant: override.mode === "disabled" ? "destructive" : "neutral", tooltip: formula.length > 12 ? formula : null };
     });
 
-    const canCreateEffect = opposedTestRows.length > 0 && targetFailureEffect === null;
+    const authoring = authoringContext(action, editorText());
+    // The Damage tab exists only with a payload; an editor left on it
+    // when the payload goes returns to the Action tab.
+    if (!authoring.payload && this.tabGroups["primary"] === "damage") this.tabGroups["primary"] = "action";
+    const primary = this._prepareTabs("primary");
+    if (!authoring.payload) delete primary["damage"];
+    else if (authoring.healing && primary["damage"]) primary["damage"].label = "DOS100.item.actionSheet.tabs.healing";
 
     return {
       ...await super._prepareContext(options),
       sheetId: this.id,
-      tabs: { primary: this._prepareTabs("primary") },
+      tabs: { primary, views: this._prepareTabs("views") },
       action,
       activationTypes,
       rangeTypes,
@@ -189,17 +235,12 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       durationTypes,
       actionTypes,
       usagePeriods,
-      parentPoolUnlimited,
-      attackData,
       heldTypes,
-      characteristicTypes,
       damageData,
       diceTypes,
       damageTypeLabel,
       specialRulePills,
-      opposedTestRows,
-      targetFailureEffect,
-      canCreateEffect,
+      authoring,
       identitySummaries: this.#identitySummaries(action),
     };
   }
@@ -258,27 +299,19 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
     }
     if (sameStoredSet(opened, next)) return;
     const path = `system.actions.items.${this.#actionId}.attack.${field}`;
-    // An Action never given an attack gets a whole one, as the sheet shows
-    // it, rather than an attack of this one field.
+    // An Action never given an attack gets one as the sheet shows it: held
+    // by default, its Test read from the type (action-authoring.ts).
     const update = action.attack
       ? { [path]: next }
-      : {
-          [`system.actions.items.${this.#actionId}.attack`]: {
-            held: "default",
-            characteristic: ATTACK_CHARACTERISTIC_DEFAULTS[action.type] ?? "wfm",
-            bonus: "",
-            critical: { success: 1, failure: 100 },
-            [field]: next,
-          },
-        };
+      : { [`system.actions.items.${this.#actionId}.attack`]: { held: "default", [field]: next } };
     await this.#write(update);
     await this.render();
   }
 
-  // Shows only the fields and sections the current choices use (activation
-  // cost, range variant, duration value, uses, the Attack, Firing Modes,
-  // Outcomes, healing's labels, Special Rules), reading the choices from
-  // the given content.
+  // Shows only the fields the current choices use (activation cost, range
+  // variant, duration value, uses), reading the choices from the given
+  // content. What depends on the Action type, its payload or its template
+  // shape is rendered from them instead.
   #syncFields(root: HTMLElement): void {
     const value = (name: string) => root.querySelector<HTMLSelectElement>(`[name="${name}"]`)?.value;
     const show = (el: HTMLElement | null, visible: boolean, disable = true): void => {
@@ -316,22 +349,6 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       show(root.querySelector<HTMLInputElement>('[name="uses.value"]'), per !== "unlimited");
       show(root.querySelector<HTMLElement>(".dos100-uses-max"), per !== "unlimited", false);
     }
-
-    const type = value("type");
-    if (type === undefined) return;
-    const attack = ATTACK_ACTION_TYPES.has(type as ActionType);
-    show(root.querySelector<HTMLFieldSetElement>("fieldset.dos100-attack-section"), attack);
-    show(root.querySelector<HTMLElement>("[data-firing-modes]"), FIRING_ACTION_TYPES.has(type as ActionType), false);
-    show(root.querySelector<HTMLElement>("[data-outcomes]"), attack, false);
-    const healing = type === "healing";
-    for (const el of Array.from(root.querySelectorAll<HTMLElement>("[data-damage-label][data-healing-label]"))) {
-      el.textContent = healing ? (el.dataset.healingLabel ?? "") : (el.dataset.damageLabel ?? "");
-    }
-    for (const row of Array.from(root.querySelectorAll<HTMLElement>(".dos100-pierce-row, .dos100-damage-type-row"))) {
-      row.hidden = healing;
-      for (const input of Array.from(row.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input, select"))) input.disabled = healing;
-    }
-    show(root.querySelector<HTMLElement>(".dos100-special-rules-section"), !healing, false);
   }
 
   // A render's new content takes its final shape before Foundry reads the
@@ -371,52 +388,9 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
     for (const name of ["activation.type", "range.type", "duration.type", "uses.per"]) {
       this.element.querySelector<HTMLSelectElement>(`[name="${name}"]`)?.addEventListener("change", () => this.#syncFields(this.element));
     }
-    const actionTypeSelect = this.element.querySelector<HTMLSelectElement>('[name="type"]');
-    const characteristicSelect = this.element.querySelector<HTMLSelectElement>('[name="attack.characteristic"]');
-    actionTypeSelect?.addEventListener("change", () => {
-      // Choosing an Attack type selects its usual characteristic; the
-      // form submits after this listener, so the choice is saved with it.
-      const defaultCharacteristic = ATTACK_CHARACTERISTIC_DEFAULTS[actionTypeSelect.value as ActionType];
-      if (characteristicSelect !== null && defaultCharacteristic !== undefined) characteristicSelect.value = defaultCharacteristic;
-      this.#syncFields(this.element);
-    });
 
     this.#bindFiringModes();
     this.#bindOutcomes();
-
-    let dragIndex: number | null = null;
-    for (const row of Array.from(this.element.querySelectorAll<HTMLElement>(".dos100-opposed-tests-body tr[data-index]"))) {
-      row.addEventListener("dragstart", () => { dragIndex = Number(row.dataset.index); });
-      row.addEventListener("dragover", (e) => e.preventDefault());
-      row.addEventListener("drop", () => {
-        const targetIndex = Number(row.dataset.index);
-        if (dragIndex === null || dragIndex === targetIndex) { dragIndex = null; return; }
-        const system = this.#item.system as { actions: Actions };
-        const reordered = reorderOpposedTestOptions(
-          system.actions.items[this.#actionId].opposedTest?.options ?? [],
-          dragIndex,
-          targetIndex,
-        );
-        dragIndex = null;
-        void this.#write({ [`system.actions.items.${this.#actionId}.opposedTest.options`]: reordered }).then(() => this.render());
-      });
-    }
-
-    const updateSlider = (slider: HTMLInputElement): void => {
-      const value = Number(slider.value);
-      const min = Number(slider.min);
-      const max = Number(slider.max);
-      const pct = ((value - min) / (max - min)) * 100;
-      slider.style.setProperty("--dos100-fill-pct", `${pct}%`);
-      const group = slider.closest(".dos100-slider-group");
-      const output = group?.querySelector<HTMLOutputElement>("output");
-      if (output !== null && output !== undefined) output.value = String(value);
-    };
-
-    for (const slider of Array.from(this.element.querySelectorAll<HTMLInputElement>("input.dos100-slider"))) {
-      updateSlider(slider);
-      slider.addEventListener("input", () => updateSlider(slider));
-    }
 
     const dd = new foundry.applications.ux.DragDrop.implementation({
       dropSelector: null,
@@ -425,7 +399,7 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
     });
     dd.bind(this.element);
 
-    const dropZone = this.element.querySelector<HTMLElement>("[data-drop-zone='targetFailureEffect']");
+    const dropZone = this.element.querySelector<HTMLElement>("[data-drop-zone='delivery']");
     if (dropZone !== null) {
       dropZone.addEventListener("dragenter", (e) => { e.preventDefault(); dropZone.classList.add("drop-target"); });
       dropZone.addEventListener("dragover", (e) => { e.preventDefault(); });
@@ -455,6 +429,8 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
     this.#hooks = [];
   }
 
+  // A dropped Skill becomes an initiating Test (on the Action tab); a
+  // dropped Effect starts a delivery.
   override _onDrop(event: DragEvent): void | Promise<void> {
     return (async () => {
       const raw = event.dataTransfer?.getData("text/plain");
@@ -467,7 +443,7 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       if (dropped.type === "skill") {
         await this.#onDropSkill(dropped);
       } else if (dropped.type === "effect") {
-        await this.#onDropEffect(dropped);
+        await this.#addDelivery({ uuid: dropped.uuid, name: dropped.name ?? "", img: dropped.img ?? "" });
       }
     })();
   }
@@ -479,31 +455,16 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       ui.notifications?.warn(game.i18n.localize("DOS100.actorSkill.notification.noIdentifier"));
       return;
     }
-    const system = this.#item.system as { actions: Actions };
-    const options = system.actions.items[this.#actionId].opposedTest?.options ?? [];
-    if (options.some(o => o.type === "skill" && o.identifier === sys.identifier)) {
-      ui.notifications?.warn(
-        game.i18n.format("DOS100.action.opposedTest.notification.duplicateSkill", { identifier: sys.identifier }),
-      );
-      return;
-    }
-    const newOption: OpposedTestOption = {
-      type: "skill",
-      name: dropped.name ?? "",
-      identifier: sys.identifier,
-      characteristics: [...sys.characteristics],
+    const seed: TestOption = {
+      id: foundry.utils.randomID(),
+      basis: { type: "skill", name: dropped.name ?? "", identifier: sys.identifier, characteristics: [...sys.characteristics] },
+      bonus: "",
+      critical: worldCritical(),
     };
-    await this.#write({ [`system.actions.items.${this.#actionId}.opposedTest.options`]: [...options, newOption] });
-    await this.render();
-  }
-
-  async #onDropEffect(dropped: Item): Promise<void> {
-    const system = this.#item.system as { actions: Actions };
-    const action = system.actions.items[this.#actionId];
-    if ((action.opposedTest?.options ?? []).length === 0) return;
-    const ref: ItemRef = { uuid: dropped.uuid, name: dropped.name, img: dropped.img };
-    await this.#write({ [`system.actions.items.${this.#actionId}.opposedTest.targetFailureEffect`]: ref });
-    await this.render();
+    const test = await TestOptionDialog.prompt(seed, "DOS100.action.tests.addTitle");
+    if (!test) return;
+    const live = this.#liveAction();
+    if (live) await this.#commit({ tests: [...effectiveTests(live), test] });
   }
 
   protected async _onAddActionEffectNote(_event: PointerEvent, _target: HTMLElement): Promise<void> {
@@ -565,77 +526,244 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
     await this.#item.update(specialRulesUpdate(`system.actions.items.${this.#actionId}.specialRules`, result));
   }
 
-  protected async _onAddOpposedTest(_event: PointerEvent, _target: HTMLElement): Promise<void> {
-    const dialog = new OpposedTestDialog(this.#item, this.#actionId, null, null);
-    await dialog.render(true);
-  }
+  // ── Authored records (Phase 19.4) ──────────────────────────────────────
 
-  protected async _onEditOpposedTest(_event: PointerEvent, target: HTMLElement): Promise<void> {
-    const index = Number(target.dataset.index);
-    const system = this.#item.system as { actions: Actions };
-    const option = (system.actions.items[this.#actionId].opposedTest?.options ?? [])[index];
-    if (option === undefined) return;
-    const dialog = new OpposedTestDialog(this.#item, this.#actionId, index, option);
-    await dialog.render(true);
-  }
-
-  protected async _onDeleteOpposedTest(_event: PointerEvent, target: HTMLElement): Promise<void> {
-    const index = Number(target.dataset.index);
-    const system = this.#item.system as { actions: Actions };
-    const updated = deleteOpposedTestOption(
-      system.actions.items[this.#actionId].opposedTest?.options ?? [],
-      index,
-    );
-    await this.#write({ [`system.actions.items.${this.#actionId}.opposedTest.options`]: updated });
+  // Writes authored fields whole, unless the result would strand a
+  // delivered Effect (its trigger or linked response gone): then nothing
+  // is written and `refusal` says why. Every dialog's answer is checked
+  // here against the live Action, not the one it opened on.
+  async #commit(patch: AuthoredPatch, refusal = "DOS100.delivery.refuse.linked"): Promise<boolean> {
+    const live = this.#liveAction();
+    if (!live) return false;
+    if (danglingDeliveries({ ...live, ...patch }, legacyName()).length > 0) {
+      warn(refusal);
+      return false;
+    }
+    await this.#write(this.#patchUpdates(patch));
     await this.render();
+    return true;
   }
 
-  protected async _onCreateOpposedTestEffect(_event: PointerEvent, _target: HTMLElement): Promise<void> {
-    if (this.#item.actor === null) return;
-    const system = this.#item.system as { actions: Actions };
-    const action = system.actions.items[this.#actionId];
-    const [created] = await this.#item.actor.createEmbeddedDocuments("Item", [{
-      name: `${action.name} — Target Effect`,
-      type: "effect",
-      system: { deleteOnExpire: true },
-    }]);
-    if (created === undefined) return;
-    const ref: ItemRef = { uuid: created.uuid, name: created.name, img: created.img };
-    await this.#write({ [`system.actions.items.${this.#actionId}.opposedTest.targetFailureEffect`]: ref });
-    await this.render();
-    created.sheet?.render(true);
+  // Objects replace what is stored, so a removed key doesn't survive.
+  #patchUpdates(patch: AuthoredPatch): Record<string, unknown> {
+    const base = `system.actions.items.${this.#actionId}`;
+    return Object.fromEntries(Object.entries(patch).map(([key, value]) => [
+      `${base}.${key}`,
+      value !== null && typeof value === "object" && !Array.isArray(value) ? foundry.data.operators.ForcedReplacement.create(value) : value,
+    ]));
   }
 
-  protected async _onEditOpposedTestEffect(_event: PointerEvent, _target: HTMLElement): Promise<void> {
-    const system = this.#item.system as { actions: Actions };
-    const ref = system.actions.items[this.#actionId].opposedTest?.targetFailureEffect;
-    if (ref === null || ref === undefined) return;
-    const item = await fromUuid<Item>(ref.uuid);
-    if (item === null) return;
-    item.sheet?.render(true);
+  #recordId(target: HTMLElement, key: "testId" | "responseId" | "deliveryId"): string {
+    return target.dataset[key] ?? "";
   }
 
-  protected async _onDeleteOpposedTestEffect(_event: PointerEvent, _target: HTMLElement): Promise<void> {
-    await this.#write({ [`system.actions.items.${this.#actionId}.opposedTest.targetFailureEffect`]: null });
-    await this.render();
+  protected async _onAddTest(): Promise<void> {
+    const type = this.#action.type;
+    const seed = { ...characteristicTest(DEFAULT_ATTACK_CHARACTERISTIC[type] ?? "int", foundry.utils.randomID()), critical: worldCritical() };
+    const test = await TestOptionDialog.prompt(seed, "DOS100.action.tests.addTitle");
+    const live = this.#liveAction();
+    if (test && live) await this.#commit({ tests: [...effectiveTests(live), test] });
   }
+
+  protected async _onEditTest(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const id = this.#recordId(target, "testId");
+    const opened = effectiveTests(this.#action).find((t) => t.id === id);
+    if (!opened) return;
+    const test = await TestOptionDialog.prompt(opened, "DOS100.action.tests.editTitle");
+    const live = this.#liveAction();
+    if (!test || !live) return;
+    const tests = effectiveTests(live);
+    if (!tests.some((t) => t.id === id)) return;
+    await this.#commit({ tests: tests.map((t) => (t.id === id ? test : t)) });
+  }
+
+  protected async _onRemoveTest(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const id = this.#recordId(target, "testId");
+    const tests = effectiveTests(this.#action);
+    if (ATTACK_ACTION_TYPES.has(this.#action.type) && tests.length <= 1) return warn("DOS100.action.tests.required");
+    await this.#commit({ tests: tests.filter((t) => t.id !== id) });
+  }
+
+  protected async _onMoveTestUp(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    await this.#commit({ tests: moveTest(effectiveTests(this.#action), this.#recordId(target, "testId"), -1) });
+  }
+
+  protected async _onEditEvasion(): Promise<void> {
+    const action = this.#action;
+    const allowed = EVASION_ALLOWED[action.type];
+    const current = effectiveEvasion(action);
+    if (!allowed || current.state === "none" || current.state === "disabled") return;
+    const result = await EvasionDialog.prompt({ allowed, characteristics: current.characteristics, bonus: current.bonus });
+    const live = this.#liveAction();
+    if (!result || !live || live.type !== action.type) return;
+    await this.#commit({ evasion: setEvasionOverride(live, result) });
+  }
+
+  protected async _onDisableEvasion(): Promise<void> {
+    await this.#commit({ evasion: setEvasionOverride(this.#action, { disabled: true }) });
+  }
+
+  protected async _onRestoreEvasion(): Promise<void> {
+    await this.#commit({ evasion: setEvasionOverride(this.#action, null) });
+  }
+
+  #responseDialog(response: ActionResponse | null): Promise<ActionResponse | null> {
+    const tested = effectiveTests(this.#action).length > 0;
+    return ResponseDialog.prompt({
+      response,
+      resolutions: tested || response?.resolution === "opposed" ? ["resistance", "opposed"] : ["resistance"],
+      validate: (candidate) => {
+        const live = this.#liveAction() ?? this.#action;
+        return responseProblems(candidate, effectiveResponses(live, legacyName()), live, (f) => Roll.validate(f));
+      },
+    });
+  }
+
+  protected async _onAddResponse(): Promise<void> {
+    const response = await this.#responseDialog(null);
+    const live = this.#liveAction();
+    if (response && live) await this.#commit({ responses: [...effectiveResponses(live, legacyName()), response] });
+  }
+
+  protected async _onEditResponse(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const id = this.#recordId(target, "responseId");
+    const opened = effectiveResponses(this.#action, legacyName()).find((r) => r.id === id);
+    if (!opened) return;
+    const response = await this.#responseDialog(opened);
+    const live = this.#liveAction();
+    if (!response || !live) return;
+    const responses = effectiveResponses(live, legacyName());
+    if (!responses.some((r) => r.id === id)) return;
+    await this.#commit({ responses: responses.map((r) => (r.id === id ? response : r)) });
+  }
+
+  protected async _onRemoveResponse(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const id = this.#recordId(target, "responseId");
+    await this.#commit({ responses: effectiveResponses(this.#action, legacyName()).filter((r) => r.id !== id) });
+  }
+
+  // The Effect Items a delivery can name: the owning Actor's and the
+  // world's.
+  #effectChoices(): ItemRef[] {
+    const refs = new Map<string, ItemRef>();
+    const add = (item: Item): void => {
+      if (item.type === "effect") refs.set(item.uuid, { uuid: item.uuid, name: item.name ?? "", img: item.img ?? "" });
+    };
+    for (const item of this.#item.actor?.items ?? []) add(item as Item);
+    for (const item of game.items ?? []) add(item as Item);
+    return [...refs.values()];
+  }
+
+  #deliveryDialog(delivery: EffectDelivery | null, effect: ItemRef | null): Promise<EffectDelivery | null> {
+    const action = this.#action;
+    const evasionName = game.i18n.localize("DOS100.action.evasion.name");
+    return DeliveryDialog.prompt({
+      delivery,
+      effect,
+      effects: this.#effectChoices(),
+      triggers: availableTriggers(action, legacyName()),
+      responses: linkableResponses(action, legacyName()).map((r) => (r.id === EVASION_RESPONSE_ID ? { ...r, name: evasionName } : r)),
+      validate: (candidate) => deliveryProblems(candidate, this.#liveAction() ?? action, legacyName()),
+    });
+  }
+
+  async #addDelivery(effect: ItemRef | null): Promise<void> {
+    const delivery = await this.#deliveryDialog(null, effect);
+    const live = this.#liveAction();
+    if (delivery && live) await this.#commit({ deliveries: [...effectiveDeliveries(live), delivery] });
+  }
+
+  protected async _onAddDelivery(): Promise<void> {
+    await this.#addDelivery(null);
+  }
+
+  protected async _onEditDelivery(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const id = this.#recordId(target, "deliveryId");
+    const opened = effectiveDeliveries(this.#action).find((d) => d.id === id);
+    if (!opened) return;
+    const delivery = await this.#deliveryDialog(opened, null);
+    const live = this.#liveAction();
+    if (!delivery || !live) return;
+    const deliveries = effectiveDeliveries(live);
+    if (!deliveries.some((d) => d.id === id)) return;
+    await this.#commit({ deliveries: deliveries.map((d) => (d.id === id ? delivery : d)) });
+  }
+
+  protected async _onRemoveDelivery(_event: PointerEvent, target: HTMLElement): Promise<void> {
+    const id = this.#recordId(target, "deliveryId");
+    await this.#commit({ deliveries: effectiveDeliveries(this.#action).filter((d) => d.id !== id) });
+  }
+
+  // ── The form ───────────────────────────────────────────────────────────
 
   protected async _onSubmitForm(
     _event: Event,
     _form: HTMLFormElement,
     formData: { object: Record<string, unknown> },
   ): Promise<void> {
-    const typeBefore = this.#action.type;
-    await this.#write(
-      buildActionUpdates(this.#actionId, formData.object, {
+    const current = this.#action;
+    const form = { ...formData.object };
+    const nextType = (form["type"] as ActionType | undefined) ?? current.type;
+    const patch: AuthoredPatch = {};
+    let rerender = false;
+
+    // An untouched default Test follows the type.
+    if (nextType !== current.type) {
+      const tests = retypedTests(effectiveTests(current), current.type, nextType);
+      if (current.tests !== undefined || !same(tests, effectiveTests({ ...current, type: nextType }))) patch.tests = tests;
+      rerender = true;
+    }
+    // Deals Damage is stored only once it differs from what is read. A
+    // type change submits the old type's checkbox with it: that is
+    // ignored, so the new type's default applies.
+    if (typeof form["dealsDamage"] === "boolean" && nextType === current.type) {
+      if (current.dealsDamage !== undefined || form["dealsDamage"] !== dealsPayload({ ...current, type: nextType })) patch.dealsDamage = form["dealsDamage"];
+      if (form["dealsDamage"] !== dealsPayload(current)) rerender = true;
+    }
+    delete form["dealsDamage"];
+
+    const template = templateFromForm(effectiveTemplate(current), form);
+    if (template && !same(template, effectiveTemplate(current))) {
+      const problems = templateProblems(template, (f) => Roll.validate(f));
+      if (problems.length > 0) {
+        for (const problem of problems) warn(`DOS100.action.template.problems.${problem}`);
+        rerender = true;
+      } else {
+        patch.template = template;
+        if (template.shape !== effectiveTemplate(current).shape) rerender = true;
+      }
+    }
+    const onFailure = onFailureFromForm(effectiveOnFailure(current), form);
+    if (onFailure && !same(onFailure, effectiveOnFailure(current))) patch.onFailure = onFailure;
+
+    // A change that would strand a delivered Effect: a new type may have
+    // it moved to On Use, on confirmation; anything else is refused.
+    const next = { ...current, ...patch, type: nextType };
+    const dangling = danglingDeliveries(next, legacyName());
+    if (dangling.length > 0) {
+      const repair = nextType !== current.type && await foundry.applications.api.DialogV2.confirm({
+        window: { title: game.i18n.localize("DOS100.delivery.repair.title") },
+        content: `<p>${foundry.utils.escapeHTML(game.i18n.format("DOS100.delivery.repair.content", { names: dangling.map((d) => d.effect.name).join(", ") }))}</p>`,
+      });
+      if (!repair) {
+        warn(nextType !== current.type ? "DOS100.delivery.refuse.type" : patch.dealsDamage === false ? "DOS100.delivery.refuse.damage" : "DOS100.delivery.refuse.linked");
+        await this.render();
+        return;
+      }
+      patch.deliveries = repairDeliveries(next, legacyName());
+    }
+
+    await this.#write({
+      ...buildActionUpdates(this.#actionId, form, {
         onWeapon: this.#item.type === "weapon",
         replace: (value) => foundry.data.operators.ForcedReplacement.create(value),
       }),
-    );
+      ...this.#patchUpdates(patch),
+    });
     // Field edits don't re-render (focus stays where the user is typing),
-    // but the Action type decides which sections, range options and
-    // inherited range the sheet shows, so a type change must.
-    if (this.#action.type !== typeBefore) await this.render();
+    // but the type, the payload and the template shape decide which tabs,
+    // sections and fields the editor shows, so changing them does.
+    if (rerender) await this.render();
   }
 
   // The Action this editor edits, read from the live Item, or null once

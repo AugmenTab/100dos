@@ -38,20 +38,21 @@ test("the Action editor keeps its scroll and focus through renders, updates and 
   const sheet = page.locator(".action-sheet");
   await expect(sheet).toBeVisible();
   const appId = (await sheet.getAttribute("id"))!;
-  await page.evaluate((id) => foundry.applications.instances.get(id)!.setPosition({ height: 320 }), appId);
-  await sheet.locator('[role="tab"][data-group="primary"][data-tab="action"]').click();
+  await page.evaluate((id) => foundry.applications.instances.get(id)!.setPosition({ height: 220 }), appId);
+  // The Damage tab: its outcomes are a section only Attacks show.
+  await sheet.locator('[role="tab"][data-group="primary"][data-tab="damage"]').click();
   const panels = sheet.locator(".dos100-action-tab-panels");
   const scroll = () => panels.evaluate((el) => ({ top: el.scrollTop, max: el.scrollHeight - el.clientHeight }));
   const scrollTo = async (top: number) => {
     await panels.evaluate((el, top) => { el.scrollTop = top; }, top);
     await settled(page);
   };
-  expect((await scroll()).max).toBeGreaterThan(300);
+  expect((await scroll()).max).toBeGreaterThan(150);
 
   // Its own explicit render, at several offsets (a cached position can
   // only be an older one), the deepest below the sections only some
   // Action types show, which must not shift the content under it.
-  for (const offset of [240, 120, (await scroll()).max - 10]) {
+  for (const offset of [120, 60, (await scroll()).max - 10]) {
     await scrollTo(offset);
     await page.evaluate((id) => foundry.applications.instances.get(id)!.render(), appId);
     await settled(page);
@@ -59,12 +60,12 @@ test("the Action editor keeps its scroll and focus through renders, updates and 
   }
 
   // Another client's update to the Action (its attack's Materials).
-  await scrollTo(200);
+  await scrollTo(100);
   await page.evaluate(async ({ actorId, weaponId, actionId }) => {
     await game.actors.get(actorId)!.items.get(weaponId)!.update({ [`system.actions.items.${actionId}.attack.materials`]: ["Bone"] });
   }, { actorId, weaponId, actionId });
   await settled(page);
-  expect((await scroll()).top, "another client's update").toBe(200);
+  expect((await scroll()).top, "another client's update").toBe(100);
 
   // A dialog's save: the Special Rules editor. Clicking its control
   // scrolls that into view; the view to keep is the one it opened from.
@@ -82,13 +83,13 @@ test("the Action editor keeps its scroll and focus through renders, updates and 
   expect((await scroll()).top, "a dialog's save").toBe(opened);
 
   // Focus survives a render, and so does the position.
-  const bonus = sheet.locator('[name="attack.bonus"]');
+  const bonus = sheet.locator('[name="damage.base"]');
   await bonus.scrollIntoViewIfNeeded();
   await bonus.focus();
   const focused = (await scroll()).top;
   await page.evaluate((id) => foundry.applications.instances.get(id)!.render(), appId);
   await settled(page);
-  await expect(sheet.locator('[name="attack.bonus"]')).toBeFocused();
+  await expect(sheet.locator('[name="damage.base"]')).toBeFocused();
   expect((await scroll()).top, "focus render").toBe(focused);
 
   // The owning Item sheet, refreshed by the Action's edits, keeps its own.
@@ -97,19 +98,19 @@ test("the Action editor keeps its scroll and focus through renders, updates and 
   await itemPanels.evaluate((el) => { el.scrollTop = 150; });
   const itemTop = await itemPanels.evaluate((el) => el.scrollTop);
   expect(itemTop).toBeGreaterThan(0);
-  await sheet.locator('[name="attack.bonus"]').fill("5");
-  await sheet.locator('[name="attack.bonus"]').press("Tab");
+  await sheet.locator('[name="damage.base"]').fill("5");
+  await sheet.locator('[name="damage.base"]').press("Tab");
   await expect.poll(() => page.evaluate(({ actorId, weaponId, actionId }) =>
-    (game.actors.get(actorId)!.items.get(weaponId)!.system as { actions: { items: Record<string, { attack?: { bonus?: string } }> } }).actions.items[actionId]!.attack?.bonus, { actorId, weaponId, actionId })).toBe("5");
+    (game.actors.get(actorId)!.items.get(weaponId)!.system as { actions: { items: Record<string, { damage?: { base?: string } }> } }).actions.items[actionId]!.damage?.base, { actorId, weaponId, actionId })).toBe("5");
   await settled(page);
   expect(await itemPanels.evaluate((el) => el.scrollTop), "the parent's refresh").toBe(itemTop);
 
   // A deliberate tab change starts at the top; coming back does too.
-  await scrollTo(200);
+  await scrollTo(100);
   await sheet.locator('[role="tab"][data-group="primary"][data-tab="usage"]').click();
   await settled(page);
   expect((await scroll()).top, "changed tab").toBe(0);
-  await sheet.locator('[role="tab"][data-group="primary"][data-tab="action"]').click();
+  await sheet.locator('[role="tab"][data-group="primary"][data-tab="damage"]').click();
   await settled(page);
   expect((await scroll()).top, "changed back").toBe(0);
 
@@ -117,7 +118,8 @@ test("the Action editor keeps its scroll and focus through renders, updates and 
   const end = (await scroll()).max;
   await scrollTo(end);
   await page.evaluate(async ({ actorId, weaponId, actionId }) => {
-    await game.actors.get(actorId)!.items.get(weaponId)!.update({ [`system.actions.items.${actionId}.type`]: "other" });
+    // Other with a payload keeps the Damage tab but loses the outcomes.
+    await game.actors.get(actorId)!.items.get(weaponId)!.update({ [`system.actions.items.${actionId}.type`]: "other", [`system.actions.items.${actionId}.dealsDamage`]: true });
   }, { actorId, weaponId, actionId });
   await settled(page);
   const shrunk = await scroll();

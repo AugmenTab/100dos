@@ -45,13 +45,82 @@ type ActionData = {
   attack?: ActionAttack;              // attack action types only
   damage?: ActionDamage;
   specialRules?: ActionSpecialRules;
-  opposedTest: OpposedTest;
+  opposedTest?: OpposedTest;   // pre-19.4; read as one response
+  // Phase 19.4, all optional (see "Authoring an Action" below):
+  tests?: TestOption[];
+  evasion?: Partial<Record<ActionType, EvasionOverride>>;
+  responses?: ActionResponse[];
+  deliveries?: EffectDelivery[];
+  dealsDamage?: boolean;
+  template?: TemplateDefinition;
+  onFailure?: { consume: boolean; roll: boolean };
 };
 ```
 
 An attack has no name of its own: the Action's `name` is the attack's only name, wherever it is shown. An earlier build stored an attack-level `attack.name`; it is dropped on load (`migrateActionSource`).
 
-`src/module/items/action.ts` is the authoritative definition. All of these fields are edited through the Action editor (`ActionSheet`). Apart from `uses` and `activation`, they are **authored data only**: nothing yet executes an attack, damage, special rule, or opposed test.
+`src/module/items/action.ts` is the authoritative definition. All of these fields are edited through the Action editor (`ActionSheet`).
+
+---
+
+## Authoring an Action (Phase 19.4)
+
+The Action editor has six tabs. **Damage** appears only when the Action
+has a payload, and reads **Healing** for a Healing Action.
+
+| Tab | What it holds |
+|---|---|
+| Description | Identifier; the text, Effect Notes and Footnotes as views |
+| Usage | Activation, duration, the Item's and the Action's own resources; **On Failure** once the Action has a Test |
+| Action | Type, **Deals Damage** (not for Healing), **Initiating Tests**; for Attacks, held, Firing Modes, Materials and Attack Properties |
+| Damage / Healing | Dice (D5 or D10), base, pierce, Damage Types, Special Damage, Special Rules; for Attacks, probabilistic outcomes |
+| Targeting | Target, range, area, **Measured Template**, and for Attacks **Scatter** |
+| Effects | **Responses** (an Attack's inherited Evasion row first) and **Delivered Effects** |
+
+How it behaves:
+
+- **Initiating Tests** are alternatives: the user picks one when using the
+  Action, and the first is the default. Each is a Characteristic, or a
+  Skill restricted to some of its Characteristics, with a bonus and
+  critical thresholds. An Attack keeps at least one. Dropping a Skill on
+  the Action tab starts one from it. Changing the type moves an untouched
+  default Test to the new type's Characteristic (Ranged WFR, Melee WFM).
+- **Evasion** is inherited by every Attack, never authored as a named
+  response: Ranged and Thrown Attacks are evaded with AGI, Melee and
+  Natural with AGI or WFM. Edit narrows it (only to what the type allows)
+  and adds a bonus; Disable removes it; Restore returns to the default.
+  The override is kept per Attack type.
+- **Responses** are named Resistance or Opposed Tests a target may make,
+  each with one or more Test options. Opposed needs an initiating Test.
+  A response can't be named "Evasion".
+- **Delivered Effects** name an Effect Item, a trigger (On Use, On
+  Success/Failure, On Critical Success/Failure, On Hit, On Damage, On
+  Response Success/Failure with the response), the recipient (Target or
+  User), and a duration: the Effect's own, or an override (a number of
+  Half Actions, Turns, Rounds, Minutes, Hours or Days; Indefinite; End of
+  Combat). Turn and Round overrides also say when they expire and on
+  whose turn. Reapplying uses the Effect's own stacking rule. Drop an
+  Effect on the Effects tab, or choose one in the dialog.
+- A change that would strand a delivered Effect is refused: removing a
+  linked response, disabling a linked Evasion, turning off Deals Damage
+  under an On Damage Effect. Changing the type offers to move the
+  stranded Effects to On Use instead.
+- **Measured Template**: Automatic (Attacks' default) uses the effective
+  Blast and Kill radii after Magazine and round overrides, both under one
+  placement. Circle, Cone, Ray and Rectangle take a size (and an angle or
+  width), an origin and a count. **Scatter**: Automatic, On Miss or Never.
+- **On Failure**: whether a failed initiating Test still consumes the
+  Action's resources (default yes) and still rolls its payload (default
+  yes for Attacks, shown but never applied to a missed target).
+- Ammunition and Magazine **Attack Overrides** can deliver Effects too:
+  each round fired with them delivers its own, beside the Action's.
+
+Every 19.4 field is optional and nothing is migrated: an older Action
+reads its attack's Characteristic, bonus and thresholds as its one Test,
+its Opposed Test as a response, and that Test's failure Effect as an On
+Response Failure delivery. The editor stores a field whole once it is
+edited. Records keep stable ids, so a duplicated Action's links stay
+inside the copy. `src/module/items/action-authoring.ts` is the pure model.
 
 ---
 
