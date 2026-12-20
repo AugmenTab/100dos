@@ -122,6 +122,62 @@ Response Failure delivery. The editor stores a field whole once it is
 edited. Records keep stable ids, so a duplicated Action's links stay
 inside the copy. `src/module/items/action-authoring.ts` is the pure model.
 
+## Using an Action (Phase 19.5)
+
+An owned Action with something to resolve (any Attack, an initiating
+Test, a healing or damage amount, or a delivered Effect) opens the
+**Action Use** dialog. This happens wherever it is used: the Combat tab's
+Attack row (the d10 button), Quick Use, Inventory, Features and Effects.
+An Action with nothing to resolve spends its cost at once, as before.
+Every path first refuses a use its resources can't cover.
+
+- **Plan before rolling.** Choose the Test (when there is more than one),
+  firing mode, Full, Half or Custom count, Situational Modifier and
+  wielding. The dialog lists each Test in order with its target,
+  distance, the actual next round and its TN. Hover, focus or tap a TN for
+  its contributions. Nothing is written until you roll.
+- **Targets.** Tokens you target on the Scene fill the rows, and their
+  measured distance in metres fills in when the Scene measures in metres.
+  Targeting is optional. A typed distance is shown as manual. An unknown
+  distance never grants Close or Point Blank. Assign a range of Tests, or
+  all of them, to one target with Assign Tests, or pick per row. Each
+  target switch costs −10, cumulatively.
+- **Called Shots.** Choose one per target per Half Action. A global choice
+  fills in the targets that have that location. Otherwise the Test falls
+  back to Random, with a warning. A row with no token offers generic
+  locations.
+- **Capacity.** Rounds, complete bursts and Item or Action charges cap the
+  plan, and the dialog says which one limited it. With nothing to fire,
+  Roll is disabled.
+- **Wielding.** Arms come from the current anatomy: Lost and Destroyed
+  arms can't be used, and Broken and Useless arms add their penalties.
+  The dialog shows the original and effective tag, Dual Wielding and
+  Bracing. A one-handed [TH] or [HW], or unbraced Heavy, adds a Strength
+  check after each Test. A failed check stops the sequence there, and
+  later Tests roll and spend nothing.
+- **Overrides.** Damage (`2d10+3`, a flat number, or a deliberate `0`) and
+  Pierce apply to this use only, and are never saved to the Action.
+- **Roll.** The dialog first checks the plan against the Actor as it is
+  now. If anything changed, it shows the new plan and waits. It then rolls
+  native dice once and spends only what was performed: rounds fired (even
+  on a miss), charges under the Action's failure policy, and one thrown
+  object released. On Use and Test-triggered Effects are applied with the
+  Effect's own Replace or Extend. Hit, Damage and response Effects stay
+  pending on the card. If you lack permission on the recipient, the card
+  says so instead of claiming the Effect was applied.
+- **The card.** One message with the speaker and visibility you chose.
+  Attack rows are grouped by target in order of first appearance, and each
+  keeps its original Test number. Attack Details gives the resolution
+  order. A missed Called Shot that still beats the ordinary TN by 20 is an
+  ordinary hit at the reversed location. Read the reversed digits on the
+  target's own anatomy. A critical hit lets the attacker choose.
+  Healing and Other cards show the Test only when there was one, and one
+  shared amount for every recipient.
+
+`src/module/execution/` is the pure model (planning, Test math,
+resolution, spending, deliveries). `src/module/sheets/actors/action-use-dialog.ts`
+and `src/module/execution/run-action.ts` are its Foundry side.
+
 ---
 
 ## Activation types

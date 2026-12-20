@@ -147,7 +147,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
   }
 
   static override DEFAULT_OPTIONS = {
-    classes: ["dos100", "foundation-dialog", "dos100-test-dialog-window"],
+    classes: ["dos100", "foundation-dialog", "dos100-action-use-window"],
     position: { width: 560 },
   };
 
@@ -644,6 +644,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
         return;
       }
       if (posted === "stopped") return;
+      this.#committing = false;
       this.#pending = false;
       await this.settle(true);
     } catch (error) {
