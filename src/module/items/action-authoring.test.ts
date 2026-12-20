@@ -194,8 +194,10 @@ describe("templates and failure handling", () => {
 
   it("pairs effective Blast and Kill radii under one placement; neither places nothing", () => {
     const automatic = effectiveTemplate({ type: "rangedAttack" });
-    expect(templateGeometry(automatic, { blast: 8, kill: 4 })).toEqual({ kind: "radii", blast: 8, kill: 4 });
-    expect(templateGeometry(automatic, { blast: 6, kill: null })).toEqual({ kind: "radii", blast: 6, kill: null });
+    expect(templateGeometry(automatic, { blast: 8, kill: 4 })).toEqual({ kind: "radii", blast: 8, kill: 4, sector: null });
+    expect(templateGeometry(automatic, { blast: 6, kill: null })).toEqual({ kind: "radii", blast: 6, kill: null, sector: null });
+    // A sector angle constrains both radii to one directional cone.
+    expect(templateGeometry({ ...automatic, angle: "90" }, { blast: 8, kill: 4 })).toEqual({ kind: "radii", blast: 8, kill: 4, sector: "90" });
     expect(templateGeometry(automatic, { blast: null, kill: null })).toEqual({ kind: "none" });
     expect(templateGeometry(automatic, { blast: Number.NaN, kill: -1 })).toEqual({ kind: "none" });
     const cone = { ...automatic, shape: "cone" as const, size: "35", angle: "45" };
@@ -205,7 +207,10 @@ describe("templates and failure handling", () => {
   it("validates sizes, angles, widths and a positive count", () => {
     const base = effectiveTemplate({ type: "rangedAttack" });
     expect(templateProblems(base)).toEqual([]);
-    expect(templateProblems({ ...base, count: "0" })).toEqual(["count"]);
+    expect(templateProblems({ ...base, shape: "circle", size: "4", count: "0" })).toEqual(["count"]);
+    // Automatic's sector is optional, but bounded when given.
+    expect(templateProblems({ ...base, angle: "" })).toEqual([]);
+    expect(templateProblems({ ...base, angle: "720" })).toEqual(["angle"]);
     expect(templateProblems({ ...base, shape: "cone", size: "35", angle: "400" })).toEqual(["angle"]);
     expect(templateProblems({ ...base, shape: "ray", size: "", width: "2" })).toEqual(["size"]);
     expect(templateProblems({ ...base, shape: "rectangle", size: "@str.mod", width: "-2" }, () => true)).toEqual(["width"]);

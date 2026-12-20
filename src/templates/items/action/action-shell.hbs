@@ -570,6 +570,13 @@
             <span class="dos100-hint">{{localize "DOS100.action.template.noRadii"}}</span>
           {{/if}}
         </div>
+        <div class="dos100-form-group">
+          <label for="{{sheetId}}-template-sector">{{localize "DOS100.action.template.sector"}}</label>
+          <div>
+            <input type="text" id="{{sheetId}}-template-sector" name="template.angle" value="{{authoring.template.angle}}" placeholder="360" />
+            <span>{{localize "DOS100.action.template.degrees"}}</span>
+          </div>
+        </div>
         <p class="dos100-hint">{{localize "DOS100.action.template.automaticHint"}}</p>
       {{/if}}
       {{#if authoring.template.placement}}

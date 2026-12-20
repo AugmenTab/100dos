@@ -181,7 +181,8 @@ export function templateFromForm(prior: TemplateDefinition, formData: Record<str
   };
   if (shape !== prior.shape) {
     const uses = templateUses(shape);
-    for (const key of ["size", "angle", "width"] as const) if (uses[key] && next[key] === "") next[key] = TEMPLATE_SEEDS[key];
+    // Automatic's sector angle is optional: it starts as full rings.
+    for (const key of ["size", "angle", "width"] as const) if (uses[key] && next[key] === "" && !(shape === "automatic" && key === "angle")) next[key] = TEMPLATE_SEEDS[key];
   }
   return next;
 }

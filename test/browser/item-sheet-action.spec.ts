@@ -86,6 +86,8 @@ test("Targeting: Automatic shows paired radii or explains their absence; explici
   await expect(targeting.locator('[name="template.shape"]')).toHaveValue("automatic");
   await expect(targeting.locator("[data-template-radii] li")).toHaveText(["Blast · 4 m", "Kill · 2 m"]);
   await expect(targeting.locator('[name="template.size"]')).toHaveCount(0);
+  // An optional sector angle constrains both rings to one directional cone.
+  await expect(targeting.locator('[name="template.angle"]')).toHaveValue("");
   await expect(targeting.locator('[name="template.scatter"]')).toHaveValue("automatic");
 
   await page.setContent(renderSheet({ type: "rangedAttack" }, "targeting"));

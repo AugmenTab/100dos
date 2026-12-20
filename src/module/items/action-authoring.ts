@@ -482,10 +482,11 @@ export function effectiveTemplate(action: AuthoredAction): TemplateDefinition {
   return action.template ?? { shape: isAttack(action.type) ? "automatic" : "none", size: "", angle: "", width: "", origin: "selectedPoint", count: "1", scatter: "automatic" };
 }
 
-// What a template definition needs and shows.
+// What a template definition needs and shows. Automatic shows an optional
+// sector angle: set, it constrains both radii to a cone of that angle.
 export const templateUses = (shape: TemplateShape) => ({
   size: shape === "circle" || shape === "cone" || shape === "ray" || shape === "rectangle",
-  angle: shape === "cone",
+  angle: shape === "cone" || shape === "automatic",
   width: shape === "ray" || shape === "rectangle",
   placement: shape !== "none",
 });
@@ -505,9 +506,10 @@ export function templateProblems(template: TemplateDefinition, formulaValid: (fo
     return formulaValid(text);
   };
   if (uses.size && !check(template.size)) problems.push("size");
-  if (uses.angle && !check(template.angle, 360)) problems.push("angle");
+  const sectorOptional = template.shape === "automatic" && template.angle.trim() === "";
+  if (uses.angle && !sectorOptional && !check(template.angle, 360)) problems.push("angle");
   if (uses.width && !check(template.width)) problems.push("width");
-  if (uses.placement) {
+  if (uses.placement && template.shape !== "automatic") {
     const count = template.count.trim();
     if (/^\d+$/.test(count) ? Number(count) < 1 : !check(count)) problems.push("count");
   }
@@ -528,11 +530,12 @@ function templateErrors(value: unknown, path: string): string[] {
 
 // The geometry 19.6 places, from a definition and the effective Blast and
 // Kill radii (numbers, or null when the rule is absent or unresolved).
-// Automatic pairs both radii under one placement; an Automatic definition
-// with neither places nothing until a round supplies one.
+// Automatic pairs both radii under one placement, as full rings or, with a
+// sector angle, both within one directional sector; an Automatic
+// definition with neither radius places nothing until a round supplies one.
 export type TemplateGeometry =
   | { kind: "none" }
-  | { kind: "radii"; blast: number | null; kill: number | null }
+  | { kind: "radii"; blast: number | null; kill: number | null; sector: string | null }
   | { kind: "shape"; shape: Exclude<TemplateShape, "automatic" | "none">; size: string; angle: string; width: string };
 
 export function templateGeometry(template: TemplateDefinition, radii: { blast: number | null; kill: number | null }): TemplateGeometry {
@@ -541,7 +544,8 @@ export function templateGeometry(template: TemplateDefinition, radii: { blast: n
     const valid = (n: number | null) => (n !== null && Number.isFinite(n) && n >= 0 ? n : null);
     const blast = valid(radii.blast);
     const kill = valid(radii.kill);
-    return blast === null && kill === null ? { kind: "none" } : { kind: "radii", blast, kill };
+    const sector = template.angle.trim();
+    return blast === null && kill === null ? { kind: "none" } : { kind: "radii", blast, kill, sector: sector === "" ? null : sector };
   }
   return { kind: "shape", shape: template.shape, size: template.size, angle: template.angle, width: template.width };
 }
