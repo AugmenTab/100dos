@@ -1,7 +1,7 @@
 import type { ChangeTarget, ConditionalNoteTarget } from "../change.js";
 import type { Contribution } from "../contribution.js";
 import { ATTACK_ACTION_TYPES, ATTACK_CHARACTERISTIC_DEFAULTS, type ActionType } from "../items/action.js";
-import { effectiveTests } from "../items/action-authoring.js";
+import { type TestOption, effectiveTests } from "../items/action-authoring.js";
 import type { ActorCollection } from "./collect.js";
 import { applyChanges, changesFor } from "./changes.js";
 import type { CharacteristicStage } from "./characteristics.js";
@@ -55,6 +55,50 @@ const TYPE_TARGET: Partial<Record<ActionType, AttackFamily>> = {
 
 export const ATTACK_STAGE_TARGETS: readonly string[] = ["allAttacks", "weaponAttacks", ...Object.values(TYPE_TARGET)];
 
+// One initiating Test option's static Attack target: its Characteristic
+// or Skill, its bonus, and the outbound Attack Changes, each once. The
+// default (first) option is what Combat shows; execution resolves the
+// option the user chose through this same function. A Skill Test starts
+// from the Actor's prepared Skill; one the Actor lacks is unresolved, as
+// is an unreadable bonus (reported when `diagnostics` is given).
+export function attackTestFor(
+  option: TestOption,
+  action: { type: ActionType; name: string },
+  item: { id: string; weapon: boolean },
+  collection: Pick<ActorCollection, "changes">,
+  stage: CharacteristicStage,
+  tests: SkillStage,
+  labels: DerivationLabels,
+  diagnostics: Diagnostics | null,
+): PreparedTest {
+  const typeTarget = TYPE_TARGET[action.type]!;
+  const characteristic = option.basis.type === "characteristic" ? option.basis.characteristic : (ATTACK_CHARACTERISTIC_DEFAULTS[action.type] ?? "wfm");
+  const base: PreparedTest = option.basis.type === "characteristic"
+    ? tests.characteristicTests[characteristic]
+    : (tests.skills[option.basis.identifier] ?? { value: null, contributions: [], noteTargets: tests.characteristicTests[characteristic].noteTargets });
+  const noteTargets: ConditionalNoteTarget[] = [...base.noteTargets, "allAttacks", ...(item.weapon ? (["weaponAttacks"] as const) : []), typeTarget];
+  if (base.value === null) return { value: null, contributions: [], noteTargets };
+  const contributions: Contribution[] = [...base.contributions];
+  const bonus = option.bonus.trim();
+  if (bonus !== "") {
+    const result = evaluateFormula(bonus, stage.scope);
+    if (!result.ok) {
+      diagnostics?.push({ code: "invalidAttackBonus", itemId: item.id, target: action.name, detail: bonus });
+      return { value: null, contributions: [], noteTargets };
+    }
+    if (result.value !== 0) contributions.push({ label: labels.term("attackBonus"), value: result.value });
+  }
+  const targets: ChangeTarget[] = ["allAttacks", ...(item.weapon ? (["weaponAttacks"] as const) : []), typeTarget];
+  const total = contributions.reduce((sum, entry) => sum + entry.value, 0);
+  const result = applyChanges({ value: total, contributions }, changesFor(collection.changes, targets), {
+    scope: stage.scope,
+    labels: labels.changes,
+    diagnostics: diagnostics ?? [],
+    integer: true,
+  });
+  return { value: result.value, contributions: result.contributions, noteTargets };
+}
+
 export function prepareAttacks(
   collection: ActorCollection,
   stage: CharacteristicStage,
@@ -66,22 +110,14 @@ export function prepareAttacks(
   for (const { itemId, actionId, action } of collection.actions) {
     if (!ATTACK_ACTION_TYPES.has(action.type) || !action.attack) continue;
     const item = collection.itemsById.get(itemId)!;
-    const weapon = item.type === "weapon";
     const nickname = (item.system as { nickname?: string }).nickname;
-    const typeTarget = TYPE_TARGET[action.type]!;
     // The default (first) initiating Test (action-authoring.ts): a
     // pre-19.4 attack's own Characteristic and bonus, or its type's
     // default, until its Tests are edited. An Attack whose Tests were all
-    // removed has nothing to prepare. A Skill Test starts from the Actor's
-    // prepared Skill; one the Actor lacks is unresolved.
+    // removed has nothing to prepare.
     const [first] = effectiveTests(action);
     if (!first) continue;
-    const characteristic = first.basis.type === "characteristic" ? first.basis.characteristic : (ATTACK_CHARACTERISTIC_DEFAULTS[action.type] ?? "wfm");
-    const base: PreparedTest = first.basis.type === "characteristic"
-      ? tests.characteristicTests[characteristic]
-      : (tests.skills[first.basis.identifier] ?? { value: null, contributions: [], noteTargets: tests.characteristicTests[characteristic].noteTargets });
-    const noteTargets: ConditionalNoteTarget[] = [...base.noteTargets, "allAttacks", ...(weapon ? (["weaponAttacks"] as const) : []), typeTarget];
-    const prepared = (test: PreparedTest): PreparedAttack => ({
+    attacks.push({
       itemId,
       actionId,
       source: nickname || item.name,
@@ -89,36 +125,8 @@ export function prepareAttacks(
       name: action.name,
       type: action.type,
       equipped: collection.contributing.has(itemId),
-      test,
+      test: attackTestFor(first, action, { id: itemId, weapon: item.type === "weapon" }, collection, stage, tests, labels, diagnostics),
     });
-
-    if (base.value === null) {
-      attacks.push(prepared({ value: null, contributions: [], noteTargets }));
-      continue;
-    }
-    const contributions: Contribution[] = [...base.contributions];
-    const bonus = first.bonus.trim();
-    if (bonus !== "") {
-      const result = evaluateFormula(bonus, stage.scope);
-      if (result.ok) {
-        if (result.value !== 0) contributions.push({ label: labels.term("attackBonus"), value: result.value });
-      } else {
-        // An unreadable bonus leaves the target unresolved rather than
-        // quietly ignoring part of the Attack.
-        diagnostics.push({ code: "invalidAttackBonus", itemId, target: action.name, detail: bonus });
-        attacks.push(prepared({ value: null, contributions: [], noteTargets }));
-        continue;
-      }
-    }
-    const targets: ChangeTarget[] = ["allAttacks", ...(weapon ? (["weaponAttacks"] as const) : []), typeTarget];
-    const total = contributions.reduce((sum, entry) => sum + entry.value, 0);
-    const result = applyChanges({ value: total, contributions }, changesFor(collection.changes, targets), {
-      scope: stage.scope,
-      labels: labels.changes,
-      diagnostics,
-      integer: true,
-    });
-    attacks.push(prepared({ value: result.value, contributions: result.contributions, noteTargets }));
   }
   return attacks;
 }
