@@ -162,6 +162,7 @@ function roundFrom(position: number | null, name: string | null, standard: boole
     damage: roundDamage(damage),
     homing: !!rule(rules, "homing"),
     diceMinimum: rule(rules, "diceMinimum")?.value ?? null,
+    radii: { blast: rule(rules, "blast")?.value ?? null, kill: rule(rules, "kill")?.value ?? null },
   };
 }
 

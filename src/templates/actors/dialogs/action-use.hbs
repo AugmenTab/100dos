@@ -13,6 +13,52 @@
   </div>
   <p class="dos100-hint" data-use-notice role="status"{{#unless view.notice}} hidden{{/unless}}>{{view.notice}}</p>
 
+  {{#if view.review}}
+    {{!-- The landing review (19.6): rolled, spent and waiting only on the
+         scattered landings' confirmation. --}}
+    <p class="dos100-hint" data-use-review>{{view.hint}}</p>
+    {{#each view.landings}}
+      <section class="dos100-action-use-section" data-use-landing="{{this.index}}">
+        <h3 class="pc-section-heading">{{this.title}}</h3>
+        {{#each this.lines}}<p class="dos100-hint">{{this}}</p>{{/each}}
+        {{#if this.recipients.length}}
+          <div class="dense-table-wrap">
+            <table class="dense-table" data-use-landing-recipients>
+              <tbody>
+                {{#each this.recipients}}
+                  <tr data-zone="{{this.zone}}"><td class="dense-table-flexible">{{this.name}}</td><td>{{this.text}}</td></tr>
+                {{/each}}
+              </tbody>
+            </table>
+          </div>
+        {{/if}}
+        {{#if this.empty}}<p class="dos100-hint">{{this.empty}}</p>{{/if}}
+        {{#if this.scattered}}
+          {{#unless this.canPick}}
+            <div class="dos100-action-use-grid">
+              <div class="dos100-form-group">
+                <label for="{{../dialogId}}-move{{this.index}}">{{this.offsetLabel}}</label>
+                <input type="number" id="{{../dialogId}}-move{{this.index}}" name="moveMetres" data-landing="{{this.index}}" min="0" step="any" value="{{this.metres}}" />
+              </div>
+              <div class="dos100-form-group">
+                <label for="{{../dialogId}}-bearing{{this.index}}">{{localize "DOS100.actionUse.area.bearing"}}</label>
+                <input type="number" id="{{../dialogId}}-bearing{{this.index}}" name="moveBearing" data-landing="{{this.index}}" step="1" value="{{this.bearing}}" />
+              </div>
+            </div>
+          {{/unless}}
+          <div class="dos100-button-row">
+            <button type="button" data-move="{{this.index}}">{{localize "DOS100.actionUse.area.move"}}</button>
+            {{#if this.moved}}<button type="button" data-restore-landing="{{this.index}}">{{localize "DOS100.actionUse.area.restore"}}</button>{{/if}}
+          </div>
+        {{/if}}
+      </section>
+    {{/each}}
+    <footer>
+      <span class="dos100-hint" data-use-summary></span>
+      <button type="submit" data-use-roll>{{view.rollLabel}}</button>
+    </footer>
+  {{else}}
+
   <div class="dos100-action-use-grid">
     {{#if view.testOptions}}
       <div class="dos100-form-group">
@@ -80,6 +126,47 @@
   {{/if}}
   {{#if view.thrown}}
     <p class="dos100-hint" data-use-throw>{{view.thrown}}</p>
+  {{/if}}
+
+  {{#if view.area}}
+    {{!-- Placement (19.6): a local preview on the canvas, or range and
+         facing by hand. Accepting an aim never fires the weapon. --}}
+    <section class="dos100-action-use-section" data-use-area>
+      <h3 class="pc-section-heading">{{localize "DOS100.actionUse.area.label"}} <span class="dos100-hint">{{view.area.shape}}</span></h3>
+      {{#each view.area.notices}}<p class="dos100-hint" role="status">{{this}}</p>{{/each}}
+      <div class="dos100-action-use-grid">
+        <div class="dos100-form-group">
+          <label for="{{dialogId}}-aim-range">{{localize "DOS100.actionUse.area.aimRange"}}</label>
+          <input type="number" id="{{dialogId}}-aim-range" name="aimRange" min="0" step="any" value="{{view.area.range}}" placeholder="—" />
+        </div>
+        {{#if view.area.facingShown}}
+          <div class="dos100-form-group">
+            <label for="{{dialogId}}-aim-facing">{{localize "DOS100.actionUse.area.facing"}}</label>
+            <input type="number" id="{{dialogId}}-aim-facing" name="aimFacing" step="1" value="{{view.area.facing}}" placeholder="0" />
+          </div>
+        {{/if}}
+      </div>
+      {{#if view.area.canPlace}}
+        <div class="dos100-button-row"><button type="button" data-place>{{view.area.placeLabel}}</button></div>
+      {{/if}}
+      {{#if view.area.status}}<p class="dos100-hint">{{view.area.status}}</p>{{/if}}
+      {{#if view.area.recipients}}
+        <p class="dos100-hint" data-use-area-count>{{view.area.recipients.count}}</p>
+        {{#if view.area.recipients.rows.length}}
+          <div class="dense-table-wrap">
+            <table class="dense-table" data-use-area-recipients>
+              <tbody>
+                {{#each view.area.recipients.rows}}
+                  <tr data-zone="{{this.zone}}"><td class="dense-table-flexible">{{this.name}}</td><td>{{this.zoneLabel}}</td><td class="dense-table-value">{{this.distance}} m</td></tr>
+                {{/each}}
+              </tbody>
+            </table>
+          </div>
+        {{/if}}
+        {{#each view.area.recipients.warnings}}<p class="dos100-action-use-problem" role="status">{{this}}</p>{{/each}}
+      {{/if}}
+      {{#if view.area.pointBlank}}<p class="dos100-hint">{{view.area.pointBlank}}</p>{{/if}}
+    </section>
   {{/if}}
 
   {{#each view.problems}}<p class="dos100-action-use-problem" role="alert">{{this}}</p>{{/each}}
@@ -186,4 +273,5 @@
     <button type="button" data-action="cancelDialog">{{localize "DOS100.test.cancel"}}</button>
     <button type="submit" data-use-roll{{#unless view.ready}} disabled{{/unless}}>{{view.rollLabel}}</button>
   </footer>
+  {{/if}}
 </form>

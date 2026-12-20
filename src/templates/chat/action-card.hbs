@@ -74,6 +74,18 @@
       {{#if stop}}
         <p class="dos100-action-card-note" data-card-stop><strong>{{stop.title}}</strong><br />{{stop.text}}</p>
       {{/if}}
+      {{#if areas.length}}
+        <section aria-label="{{labels.areas}}" data-card-areas>
+          {{#each areas}}
+            <div class="dos100-action-card-target" data-card-area="{{@index}}"><strong>{{this.title}}</strong></div>
+            {{#each this.lines}}<p class="dos100-action-card-round">{{this}}</p>{{/each}}
+            {{#each this.recipients}}
+              <div class="dos100-action-card-target" data-card-area-recipient data-zone="{{this.zone}}"><strong>{{this.name}}</strong><span>{{this.text}}</span></div>
+            {{/each}}
+            {{#if this.empty}}<p class="dos100-action-card-round">{{this.empty}}</p>{{/if}}
+          {{/each}}
+        </section>
+      {{/if}}
     {{else}}
       <p class="dos100-action-card-line">{{#each line}}<span>{{this}}</span>{{/each}}</p>
       {{#if test}}

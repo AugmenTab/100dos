@@ -2,6 +2,8 @@ import type { Contribution } from "../contribution.js";
 import type { DerivationText } from "../derivation/labels.js";
 import type { AttackExecution, ExecutedAttack, ExecutedHit } from "../execution/attack-execution.js";
 import type { DamageResult } from "../execution/attack-resolution.js";
+import type { Area, Zone } from "../execution/area.js";
+import type { FinalArea } from "../execution/area-use.js";
 import { formatRoll } from "../test-resolution/rules.js";
 import { signedNumber } from "./test-card-view.js";
 
@@ -53,7 +55,76 @@ export type ActionCardMeta = {
   // Extra Attack Details lines (wielding, overrides, thrown breakdown).
   details: string[];
   notes: string[];
+  areas?: CardArea[];
 };
+
+// ── Areas (19.6) ────────────────────────────────────────────────────────
+
+export type CardArea = {
+  title: string;
+  lines: string[];
+  recipients: { name: string; zone: Zone; text: string }[];
+  empty: string | null;
+};
+
+const metres = (value: number, text: DerivationText) => text.number(Math.round(value * 10) / 10);
+
+export function areaShapeText(area: Area, text: DerivationText): string {
+  const n = (v: number | null) => (v === null ? "—" : `${metres(v, text)} m`);
+  switch (area.kind) {
+    case "radii":
+      return text.format(`${P}.area.shape.radii`, { blast: n(area.blast), kill: n(area.kill) }) + (area.sector !== null ? ` · ${metres(area.sector, text)}°` : "");
+    case "circle":
+      return text.format(`${P}.area.shape.circle`, { size: metres(area.radius, text) });
+    case "cone":
+      return text.format(`${P}.area.shape.cone`, { size: metres(area.length, text), angle: metres(area.angle, text) });
+    case "ray":
+    case "rectangle":
+      return text.format(`${P}.area.shape.${area.kind}`, { size: metres(area.length, text), width: metres(area.width, text) });
+  }
+}
+
+// The card's account of each final area: the original aim, the Scatter
+// (face, direction, dice, multipliers, limits), any correction, and who
+// the final position catches with what they take from that projectile's
+// one roll. Frozen into the message: later Scene edits don't change it.
+export function cardAreas(areas: readonly FinalArea[], names: ReadonlyMap<string, string>, wfm: boolean, text: DerivationText): CardArea[] {
+  return areas.map(({ landing: l, recipients }) => {
+    const title = !l.area
+      ? text.format(`${P}.area.displacement`, { test: text.number(l.test) })
+      : text.format(`${P}.area.${l.hit > 1 ? "titleHit" : "title"}`, { test: text.number(l.test), hit: text.number(l.hit), shape: areaShapeText(l.area, text) });
+    const lines: string[] = [];
+    if (l.succeeded) lines.push(text.localize(`${P}.area.onTarget`));
+    else if (!l.scatter) lines.push(text.localize(`${P}.area.missOnTarget`));
+    else {
+      const s = l.scatter;
+      const extras = [
+        ...(s.band !== "normal" ? [text.localize(`${P}.area.multiplier.${s.band}`)] : []),
+        ...(wfm ? [text.localize(`${P}.area.multiplier.wfm`)] : []),
+      ];
+      lines.push(
+        text.format(`${P}.area.scatter`, { face: text.number(s.face), direction: text.localize(`${P}.area.direction.${s.relative}`), dice: s.dice.map((d) => text.number(d)).join(" + "), metres: metres(s.metres, text) }) +
+          (extras.length ? ` · ${extras.join(" · ")}` : ""),
+      );
+      if (s.limited) lines.push(text.localize(`${P}.area.limited.${s.limited}`));
+    }
+    if (l.moved) lines.push(text.localize(`${P}.area.moved`));
+    if (!l.succeeded && (l.scatter || l.moved)) lines.push(text.localize(`${P}.area.aim`));
+    if (l.area) lines.push(l.damage === null ? text.localize(`${P}.area.noDamage`) : text.format(`${P}.area.damage`, { total: text.number(l.damage) }));
+    return {
+      title,
+      lines,
+      recipients: recipients.map((r) => ({
+        name: names.get(r.id) ?? r.id,
+        zone: r.zone,
+        text: r.amount === null
+          ? text.format(`${P}.area.recipient`, { zone: text.localize(`${P}.area.zone.${r.zone}`), distance: metres(r.distance, text) })
+          : text.format(`${P}.area.recipientDamage`, { zone: text.localize(`${P}.area.zone.${r.zone}`), distance: metres(r.distance, text), amount: text.number(r.amount) }),
+      })),
+      empty: l.area && recipients.length === 0 ? text.localize(`${P}.area.nobody`) : null,
+    };
+  });
+}
 
 export type AttackCardChild = { hit: number; round: string; location: string; damage: Inspect | null; note: string | null };
 
@@ -91,12 +162,14 @@ export type ActionCardView = {
   payload: { title: string; detail: string; total: Inspect | null } | null;
   recipients: { name: string; img: string | null; distance: string | null; state: string | null }[];
   manualRecipient: boolean;
+  // Each projectile's final area or displacement (19.6), in firing order.
+  areas: CardArea[];
   deliveries: DeliveryLine[];
   resources: ResourceLine[];
   details: string[];
   effectNotes: string[];
   footnotes: string[];
-  labels: Record<"index" | "tn" | "roll" | "result" | "degrees" | "location" | "damage" | "hit" | "round" | "details" | "noToken" | "special" | "effects", string>;
+  labels: Record<"index" | "tn" | "roll" | "result" | "degrees" | "location" | "damage" | "hit" | "round" | "details" | "noToken" | "special" | "effects" | "areas", string>;
 };
 
 export const contributionRows = (contributions: readonly Contribution[], text: DerivationText): [string, string][] =>
@@ -215,7 +288,7 @@ function groupRows(execution: AttackExecution, text: DerivationText): AttackCard
   });
 }
 
-const LABELS = ["index", "tn", "roll", "result", "degrees", "location", "damage", "hit", "round", "details", "noToken", "special", "effects"] as const;
+const LABELS = ["index", "tn", "roll", "result", "degrees", "location", "damage", "hit", "round", "details", "noToken", "special", "effects", "areas"] as const;
 
 function labels(text: DerivationText): ActionCardView["labels"] {
   return Object.fromEntries(LABELS.map((key) => [key, text.localize(`${P}.labels.${key}`)])) as ActionCardView["labels"];
@@ -260,6 +333,7 @@ export function attackCardView(meta: ActionCardMeta, execution: AttackExecution,
     payload: null,
     recipients: [],
     manualRecipient: false,
+    areas: meta.areas ?? [],
     details: [...meta.details, order, text.localize(`${P}.beforeDefenses`)],
   };
 }
@@ -312,6 +386,7 @@ export function otherCardView(
     payload: payloadView,
     recipients: input.recipients.map((r) => ({ name: r.name, img: r.img, distance: r.distance === null ? null : text.format(`${P}.metres`, { value: text.number(r.distance) }), state: r.state })),
     manualRecipient: !input.self && input.recipients.length === 0,
+    areas: [],
     details: meta.details,
   };
 }

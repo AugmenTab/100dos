@@ -1,0 +1,119 @@
+import { describe, expect, it } from "vitest";
+import type { TemplateDefinition } from "../items/action-authoring.js";
+import { type AreaPlan, type Projectile, finalAreas, landing, manualAim, moveLanding, needsLanding, placementFor, projectileArea, restoreLanding } from "./area-use.js";
+import { cardAreas } from "../chat/action-card-view.js";
+import type { DerivationText } from "../derivation/labels.js";
+
+const template = (patch: Partial<TemplateDefinition> = {}): TemplateDefinition => ({ shape: "automatic", size: "", angle: "", width: "", origin: "selectedPoint", count: "1", scatter: "automatic", ...patch });
+const plan = (patch: Partial<TemplateDefinition> = {}, extra: Partial<AreaPlan> = {}): AreaPlan => ({ template: template(patch), evaluate: (f) => (Number.isFinite(Number(f)) ? Number(f) : null), spread: false, thrown: false, ...extra });
+
+// The Launcher study: the shooter at the origin, aiming 40 m east.
+const shooter = { x: 0, y: 0 };
+const aim = { point: { x: 40, y: 0 }, direction: 0 };
+const tokens = [
+  { id: "self", center: shooter, self: true },
+  { id: "vale", center: { x: 38, y: -2 } },
+  { id: "rook", center: { x: 42, y: 1 } },
+  { id: "kestrel", center: { x: 44, y: 5 } },
+  { id: "finch", center: { x: 41, y: 11 } },
+];
+const launcherArea = projectileArea(plan(), { blast: 8, kill: 3 });
+const projectile = (patch: Partial<Projectile> = {}): Projectile => ({ test: 1, hit: 1, succeeded: false, degreesOfFailure: 1, damage: 24, area: launcherArea === "invalid" ? null : launcherArea, ...patch });
+
+// Text that echoes keys and their values, so assertions read the facts.
+const text: DerivationText = {
+  localize: (key) => key.split(".").slice(-2).join("."),
+  format: (key, data) => `${key.split(".").pop()}(${Object.values(data ?? {}).join("|")})`,
+  number: (value) => String(value),
+} as DerivationText;
+
+describe("an Action use's areas", () => {
+  it("lands a Launcher miss 10 m right, and the final area catches Kestrel in Blast and Finch in Kill for 24 and 48", () => {
+    const p = projectile();
+    expect(needsLanding(p, "automatic", false)).toEqual({ landing: true, scatters: true });
+    const l = landing(p, aim, shooter, { face: 4, dice: [4, 6] }, { maximum: 100, wfm: false, reach: null });
+    expect(l.scatter?.metres).toBe(10);
+    expect(l.final.x).toBeCloseTo(40, 9);
+    expect(l.final.y).toBeCloseTo(10, 9);
+    const [area] = finalAreas([l], { origin: "selectedPoint" }, shooter, tokens);
+    expect(area!.recipients.map((r) => [r.id, r.zone, r.amount])).toEqual([["kestrel", "blast", 24], ["finch", "kill", 48]]);
+
+    // The card keeps the face, direction, dice and distance, and each
+    // recipient once with its own amount.
+    const [card] = cardAreas([area!], new Map([["kestrel", "Kestrel"], ["finch", "Finch"]]), false, text);
+    expect(card!.lines[0]).toBe("scatter(4|direction.90|4 + 6|10)");
+    expect(card!.recipients.map((r) => [r.name, r.text])).toEqual([["Kestrel", "recipientDamage(zone.blast|6.4|24)"], ["Finch", "recipientDamage(zone.kill|1.4|48)"]]);
+  });
+
+  it("finalizes a hit on the aim without a roll, and an explosion still catches the shooter beside it", () => {
+    const hit = projectile({ succeeded: true, degreesOfFailure: 0 });
+    expect(needsLanding(hit, "automatic", false)).toEqual({ landing: true, scatters: false });
+    const l = landing(hit, { point: { x: 2, y: 0 }, direction: 0 }, shooter, null, { maximum: 100, wfm: false, reach: null });
+    expect(l.scatter).toBeNull();
+    const [area] = finalAreas([l], { origin: "selectedPoint" }, shooter, tokens);
+    expect(area!.recipients.map((r) => [r.id, r.zone])).toEqual([["self", "kill"]]);
+  });
+
+  it("moves a landing by hand and restores the rolled one without rolling again", () => {
+    const rolled = landing(projectile(), aim, shooter, { face: 4, dice: [4, 6] }, { maximum: 100, wfm: false, reach: null });
+    const moved = moveLanding(rolled, { x: 41, y: 2 });
+    expect([moved.moved, moved.final]).toEqual([true, { x: 41, y: 2 }]);
+    expect(moved.scatter).toBe(rolled.scatter);
+    const back = restoreLanding(moved);
+    expect([back.moved, back.final]).toEqual([false, rolled.final]);
+  });
+
+  it("doubles beyond the maximum, quadruples beyond Extreme, and halves a WFM throw", () => {
+    const far = (metres: number, wfm = false) => landing(projectile(), { point: { x: metres, y: 0 }, direction: 0 }, shooter, { face: 1, dice: [4, 6] }, { maximum: 30, wfm, reach: null }).scatter!.metres;
+    expect([far(25), far(40), far(61), far(25, true)]).toEqual([10, 20, 40, 5]);
+  });
+
+  it("keeps a thrown knife's displacement without an area, inside its revised reach", () => {
+    const knife = projectile({ area: null, damage: 7 });
+    expect(needsLanding(knife, "automatic", true)).toEqual({ landing: true, scatters: true });
+    expect(needsLanding(knife, "automatic", false)).toEqual({ landing: false, scatters: false });
+    expect(needsLanding(knife, "never", true)).toEqual({ landing: false, scatters: false });
+    expect(needsLanding(knife, "onMiss", false)).toEqual({ landing: true, scatters: true });
+    // Face 1, 10 m on from a 15 m aim: limited to 18 m of reach.
+    const l = landing(knife, { point: { x: 15, y: 0 }, direction: 0 }, shooter, { face: 1, dice: [4, 6] }, { maximum: 18, wfm: false, reach: 18 });
+    expect(l.scatter?.limited).toBe("reach");
+    expect(l.final.x).toBeCloseTo(18, 9);
+    const [area] = finalAreas([l], { origin: "selectedPoint" }, shooter, tokens);
+    expect([area!.placement, area!.recipients]).toEqual([null, []]);
+    expect(cardAreas([area!], new Map(), false, text)[0]!.title).toBe("displacement(1)");
+  });
+
+  it("anchors a user shape at the shooter facing the aim, and leaves the sprayer out", () => {
+    // A 45 m Spread cone (half-width 1 m per 20 m) along the attack.
+    const cone = projectileArea(plan({ shape: "cone", size: "45", angle: "", origin: "user" }, { spread: true }), { blast: null, kill: null });
+    expect(cone).toMatchObject({ kind: "cone", length: 45 });
+    expect(placementFor("user", shooter, { x: 0, y: 10 }, null)).toEqual({ origin: shooter, direction: 90 });
+    expect(placementFor("user", null, { x: 0, y: 10 }, null)).toBeNull();
+    const l = landing(projectile({ succeeded: true, area: cone === "invalid" ? null : cone }), { point: { x: 40, y: 0 }, direction: 0 }, shooter, null, { maximum: null, wfm: false, reach: null });
+    const [area] = finalAreas([l], { origin: "user" }, shooter, tokens);
+    // Vale is 3.0° off the line (beyond 2.86°), Kestrel 6.5°; the shooter
+    // at the apex is left out.
+    expect(area!.recipients.map((r) => r.id)).toEqual(["rook"]);
+  });
+
+  it("aims by hand from range and facing, and resolves an invalid size as invalid", () => {
+    const typed = manualAim(shooter, 40, 90);
+    expect(typed.point.x).toBeCloseTo(0, 9);
+    expect(typed.point.y).toBeCloseTo(40, 9);
+    expect(projectileArea(plan({ shape: "circle", size: "@nope" }), { blast: null, kill: null })).toBe("invalid");
+    expect(projectileArea(plan({ shape: "none" }), { blast: 8, kill: 3 })).toBeNull();
+    // Automatic with no radius places nothing until a round supplies one.
+    expect(projectileArea(plan(), { blast: null, kill: null })).toBeNull();
+    expect(projectileArea(plan(), { blast: 6, kill: null })).toEqual({ kind: "radii", blast: 6, kill: null, sector: null });
+  });
+
+  it("rolls separate projectiles separately, even from one aim", () => {
+    const a = landing(projectile({ hit: 1 }), aim, shooter, { face: 4, dice: [4, 6] }, { maximum: 100, wfm: false, reach: null });
+    const b = landing(projectile({ hit: 2 }), aim, shooter, { face: 9, dice: [1, 1] }, { maximum: 100, wfm: false, reach: null });
+    const areas = finalAreas([a, b], { origin: "selectedPoint" }, shooter, tokens);
+    expect(areas.map((x) => x.landing.hit)).toEqual([1, 2]);
+    expect(areas[1]!.landing.final.y).toBeCloseTo(-2, 9);
+    // Kestrel is 8.06 m from (40, −2): just outside the 8 m Blast.
+    expect(areas[1]!.recipients.map((r) => r.id)).toEqual(["vale", "rook"]);
+  });
+});

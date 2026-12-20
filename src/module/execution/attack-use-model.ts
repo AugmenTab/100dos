@@ -28,7 +28,9 @@ export type UseTarget = {
 };
 
 // `key`: the round's loaded definition (its own deliveries), or null.
-export type UseRound = Omit<PlannedRound, "outcomes"> & { toHit: number; key: string | null };
+// `radii`: the round's effective Blast and Kill (metres, null when absent
+// or unresolved), after Magazine and round overrides (19.6).
+export type UseRound = Omit<PlannedRound, "outcomes"> & { toHit: number; key: string | null; radii?: { blast: number | null; kill: number | null } };
 
 export type FiringOption = { id: string; type: FiringTypeId; label: string; parameter: number | null };
 

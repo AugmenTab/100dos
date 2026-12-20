@@ -195,11 +195,12 @@ export async function applyDeliveries(source: UseSource, applications: readonly 
 
 // ── The message ─────────────────────────────────────────────────────────
 
-export type ActionCardFlag = { version: 1; actorUuid: string; itemUuid: string; actionId: string };
+// `execution` links the card to the Regions its areas left (19.6).
+export type ActionCardFlag = { version: 1; actorUuid: string; itemUuid: string; actionId: string; execution?: string };
 
-export async function postActionCard(view: ActionCardView, rolls: Roll[], speaker: ItemCardSpeaker, mode: TestMessageMode, source: UseSource): Promise<ChatMessage | null> {
+export async function postActionCard(view: ActionCardView, rolls: Roll[], speaker: ItemCardSpeaker, mode: TestMessageMode, source: UseSource, execution?: string): Promise<ChatMessage | null> {
   const html = await foundry.applications.handlebars.renderTemplate(ACTION_CARD_TEMPLATE, view);
-  const flag: ActionCardFlag = { version: 1, actorUuid: source.actor.uuid, itemUuid: source.item.uuid, actionId: source.actionId };
+  const flag: ActionCardFlag = { version: 1, actorUuid: source.actor.uuid, itemUuid: source.item.uuid, actionId: source.actionId, ...(execution ? { execution } : {}) };
   const message = await ChatMessage.implementation.create(
     { author: game.user?.id, speaker: itemCardSpeaker(speaker), content: inertInlineRolls(html), rolls, flags: { [game.system.id]: { actionCard: flag } } },
     { messageMode: mode, chatBubble: false },

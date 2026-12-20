@@ -1,4 +1,10 @@
-import { type ActionCardMeta, attackCardView, contributionRows, otherCardView, tooltip } from "../../chat/action-card-view.js";
+import { type ActionCardMeta, areaShapeText, attackCardView, cardAreas, contributionRows, otherCardView, tooltip } from "../../chat/action-card-view.js";
+import { evaluateFormula } from "../../derivation/formula.js";
+import { effectiveTemplate } from "../../items/action-authoring.js";
+import { type Area, type Candidate, type Point, coverage, distance, offset } from "../../execution/area.js";
+import { type Aim, type AreaPlan, type FinalArea, type Landing, type Projectile, finalAreas, landing, moveLanding, needsLanding, placementFor, projectileArea, restoreLanding } from "../../execution/area-use.js";
+import { scatterDice } from "../../execution/scatter.js";
+import { type SceneFrame, canCreateRegions, canPreview, candidates as sceneCandidates, createRegions, pickAim, sceneFrame, shooterPoint } from "./area-placement.js";
 import type { ItemCardSpeaker } from "../../chat/item-card.js";
 import { TEST_MESSAGE_MODES, type TestMessageMode, initialTestMessageMode, isTestMessageMode, speakerIsLive } from "../../chat/test-card.js";
 import { gameText } from "../../derivation/foundry-adapter.js";
@@ -68,6 +74,26 @@ function testLabel(option: TestOption): string {
 
 const signed = (value: number) => (value > 0 ? `+${value}` : value < 0 ? `−${Math.abs(value)}` : "0");
 
+const tenth = (value: number) => Math.round(value * 10) / 10;
+
+// What an Attack's area needs now (19.6): the Scene's frame (null when it
+// doesn't measure in metres), the shooter's centre, every token an area
+// could catch, and the geometry of the first projectile to be fired.
+type AreaCandidate = Candidate & { name: string; friendly: boolean };
+type AreaContext = {
+  frame: SceneFrame | null;
+  shooter: Point | null;
+  candidates: AreaCandidate[];
+  plan: AreaPlan;
+  origin: "user" | "selectedPoint";
+  scatter: "automatic" | "onMiss" | "never";
+  area: Area | null | "invalid";
+};
+
+// A rolled use waiting on its scattered landings (19.6). Its dice, spend
+// and Effects are done; only the card and the Scene's areas remain.
+type Review = { landings: Landing[]; finish: (landings: Landing[]) => Promise<void> };
+
 // The Action Use dialog (Phase 19.5): one fresh draft per use of an owned
 // Action, from every entry point (Combat, Inventory, Features, Effects,
 // the Dashboard). Every edit re-plans from live data; Roll revalidates,
@@ -88,6 +114,15 @@ export class ActionUseDialog extends PromptDialog<boolean> {
   #cancelled = false;
   #committing = false;
   #hooks: [string, number][] = [];
+  // The intended point, in the Scene's metres (one aim per use, shared by
+  // every projectile), and the facing of a directional shape.
+  #aim: Aim | null = null;
+  // Range and facing typed by hand (no canvas, or a correction).
+  #aimRange = "";
+  #aimFacing = "";
+  #review: Review | null = null;
+  #finishing: Promise<void> | null = null;
+  #moves = new Map<number, { metres: string; bearing: string }>();
 
   static async open(speaker: ItemCardSpeaker, itemId: string, actionId: string): Promise<boolean> {
     if (!speakerIsLive(speaker)) return false;
@@ -195,6 +230,104 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     return { inputs, model };
   }
 
+  // ── Areas (19.6) ──────────────────────────────────────────────────────
+
+  #areaContext(source: UseSource, computed: { inputs: AttackInputs; model: AttackUseModel }): AreaContext | null {
+    const { inputs, model } = computed;
+    if (inputs.input.family === "melee") return null;
+    const template = effectiveTemplate(source.action);
+    const scope = source.actor.derivation!.characteristics.scope;
+    const evaluate = (formula: string) => {
+      if (formula.trim() === "") return null;
+      const result = evaluateFormula(formula, scope);
+      return result.ok ? result.value : null;
+    };
+    const thrown = source.action.type === "thrownAttack";
+    const plan: AreaPlan = { template, evaluate, spread: !!inputs.input.spread, thrown };
+    const radii = model.rows[0]?.rounds[0]?.radii ?? inputs.input.rounds[0]?.radii ?? inputs.input.attackRound.radii ?? { blast: null, kill: null };
+    const area = projectileArea(plan, radii);
+    const scatters = template.scatter === "onMiss" || (template.scatter === "automatic" && (thrown || area !== null));
+    if (area === null && !scatters) return null;
+    const frame = sceneFrame();
+    const token = speakerToken(source.actor);
+    const onScene = frame && token && frame.scene.tokens.get(token.id!) ? token.id! : null;
+    return {
+      frame,
+      shooter: frame ? shooterPoint(frame, onScene) : null,
+      candidates: frame ? sceneCandidates(frame, onScene) : [],
+      plan,
+      origin: template.origin,
+      scatter: template.scatter,
+      area,
+    };
+  }
+
+  // A throw's revised range at the given Degrees of Failure, or null.
+  #throwRange(source: UseSource, inputs: AttackInputs, degreesOfFailure: number): number | null {
+    if (source.action.type !== "thrownAttack") return null;
+    const weapon = source.item.system as Partial<WeaponData> & { weight?: { actual?: number; assembled?: number } };
+    const kg = weapon.weight?.assembled ?? weapon.weight?.actual ?? 0;
+    const carry = (source.actor.derivation?.load.thresholds?.base.carry as { value?: number | null } | undefined)?.value ?? null;
+    const result = throwDistance({ strengthModifier: inputs.strength.modifier, mythicStrength: inputs.strength.mythic, kilograms: kg, grip: this.#state.grip, oneHandHeavy: this.#state.hands === 1 && !!inputs.wield && !["dualWield", "oneHanded"].includes(inputs.wield.effective), degreesOfFailure, carryWeight: carry });
+    return result.ok ? result.metres : null;
+  }
+
+  // The aim, from the picker or from the typed range and facing.
+  #currentAim(context: AreaContext): Aim | null {
+    if (this.#aim) return this.#aim;
+    const range = Number(this.#aimRange);
+    const facing = Number(this.#aimFacing || "0");
+    if (this.#aimRange.trim() === "" || !Number.isFinite(range) || range < 0 || !Number.isFinite(facing) || !context.shooter) return null;
+    return { point: offset(context.shooter, facing, range), direction: ((facing % 360) + 360) % 360 };
+  }
+
+  #recipientRows(context: AreaContext, area: Area, aim: Aim, final = false): Record<string, unknown> {
+    const placement = placementFor(context.origin, context.shooter, aim.point, aim.direction);
+    if (!placement) return { count: "", rows: [], warnings: [] };
+    const includeSelf = area.kind === "radii" || context.origin !== "user";
+    const caught = coverage(area, placement, context.candidates, { includeSelf });
+    const byId = new Map(context.candidates.map((c) => [c.id, c]));
+    const warnings: string[] = [];
+    if (caught.some((c) => byId.get(c.id)?.self)) warnings.push(game.i18n.localize(`${P}.area.self`));
+    if (caught.some((c) => byId.get(c.id)?.friendly)) warnings.push(game.i18n.localize(`${P}.area.friendly`));
+    return {
+      count: game.i18n.format(`${P}.area.${final ? "final" : "projected"}`, { count: String(caught.length) }),
+      rows: caught.map((c) => ({ id: c.id, name: byId.get(c.id)?.name ?? c.id, zone: c.zone, zoneLabel: game.i18n.localize(`DOS100.actionCard.area.zone.${c.zone}`), distance: String(tenth(c.distance)) })),
+      warnings,
+    };
+  }
+
+  #areaView(source: UseSource, context: AreaContext): Record<string, unknown> {
+    const notices: string[] = [];
+    if (!context.frame) notices.push(game.i18n.localize(`${P}.area.noScene`));
+    else if (!context.shooter) notices.push(game.i18n.localize(`${P}.area.noShooter`));
+    else if (!canPreview()) notices.push(game.i18n.localize(`${P}.area.noCanvas`));
+    if (context.frame && context.area && !canCreateRegions()) notices.push(game.i18n.localize(`${P}.area.noRegions`));
+    const area = context.area === "invalid" ? null : context.area;
+    const aim = this.#currentAim(context);
+    const range = aim && context.shooter ? String(tenth(distance(context.shooter, aim.point))) : this.#aimRange;
+    const facing = aim ? String(Math.round(aim.direction ?? 0)) : this.#aimFacing;
+    const shape = area ? areaShapeText(area, gameText()) : "";
+    return {
+      shape,
+      notices,
+      range,
+      facing,
+      facingShown: !!context.shooter,
+      canPlace: !!context.frame && !!context.shooter && canPreview(),
+      placeLabel: game.i18n.localize(`${P}.area.${aim ? "reposition" : "place"}`),
+      status: aim ? null : game.i18n.localize(`${P}.area.notSet`),
+      recipients: area && aim && context.frame ? this.#recipientRows(context, area, aim) : null,
+      // Spread at Point Blank normally stops in its first target.
+      pointBlank: context.plan.spread && source.action.type !== "thrownAttack" ? game.i18n.localize(`${P}.area.pointBlank`) : null,
+    };
+  }
+
+  #aimKey(): string {
+    const a = this.#aim;
+    return `|aim:${a ? `${a.point.x},${a.point.y},${a.direction}` : ""}|${this.#aimRange}|${this.#aimFacing}`;
+  }
+
   // A fingerprint of what the player confirms by rolling.
   #signature(model: AttackUseModel | null, other: { value: number | null } | null): string {
     if (other) return `o:${other.value}`;
@@ -204,7 +337,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
 
   override async _prepareContext(_options: Record<string, unknown>): Promise<Record<string, unknown>> {
     const source = this.#source;
-    const view = source ? (ATTACK_ACTION_TYPES.has(source.action.type) ? this.#attackView(source) : this.#otherView(source)) : null;
+    const view = this.#review ? this.#reviewView(this.#review) : source ? (ATTACK_ACTION_TYPES.has(source.action.type) ? this.#attackView(source) : this.#otherView(source)) : null;
     return {
       dialogId: this.id,
       state: { ...this.#state, hands: String(this.#state.hands), from: String(this.#state.from), through: String(this.#state.through) },
@@ -225,8 +358,9 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     if (!computed) return { kind: "attack", ready: false, rows: [], problems: [game.i18n.localize(`${P}.unavailable`)], title: source.action.name, rollLabel: game.i18n.localize(`${P}.roll`) };
     const { inputs, model } = computed;
     const { input } = inputs;
-    this.#shown = this.#signature(model, null);
+    this.#shown = this.#signature(model, null) + this.#aimKey();
     const text = gameText();
+    const areaContext = this.#areaContext(source, computed);
     const fires = input.roundsAvailable !== null;
     const isThrown = source.action.type === "thrownAttack";
     const problems = model.problems.filter((p) => p !== "missingTarget").map((p) => game.i18n.localize(`${P}.problem.${p}`));
@@ -234,6 +368,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     if (model.problems.includes("missingTarget")) problems.push(game.i18n.localize(`${P}.problem.missingTarget`));
     if (inputs.wield?.blocked) problems.push(game.i18n.localize(`${P}.problem.${inputs.wield.blocked}`));
     if (isThrown && !releasable(source)) problems.push(game.i18n.localize(`${P}.problem.noStock`));
+    if (areaContext?.area === "invalid") problems.push(game.i18n.localize(`${P}.area.invalid`));
     const plan = model.plan;
     if (plan && plan.limitedBy && plan.tests.length > 0 && plan.tests.length < plan.requested)
       warnings.push(game.i18n.format(`${P}.limited`, { from: String(plan.requested), to: String(plan.tests.length), by: game.i18n.localize(`${P}.limitedBy.${plan.limitedBy}`) }));
@@ -350,7 +485,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const supply = fires ? game.i18n.format(`${P}.supply`, { before: String(input.roundsAvailable), after: String(Math.max(0, (input.roundsAvailable ?? 0) - rounds)) }) : null;
     const mode = model.mode;
     const custom = this.#state.attack.length === "custom";
-    const ready = model.ready && !inputs.wield?.blocked && overrideResult !== "invalid" && !(isThrown && !releasable(source));
+    const ready = model.ready && !inputs.wield?.blocked && overrideResult !== "invalid" && !(isThrown && !releasable(source)) && areaContext?.area !== "invalid";
     const base = input.base.value;
     return {
       kind: "attack",
@@ -369,6 +504,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       grips: isThrown ? GRIPS.map((g) => ({ value: g, label: game.i18n.localize(`${P}.grips.${g}`) })) : null,
       wield,
       thrown,
+      area: areaContext ? this.#areaView(source, areaContext) : null,
       problems,
       warnings,
       fires,
@@ -387,6 +523,51 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       rollLabel: game.i18n.localize(`${P}.roll`),
     };
   }
+
+  // The landing review (19.6): each scattered projectile's aim, roll and
+  // proposed landing, its correction, and who the final areas catch.
+  #reviewContext: AreaContext | null = null;
+
+  #reviewView(review: Review): Record<string, unknown> {
+    const context = this.#reviewContext;
+    const text = gameText();
+    const areas = context ? finalAreas(review.landings, { origin: context.origin }, context.shooter, context.candidates) : [];
+    const names = new Map((context?.candidates ?? []).map((c) => [c.id, c.name]));
+    const cards = cardAreas(areas, names, this.#wfm, text);
+    const source = this.#source;
+    return {
+      kind: "review",
+      review: true,
+      eyebrow: source ? `${(source.item.system as { nickname?: string }).nickname || source.item.name} · ${game.i18n.localize(`DOS100.action.type.${source.action.type}`)}` : "",
+      title: game.i18n.localize(`${P}.area.review`),
+      base: { text: "", tip: "", label: "" },
+      notice: this.#notice,
+      hint: game.i18n.localize(`${P}.area.reviewHint`),
+      landings: review.landings.map((l, i) => {
+        const draft = this.#moves.get(i) ?? { metres: "", bearing: "" };
+        return {
+          index: i,
+          title: cards[i]?.title ?? "",
+          lines: cards[i]?.lines ?? [],
+          recipients: cards[i]?.recipients ?? [],
+          empty: cards[i]?.empty ?? null,
+          scattered: !!l.scatter,
+          moved: l.moved,
+          canPick: !!context?.frame && canPreview(),
+          metres: draft.metres,
+          bearing: draft.bearing,
+          offsetLabel: game.i18n.format(`${P}.area.offset`, { name: game.i18n.format(`${P}.area.landing`, { test: String(l.test), hit: String(l.hit) }) }),
+        };
+      }),
+      problems: [],
+      warnings: [],
+      rows: [],
+      ready: true,
+      rollLabel: game.i18n.localize(`${P}.area.confirm`),
+    };
+  }
+
+  #wfm = false;
 
   #otherSelection(source: UseSource): { option: TestOption | null; test: { value: number | null; contributions: { label: string; value: number }[] } | null } {
     const tests = effectiveTests(source.action);
@@ -486,6 +667,12 @@ export class ActionUseDialog extends PromptDialog<boolean> {
 
   override async close(options?: Record<string, unknown>): Promise<this> {
     if (this.#committing) return this;
+    // Closing a pending review confirms the landings as they stand: the
+    // dice are rolled and spent, so there is no free reroll.
+    if (this.#review) {
+      await this.#confirmReview();
+      return this;
+    }
     if (this.#pending) this.#cancelled = true;
     for (const [hook, id] of this.#hooks) Hooks.off(hook, id);
     this.#hooks = [];
@@ -593,10 +780,107 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       case "pierceOverride":
         a.pierceOverride = el.value;
         break;
+      case "aimRange":
+      case "aimFacing": {
+        // Typing replaces a picked aim with the typed range and facing.
+        if (this.#aim) {
+          const context = this.#context();
+          if (context?.shooter) {
+            this.#aimRange = String(tenth(distance(context.shooter, this.#aim.point)));
+            this.#aimFacing = String(Math.round(this.#aim.direction ?? 0));
+          }
+          this.#aim = null;
+        }
+        if (el.name === "aimRange") this.#aimRange = el.value;
+        else this.#aimFacing = el.value;
+        this.#rangeToAim(this.#context());
+        break;
+      }
+      case "moveMetres":
+      case "moveBearing": {
+        const i = Number(el.dataset.landing);
+        const draft = this.#moves.get(i) ?? { metres: "", bearing: "" };
+        if (el.name === "moveMetres") draft.metres = el.value;
+        else draft.bearing = el.value;
+        this.#moves.set(i, draft);
+        return;
+      }
       default:
         return;
     }
     this.#rerender(el.id ? `#${CSS.escape(el.id)}` : el.dataset.row !== undefined ? `[name='${el.name}'][data-row='${el.dataset.row}']` : `[name='${el.name}']`);
+  }
+
+  #context(): AreaContext | null {
+    const source = this.#source;
+    const computed = source ? this.#attack(source) : null;
+    return source && computed ? this.#areaContext(source, computed) : null;
+  }
+
+  // An aim at a point gives every Test its range to that point; a shape
+  // anchored on the user keeps each target's own range.
+  #rangeToAim(context: AreaContext | null): void {
+    if (!context || context.origin === "user") return;
+    const aim = this.#currentAim(context);
+    const range = aim && context.shooter ? String(tenth(distance(context.shooter, aim.point))) : this.#aimRange.trim();
+    if (range === "") return;
+    this.#state.attack.rows = this.#state.attack.rows.map((r) => ({ ...r, distance: range }));
+  }
+
+  async #place(): Promise<void> {
+    const context = this.#context();
+    if (!context?.frame || !context.shooter || !canPreview()) return;
+    const area = context.area === "invalid" ? null : context.area;
+    const start = this.#currentAim(context);
+    const result = await this.#pick(context, area, start ? { point: start.point, direction: start.direction ?? 0 } : null);
+    if (!result) return this.#rerender("[data-place]");
+    this.#aim = { point: result.point, direction: result.direction };
+    this.#aimRange = "";
+    this.#aimFacing = "";
+    this.#rangeToAim(context);
+    this.#rerender("[data-place]");
+  }
+
+  // The local preview, with this window out of the way and its draft
+  // kept. Nothing is written or broadcast.
+  async #pick(context: AreaContext, area: Area | null, start: { point: Point; direction: number } | null): Promise<{ point: Point; direction: number } | null> {
+    const app = this as unknown as { minimize(): Promise<void>; maximize(): Promise<void> };
+    await app.minimize();
+    try {
+      const l = (key: string) => game.i18n.localize(`${P}.area.${key}`);
+      return await pickAim({
+        frame: context.frame!,
+        area,
+        shooter: context.shooter,
+        origin: context.origin,
+        candidates: context.candidates,
+        start,
+        labels: { accept: l("accept"), cancel: l("cancel"), left: l("left"), right: l("right"), hint: l("hint"), toolbar: l("toolbar") },
+      });
+    } finally {
+      if (this.rendered) await app.maximize();
+    }
+  }
+
+  async #moveLanding(index: number): Promise<void> {
+    const review = this.#review;
+    const context = this.#reviewContext;
+    const current = review?.landings[index];
+    if (!review || !current) return;
+    let to: Point | null = null;
+    if (context?.frame && canPreview()) {
+      const picked = await this.#pick(context, current.area, { point: current.final, direction: current.scatter?.ok ? current.scatter.heading : 0 });
+      to = picked?.point ?? null;
+    } else {
+      // By hand: metres toward a bearing from the rolled landing.
+      const draft = this.#moves.get(index);
+      const metres = Number(draft?.metres);
+      const bearing = Number(draft?.bearing || "0");
+      const from = current.scatter?.ok ? current.scatter.landing : current.aim;
+      if (draft && draft.metres.trim() !== "" && Number.isFinite(metres) && Number.isFinite(bearing)) to = offset(from, bearing, metres);
+    }
+    if (to && this.#review === review) review.landings[index] = moveLanding(current, to);
+    this.#rerender(`[data-move='${index}']`);
   }
 
   // A distance typed for a target is that target's distance in every row.
@@ -607,6 +891,18 @@ export class ActionUseDialog extends PromptDialog<boolean> {
   }
 
   #onClick(event: Event): void {
+    const area = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-place], button[data-move], button[data-restore-landing]");
+    if (area) {
+      if (area.dataset.place !== undefined) void this.#place();
+      else if (area.dataset.move !== undefined) void this.#moveLanding(Number(area.dataset.move));
+      else if (this.#review) {
+        const i = Number(area.dataset.restoreLanding);
+        const l = this.#review.landings[i];
+        if (l) this.#review.landings[i] = restoreLanding(l);
+        this.#rerender(`[data-move='${i}']`);
+      }
+      return;
+    }
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-assign], button[data-toggle-row], button[data-restore]");
     if (!button) return;
     const a = this.#state.attack;
@@ -626,7 +922,27 @@ export class ActionUseDialog extends PromptDialog<boolean> {
 
   // ── Roll ──────────────────────────────────────────────────────────────
 
+  async #confirmReview(): Promise<void> {
+    const review = this.#review;
+    if (!review) return;
+    this.#finishing ??= (async () => {
+      this.#committing = true;
+      try {
+        await review.finish(review.landings);
+      } catch (error) {
+        console.error("100DOS | Action use failed", error);
+        ui.notifications?.error(game.i18n.localize(`${P}.failed`));
+      } finally {
+        this.#review = null;
+        this.#committing = false;
+      }
+    })();
+    await this.#finishing;
+    await this.settle(true);
+  }
+
   async #submit(): Promise<void> {
+    if (this.#review) return this.#confirmReview();
     if (this.#pending) return;
     const shown = this.#shown;
     this.#pending = true;
@@ -645,6 +961,13 @@ export class ActionUseDialog extends PromptDialog<boolean> {
         return;
       }
       if (posted === "stopped") return;
+      if (posted === "review") {
+        this.#committing = false;
+        this.#pending = false;
+        this.#notice = null;
+        await this.render();
+        return;
+      }
       this.#committing = false;
       this.#pending = false;
       await this.settle(true);
@@ -657,11 +980,14 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     }
   }
 
-  async #runAttack(source: UseSource, shown: string | null): Promise<"posted" | "changed" | "stopped"> {
+  async #runAttack(source: UseSource, shown: string | null): Promise<"posted" | "changed" | "stopped" | "review"> {
     const computed = this.#attack(source);
     if (!computed || !computed.model.ready || computed.inputs.wield?.blocked) return "changed";
     const { inputs, model } = computed;
-    if (this.#signature(model, null) !== shown) return "changed";
+    if (this.#signature(model, null) + this.#aimKey() !== shown) return "changed";
+    const areaContext = this.#areaContext(source, computed);
+    if (areaContext?.area === "invalid") return "changed";
+    const aim = areaContext ? this.#currentAim(areaContext) : null;
     const isThrown = source.action.type === "thrownAttack";
     if (isThrown && !releasable(source)) return "changed";
     const damageOverride = this.#state.attack.damageOverride;
@@ -715,9 +1041,69 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       deliveries,
       details,
     });
-    const view = attackCardView(meta, execution, planned.length, gameText());
-    await postActionCard(view, dice.rolls, this.#speaker, this.#state.mode, source);
-    return "posted";
+    const mode = this.#state.mode;
+    const execution_ = foundry.utils.randomID();
+    const post = async (areas: FinalArea[] | null, notes: string[]) => {
+      const names = new Map((areaContext?.candidates ?? []).map((c) => [c.id, c.name]));
+      const withAreas = { ...meta, notes: [...meta.notes, ...notes], areas: areas ? cardAreas(areas, names, this.#wfm, gameText()) : [] };
+      const view = attackCardView(withAreas, execution, planned.length, gameText());
+      await postActionCard(view, dice.rolls, this.#speaker, mode, source, execution_);
+    };
+    if (!areaContext) {
+      await post(null, []);
+      return "posted";
+    }
+
+    // Areas (19.6): every projectile actually released, in firing order.
+    // A hit lands on the aim; a miss that scatters rolls its own direction
+    // and distance with native dice, attached to the same card.
+    this.#wfm = inputs.option.basis.type === "characteristic" && inputs.option.basis.characteristic === "wfm";
+    const notes: string[] = [];
+    const projectiles: Projectile[] = [];
+    execution.rows.forEach((row, i) =>
+      row.hits.forEach((hit, j) => {
+        const radii = model.rows[i]?.rounds[j]?.radii ?? inputs.input.attackRound.radii ?? { blast: null, kill: null };
+        const area = projectileArea(areaContext.plan, radii);
+        projectiles.push({ test: row.index + 1, hit: j + 1, succeeded: row.result.hit, degreesOfFailure: row.result.hit ? 0 : row.result.degrees, damage: hit.damage?.total ?? null, area: area === "invalid" ? null : area });
+      }),
+    );
+    const placed = projectiles.map((p) => ({ p, need: needsLanding(p, areaContext.scatter, isThrown) })).filter((x) => x.need.landing);
+    if (!aim || !areaContext.frame) {
+      if (placed.length) notes.push(game.i18n.localize(`DOS100.actionCard.area.${areaContext.frame ? "unplaced" : "manual"}`));
+      await post(null, notes);
+      return "posted";
+    }
+    const maximum = inputs.input.bands.type === "optimal" ? inputs.input.bands.max : null;
+    const landings: Landing[] = [];
+    for (const { p, need } of placed) {
+      let roll = null;
+      if (need.scatters && areaContext.shooter) {
+        const [face] = await dice.damage(1, 10);
+        const distanceDice = await dice.damage(scatterDice(p.degreesOfFailure), 10);
+        roll = { face: face ?? 1, dice: distanceDice };
+      }
+      const reach = isThrown ? this.#throwRange(source, inputs, p.degreesOfFailure) : null;
+      landings.push(landing(p, aim, areaContext.shooter, roll, { maximum: isThrown ? reach : maximum, wfm: this.#wfm, reach }));
+    }
+    if (landings.some((l) => l.scatter) && !game.user?.isGM) notes.push(game.i18n.localize("DOS100.actionCard.area.gmDirection"));
+    const finish = async (final: Landing[]) => {
+      const areas = finalAreas(final, { origin: areaContext.origin }, areaContext.shooter, areaContext.candidates);
+      const frame = areaContext.frame!;
+      const extra = [...notes];
+      if (areas.some((a) => a.placement)) {
+        if (canCreateRegions()) await createRegions(frame, areas, { name: source.action.name, mode, link: { execution: execution_, actorUuid: source.actor.uuid, itemUuid: source.item.uuid, actionId: source.actionId } });
+        else extra.push(game.i18n.localize("DOS100.actionCard.area.noRegions"));
+      }
+      await post(areas, extra);
+    };
+    if (!landings.some((l) => l.scatter)) {
+      await finish(landings);
+      return "posted";
+    }
+    // A scattered landing waits for the player's confirmation.
+    this.#reviewContext = areaContext;
+    this.#review = { landings, finish };
+    return "review";
   }
 
   async #runOther(source: UseSource, shown: string | null): Promise<"posted" | "changed" | "stopped"> {

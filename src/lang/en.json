@@ -483,7 +483,8 @@
         "details": "Details",
         "noToken": "No Token Targeted",
         "special": "Special Damage on a confirmed hit",
-        "effects": "Delivered Effects"
+        "effects": "Delivered Effects",
+        "areas": "Areas"
       },
       "dice": "Dice",
       "pierce": "Pierce",
@@ -574,9 +575,91 @@
         "hit": "Pending · awaits a confirmed hit",
         "damage": "Pending · awaits actual damage",
         "response": "Pending · awaits the response"
+      },
+      "area": {
+        "title": "Test {test} · {shape}",
+        "titleHit": "Test {test} · Hit {hit} · {shape}",
+        "displacement": "Test {test} · Displacement",
+        "onTarget": "Hit · lands on the aim",
+        "missOnTarget": "Missed · no Scatter · lands on the aim",
+        "scatter": "Missed · Scatter {face} · {direction} · {dice} = {metres} m",
+        "multiplier": {
+          "beyondMaximum": "×2 beyond maximum",
+          "beyondExtreme": "×4 beyond Extreme",
+          "wfm": "halved for WFM"
+        },
+        "limited": {
+          "rear": "Limited · not behind the thrower",
+          "reach": "Limited · within the revised reach"
+        },
+        "moved": "Corrected by hand · original dice kept",
+        "aim": "Original aim kept",
+        "damage": "Damage rolled {total}",
+        "noDamage": "No damage rolled",
+        "nobody": "No token in the area.",
+        "recipient": "{zone} · {distance} m",
+        "recipientDamage": "{zone} · {distance} m · {amount}",
+        "manual": "Placed by hand · no Scene measured in metres. Adjudicate the area.",
+        "noRegions": "The areas weren't placed on the Scene: you can't create Regions.",
+        "unplaced": "Aim not set · adjudicate the area by hand.",
+        "gmDirection": "Scatter direction rolled by the player · the GM may adjudicate it.",
+        "shape": {
+          "radii": "Blast {blast} · Kill {kill}",
+          "circle": "Circle {size} m",
+          "cone": "Cone {size} m · {angle}°",
+          "ray": "Ray {size} × {width} m",
+          "rectangle": "Rectangle {size} × {width} m"
+        },
+        "zone": {
+          "kill": "Kill ×2",
+          "blast": "Blast",
+          "area": "In Area"
+        },
+        "direction": {
+          "0": "Forward",
+          "45": "Forward Right",
+          "90": "Right",
+          "135": "Back Right",
+          "180": "Back",
+          "225": "Back Left",
+          "270": "Left",
+          "315": "Forward Left"
+        }
       }
     },
     "actionUse": {
+      "area": {
+        "label": "Area",
+        "place": "Place Template",
+        "reposition": "Reposition",
+        "aimRange": "Range to Aim (m)",
+        "facing": "Facing (°)",
+        "projected": "Projected Area · {count}",
+        "final": "Final Area · {count}",
+        "friendly": "Friendly token in the area.",
+        "self": "You are in the area.",
+        "noScene": "No Scene measured in metres · enter range and targets by hand. The area is placed manually.",
+        "noCanvas": "The canvas is off · set the aim by range and facing.",
+        "noShooter": "Your token isn't on this Scene · aim by hand.",
+        "noRegions": "You can't create Regions · the card records the area, the Scene doesn't.",
+        "invalid": "The area's size doesn't resolve. Check the Action's template.",
+        "notSet": "Aim not set",
+        "pointBlank": "At Point Blank, check Pierce Through before including others.",
+        "review": "Review Impact",
+        "reviewHint": "Check the final recipients. Move a landing or restore its roll, then confirm. Closing confirms the landings as they are.",
+        "move": "Move Impact",
+        "restore": "Restore Roll",
+        "confirm": "Confirm Impact",
+        "landing": "Test {test} · Hit {hit}",
+        "offset": "Move {name} by (m)",
+        "bearing": "Toward (°)",
+        "accept": "Accept Position",
+        "cancel": "Cancel",
+        "left": "Rotate Left",
+        "right": "Rotate Right",
+        "hint": "Left-click or Enter accepts · right-click or Esc cancels · wheel or Q / E rotates (Shift: 15°) · Alt places freely.",
+        "toolbar": "Placing Template"
+      },
       "title": "{action} · {actor}",
       "test": "Test",
       "noTest": "No Test",
