@@ -206,10 +206,16 @@ function locationOf(row: ExecutedAttack, text: DerivationText): Inspect {
   if (r.location?.kind === "choose") return inspect(text.localize(`${P}.choose`), tooltip([text.localize(`${P}.location`), text.localize(`${P}.choose`)], [[text.localize(`${P}.attackerChooses`), ""]]), text.localize(`${P}.attackerChooses`));
   if (r.location?.kind === "called" && row.calledLocation) return inspect(row.calledLocation, tooltip([text.localize(`${P}.location`), row.calledLocation], [[text.localize(`${P}.calledShot`), row.calledLocation]]), row.calledLocation);
   // An ordinary hit: the reversed digits, read against the target's own
-  // anatomy at the table.
+  // anatomy (its location's stable key is kept on the row). Without
+  // ranges that resolve, the digits stand and the location is chosen by
+  // hand; the digits always stay in the tooltip.
   const digits = r.location?.kind === "reversed" ? r.location.digits : formatRoll(r.roll);
-  const rows: [string, string][] = [[text.format(`${P}.reversed`, { roll: formatRoll(r.roll), digits }), ""]];
-  return inspect(digits, tooltip([text.localize(`${P}.location`), digits], rows), text.format(`${P}.reversed`, { roll: formatRoll(r.roll), digits }));
+  const reversed = text.format(`${P}.reversed`, { roll: formatRoll(r.roll), digits });
+  const found = row.hitLocation?.kind === "resolved" ? row.hitLocation : null;
+  const rows: [string, string][] = [[reversed, ""]];
+  if (row.hitLocation?.kind === "manual") rows.push([text.localize(`${P}.locationManual.${row.hitLocation.reason}`), ""]);
+  const shown = found ? found.label : digits;
+  return inspect(shown, tooltip([text.localize(`${P}.location`), shown], rows), found ? `${found.label} (${reversed})` : reversed);
 }
 
 function attackRow(row: ExecutedAttack, text: DerivationText): AttackCardRow {

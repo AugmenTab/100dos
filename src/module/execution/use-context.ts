@@ -112,6 +112,7 @@ export function userTargets(from: TokenDocument | null): UseTarget[] {
     measured: measured(from, document),
     state: statusState(actor),
     locations: actor ? actorLocations(actor) : null,
+    anatomy: (actor as Dos100Actor | null)?.derivation?.composition.anatomy?.locations ?? null,
   }));
 }
 

@@ -502,7 +502,12 @@
       "choose": "Choose",
       "attackerChooses": "The attacker chooses the location.",
       "calledShot": "Called Shot",
-      "reversed": "{roll} reversed to {digits}: read it on the target's own anatomy",
+      "reversed": "{roll} reversed to {digits}",
+      "locationManual": {
+        "noRanges": "The target's anatomy has no hit ranges: choose the location by hand.",
+        "uncovered": "No location of the target's anatomy covers this number: choose by hand.",
+        "ambiguous": "More than one location of the target's anatomy covers this number: choose by hand."
+      },
       "ordinaryTn": "Ordinary TN",
       "margin": "Margin",
       "homing": "Homing · first roll",
@@ -3574,6 +3579,11 @@
         "addTitle": "Add Body Location",
         "editTitle": "Edit Body Location",
         "duplicate": "A Body Location with identifier \"{identifier}\" already exists.",
+        "hitFrom": "Hit From",
+        "hitTo": "Hit To",
+        "hit": "Hit",
+        "hitHint": "The reversed hit numbers (1–100, 00 is 100) this location covers. Leave both blank to choose an ordinary hit's location by hand.",
+        "hitInvalid": "Give both hit numbers, from 1 to 100, with From no greater than To — or leave both blank.",
         "placements": {
           "left": "Left",
           "right": "Right",

@@ -1,3 +1,4 @@
+import type { AnatomyLocation } from "../body-location.js";
 import type { Contribution } from "../contribution.js";
 import type { FiringTypeId } from "../items/action.js";
 import type { PlannedAttack, PlannedRound, RoundDamage, RoundOutcome, UseLock } from "./attack-execution.js";
@@ -25,6 +26,9 @@ export type UseTarget = {
   // The target's own body locations, by label; null when it has none
   // known (generic locations are offered).
   locations: string[] | null;
+  // Its anatomy by stable key, with any hit ranges, to read an ordinary
+  // hit's reversed digits against (absent: chosen by hand).
+  anatomy?: Readonly<Record<string, AnatomyLocation>> | null;
 };
 
 // `key`: the round's loaded definition (its own deliveries), or null.
@@ -279,6 +283,7 @@ export function plannedAttacks(model: AttackUseModel, input: AttackUseInput, ove
       distance: row.distance,
       manualDistance: row.manual,
       calledLocation: row.called,
+      anatomy: target?.anatomy ?? null,
       math: row.math!,
       rounds: row.rounds.map((round) => ({ ...round, damage: override(round.damage), outcomes: input.outcomes, locked })),
     };

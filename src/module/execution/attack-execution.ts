@@ -1,3 +1,4 @@
+import { type AnatomyLocation, type HitResolution, resolveHitLocation } from "../body-location.js";
 import type { Contribution } from "../contribution.js";
 import type { DamageDie, DamageType } from "../items/damage.js";
 import {
@@ -78,6 +79,9 @@ export type PlannedAttack = {
   distance: number | null;
   manualDistance: boolean;
   calledLocation: string | null;
+  // The target's anatomy, to read an ordinary hit's reversed digits
+  // against; null without a target or anatomy.
+  anatomy?: Readonly<Record<string, AnatomyLocation>> | null;
   math: RowMath;
   rounds: PlannedRound[];
 };
@@ -119,6 +123,10 @@ export type ExecutedAttack = {
   distance: number | null;
   manualDistance: boolean;
   calledLocation: string | null;
+  // An ordinary hit's location, read from its reversed digits against the
+  // target's own anatomy: the location's stable key and label, or why it
+  // is chosen by hand. Null for a miss, Called Shot or attacker's choice.
+  hitLocation?: HitResolution | null;
   contributions: Contribution[];
   ordinary: number;
   tn: number;
@@ -220,6 +228,7 @@ export async function executeAttacks(planned: readonly PlannedAttack[], options:
       distance: plan.distance,
       manualDistance: plan.manualDistance,
       calledLocation: plan.calledLocation,
+      hitLocation: result.hit && result.location?.kind === "reversed" ? resolveHitLocation(plan.anatomy ?? null, result.location.digits) : null,
       contributions: math.contributions,
       ordinary: math.ordinary,
       tn: math.target,

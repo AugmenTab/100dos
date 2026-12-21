@@ -24,10 +24,38 @@ export type BodyLocation = {
   order: number;
 };
 
+// The reversed-digit hit numbers an anatomy's location covers (1–100,
+// inclusive; "00" reads as 100). Optional and anatomy-only: a location
+// without one leaves an ordinary hit's location to be chosen by hand, and
+// an anatomy that never set one stores and exports nothing new.
+export type HitRange = { from: number; to: number };
+export type AnatomyLocation = BodyLocation & { hit?: HitRange | null };
+
 // A keyed collection of arbitrary locations (e.g. "leftArm", "frontLeftLeg",
 // "head1") rather than a fixed six-location humanoid shape or an array —
 // the key is the location's stable identity, not its position.
-export type BodyLocations = Record<string, BodyLocation>;
+export type BodyLocations = Record<string, AnatomyLocation>;
+
+// Which location a reversed hit number falls in, against an anatomy's own
+// ranges. Manual when any location lacks a range, nothing covers it, or
+// more than one does: never a guessed (human) table.
+export type HitResolution = { kind: "resolved"; key: string; label: string } | { kind: "manual"; reason: "noRanges" | "uncovered" | "ambiguous" };
+
+export function hitNumber(digits: string): number {
+  const n = Number(digits);
+  return n === 0 ? 100 : n;
+}
+
+export function resolveHitLocation(locations: Readonly<Record<string, AnatomyLocation>> | null, digits: string): HitResolution {
+  const entries = Object.entries(locations ?? {});
+  if (entries.length === 0 || entries.some(([, l]) => !l.hit)) return { kind: "manual", reason: "noRanges" };
+  const n = hitNumber(digits);
+  const matches = entries.filter(([, l]) => n >= l.hit!.from && n <= l.hit!.to);
+  if (matches.length === 0) return { kind: "manual", reason: "uncovered" };
+  if (matches.length > 1) return { kind: "manual", reason: "ambiguous" };
+  const [key, location] = matches[0]!;
+  return { kind: "resolved", key, label: location.label };
+}
 
 // Sorts a set of same-category locations for display: `order` ascending,
 // then `placement` (left, then right, then none). Never infers pairing or
@@ -67,8 +95,12 @@ export function bodyLocationFields(): Record<string, foundry.data.fields.DataFie
 // honest "not yet authored" state. Nullable collections start null, meaning
 // no anatomy is supplied at all.
 export function bodyLocationsField(options: { nullable: boolean }): foundry.data.fields.TypedObjectField {
-  const { SchemaField, TypedObjectField } = foundry.data.fields;
-  return new TypedObjectField(new SchemaField(bodyLocationFields()), {
+  const { SchemaField, TypedObjectField, NumberField } = foundry.data.fields;
+  const bound = () => new NumberField({ required: true, nullable: false, integer: true, min: 1, max: 100, initial: 1 });
+  // An anatomy's hit range: absent until authored, so existing anatomies
+  // store and export exactly what they did.
+  const hit = new SchemaField({ from: bound(), to: bound() }, { required: false, nullable: true, initial: undefined });
+  return new TypedObjectField(new SchemaField({ ...bodyLocationFields(), hit }), {
     required: true,
     nullable: options.nullable,
     initial: options.nullable ? null : {},

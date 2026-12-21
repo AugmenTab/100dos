@@ -53,7 +53,7 @@ export type FoundationContext = {
   // null when no anatomy is supplied; [] when supplied but empty. The flag
   // spares templates from Handlebars' #if treating [] as false.
   bodyLocationsSupplied: boolean;
-  bodyLocations: { key: string; label: string; type: BodyLocationType; placement: LocationPlacement; order: number }[] | null;
+  bodyLocations: { key: string; label: string; type: BodyLocationType; placement: LocationPlacement; order: number; hit: string }[] | null;
 };
 
 export type CompositionContext = {
@@ -101,12 +101,13 @@ export function compositionContext(system: CompositionSystem, mode: FoundationMo
       bodyLocations:
         locations === null
           ? null
-          : orderedBodyLocations(locations).map(({ key, label, type, placement, order }) => ({
+          : orderedBodyLocations(locations).map(({ key, label, type, placement, order, hit }) => ({
               key,
               label,
               type,
               placement,
               order,
+              hit: hit ? `${String(hit.from).padStart(2, "0")}–${hit.to === 100 ? "00" : String(hit.to).padStart(2, "0")}` : "—",
             })),
     },
   };

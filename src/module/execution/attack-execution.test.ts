@@ -89,6 +89,25 @@ describe("executeAttacks", () => {
     expect(chargesSpent({ amount: 1, perAttack: true }, { tests: result.rows.length, succeeded: 1 }, true)).toBe(1);
   });
 
+  it("reads each hit's reversed digits against its own target's anatomy, by stable key", async () => {
+    const at = (type: "head" | "torso" | "arm" | "leg", label: string, from: number, to: number) => ({ type, label, placement: "none" as const, order: 0, hit: { from, to } });
+    const biped = { head: at("head", "Head", 1, 10), arms: at("arm", "Arms", 11, 30), legs: at("leg", "Legs", 31, 60), torso: at("torso", "Torso", 61, 100) };
+    const centaur = { head: at("head", "Head", 1, 5), upper: at("torso", "Upper Torso", 6, 40), lower: at("torso", "Lower Torso", 41, 70), legs: at("leg", "Legs", 71, 100) };
+    const test = (index: number, anatomy: PlannedAttack["anatomy"], called: string | null = null): PlannedAttack => ({ index, group: 0, target: { id: `t${index}`, name: "Same Name", img: null }, distance: null, manualDistance: false, calledLocation: called, anatomy, math: math(90, called ? { calledPenalty: -20, target: 70 } : {}), rounds: [round(index + 1)] });
+    // 48 → 84 on both plans; 70 → "07", a leading zero; 40 → 04 without
+    // ranges; a Called Shot keeps its own location; 95 misses.
+    const result = await executeAttacks([test(0, biped), test(1, centaur), test(2, centaur), test(3, null), test(4, biped, "Head"), test(5, biped)], options(), scripted([48, 48, 70, 40, 12, 95]));
+    expect(result.rows.map((r) => r.hitLocation)).toEqual([
+      { kind: "resolved", key: "torso", label: "Torso" },
+      { kind: "resolved", key: "legs", label: "Legs" },
+      { kind: "resolved", key: "upper", label: "Upper Torso" },
+      { kind: "manual", reason: "noRanges" },
+      null,
+      null,
+    ]);
+    expect(result.rows[2]!.result.location).toEqual({ kind: "reversed", digits: "07" });
+  });
+
   it("gives Sustained (4) one Test and four separately addressable hits", async () => {
     const rounds = [1, 2, 3, 4].map((p) => round(p));
     const result = await executeAttacks([{ index: 0, group: 0, target: null, distance: null, manualDistance: false, calledLocation: null, math: math(70), rounds }], options(), scripted([24]));

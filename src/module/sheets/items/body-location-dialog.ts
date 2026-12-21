@@ -1,14 +1,16 @@
 import {
   BODY_LOCATION_TYPES,
   LOCATION_PLACEMENTS,
+  type AnatomyLocation,
   type BodyLocation,
   type BodyLocationType,
+  type HitRange,
   type LocationPlacement,
 } from "../../body-location.js";
 import { identifierProblemMessage } from "../../identifier.js";
 import { PromptDialog } from "../prompt-dialog.js";
 
-export type BodyLocationDialogResult = { identifier: string; location: BodyLocation } | null;
+export type BodyLocationDialogResult = { identifier: string; location: AnatomyLocation } | null;
 
 // The context of the shared anatomical fields partial
 // (dialogs/body-location-fields.hbs), for any dialog that edits a
@@ -50,20 +52,20 @@ export function readBodyLocation(form: HTMLFormElement): BodyLocation {
 export class BodyLocationDialog extends PromptDialog<BodyLocationDialogResult> {
   protected override readonly cancelResult: BodyLocationDialogResult = null;
   readonly #identifier: string | null;
-  readonly #initial: BodyLocation | null;
+  readonly #initial: AnatomyLocation | null;
   readonly #taken: ReadonlySet<string>;
 
   static async promptAdd(taken: ReadonlySet<string>): Promise<BodyLocationDialogResult> {
     return new BodyLocationDialog(null, null, taken).wait();
   }
 
-  static async promptEdit(identifier: string, location: BodyLocation): Promise<BodyLocationDialogResult> {
+  static async promptEdit(identifier: string, location: AnatomyLocation): Promise<BodyLocationDialogResult> {
     return new BodyLocationDialog(identifier, location, new Set()).wait();
   }
 
   constructor(
     identifier: string | null,
-    initial: BodyLocation | null,
+    initial: AnatomyLocation | null,
     taken: ReadonlySet<string>,
     options?: Partial<Record<string, unknown>>,
   ) {
@@ -95,13 +97,33 @@ export class BodyLocationDialog extends PromptDialog<BodyLocationDialogResult> {
   }
 
   override async _prepareContext(_options: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const current = this.#initial ?? { type: "head", label: "", placement: "none", order: 0 };
+    const current: AnatomyLocation = this.#initial ?? { type: "head", label: "", placement: "none", order: 0 };
     return {
       sheetId: this.id,
       editing: this.#identifier !== null,
       identifier: this.#identifier ?? "",
+      hitFrom: current.hit?.from ?? "",
+      hitTo: current.hit?.to ?? "",
       ...bodyLocationFieldsContext(current),
     };
+  }
+
+  // The hit range typed: both bounds or neither, 1–100, in order. A
+  // cleared range is written as null only when one was stored.
+  #readHit(form: HTMLFormElement): { hit?: HitRange | null } | "invalid" {
+    const from = form.querySelector<HTMLInputElement>('[name="hitFrom"]');
+    const to = form.querySelector<HTMLInputElement>('[name="hitTo"]');
+    const a = from?.value.trim() ?? "";
+    const b = to?.value.trim() ?? "";
+    from?.setCustomValidity("");
+    if (a === "" && b === "") return this.#initial?.hit ? { hit: null } : {};
+    const range = { from: Number(a), to: Number(b) };
+    const valid = a !== "" && b !== "" && Number.isInteger(range.from) && Number.isInteger(range.to) && range.from >= 1 && range.to <= 100 && range.from <= range.to;
+    if (!valid) {
+      from?.setCustomValidity(game.i18n.localize("DOS100.foundation.bodyLocations.hitInvalid"));
+      return "invalid";
+    }
+    return { hit: range };
   }
 
   protected async _onSaveAndClose(_event: PointerEvent, _target: HTMLElement): Promise<void> {
@@ -119,9 +141,10 @@ export class BodyLocationDialog extends PromptDialog<BodyLocationDialogResult> {
               : ""));
       identifierInput.setCustomValidity(problem);
     }
-    if (!form.reportValidity()) return;
+    const hit = this.#readHit(form);
+    if (!form.reportValidity() || hit === "invalid") return;
 
-    const location = readBodyLocation(form);
+    const location: AnatomyLocation = { ...readBodyLocation(form), ...hit };
     await this.settle({ identifier, location });
   }
 }
