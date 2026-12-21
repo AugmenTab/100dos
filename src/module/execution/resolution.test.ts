@@ -1,0 +1,86 @@
+import { describe, expect, it } from "vitest";
+import { appliedEmbedded, emptyEmbedded, ingestConsequences } from "../embedded-objects.js";
+import { type Dice, type PlannedAttack, type PlannedRound, executeAttacks } from "./attack-execution.js";
+import { DEFAULT_CRITICAL } from "./attack-resolution.js";
+import type { RowMath } from "./attack-math.js";
+import type { FinalArea, Landing } from "./area-use.js";
+import { type RecipientRef, attackResolution, audienceResolution, hitConsequence, otherResolution, supercombineProjection } from "./resolution.js";
+
+const scripted = (d100: number[]): Dice => ({ d100: async () => d100.shift()!, damage: async (count) => Array.from({ length: count }, () => 5) });
+const math = (target: number): RowMath => ({ contributions: [{ label: "WFR", value: target }], ordinary: target, target, calledPenalty: 0, blocked: null, damage: "full", automatic: false });
+const round = (position: number, name = "Needle"): PlannedRound => ({ position, name, standard: true, damage: { count: 2, die: "d10", base: 4, pierce: 2, specialDamage: 0, types: [] }, homing: false, diceMinimum: null, outcomes: [] });
+
+// Two Grunts with one name: distinct tokens of one base Actor.
+const refs = new Map<string, RecipientRef>([
+  ["t1", { tokenUuid: "Scene.s.Token.t1", actorUuid: "Actor.grunt", name: "Grunt" }],
+  ["t2", { tokenUuid: "Scene.s.Token.t2", actorUuid: "Actor.grunt", name: "Grunt" }],
+  ["spy", { tokenUuid: "Scene.s.Token.spy", actorUuid: "Actor.spy", name: "Spy" }],
+]);
+const anatomy = { head: { type: "head" as const, label: "Head", placement: "none" as const, order: 0, hit: { from: 1, to: 50 } }, torso: { type: "torso" as const, label: "Torso", placement: "none" as const, order: 0, hit: { from: 51, to: 100 } } };
+const test = (index: number, target: string): PlannedAttack => ({ index, group: 0, target: { id: target, name: "Grunt", img: null }, distance: 10, manualDistance: false, calledLocation: null, anatomy, math: math(90), rounds: [round(index + 1)] });
+const needles = { needle: 5, spike: false, arrow: false, impaled: false };
+const input = (execution: string) => ({
+  execution,
+  order: 7,
+  kind: "attack" as const,
+  source: { actorUuid: "Actor.elite", itemUuid: "Actor.elite.Item.needler", actionId: "fire", itemName: "Type-33 Needler", actionName: "Fire", actionType: "rangedAttack" },
+  shooter: { tokenUuid: "Scene.s.Token.elite", actorUuid: "Actor.elite", name: "Elite" },
+  refs,
+  pending: [],
+  responses: { evasion: { state: "default" as const, characteristics: ["agi" as const], bonus: "" }, named: [{ id: "courage", name: "Courage", resolution: "resistance" as const }] },
+});
+
+async function volley() {
+  // 21 → "12" Head on Grunt 1; 48 → "84" Torso on Grunt 2.
+  return executeAttacks([test(0, "t1"), test(1, "t2")], { critical: DEFAULT_CRITICAL, characteristicModifier: 4, rollOnMiss: true, earlyHalves: 0, drop: null }, scripted([21, 48]));
+}
+
+describe("an Attack's resolution snapshot", () => {
+  it("keeps every Test, hit, round, location and recipient by token, so same-named tokens stay apart", async () => {
+    const snapshot = attackResolution(input("exec1"), await volley(), (_t, _h) => ({ key: "needleRound", embedding: needles }), null, () => "race1");
+    expect(Object.keys(snapshot.recipients)).toEqual(["Scene.s.Token.t1", "Scene.s.Token.t2"]);
+    expect(snapshot.tests.map((t) => [t.test, t.target, t.location])).toEqual([
+      [1, "Scene.s.Token.t1", { kind: "resolved", key: "head", label: "Head", anatomy: "race1" }],
+      [2, "Scene.s.Token.t2", { kind: "resolved", key: "torso", label: "Torso", anatomy: "race1" }],
+    ]);
+    expect(snapshot.tests[1]!.hits[0]).toEqual({ hit: 1, round: { position: 2, name: "Needle", key: "needleRound", standard: true }, damage: { total: 14, dice: [5, 5], base: 4, pierce: 2, types: [], specialDamage: 0 }, embedding: needles });
+    expect(snapshot.responses.named.map((r) => r.id)).toEqual(["courage"]);
+    // It survives the trip through a message flag.
+    expect(JSON.parse(JSON.stringify(snapshot))).toEqual(snapshot);
+  });
+
+  it("leaves a hidden token out of the public copy, everywhere, and keeps the whole for the GMs", async () => {
+    const landing = { test: 1, hit: 1, succeeded: true, area: { kind: "radii", blast: 6, kill: 2, sector: null }, damage: 14, aim: { x: 1, y: 1 }, final: { x: 1, y: 1 }, scatter: null, moved: false, limit: null, limited: null } as unknown as Landing;
+    const area: FinalArea = { landing, placement: { origin: { x: 1, y: 1 }, direction: 0 }, recipients: [{ id: "t1", zone: "kill", distance: 0, amount: 28 }, { id: "spy", zone: "blast", distance: 3, amount: 14 }] };
+    const full = attackResolution(input("exec2"), await volley(), () => ({ key: null, embedding: null }), [area], () => null, () => ["region1"]);
+    expect(full.areas[0]!.recipients.map((r) => r.target)).toEqual(["Scene.s.Token.t1", "Scene.s.Token.spy"]);
+    expect(full.areas[0]!.regions).toEqual(["region1"]);
+    const safe = audienceResolution(full, new Set(["Scene.s.Token.spy"]));
+    expect(JSON.stringify(safe)).not.toContain("spy");
+    expect(safe.areas[0]!.recipients.map((r) => r.target)).toEqual(["Scene.s.Token.t1"]);
+    expect(audienceResolution(full, new Set())).toBe(full);
+  });
+
+  it("projects a confirmed Supercombine onto the exact Test and hit, its damage separate, from the snapshot alone", async () => {
+    const snapshot = attackResolution(input("exec3"), await volley(), () => ({ key: "needleRound", embedding: needles }), null, () => "race1");
+    // The source is deleted: everything comes from the card's snapshot.
+    const card = JSON.parse(JSON.stringify(snapshot)) as typeof snapshot;
+    // Grunt 2 already carries four Needles from this Needler.
+    const four = [1, 2, 3, 4].map((n) => hitConsequence({ ...card, execution: `old${n}` }, { test: 2, hit: 1, recipient: "Scene.s.Token.t2", status: "confirmed", hitConfirmed: true, shieldIntercepted: false, woundDamage: null, messageId: null })!);
+    let state = appliedEmbedded(emptyEmbedded(), ingestConsequences(emptyEmbedded(), four));
+    const fifth = hitConsequence(card, { test: 2, hit: 1, recipient: "Scene.s.Token.t2", status: "confirmed", hitConfirmed: true, shieldIntercepted: false, woundDamage: null, messageId: "msg1" })!;
+    expect(fifth).toMatchObject({ provenance: { executionId: "exec3", testIndex: 2, hitIndex: 1, roundId: "needleRound", messageId: "msg1" }, location: { sourceItemId: "race1", locationId: "torso", label: "Torso" }, source: { label: "Type-33 Needler" }, shooter: { label: "Elite" } });
+    state = appliedEmbedded(state, ingestConsequences(state, [fifth]));
+    expect(supercombineProjection(card, "Scene.s.Token.t2", state.events)).toEqual([
+      expect.objectContaining({ executionId: "exec3", testIndex: 2, hitIndex: 1, formula: "5d10", blast: 1, ignoresArmor: true, consumed: 5, hitDamage: 14, round: "Needle", recipient: expect.objectContaining({ tokenUuid: "Scene.s.Token.t2" }) }),
+    ]);
+    // A recipient the snapshot never named, or a hit it never had, projects nothing.
+    expect(hitConsequence(card, { test: 2, hit: 1, recipient: "Scene.s.Token.other", status: "confirmed", hitConfirmed: true, shieldIntercepted: false, woundDamage: null, messageId: null })).toBeNull();
+    expect(hitConsequence(card, { test: 2, hit: 9, recipient: "Scene.s.Token.t2", status: "confirmed", hitConfirmed: true, shieldIntercepted: false, woundDamage: null, messageId: null })).toBeNull();
+  });
+
+  it("gives a Healing or Other use its execution id and recipients too", () => {
+    const snapshot = otherResolution({ ...input("exec4"), kind: "other" }, { outcome: "success", critical: false, degrees: 2, roll: 30, tn: 55 }, ["t1", "t2"]);
+    expect([snapshot.execution, Object.keys(snapshot.recipients), snapshot.tests[0]!.target]).toEqual(["exec4", ["Scene.s.Token.t1", "Scene.s.Token.t2"], null]);
+  });
+});

@@ -19,7 +19,8 @@ import { type AttackUseModel, type AttackUseState, assignRange, attackUseModel, 
 import { type DeliverySource, type TestEvent, attackEvent, immediateDeliveries } from "../../execution/deliveries.js";
 import { type ActionLength, affordTests } from "../../execution/firing-plan.js";
 import { otherPlan, otherTest, payloadDamage, payloadFormula } from "../../execution/other-use.js";
-import { applyDeliveries, cardMeta, nativeDice, postActionCard, postWithheldCard, releasable, spendFor, writeSpend } from "../../execution/run-action.js";
+import { applyDeliveries, cardMeta, nativeDice, postActionCard, postWithheldCard, releasable, resolutionInput, spendFor, writeSpend } from "../../execution/run-action.js";
+import { type RecipientRef, attackResolution, audienceResolution, otherResolution } from "../../execution/resolution.js";
 import { scatterDirections } from "../../execution/scatter-direction.js";
 import { type Grip, GRIPS, GRIP_TO_HIT, type ThrowResult, throwDistance } from "../../execution/thrown.js";
 import { type AttackInputs, type UseSource, attackInputs, capacityPools, deliverySources, projectedAttack, speakerToken, useSource, userTargets } from "../../execution/use-context.js";
@@ -87,7 +88,7 @@ const tenth = (value: number) => Math.round(value * 10) / 10;
 // What an Attack's area needs now (19.6): the Scene's frame (null when it
 // doesn't measure in metres), the shooter's centre, every token an area
 // could catch, and the geometry of the first projectile to be fired.
-type AreaCandidate = Candidate & { name: string; friendly: boolean; hidden: boolean };
+type AreaCandidate = Candidate & { name: string; friendly: boolean; hidden: boolean; tokenUuid: string; actorUuid: string | null };
 type AreaContext = {
   frame: SceneFrame | null;
   shooter: Point | null;
@@ -345,6 +346,12 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const thrown = this.#throw(source, inputs, degreesOfFailure);
     if (!thrown) return null;
     return thrown.result.ok ? thrown.result.metres : 0;
+  }
+
+  // Who used it, by token when there is one.
+  #shooterRef(source: UseSource): RecipientRef {
+    const token = (this.#speaker.token ?? speakerToken(source.actor)) as unknown as { uuid?: string; name?: string | null } | null;
+    return { tokenUuid: token?.uuid ?? "", actorUuid: source.actor.uuid, name: token?.name ?? source.actor.name ?? "" };
   }
 
   // An area's own aim, or the shared one.
@@ -1204,7 +1211,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
         })),
       );
       const { apply, pending } = immediateDeliveries(sources, events, [...new Set(events.flatMap((e) => e.targets))]);
-      return applyDeliveries(source, apply, pending, this.#speaker.token);
+      return { lines: await applyDeliveries(source, apply, pending, this.#speaker.token), pending };
     };
     await writeSpend(source, spend);
 
@@ -1225,17 +1232,35 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const mode = this.#state.mode;
     const execution_ = foundry.utils.randomID();
     // Deliveries apply once every hit's recipients are final, then the card.
-    const post = async (areas: FinalArea[] | null, notes: string[], areaHits: ReadonlySet<string> = new Set(), named: readonly AreaCandidate[] = areaContext?.candidates ?? []) => {
-      const lines = await deliver(areas, areaHits);
+    // Every token this use touched, by its token: targets and area
+    // candidates alike, so same-named tokens stay apart on the card.
+    const targets = inputs.input.targets;
+    const refsFor = (named: readonly AreaCandidate[]) => {
+      const refs = new Map<string, RecipientRef>();
+      for (const t of targets) if (t.tokenUuid) refs.set(t.id, { tokenUuid: t.tokenUuid, actorUuid: t.actorUuid ?? null, name: t.name });
+      for (const c of named) refs.set(c.id, { tokenUuid: c.tokenUuid, actorUuid: c.actorUuid, name: c.name });
+      return refs;
+    };
+    const shooterRef = this.#shooterRef(source);
+    const roundOf = (test: number, hit: number) => {
+      const r = model.rows[test]?.rounds[hit];
+      return { key: r?.key ?? null, embedding: r?.embedding ?? null };
+    };
+    const anatomyOf = (id: string | null) => targets.find((t) => t.id === id)?.anatomySource ?? null;
+    const post = async (areas: FinalArea[] | null, notes: string[], areaHits: ReadonlySet<string> = new Set(), named: readonly AreaCandidate[] = areaContext?.candidates ?? [], regions: ReadonlyMap<string, string[]> = new Map()) => {
+      const { lines, pending } = await deliver(areas, areaHits);
       const names = new Map(named.map((c) => [c.id, c.name]));
+      const refs = refsFor(named);
       // A public card never names a hidden token; the GMs get the rest.
-      const secret = new Set(mode === "public" ? named.filter((c) => c.hidden).map((c) => c.id) : []);
+      const hidden = mode === "public" ? named.filter((c) => c.hidden) : [];
+      const secret = new Set(hidden.map((c) => c.id));
       const split = audienceSplit(areas, lines, secret);
+      const resolution = attackResolution(resolutionInput(source, execution_, "attack", refs, shooterRef, pending), execution, roundOf, areas, anatomyOf, (t, h, p) => regions.get(`${t}.${h}.${p}`) ?? []);
       const meta = metaFor(split.deliveries);
       const withAreas = { ...meta, notes: [...meta.notes, ...notes], areas: areas ? cardAreas(split.areas, names, this.#wfm, gameText()) : [] };
       const view = attackCardView(withAreas, execution, planned.length, gameText());
-      await postActionCard(view, dice.rolls, this.#speaker, mode, source, execution_);
-      if (split.withheld) await postWithheldCard(withheldCardView(meta, cardAreas(split.withheld.areas, names, this.#wfm, gameText()), split.withheld.deliveries, gameText()), this.#speaker, source, execution_);
+      await postActionCard(view, dice.rolls, this.#speaker, mode, source, audienceResolution(resolution, new Set(hidden.map((c) => c.tokenUuid))));
+      if (split.withheld) await postWithheldCard(withheldCardView(meta, cardAreas(split.withheld.areas, names, this.#wfm, gameText()), split.withheld.deliveries, gameText()), this.#speaker, source, resolution);
     };
     if (!areaContext) {
       await post(null, []);
@@ -1302,11 +1327,12 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       const frame = areaContext.frame!;
       const extra = [...notes];
       if (directed) extra.push(game.i18n.localize("DOS100.actionCard.area.gmDirectionManual"));
+      let regions = new Map<string, string[]>();
       if (areas.some((a) => a.placement)) {
-        if (canCreateRegions()) await createRegions(frame, areas, { name: source.action.name, mode, link: { execution: execution_, actorUuid: source.actor.uuid, itemUuid: source.item.uuid, actionId: source.actionId } });
+        if (canCreateRegions()) regions = await createRegions(frame, areas, { name: source.action.name, mode, link: { execution: execution_, actorUuid: source.actor.uuid, itemUuid: source.item.uuid, actionId: source.actionId } });
         else extra.push(game.i18n.localize("DOS100.actionCard.area.noRegions"));
       }
-      await post(areas, extra, areaHits, live.candidates);
+      await post(areas, extra, areaHits, live.candidates, regions);
     };
     if (!landings.some((l) => l.scatter || l.awaiting)) {
       await finish(landings, false);
@@ -1371,7 +1397,13 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       },
       gameText(),
     );
-    await postActionCard(view, dice.rolls, this.#speaker, this.#state.mode, source);
+    const refs = new Map(targets.flatMap((t): [string, RecipientRef][] => (t.tokenUuid ? [[t.id, { tokenUuid: t.tokenUuid, actorUuid: t.actorUuid ?? null, name: t.name }]] : [])));
+    const resolution = otherResolution(
+      resolutionInput(source, foundry.utils.randomID(), "other", refs, this.#shooterRef(source), pending),
+      result && test?.value != null ? { outcome: result.outcome, critical: result.critical, degrees: result.degrees, roll: result.roll, tn: test.value } : null,
+      targets.map((t) => t.id),
+    );
+    await postActionCard(view, dice.rolls, this.#speaker, this.#state.mode, source, resolution);
     return "posted";
   }
 }

@@ -113,6 +113,9 @@ export function userTargets(from: TokenDocument | null): UseTarget[] {
     state: statusState(actor),
     locations: actor ? actorLocations(actor) : null,
     anatomy: (actor as Dos100Actor | null)?.derivation?.composition.anatomy?.locations ?? null,
+    anatomySource: (actor as Dos100Actor | null)?.derivation?.composition.anatomy?.source.itemId ?? null,
+    tokenUuid: (document as unknown as { uuid?: string }).uuid ?? null,
+    actorUuid: actor?.uuid ?? null,
   }));
 }
 
@@ -167,6 +170,8 @@ function roundFrom(position: number | null, name: string | null, standard: boole
     homing: !!rule(rules, "homing"),
     diceMinimum: rule(rules, "diceMinimum")?.value ?? null,
     radii: { blast: rule(rules, "blast")?.value ?? null, kill: rule(rules, "kill")?.value ?? null },
+    // What a hit of this round leaves behind (19.3), kept on the card.
+    embedding: { needle: rule(rules, "needle") ? (rule(rules, "needle")!.value ?? null) : null, spike: !!rule(rules, "spike"), arrow: !!rule(rules, "arrow"), impaled: false },
   };
 }
 

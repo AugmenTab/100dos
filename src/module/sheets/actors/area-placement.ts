@@ -71,7 +71,7 @@ function centre(frame: SceneFrame, token: TokenDoc): Point {
 // Every token an area could catch, by its centre in metres, and whether
 // it shares the shooter's disposition. A hidden token is only a candidate
 // for a GM (it is never revealed to a player).
-export function candidates(frame: SceneFrame, shooterTokenId: string | null): (Candidate & { name: string; friendly: boolean; hidden: boolean })[] {
+export function candidates(frame: SceneFrame, shooterTokenId: string | null): (Candidate & { name: string; friendly: boolean; hidden: boolean; tokenUuid: string; actorUuid: string | null })[] {
   const gm = !!env.game.user?.isGM;
   const shooter = shooterTokenId ? frame.scene.tokens.get(shooterTokenId) : undefined;
   return Array.from(frame.scene.tokens)
@@ -84,6 +84,8 @@ export function candidates(frame: SceneFrame, shooterTokenId: string | null): (C
       friendly: !!shooter && t.id !== shooterTokenId && t.disposition === shooter.disposition,
       // Caught, it's named only where the audience may see it.
       hidden: !!t.hidden,
+      tokenUuid: (t as unknown as { uuid: string }).uuid,
+      actorUuid: t.actor?.uuid ?? null,
     }));
 }
 
@@ -342,7 +344,8 @@ function shapesOf(frame: SceneFrame, area: Area, placement: Placement): object[]
 // Creates one Region per confirmed area (its Blast and Kill together, as
 // one placement), linked to the use and its projectile. They stay until
 // deleted by hand.
-export async function createRegions(frame: SceneFrame, areas: readonly FinalArea[], meta: { name: string; mode: TestMessageMode; link: Record<string, unknown> }): Promise<number> {
+// Returns each area's Region ids, by "test.hit.part".
+export async function createRegions(frame: SceneFrame, areas: readonly FinalArea[], meta: { name: string; mode: TestMessageMode; link: Record<string, unknown> }): Promise<Map<string, string[]>> {
   const data = areas
     .filter((a) => a.landing.area && a.placement)
     .map((a) => ({
@@ -352,7 +355,14 @@ export async function createRegions(frame: SceneFrame, areas: readonly FinalArea
       visibility: regionVisibility(meta.mode),
       flags: { [game.system.id]: { area: { ...meta.link, test: a.landing.test, hit: a.landing.hit, part: a.landing.part ?? 1, zone: a.landing.area!.kind } } },
     }));
-  if (data.length === 0) return 0;
-  const created = await frame.scene.createEmbeddedDocuments("Region", data);
-  return created.length;
+  const ids = new Map<string, string[]>();
+  if (data.length === 0) return ids;
+  const created = (await frame.scene.createEmbeddedDocuments("Region", data)) as { id: string; flags?: Record<string, { area?: { test: number; hit: number; part: number } }> }[];
+  for (const region of created) {
+    const link = region.flags?.[game.system.id]?.area;
+    if (!link) continue;
+    const key = `${link.test}.${link.hit}.${link.part}`;
+    ids.set(key, [...(ids.get(key) ?? []), region.id]);
+  }
+  return ids;
 }

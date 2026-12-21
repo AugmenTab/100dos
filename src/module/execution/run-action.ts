@@ -3,7 +3,8 @@ import { itemCardSpeaker } from "../chat/item-card.js";
 import { type ActionCardMeta, type ActionCardView, type DeliveryLine, type ResourceLine } from "../chat/action-card-view.js";
 import { inertInlineRolls } from "../chat/shareable-description.js";
 import { type TestMessageMode, speakerIsLive } from "../chat/test-card.js";
-import { DELIVERY_TRIGGERS, effectiveOnFailure } from "../items/action-authoring.js";
+import { DELIVERY_TRIGGERS, effectiveEvasion, effectiveOnFailure, effectiveResponses } from "../items/action-authoring.js";
+import type { RecipientRef, ResolutionInput, ResolutionSnapshot } from "./resolution.js";
 import type { EffectData } from "../items/effect.js";
 import type { MagazineData } from "../items/magazine.js";
 import { consumeRounds, isDiscreteStorage, pruneSnapshots } from "../items/storage.js";
@@ -196,30 +197,60 @@ export async function applyDeliveries(source: UseSource, applications: readonly 
 
 // ── The message ─────────────────────────────────────────────────────────
 
-// `execution` links the card to the Regions its areas left (19.6);
-// `withheld` marks the GMs' companion to a public card.
-export type ActionCardFlag = { version: 1; actorUuid: string; itemUuid: string; actionId: string; execution?: string; withheld?: true };
+// Version 2 (19.6 review): every card names its execution and carries the
+// resolution snapshot its audience may see. `withheld` marks the GMs'
+// companion to a public card, which carries the whole snapshot.
+export type ActionCardFlag = { version: 2; actorUuid: string; itemUuid: string; actionId: string; execution: string; resolution: ResolutionSnapshot; withheld?: true };
+
+const cardFlag = (source: UseSource, resolution: ResolutionSnapshot, withheld: boolean): ActionCardFlag => ({
+  version: 2,
+  actorUuid: source.actor.uuid,
+  itemUuid: source.item.uuid,
+  actionId: source.actionId,
+  execution: resolution.execution,
+  resolution,
+  ...(withheld ? { withheld: true as const } : {}),
+});
+
+// A message that wasn't created is a failure, never a silent success.
+function created(message: ChatMessage | null | undefined): ChatMessage {
+  if (!message) throw new Error("The Action card wasn't created");
+  return message;
+}
 
 // The GMs' companion to a public card that left hidden recipients out:
 // whispered, without dice (the public card carries them).
-export async function postWithheldCard(view: ActionCardView, speaker: ItemCardSpeaker, source: UseSource, execution?: string): Promise<ChatMessage | null> {
+export async function postWithheldCard(view: ActionCardView, speaker: ItemCardSpeaker, source: UseSource, resolution: ResolutionSnapshot): Promise<ChatMessage> {
   const html = await foundry.applications.handlebars.renderTemplate(ACTION_CARD_TEMPLATE, view);
-  const flag: ActionCardFlag = { version: 1, actorUuid: source.actor.uuid, itemUuid: source.item.uuid, actionId: source.actionId, withheld: true, ...(execution ? { execution } : {}) };
   const message = await ChatMessage.implementation.create(
-    { author: game.user?.id, speaker: itemCardSpeaker(speaker), content: inertInlineRolls(html), flags: { [game.system.id]: { actionCard: flag } } },
+    { author: game.user?.id, speaker: itemCardSpeaker(speaker), content: inertInlineRolls(html), flags: { [game.system.id]: { actionCard: cardFlag(source, resolution, true) } } },
     { messageMode: "gm", chatBubble: false },
   );
-  return message ?? null;
+  return created(message);
 }
 
-export async function postActionCard(view: ActionCardView, rolls: Roll[], speaker: ItemCardSpeaker, mode: TestMessageMode, source: UseSource, execution?: string): Promise<ChatMessage | null> {
+export async function postActionCard(view: ActionCardView, rolls: Roll[], speaker: ItemCardSpeaker, mode: TestMessageMode, source: UseSource, resolution: ResolutionSnapshot): Promise<ChatMessage> {
   const html = await foundry.applications.handlebars.renderTemplate(ACTION_CARD_TEMPLATE, view);
-  const flag: ActionCardFlag = { version: 1, actorUuid: source.actor.uuid, itemUuid: source.item.uuid, actionId: source.actionId, ...(execution ? { execution } : {}) };
   const message = await ChatMessage.implementation.create(
-    { author: game.user?.id, speaker: itemCardSpeaker(speaker), content: inertInlineRolls(html), rolls, flags: { [game.system.id]: { actionCard: flag } } },
+    { author: game.user?.id, speaker: itemCardSpeaker(speaker), content: inertInlineRolls(html), rolls, flags: { [game.system.id]: { actionCard: cardFlag(source, resolution, false) } } },
     { messageMode: mode, chatBubble: false },
   );
-  return message ?? null;
+  return created(message);
+}
+
+// What every snapshot of this use shares.
+export function resolutionInput(source: UseSource, execution: string, kind: "attack" | "other", refs: ReadonlyMap<string, RecipientRef>, shooter: RecipientRef | null, pending: readonly PendingDelivery[]): ResolutionInput {
+  const legacy = game.i18n.localize("DOS100.action.responses.legacyName");
+  return {
+    execution,
+    order: Date.now(),
+    kind,
+    source: { actorUuid: source.actor.uuid, itemUuid: source.item.uuid, actionId: source.actionId, itemName: source.item.name ?? "", actionName: source.action.name, actionType: source.action.type },
+    shooter,
+    refs,
+    pending,
+    responses: { evasion: effectiveEvasion(source.action), named: effectiveResponses(source.action, legacy).map((r) => ({ id: r.id, name: r.name, resolution: r.resolution })) },
+  };
 }
 
 export function cardMeta(source: UseSource, patch: Partial<ActionCardMeta>): ActionCardMeta {

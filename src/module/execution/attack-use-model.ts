@@ -1,4 +1,5 @@
 import type { AnatomyLocation } from "../body-location.js";
+import type { EmbeddingRules } from "../embedded-objects.js";
 import type { Contribution } from "../contribution.js";
 import type { FiringTypeId } from "../items/action.js";
 import type { PlannedAttack, PlannedRound, RoundDamage, RoundOutcome, UseLock } from "./attack-execution.js";
@@ -29,12 +30,18 @@ export type UseTarget = {
   // Its anatomy by stable key, with any hit ranges, to read an ordinary
   // hit's reversed digits against (absent: chosen by hand).
   anatomy?: Readonly<Record<string, AnatomyLocation>> | null;
+  // The Item that anatomy comes from (a Race or Soldier Type), and the
+  // target's token and Actor UUIDs, kept on the card's snapshot.
+  anatomySource?: string | null;
+  tokenUuid?: string | null;
+  actorUuid?: string | null;
 };
 
 // `key`: the round's loaded definition (its own deliveries), or null.
 // `radii`: the round's effective Blast and Kill (metres, null when absent
 // or unresolved), after Magazine and round overrides (19.6).
-export type UseRound = Omit<PlannedRound, "outcomes"> & { toHit: number; key: string | null; radii?: { blast: number | null; kill: number | null } };
+// `embedding`: what a hit of the round leaves lodged (19.3).
+export type UseRound = Omit<PlannedRound, "outcomes"> & { toHit: number; key: string | null; radii?: { blast: number | null; kill: number | null }; embedding?: EmbeddingRules };
 
 export type FiringOption = { id: string; type: FiringTypeId; label: string; parameter: number | null };
 
