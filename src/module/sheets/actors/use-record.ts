@@ -163,7 +163,13 @@ function publication(record: PendingUse) {
   const split = audienceSplit(frozen.areas, delivered.lines, hidden);
   const input: ResolutionInput = { ...record.resolution, refs, pending: delivered.pending };
   const meta = { ...record.meta, deliveries: split.deliveries };
-  const notes = [...record.notes, ...frozen.notes, ...(placed.refused ? [game.i18n.localize("DOS100.actionCard.area.noRegions")] : [])];
+  const conflict = record.steps.item === "conflict" || record.steps.magazine === "conflict";
+  const notes = [
+    ...record.notes,
+    ...frozen.notes,
+    ...(placed.refused ? [game.i18n.localize("DOS100.actionCard.area.noRegions")] : []),
+    ...(conflict ? [game.i18n.localize("DOS100.actionCard.spendConflict")] : []),
+  ];
   let view;
   let snapshot: ResolutionSnapshot;
   // The direct targets withheld from the public card, for the GMs.
@@ -251,6 +257,14 @@ function steps(record: PendingUse, source: UseSource, speaker: ItemCardSpeaker):
       return p.withheld ? (await postWithheldCard(p.withheld, speaker, p.snapshot)).id : null;
     }),
   ];
+}
+
+// Spends what the roll performed at once, before any review: the charges
+// and rounds are reserved, so another use meanwhile draws on what is left
+// and a resumed use never writes over it.
+export async function reserveUse(record: PendingUse, source: UseSource, speaker: ItemCardSpeaker): Promise<StepOutcome> {
+  const spend = steps(record, source, speaker).filter((s) => s.name === "item" || s.name === "magazine");
+  return runSteps(record, spend, (r) => savePendingUse(source.actor, r));
 }
 
 // Publishes a confirmed use, performing only its unfinished steps; on

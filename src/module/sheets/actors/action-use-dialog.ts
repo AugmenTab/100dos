@@ -21,7 +21,7 @@ import { type ActionLength, affordTests } from "../../execution/firing-plan.js";
 import { otherPlan, otherTest, payloadDamage, payloadFormula } from "../../execution/other-use.js";
 import { type Spend, cardMeta, nativeDice, releasable, resolutionBase, spendFor } from "../../execution/run-action.js";
 import type { RecipientRef } from "../../execution/resolution.js";
-import { type HitPlan, type LandingPlan, type PendingUse, type RecordedArea, type RecordedOther, completeUse, directedLanding, pendingUseFor, savePendingUse } from "./use-record.js";
+import { type HitPlan, type LandingPlan, type PendingUse, type RecordedArea, type RecordedOther, completeUse, directedLanding, pendingUseFor, reserveUse, savePendingUse } from "./use-record.js";
 import { scatterDirections } from "../../execution/scatter-direction.js";
 import { type Grip, GRIPS, GRIP_TO_HIT, type ThrowResult, throwDistance } from "../../execution/thrown.js";
 import { type AttackInputs, type UseSource, attackInputs, capacityPools, deliverySources, projectedAttack, speakerToken, useSource, userTargets } from "../../execution/use-context.js";
@@ -1213,10 +1213,13 @@ export class ActionUseDialog extends PromptDialog<boolean> {
         return;
       }
       if (rolled === "stopped") return;
-      // Rolled: kept on the Actor before anything is written.
+      // Rolled: kept before anything is written, then its spend reserved at
+      // once. A reservation that fails is retried when the use is published.
       this.#committing = true;
       try {
         await savePendingUse(source.actor, rolled);
+        const reserved = await reserveUse(rolled, source, this.#speaker);
+        if (!reserved.done) console.error(`100DOS | Couldn't reserve the spend at ${reserved.failed}`, reserved.error);
       } finally {
         this.#committing = false;
       }

@@ -42,6 +42,28 @@ export async function runSteps<R extends { steps: StepResults }>(record: R, step
   return { done: true };
 }
 
+// Plain data, equal by value (key order aside).
+export function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (a === null || b === null || typeof a !== "object" || typeof b !== "object") return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const ka = Object.keys(a as object);
+  const kb = Object.keys(b as object);
+  if (ka.length !== kb.length) return false;
+  return ka.every((k) => sameValue((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+}
+
+// Where a resource stands against the write a use recorded, by the same
+// fields: still as the roll found it ("before": write it), already written
+// ("after": a replay; nothing to do), or changed by something else
+// ("conflict": never overwritten; left to the table).
+export function spendState(live: Readonly<Record<string, unknown>>, before: Readonly<Record<string, unknown>>, after: Readonly<Record<string, unknown>>): "before" | "after" | "conflict" {
+  const keys = Object.keys(after);
+  if (keys.every((k) => sameValue(live[k], after[k]))) return "after";
+  if (keys.every((k) => sameValue(live[k], before[k]))) return "before";
+  return "conflict";
+}
+
 // The steps a record still has, in order.
 export function unfinishedSteps(steps: StepResults, applicable: readonly PendingStep[]): PendingStep[] {
   return PENDING_STEPS.filter((s) => applicable.includes(s) && !(s in steps));

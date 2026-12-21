@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type StepResults, type StepRun, runSteps, unfinishedSteps } from "./pending-use.js";
+import { type StepResults, type StepRun, runSteps, sameValue, spendState, unfinishedSteps } from "./pending-use.js";
 
 type Record_ = { id: string; steps: StepResults };
 
@@ -50,6 +50,26 @@ describe("runSteps", () => {
     expect(await runSteps(record, steps, h.save)).toEqual({ done: true });
     expect(h.runs.filter((r) => r === "item")).toHaveLength(1);
     expect(h.runs.filter((r) => r === "magazine")).toHaveLength(2);
+  });
+
+  it("reserves the spend at the roll, so a use resumed after another drew on the Magazine writes nothing over it", async () => {
+    // Reserved at the roll: 5 → 4. The review is closed; another Action
+    // fires two from the same Magazine (4 → 2); the use is resumed.
+    const h = harness(new Set());
+    const record: Record_ = { id: "exec", steps: {} };
+    const all = [h.step("item"), h.step("magazine"), h.step("card", "msg")];
+    await runSteps(record, all.slice(0, 2), h.save);
+    const resumed: Record_ = JSON.parse(JSON.stringify(record));
+    expect(await runSteps(resumed, all, h.save)).toEqual({ done: true });
+    expect(h.runs).toEqual(["item", "magazine", "card"]);
+    // And a write is only ever made over the state the roll found.
+    const before = { "system.storage.value": 5 };
+    const after = { "system.storage.value": 4 };
+    expect([5, 4, 2].map((value) => spendState({ "system.storage.value": value }, before, after))).toEqual(["before", "after", "conflict"]);
+    // Discrete storage compares by value, key order aside.
+    const sequence = { "system.storage": { sequence: [{ round: "a", quantity: 3 }], snapshots: {} } };
+    expect(spendState({ "system.storage": { snapshots: {}, sequence: [{ quantity: 3, round: "a" }] } }, sequence, { "system.storage": { sequence: [], snapshots: {} } })).toBe("before");
+    expect(sameValue([1, 2], { 0: 1, 1: 2 })).toBe(false);
   });
 
   it("keeps a completed step in memory when only its save failed", async () => {

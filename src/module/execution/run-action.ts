@@ -11,6 +11,7 @@ import { consumeRounds, isDiscreteStorage, pruneSnapshots } from "../items/stora
 import type { Dice } from "./attack-execution.js";
 import type { Application, DeliverySource, PendingDelivery } from "./deliveries.js";
 import { overrideDuration, reapplication } from "./effect-application.js";
+import { spendState } from "./pending-use.js";
 import { type PoolState, chargesSpent, spendFrom } from "./spending.js";
 import type { UseSource } from "./use-context.js";
 import { poolStates } from "./use-context.js";
@@ -52,10 +53,20 @@ export function nativeDice(): Dice & { rolls: Roll[] } {
 
 // ── Resources ───────────────────────────────────────────────────────────
 
+// Each write with the fields' values the roll found (`before`, same keys),
+// so it is written only over that state: once, never over a change made
+// since, and never again on a replay.
 export type Spend = {
   item: Record<string, unknown>;
-  magazine: { id: string; update: Record<string, unknown> } | null;
+  itemBefore: Record<string, unknown>;
+  magazine: { id: string; update: Record<string, unknown>; before: Record<string, unknown> } | null;
   lines: ResourceLine[];
+};
+
+// The stored fields of a document, as plain data.
+const stored = (doc: object, keys: readonly string[]): Record<string, unknown> => {
+  const source = (doc as { _source?: object })._source ?? doc;
+  return Object.fromEntries(keys.map((k) => [k, foundry.utils.deepClone(foundry.utils.getProperty(source, k))]));
 };
 
 const poolLine = (label: string, pool: PoolState, amount: number, rule: string): ResourceLine | null => {
@@ -95,11 +106,11 @@ export function spendFor(source: UseSource, performed: { tests: number; succeede
     if (isDiscreteStorage(storage)) {
       const before = storage.sequence.reduce((sum, run) => sum + run.quantity, 0);
       const next = pruneSnapshots(consumeRounds(storage, fired));
-      magazine = { id: mag.id!, update: { "system.storage": next } };
+      magazine = { id: mag.id!, update: { "system.storage": next }, before: stored(mag, ["system.storage"]) };
       lines.push({ label: (mag.system as { nickname?: string }).nickname || mag.name || "", text: `${before} → ${before - Math.min(fired, before)}`, tip: null });
     } else {
       const before = storage.value;
-      magazine = { id: mag.id!, update: { "system.storage.value": Math.max(0, before - fired) } };
+      magazine = { id: mag.id!, update: { "system.storage.value": Math.max(0, before - fired) }, before: stored(mag, ["system.storage.value"]) };
       lines.push({ label: (mag.system as { nickname?: string }).nickname || mag.name || "", text: `${before} → ${Math.max(0, before - fired)}`, tip: null });
     }
   }
@@ -115,7 +126,7 @@ export function spendFor(source: UseSource, performed: { tests: number; succeede
       lines.push({ label: source.item.name ?? "", text: game.i18n.localize(`${P}.released`), tip: null });
     }
   }
-  return { item, magazine, lines };
+  return { item, itemBefore: stored(source.item, Object.keys(item)), magazine, lines };
 }
 
 // Whether a thrown object can be released now.
@@ -127,22 +138,30 @@ export function releasable(source: UseSource): boolean {
 
 // The Item's own spend (charges, release) and the Magazine's rounds, as
 // separate writes: a retry after one succeeded redoes only the other. Each
-// writes absolute values computed at roll time, so a repeat changes
-// nothing.
-export async function writeItemSpend(source: UseSource, spend: Spend): Promise<void> {
-  if (Object.keys(spend.item).length > 0) await source.item.update(spend.item);
+// is written only over the state the roll found; one already written is
+// left alone, and one changed since (another use, a reload) is never
+// overwritten: "conflict", for the card to say.
+export type SpendWrite = "written" | "conflict";
+
+async function writeOver(doc: { update(data: object): Promise<unknown> } & object, update: Record<string, unknown>, before: Record<string, unknown>): Promise<SpendWrite> {
+  const keys = Object.keys(update);
+  if (keys.length === 0) return "written";
+  const state = spendState(stored(doc, keys), before, update);
+  if (state === "conflict") return "conflict";
+  if (state === "before") await doc.update(update);
+  return "written";
 }
 
-export async function writeMagazineSpend(source: UseSource, spend: Spend): Promise<void> {
-  if (!spend.magazine) return;
+export async function writeItemSpend(source: UseSource, spend: Spend): Promise<SpendWrite> {
+  return writeOver(source.item, spend.item, spend.itemBefore);
+}
+
+export async function writeMagazineSpend(source: UseSource, spend: Spend): Promise<SpendWrite> {
+  if (!spend.magazine) return "written";
+  // The Magazine that was fired from, by identity: gone is a conflict.
   const magazine = source.actor.items.get(spend.magazine.id);
-  if (!magazine) throw new Error(`Magazine ${spend.magazine.id} not found`);
-  await magazine.update(spend.magazine.update);
-}
-
-export async function writeSpend(source: UseSource, spend: Spend): Promise<void> {
-  await writeItemSpend(source, spend);
-  await writeMagazineSpend(source, spend);
+  if (!magazine) return "conflict";
+  return writeOver(magazine, spend.magazine.update, spend.magazine.before);
 }
 
 // ── Delivered Effects ───────────────────────────────────────────────────

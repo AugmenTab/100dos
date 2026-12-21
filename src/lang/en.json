@@ -571,6 +571,7 @@
       "failed": "Not applied · no permission",
       "notApplied": "Not Applied",
       "withheldTarget": "Test {test} · {name}",
+      "spendConflict": "The charges or rounds changed after the roll · this use's spend wasn't written; adjust them by hand.",
       "recipientGone": "The recipient's token is no longer on its Scene · resolve by hand",
       "awaiting": "Awaiting {name}",
       "unchanged": "{value} · unchanged",

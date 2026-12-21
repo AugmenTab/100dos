@@ -218,7 +218,8 @@ test("a closed review resumes, reads the Scene live, finishes a failed card once
     await dialog.locator("form").press("Escape");
     await expect(dialog).toHaveCount(0);
     let now = await state();
-    expect(now).toMatchObject({ cards: [], regions: [], kept: [{ stage: "review", steps: [] }] });
+    // Only the spend is reserved; nothing is posted, placed or delivered.
+    expect(now).toMatchObject({ cards: [], regions: [], kept: [{ stage: "review", steps: ["item", "magazine"] }] });
     // The Actor's reference carries no dice and no recipients.
     expect(now.refs).toHaveLength(1);
     expect(now.refs[0]).toMatchObject({ keys: ["actionId", "id", "itemId", "user", "version"], user: true });
