@@ -90,6 +90,8 @@ type AreaCandidate = Candidate & { name: string; friendly: boolean };
 type AreaContext = {
   frame: SceneFrame | null;
   shooter: Point | null;
+  // The shooter's token, to re-read the candidates live.
+  shooterToken: string | null;
   candidates: AreaCandidate[];
   plan: AreaPlan;
   origin: "user" | "selectedPoint";
@@ -293,6 +295,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     return {
       frame,
       shooter: frame ? shooterPoint(frame, onScene) : null,
+      shooterToken: onScene,
       candidates: frame ? sceneCandidates(frame, onScene) : [],
       plan,
       origin: template.origin,
@@ -585,8 +588,14 @@ export class ActionUseDialog extends PromptDialog<boolean> {
   // proposed landing, its correction, and who the final areas catch.
   #reviewContext: AreaContext | null = null;
 
+  // The Scene's tokens as they are now: whoever moved, appeared or left
+  // since the roll. The landings themselves never move.
+  static #live(context: AreaContext): AreaContext {
+    return context.frame ? { ...context, candidates: sceneCandidates(context.frame, context.shooterToken) } : context;
+  }
+
   #reviewView(review: Review): Record<string, unknown> {
-    const context = this.#reviewContext;
+    const context = this.#reviewContext ? ActionUseDialog.#live(this.#reviewContext) : null;
     const text = gameText();
     const areas = context ? finalAreas(review.landings, { origin: context.origin }, context.shooter, context.candidates) : [];
     const names = new Map((context?.candidates ?? []).map((c) => [c.id, c.name]));
@@ -712,9 +721,12 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       const refresh = () => {
         if (!this.#pending && this.rendered) void this.render();
       };
-      for (const hook of ["updateActor", "createItem", "updateItem", "deleteItem", "targetToken", "refreshToken"])
+      // Token hooks re-read who an area catches: a preview or a pending
+      // review never shows a stale recipient.
+      const tokens = new Set(["targetToken", "refreshToken", "createToken", "updateToken", "deleteToken"]);
+      for (const hook of ["updateActor", "createItem", "updateItem", "deleteItem", ...tokens])
         this.#hooks.push([hook, Hooks.on(hook, (document: unknown) => {
-          if (hook === "refreshToken" || hook === "targetToken") return refresh();
+          if (tokens.has(hook)) return refresh();
           const actor = this.#speaker.actor;
           const parent = (document as { parent?: unknown } | null)?.parent;
           if (document === actor || parent === actor) refresh();
@@ -1131,9 +1143,9 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const mode = this.#state.mode;
     const execution_ = foundry.utils.randomID();
     // Deliveries apply once every hit's recipients are final, then the card.
-    const post = async (areas: FinalArea[] | null, notes: string[], areaHits: ReadonlySet<string> = new Set()) => {
+    const post = async (areas: FinalArea[] | null, notes: string[], areaHits: ReadonlySet<string> = new Set(), named: readonly AreaCandidate[] = areaContext?.candidates ?? []) => {
       const meta = metaFor(await deliver(areas, areaHits));
-      const names = new Map((areaContext?.candidates ?? []).map((c) => [c.id, c.name]));
+      const names = new Map(named.map((c) => [c.id, c.name]));
       const withAreas = { ...meta, notes: [...meta.notes, ...notes], areas: areas ? cardAreas(areas, names, this.#wfm, gameText()) : [] };
       const view = attackCardView(withAreas, execution, planned.length, gameText());
       await postActionCard(view, dice.rolls, this.#speaker, mode, source, execution_);
@@ -1177,14 +1189,16 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     }
     if (landings.some((l) => l.scatter) && !game.user?.isGM) notes.push(game.i18n.localize("DOS100.actionCard.area.gmDirection"));
     const finish = async (final: Landing[]) => {
-      const areas = finalAreas(final, { origin: areaContext.origin }, areaContext.shooter, areaContext.candidates);
+      // Who is caught is read at confirmation, from the Scene as it is.
+      const live = ActionUseDialog.#live(areaContext);
+      const areas = finalAreas(final, { origin: areaContext.origin }, areaContext.shooter, live.candidates);
       const frame = areaContext.frame!;
       const extra = [...notes];
       if (areas.some((a) => a.placement)) {
         if (canCreateRegions()) await createRegions(frame, areas, { name: source.action.name, mode, link: { execution: execution_, actorUuid: source.actor.uuid, itemUuid: source.item.uuid, actionId: source.actionId } });
         else extra.push(game.i18n.localize("DOS100.actionCard.area.noRegions"));
       }
-      await post(areas, extra, areaHits);
+      await post(areas, extra, areaHits, live.candidates);
     };
     if (!landings.some((l) => l.scatter)) {
       await finish(landings);
