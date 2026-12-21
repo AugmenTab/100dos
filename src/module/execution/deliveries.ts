@@ -27,11 +27,30 @@ export type TestEvent = {
   outcome: "success" | "failure";
   critical: boolean;
   // The Test's recipients: an Attack Test's one target, or every target of
-  // a Healing or Other use (a token id, or null for none).
+  // a Healing or Other use (a token id, or null for none). Exhaustive: an
+  // area that caught nobody has none, and [null] means no target.
   targets: readonly (string | null)[];
   // Rounds this Test fired (1-based positions).
   rounds: readonly number[];
+  // Who each fired round reached, when that differs from `targets`: an
+  // area round's final coverage. A round's own delivery goes only there.
+  byRound?: Readonly<Record<number, readonly (string | null)[]>>;
 };
+
+// One hit of an Attack Test: the round it fired (null for none) and who it
+// reached — its target, or the final coverage of its area.
+export type HitReach = { round: number | null; recipients: readonly (string | null)[] };
+
+const distinct = <T>(values: Iterable<T>): T[] => [...new Set(values)];
+
+// An Attack Test's event from what each of its hits reached.
+export function attackEvent(test: number, outcome: TestEvent["outcome"], critical: boolean, hits: readonly HitReach[]): TestEvent {
+  const byRound: Record<number, (string | null)[]> = {};
+  for (const hit of hits) if (hit.round !== null) byRound[hit.round] = distinct([...(byRound[hit.round] ?? []), ...hit.recipients]);
+  return { test, outcome, critical, targets: distinct(hits.flatMap((h) => h.recipients)), rounds: hits.flatMap((h) => (h.round === null ? [] : [h.round])), byRound };
+}
+
+const roundTargets = (test: TestEvent, round: number) => test.byRound?.[round] ?? test.targets;
 
 export type ConfirmedEvent =
   | { kind: "hit"; test: number; hit: number; target: string | null; round: number | null }
@@ -59,7 +78,9 @@ function recipientOf(delivery: DeliverySource, target: string | null): Applicati
 }
 
 // What applies now, from the use and its completed Tests (`targets` are
-// the use's distinct targets, in order), and what waits for later events.
+// the use's distinct recipients, in order: [null] for none), and what
+// waits for later events. A round's own delivery reaches only who that
+// round reached, through the Tests that fired it.
 export function immediateDeliveries(
   deliveries: readonly DeliverySource[],
   tests: readonly TestEvent[],
@@ -71,19 +92,23 @@ export function immediateDeliveries(
   for (const delivery of deliveries) {
     // A round's delivery exists only if that round was fired.
     if (delivery.origin === "round" && (delivery.round === null || !firedRounds.has(delivery.round))) continue;
+    const round = delivery.origin === "round" ? delivery.round! : null;
     const trigger: DeliveryTrigger = delivery.trigger;
     if (trigger === "use") {
       if (delivery.recipient === "user") apply.push({ delivery, recipient: "user", event: "use" });
-      else for (const target of targets.length > 0 ? targets : [null]) apply.push({ delivery, recipient: target, event: "use" });
+      else {
+        const reached = round === null ? targets : distinct(tests.filter((t) => t.rounds.includes(round)).flatMap((t) => roundTargets(t, round)));
+        for (const target of reached) apply.push({ delivery, recipient: target, event: "use" });
+      }
       continue;
     }
     const matches = TEST_TRIGGERS[trigger];
     if (matches) {
       for (const test of tests) {
-        if (delivery.origin === "round" && !test.rounds.includes(delivery.round!)) continue;
+        if (round !== null && !test.rounds.includes(round)) continue;
         if (!matches(test)) continue;
         if (delivery.recipient === "user") apply.push({ delivery, recipient: "user", event: `test:${test.test}` });
-        else for (const target of test.targets.length > 0 ? test.targets : [null]) apply.push({ delivery, recipient: target, event: `test:${test.test}` });
+        else for (const target of round === null ? test.targets : roundTargets(test, round)) apply.push({ delivery, recipient: target, event: `test:${test.test}` });
       }
       continue;
     }

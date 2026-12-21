@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type DeliverySource, confirmedDeliveries, immediateDeliveries } from "./deliveries.js";
+import { type DeliverySource, attackEvent, confirmedDeliveries, immediateDeliveries } from "./deliveries.js";
 import { chargesSpent, poolAllows, spendFrom } from "./spending.js";
 
 describe("chargesSpent", () => {
@@ -66,6 +66,45 @@ describe("immediateDeliveries", () => {
     expect(confirmedDeliveries([tracer], { kind: "hit", test: 1, hit: 3, target: "a", round: 3 })).toHaveLength(1);
     expect(confirmedDeliveries([tracer], { kind: "hit", test: 1, hit: 2, target: "a", round: 2 })).toEqual([]);
   });
+  it("scopes a round's own Effect to the Tests and children that fired it, across a split volley", () => {
+    // Auto (4): Tests 1–2 at A fire rounds 1–2; Tests 3–4 at B fire 3–4.
+    // Round 3 is Incendiary; round 1 carries a Marker on use.
+    const burn = delivery({ id: "burn", origin: "round", round: 3, trigger: "success" });
+    const marker = delivery({ id: "marker", origin: "round", round: 1, trigger: "use" });
+    const action = delivery({ id: "rally", trigger: "use" });
+    const tests = [
+      attackEvent(1, "success", false, [{ round: 1, recipients: ["a"] }]),
+      attackEvent(2, "success", false, [{ round: 2, recipients: ["a"] }]),
+      attackEvent(3, "success", false, [{ round: 3, recipients: ["b"] }]),
+      attackEvent(4, "success", false, [{ round: 4, recipients: ["b"] }]),
+    ];
+    const split = immediateDeliveries([burn, marker, action], tests, ["a", "b"]);
+    expect(split.apply.map((a) => [a.delivery.id, a.recipient, a.event])).toEqual([
+      ["burn", "b", "test:3"],
+      ["marker", "a", "use"],
+      ["rally", "a", "use"],
+      ["rally", "b", "use"],
+    ]);
+    // A Drop after Test 2: round 3 never fired, so it burns nobody.
+    expect(immediateDeliveries([burn, marker], tests.slice(0, 2), ["a"]).apply.map((a) => [a.delivery.id, a.recipient])).toEqual([["marker", "a"]]);
+  });
+
+  it("reaches an area round's final coverage, and nobody when it caught nobody", () => {
+    // A Burst: FMJ at A, then a frag round that scattered onto B and C.
+    const frag = delivery({ id: "frag", origin: "round", round: 2, trigger: "success" });
+    const mixed = attackEvent(1, "success", false, [{ round: 1, recipients: ["a"] }, { round: 2, recipients: ["b", "c"] }]);
+    expect(mixed).toMatchObject({ targets: ["a", "b", "c"], rounds: [1, 2] });
+    expect(immediateDeliveries([frag, delivery({ id: "all" })], [mixed], ["a", "b", "c"]).apply.map((a) => [a.delivery.id, a.recipient])).toEqual([
+      ["frag", "b"],
+      ["frag", "c"],
+      ["all", "a"],
+      ["all", "b"],
+      ["all", "c"],
+    ]);
+    const empty = attackEvent(1, "success", false, [{ round: 1, recipients: [] }]);
+    expect(immediateDeliveries([delivery({ origin: "round", round: 1 })], [empty], []).apply).toEqual([]);
+  });
+
   it("applies a confirmed response result only to deliveries linked to it", () => {
     const linked = delivery({ trigger: "responseFailure", responseId: "courage" });
     expect(confirmedDeliveries([linked], { kind: "response", responseId: "courage", success: false, target: "vale" })).toHaveLength(1);

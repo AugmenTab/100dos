@@ -16,7 +16,7 @@ import { executeAttacks, type RoundDamage } from "../../execution/attack-executi
 import type { RowText } from "../../execution/attack-math.js";
 import { damageResult, resolveAttackTest, DIE_FACES } from "../../execution/attack-resolution.js";
 import { type AttackUseModel, type AttackUseState, assignRange, attackUseModel, defaultRow, overriddenDamage, plannedAttacks, resizeRows } from "../../execution/attack-use-model.js";
-import { type DeliverySource, type TestEvent, immediateDeliveries } from "../../execution/deliveries.js";
+import { type DeliverySource, type TestEvent, attackEvent, immediateDeliveries } from "../../execution/deliveries.js";
 import { type ActionLength, affordTests } from "../../execution/firing-plan.js";
 import { otherPlan, otherTest, payloadDamage, payloadFormula } from "../../execution/other-use.js";
 import { applyDeliveries, cardMeta, nativeDice, postActionCard, releasable, spendFor, writeSpend } from "../../execution/run-action.js";
@@ -1096,24 +1096,30 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const fired = model.rows.slice(0, execution.rows.length).flatMap((r) => r.rounds).filter((r) => r.position !== null);
     const attack = projectedAttack(source)!;
     const sources: DeliverySource[] = deliverySources(attack, fired);
-    const events: TestEvent[] = execution.rows.map((row, i) => ({
-      test: row.index + 1,
-      outcome: row.result.outcome,
-      critical: row.result.critical,
-      targets: [row.target?.id ?? null],
-      rounds: (model.rows[i]?.rounds ?? []).map((r) => r.position).filter((p): p is number => p !== null),
-    }));
-    const distinct = [...new Set(execution.rows.map((r) => r.target?.id ?? null))];
-    const { apply, pending } = immediateDeliveries(sources, events, distinct);
+    // Who each hit reached: its Test's target, or, for a hit with an area,
+    // that area's final coverage (after Scatter and corrections). An area
+    // whose coverage isn't known is left for manual resolution (null).
+    const deliver = async (areas: FinalArea[] | null, areaHits: ReadonlySet<string>) => {
+      const covered = new Map((areas ?? []).map((a) => [`${a.landing.test}.${a.landing.hit}`, a]));
+      const events: TestEvent[] = execution.rows.map((row, i) =>
+        attackEvent(row.index + 1, row.result.outcome, row.result.critical, row.hits.map((hit, j) => {
+          const key = `${row.index + 1}.${j + 1}`;
+          const area = covered.get(key);
+          const recipients = area?.placement ? area.recipients.map((r) => r.id) : areaHits.has(key) ? [null] : [row.target?.id ?? null];
+          return { round: model.rows[i]?.rounds[j]?.position ?? hit.round.position, recipients };
+        })),
+      );
+      const { apply, pending } = immediateDeliveries(sources, events, [...new Set(events.flatMap((e) => e.targets))]);
+      return applyDeliveries(source, apply, pending, this.#speaker.token);
+    };
     await writeSpend(source, spend);
-    const deliveries = await applyDeliveries(source, apply, pending, this.#speaker.token);
 
     const damage = inputs.input.rounds.find((r) => r.standard)?.damage ?? inputs.input.attackRound.damage;
     const details: string[] = [];
     if (w && w.toHit) details.push(`${game.i18n.localize(`${P}.wielding`)} ${signed(w.toHit)}`);
     if (damageOverride.trim() || pierceOverride.trim()) details.push(game.i18n.format(`${P}.overrideDetail`, { formula: damageOverride || "—", pierce: pierceOverride || "—" }));
     details.push(...(chosen.test.base?.notes ?? []).map((n) => `${n.source}: ${n.text}`));
-    const meta: ActionCardMeta = cardMeta(source, {
+    const metaFor = (deliveries: Awaited<ReturnType<typeof applyDeliveries>>): ActionCardMeta => cardMeta(source, {
       testLabel: this.#testLabel(inputs.option, chosen.test),
       modeLabel: model.mode?.label ?? null,
       timeLabel: game.i18n.localize(`${P}.lengths.${this.#state.attack.length}`),
@@ -1124,7 +1130,9 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     });
     const mode = this.#state.mode;
     const execution_ = foundry.utils.randomID();
-    const post = async (areas: FinalArea[] | null, notes: string[]) => {
+    // Deliveries apply once every hit's recipients are final, then the card.
+    const post = async (areas: FinalArea[] | null, notes: string[], areaHits: ReadonlySet<string> = new Set()) => {
+      const meta = metaFor(await deliver(areas, areaHits));
       const names = new Map((areaContext?.candidates ?? []).map((c) => [c.id, c.name]));
       const withAreas = { ...meta, notes: [...meta.notes, ...notes], areas: areas ? cardAreas(areas, names, this.#wfm, gameText()) : [] };
       const view = attackCardView(withAreas, execution, planned.length, gameText());
@@ -1149,9 +1157,10 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       }),
     );
     const placed = projectiles.map((p) => ({ p, need: needsLanding(p, areaContext.scatter, isThrown) })).filter((x) => x.need.landing);
+    const areaHits = new Set(projectiles.filter((p) => p.area).map((p) => `${p.test}.${p.hit}`));
     if (!aim || !areaContext.frame) {
       if (placed.length) notes.push(game.i18n.localize(`DOS100.actionCard.area.${areaContext.frame ? "unplaced" : "manual"}`));
-      await post(null, notes);
+      await post(null, notes, areaHits);
       return "posted";
     }
     const maximum = inputs.input.bands.type === "optimal" ? inputs.input.bands.max : null;
@@ -1175,7 +1184,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
         if (canCreateRegions()) await createRegions(frame, areas, { name: source.action.name, mode, link: { execution: execution_, actorUuid: source.actor.uuid, itemUuid: source.item.uuid, actionId: source.actionId } });
         else extra.push(game.i18n.localize("DOS100.actionCard.area.noRegions"));
       }
-      await post(areas, extra);
+      await post(areas, extra, areaHits);
     };
     if (!landings.some((l) => l.scatter)) {
       await finish(landings);
@@ -1219,7 +1228,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const spend = spendFor(source, { tests: 1, succeeded: success ? 1 : 0 }, 0, false);
     const sources: DeliverySource[] = effectiveDeliveries(source.action).map((d) => ({ ...d, origin: "action", source: source.action.name, round: null }));
     const events: TestEvent[] = result ? [{ test: 1, outcome: result.outcome, critical: result.critical, targets: targets.length ? targets.map((t) => t.id) : [null], rounds: [] }] : [];
-    const { apply, pending } = immediateDeliveries(sources, events, targets.map((t) => t.id));
+    const { apply, pending } = immediateDeliveries(sources, events, targets.length ? targets.map((t) => t.id) : [null]);
     await writeSpend(source, spend);
     const deliveries = await applyDeliveries(source, apply, pending, this.#speaker.token);
     const healing = source.action.type === "healing";
