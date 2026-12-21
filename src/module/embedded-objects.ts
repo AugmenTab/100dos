@@ -423,18 +423,20 @@ export function ingestConsequences(state: EmbeddedState, consequences: readonly 
       outcome.reason = "noRule";
       continue;
     }
+    // Nothing provisional is final: a provisional miss may still be
+    // confirmed as a hit (a defense later fails), so its key stays free.
+    if (consequence.status !== "confirmed") {
+      outcome.outcome = "pending";
+      outcome.reason = "unconfirmed";
+      continue;
+    }
     if (!consequence.hit) {
-      // A miss lodges nothing, and is final: it's recorded so a retry of
-      // the same hit can't lodge it later.
+      // A confirmed miss lodges nothing, and is final: it's recorded so a
+      // retry of the same hit can't lodge it later.
       outcome.outcome = "notLodged";
       outcome.reason = "miss";
       ingested.add(key);
       change.ingested.push(key);
-      continue;
-    }
-    if (consequence.status !== "confirmed") {
-      outcome.outcome = "pending";
-      outcome.reason = "unconfirmed";
       continue;
     }
     if (kind === "needle") {

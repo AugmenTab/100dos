@@ -172,6 +172,22 @@ describe("ingestConsequences", () => {
     expect(change.set).toEqual({});
   });
 
+  it("leaves a provisional miss free to be confirmed as a lodging hit, and keeps a confirmed miss final", () => {
+    const provisional = ingestConsequences(seeded(), [needleHit("e7", 0, 0, { status: "provisional", hit: false })]);
+    expect(provisional.outcomes.map((o) => [o.outcome, o.reason])).toEqual([["pending", "unconfirmed"]]);
+    expect(provisional.ingested).toEqual([]);
+    const pending = apply(seeded(), provisional);
+    const confirmed = ingestConsequences(pending, [needleHit("e7", 0, 0)]);
+    // 4 + 1: it lodges and crosses the threshold at this exact hit.
+    expect(confirmed.outcomes.map((o) => [o.outcome, o.events.length])).toEqual([["lodged", 1]]);
+    expect(Object.values(confirmed.events)[0]).toMatchObject({ trigger: { executionId: "e7", testIndex: 0, hitIndex: 0 } });
+
+    // A confirmed miss is final: the same hit can't lodge on a retry.
+    const missed = apply(seeded(), ingestConsequences(seeded(), [needleHit("e8", 0, 0, { hit: false })]));
+    expect(missed.ingested).toContain("e8/0/0");
+    expect(ingestConsequences(missed, [needleHit("e8", 0, 0)]).outcomes.map((o) => o.outcome)).toEqual(["duplicate"]);
+  });
+
   it("lodges Spikes and Arrows only on at least 4 damage to Wounds, and tells them apart", () => {
     const base = { rules: { needle: null, spike: true, arrow: false, impaled: true }, damage: "8", shieldIntercepted: null };
     const change = ingestConsequences(emptyEmbedded(), [
