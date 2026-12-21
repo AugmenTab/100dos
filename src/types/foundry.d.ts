@@ -371,6 +371,7 @@ declare const Hooks: {
 declare namespace foundry {
   namespace utils {
     function randomID(length?: number): string;
+    function deepClone<T>(original: T): T;
     function escapeHTML(value: unknown): string;
     function hasProperty(object: object, key: string): boolean;
     function setProperty(object: object, key: string, value: unknown): boolean;

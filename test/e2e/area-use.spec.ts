@@ -13,13 +13,18 @@ import { resetFixtures } from "./support/fixtures.js";
 
 const ACTION = "launchGrenade001";
 
+// Each test activates its own Scene, and the viewed Scene is the world's:
+// they run one after the other.
+test.describe.configure({ mode: "serial" });
+
 // Token centres in metres; a 1 × 1 token's corner is half a square off.
 const TOKENS = { Vale: [48, 8], Rook: [52, 11], Kestrel: [54, 15], Finch: [51, 21] } as const;
 
 async function setup(page: Page, lane: number) {
   const { actorId } = await resetFixtures(page, lane);
   return page.evaluate(async ({ actorId, action, tokens, systemId, lane }) => {
-    for (const m of game.messages.contents.filter((m) => (m.flags[systemId] as { actionCard?: unknown } | undefined)?.actionCard)) await m.delete();
+    // Only this lane's cards: another lane may be cleaning up its own.
+    for (const m of game.messages.contents.filter((m) => ((m.flags[systemId] as { actionCard?: { actorUuid: string } } | undefined)?.actionCard?.actorUuid ?? "").endsWith(`Actor.${actorId}`))) await m.delete();
     for (const s of game.scenes.filter((s) => s.getFlag(systemId, "e2eLane") === lane)) await s.delete();
     const actor = game.actors.get(actorId)!;
     const lineup = Object.fromEntries(["str", "tou", "agi", "wfr", "wfm", "int", "per", "crg", "cha", "ldr"].map((id) => [id, id === "wfr" ? 50 : 40]));
@@ -158,5 +163,115 @@ test("a Launcher miss scatters 10 m right, is reviewed, moved and restored, and 
       if (holder.originalUniform) CONFIG.Dice.randomUniform = holder.originalUniform;
       await game.scenes.get(sceneId)?.delete();
     }, { sceneId: ids.sceneId });
+  }
+});
+
+// The same miss, kept and recovered (19.6 review): closing the review keeps
+// the rolled use and reopening resumes it; Kestrel walking out during the
+// review leaves the area; a card that fails after its Region is finished
+// later with no second Region; and Finch, hidden, is only on the GMs'
+// companion card.
+test("a closed review resumes, reads the Scene live, finishes a failed card once, and keeps a hidden token off the public card", async ({ foundryPage: page, fixtureLane }) => {
+  const ids = await setup(page, fixtureLane);
+  const dialog = page.locator(".dos100-action-use-window");
+  const open = () =>
+    page.evaluate(({ actorId, itemId, actionId }) => {
+      const item = game.actors.get(actorId)!.items.get(itemId) as unknown as { useAction(id: string): Promise<void> };
+      void item.useAction(actionId);
+    }, { actorId: ids.actorId, itemId: ids.launcher, actionId: ACTION });
+  const state = () =>
+    page.evaluate(({ actorId, sceneId, systemId }) => {
+      type Flag = { execution: string; withheld?: true; resolution: { version: number; recipients: { name: string }[]; areas: { regions: string[] }[] } };
+      const messages = game.messages.contents.filter((m) => ((m.flags[systemId] as { actionCard?: { actorUuid: string } } | undefined)?.actionCard?.actorUuid ?? "").endsWith(`Actor.${actorId}`));
+      const kept = (game.actors.get(actorId)!.getFlag(systemId, "pendingUses") ?? {}) as Record<string, { stage: string; steps: Record<string, unknown> }>;
+      return {
+        cards: messages.map((m) => ({ content: m.content, rolls: m.rolls.length, whisper: m.whisper.length, flag: (m.flags[systemId] as { actionCard: Flag }).actionCard })),
+        regions: game.scenes.get(sceneId)!.regions.contents.map((r) => r.id),
+        kept: Object.values(kept).filter(Boolean).map((r) => ({ stage: r.stage, steps: Object.keys(r.steps) })),
+      };
+    }, { actorId: ids.actorId, sceneId: ids.sceneId, systemId: SYSTEM_ID });
+  try {
+    await page.evaluate(async ({ sceneId }) => {
+      const finch = game.scenes.get(sceneId)!.tokens.getName("Finch")!;
+      await finch.update({ hidden: true });
+    }, { sceneId: ids.sceneId });
+    await open();
+    const area = dialog.locator("[data-use-area]");
+    await area.locator("input[name='aimRange']").fill("40");
+    await area.locator("input[name='aimRange']").press("Tab");
+    await expect(dialog.locator("input[name='distance'][data-row='0']")).toHaveValue("40");
+    const tn = Number(await dialog.locator("[data-use-row='0'] [data-test-tooltip]").textContent());
+    await fix(page, [[100, tn + 15], [10, 6], [10, 8], [10, 4], [10, 4], [10, 6]]);
+    await dialog.locator("[data-use-roll]").click();
+    const landing = dialog.locator("[data-use-landing='0']");
+    await expect(landing).toContainText("Missed · Scatter 4 · Right · 4 + 6 = 10 m");
+
+    // Closing keeps the rolled use: nothing posted, placed or confirmed.
+    await dialog.locator("form").press("Escape");
+    await expect(dialog).toHaveCount(0);
+    let now = await state();
+    expect(now).toEqual({ cards: [], regions: [], kept: [{ stage: "review", steps: [] }] });
+
+    // Reopening resumes the same landing (no fresh dice), and a token that
+    // leaves the area meanwhile is no longer caught.
+    await open();
+    await expect(landing).toContainText("Missed · Scatter 4 · Right · 4 + 6 = 10 m");
+    await expect(landing.locator("[data-use-landing-recipients] tr")).toHaveText([/Finch\s*Kill ×2/, /Kestrel\s*Blast/]);
+    await page.evaluate(async ({ sceneId }) => {
+      await game.scenes.get(sceneId)!.tokens.getName("Kestrel")!.update({ x: 6950, y: 3450 });
+    }, { sceneId: ids.sceneId });
+    await expect(landing.locator("[data-use-landing-recipients] tr")).toHaveText([/Finch\s*Kill ×2/]);
+
+    // The card fails after its Region is placed: the use stays, unfinished.
+    // Its logged stop is provoked here on purpose: kept out of the
+    // diagnostics, and only that one.
+    await page.evaluate(() => {
+      Hooks.once("preCreateChatMessage", () => false);
+      const holder = window as unknown as { originalError?: typeof console.error };
+      holder.originalError = console.error;
+      console.error = (...args: unknown[]) => {
+        if (String(args[0]).startsWith("100DOS | Action use stopped at card")) return;
+        holder.originalError!(...args);
+      };
+    });
+    await dialog.locator("[data-use-roll]").click();
+    await expect(dialog).toContainText("Unfinished Use");
+    await page.evaluate(() => {
+      const holder = window as unknown as { originalError?: typeof console.error };
+      if (holder.originalError) console.error = holder.originalError;
+    });
+    now = await state();
+    expect(now.cards).toEqual([]);
+    expect(now.regions).toHaveLength(1);
+    expect(now.kept).toEqual([{ stage: "commit", steps: ["item", "magazine", "freeze", "deliveries", "regions"] }]);
+
+    // Finish posts the card (and the GMs' companion) once, with no second Region.
+    await dialog.locator("[data-use-roll]").click();
+    await expect(dialog).toHaveCount(0);
+    now = await state();
+    expect(now.regions).toHaveLength(1);
+    expect(now.kept).toEqual([]);
+    expect(now.cards).toHaveLength(2);
+    const pub = now.cards.find((c) => !c.flag.withheld)!;
+    const gm = now.cards.find((c) => c.flag.withheld)!;
+    expect(pub.rolls).toBe(4);
+    expect(pub.whisper).toBe(0);
+    expect(pub.content).not.toContain("Finch");
+    expect(pub.content).not.toContain("Kestrel");
+    expect(pub.flag.resolution.version).toBe(2);
+    expect(JSON.stringify(pub.flag.resolution)).not.toContain("Finch");
+    expect(pub.flag.resolution.areas[0]!.regions).toEqual(now.regions);
+    expect(gm.whisper).toBeGreaterThan(0);
+    expect(gm.content).toContain("Finch");
+    expect(gm.flag.execution).toBe(pub.flag.execution);
+    expect(gm.flag.resolution.recipients.map((r) => r.name)).toContain("Finch");
+  } finally {
+    await page.evaluate(async ({ sceneId, actorId, systemId }) => {
+      const holder = window as unknown as { originalUniform?: () => number; originalError?: typeof console.error };
+      if (holder.originalUniform) CONFIG.Dice.randomUniform = holder.originalUniform;
+      if (holder.originalError) console.error = holder.originalError;
+      await game.actors.get(actorId)?.unsetFlag(systemId, "pendingUses");
+      await game.scenes.get(sceneId)?.delete();
+    }, { sceneId: ids.sceneId, actorId: ids.actorId, systemId: SYSTEM_ID });
   }
 });

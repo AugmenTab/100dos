@@ -82,6 +82,7 @@ interface E2EActorDocument {
     [Symbol.iterator](): Iterator<E2EItemDocument>;
   };
   getFlag(scope: string, key: string): unknown;
+  unsetFlag(scope: string, key: string): Promise<unknown>;
   update(data: Record<string, unknown>): Promise<unknown>;
   delete(): Promise<unknown>;
   createEmbeddedDocuments(
@@ -328,11 +329,11 @@ interface E2ETokenDocument {
 
 interface E2ESceneDocument {
   readonly id: string;
-  readonly tokens: { get(id: string): E2ETokenDocument | undefined; find(fn: (token: E2ETokenDocument) => boolean): E2ETokenDocument | undefined };
+  readonly tokens: { get(id: string): E2ETokenDocument | undefined; getName(name: string): E2ETokenDocument | undefined; find(fn: (token: E2ETokenDocument) => boolean): E2ETokenDocument | undefined };
   getFlag(scope: string, key: string): unknown;
   createEmbeddedDocuments(type: "Token", data: object[]): Promise<E2ETokenDocument[]>;
   // Areas a use left (Phase 19.6: Foundry 14's Regions).
-  readonly regions: { contents: { shapes: { type: string; radius?: number }[]; flags: Record<string, Record<string, unknown> | undefined> }[] };
+  readonly regions: { contents: { id: string; shapes: { type: string; radius?: number }[]; flags: Record<string, Record<string, unknown> | undefined> }[] };
   activate(): Promise<unknown>;
   delete(): Promise<unknown>;
 }
@@ -344,6 +345,8 @@ declare const Scene: {
 // Core's hooks, for a test to watch a document's creation being attempted.
 declare const Hooks: {
   on(hook: "preCreateChatMessage", fn: (message: E2EChatMessage) => void): number;
+  // Returning false from a pre-hook refuses the creation.
+  once(hook: "preCreateChatMessage", fn: (message: E2EChatMessage) => boolean | void): number;
   off(hook: string, id: number): void;
 };
 

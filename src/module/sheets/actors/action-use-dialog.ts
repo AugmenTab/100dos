@@ -792,7 +792,8 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     bindFocusTooltips(form);
     if (this.#hooks.length === 0) {
       const refresh = () => {
-        if (!this.#pending && this.rendered) void this.render();
+        // Never mid-publication: its own writes would show it unfinished.
+        if (!this.#pending && !this.#committing && this.rendered) void this.render();
       };
       // Token hooks re-read who an area catches: a preview or a pending
       // review never shows a stale recipient.
@@ -1119,12 +1120,15 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     if (review.record.stage === "review" && area) {
       // The confirmed landings are kept before anything is written.
       const confirmed: PendingUse = { ...review.record, stage: "commit", attack: { ...review.record.attack!, area: { ...area, landings: review.landings, directed: review.directed } } };
+      this.#committing = true;
       try {
         await savePendingUse(this.#speaker.actor, confirmed);
       } catch (error) {
         console.error("100DOS | Couldn't keep the confirmed landings", error);
         ui.notifications?.error(game.i18n.localize(`${P}.unfinished`));
         return;
+      } finally {
+        this.#committing = false;
       }
       review.record = confirmed;
     }

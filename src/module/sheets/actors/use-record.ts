@@ -94,7 +94,8 @@ export function pendingUseFor(actor: Actor, itemId: string, actionId: string): P
 }
 
 export async function savePendingUse(actor: Actor, record: PendingUse): Promise<void> {
-  await actor.setFlag(game.system.id, `${FLAG}.${record.id}`, record);
+  // A copy: the Actor's data never shares an object with the live record.
+  await actor.setFlag(game.system.id, `${FLAG}.${record.id}`, foundry.utils.deepClone(record));
 }
 
 async function clearPendingUse(actor: Actor, id: string): Promise<void> {
