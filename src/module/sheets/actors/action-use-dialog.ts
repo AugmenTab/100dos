@@ -1049,7 +1049,8 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     if (!review || !current) return;
     let to: Point | null = null;
     if (context?.frame && canPreview()) {
-      const picked = await this.#pick(context, current.area, { point: current.final, direction: current.scatter?.ok ? current.scatter.heading : 0 });
+      // The shape keeps its aimed facing; only the point moves.
+      const picked = await this.#pick(context, current.area, { point: current.final, direction: current.facing ?? 0 });
       to = picked?.point ?? null;
     } else {
       // By hand: metres toward a bearing from the rolled landing.

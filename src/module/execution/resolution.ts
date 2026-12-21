@@ -64,6 +64,8 @@ export type ResolvedArea = {
   part: number;
   aim: { x: number; y: number };
   final: { x: number; y: number };
+  // The placed shape's facing (degrees), or null when nothing was placed.
+  direction: number | null;
   scatter: { face: number; metres: number; dice: number[] } | null;
   moved: boolean;
   recipients: { target: string; zone: Zone; amount: number | null }[];
@@ -176,6 +178,7 @@ export function attackResolution(
     part: a.landing.part ?? 1,
     aim: a.landing.aim,
     final: a.landing.final,
+    direction: a.placement?.direction ?? null,
     scatter: a.landing.scatter ? { face: a.landing.scatter.face, metres: a.landing.scatter.metres, dice: [...a.landing.scatter.dice] } : null,
     moved: a.landing.moved,
     recipients: a.recipients.flatMap((c) => {

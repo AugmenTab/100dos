@@ -63,6 +63,50 @@ describe("what a use may place, from every planned child", () => {
   });
 });
 
+describe("a directional shape keeps the facing it was aimed with", () => {
+  // Aimed at (10, 0) facing 90° (south, on the Scene): the preview catches
+  // the token at (10, 2), never the one at (12, 0) along the attack line.
+  const ahead = { id: "ahead", center: { x: 12, y: 0 } };
+  const below = { id: "below", center: { x: 10, y: 2 } };
+  const turned = { point: { x: 10, y: 0 }, direction: 90 };
+  const shapes: [string, Partial<TemplateDefinition>, { blast: number | null; kill: number | null }][] = [
+    ["sector", { angle: "45" }, { blast: 3, kill: null }],
+    ["ray", { shape: "ray", size: "4", width: "1" }, { blast: null, kill: null }],
+    ["rectangle", { shape: "rectangle", size: "4", width: "1" }, { blast: null, kill: null }],
+  ];
+
+  for (const [name, patch, radii] of shapes) {
+    it(`places a rotated ${name} as previewed: on a hit, after Scatter, moved and restored`, () => {
+      const area = projectileArea(plan(patch), radii);
+      if (area === "invalid" || area === null) throw new Error(`${name} didn't resolve`);
+      const p = projectile({ succeeded: true, area, damage: 10 });
+      const caught = (l: ReturnType<typeof landing>) => finalAreas([l], { origin: "selectedPoint" }, shooter, [ahead, below])[0]!;
+      const hit = landing(p, turned, shooter, null, { maximum: 100, wfm: false, reach: null });
+      expect(hit.facing).toBe(90);
+      expect([caught(hit).placement?.direction, caught(hit).recipients.map((r) => r.id)]).toEqual([90, ["below"]]);
+      // A miss that scatters keeps the facing; so do a correction and its
+      // restore (and a resumed record, which is this same data).
+      const missed = landing({ ...p, succeeded: false }, turned, shooter, { face: 1, dice: [1] }, { maximum: 100, wfm: false, reach: null });
+      expect(missed.scatter).not.toBeNull();
+      expect(caught(missed).placement?.direction).toBe(90);
+      const moved = moveLanding(missed, { x: 10, y: 0 });
+      expect([caught(moved).placement?.direction, caught(moved).recipients.map((r) => r.id)]).toEqual([90, ["below"]]);
+      expect(caught(restoreLanding(moved)).placement?.direction).toBe(90);
+      const resumed = JSON.parse(JSON.stringify(moved)) as typeof moved;
+      expect(caught(resumed).recipients.map((r) => r.id)).toEqual(["below"]);
+    });
+  }
+
+  it("faces an aim given no facing along the attack, as the preview does", () => {
+    const area = projectileArea(plan({ angle: "45" }), { blast: 3, kill: null });
+    if (area === "invalid" || area === null) throw new Error("sector didn't resolve");
+    const l = landing(projectile({ succeeded: true, area }), { point: { x: 10, y: 0 }, direction: null }, shooter, null, { maximum: 100, wfm: false, reach: null });
+    expect(l.facing).toBe(0);
+    expect(placementFor("selectedPoint", shooter, { x: 10, y: 0 }, null)?.direction).toBe(0);
+    expect(finalAreas([l], { origin: "selectedPoint" }, shooter, [ahead, below])[0]!.recipients.map((r) => r.id)).toEqual(["ahead"]);
+  });
+});
+
 describe("an Action use's areas", () => {
   it("lands a Launcher miss 10 m right, and the final area catches Kestrel in Blast and Finch in Kill for 24 and 48", () => {
     const p = projectile();

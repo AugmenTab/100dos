@@ -101,6 +101,10 @@ export type Landing = {
   area: Area | null;
   damage: number | null;
   aim: Point;
+  // The facing chosen with the aim (the preview's): a directional shape
+  // keeps it wherever the landing moves. Scatter's heading describes the
+  // displacement, never the shape's facing.
+  facing: number | null;
   scatter: (Extract<ScatterResult, { ok: true }> & { dice: number[]; band: ScatterBand }) | null;
   // Where it lands now (the rolled point, or the player's correction).
   final: Point;
@@ -140,7 +144,9 @@ export function landing(
 ): Landing {
   const forward = shooter ? (bearing(shooter, aim.point) ?? aim.direction) : null;
   const limit = shooter && options.reach !== null && forward !== null ? { origin: shooter, forward, reach: options.reach } : null;
-  const base = { test: p.test, hit: p.hit, ...(p.part && p.part > 1 ? { part: p.part } : {}), succeeded: p.succeeded, area: p.area, damage: p.damage, aim: aim.point, moved: false, limit };
+  // The facing the preview showed for this aim (placementFor's rule).
+  const facing = aim.direction ?? (shooter ? bearing(shooter, aim.point) : null);
+  const base = { test: p.test, hit: p.hit, ...(p.part && p.part > 1 ? { part: p.part } : {}), succeeded: p.succeeded, area: p.area, damage: p.damage, aim: aim.point, facing, moved: false, limit };
   if (!roll || !shooter) {
     const held = within(limit, aim.point);
     return { ...base, scatter: null, final: held.point, limited: held.limited };
@@ -182,7 +188,8 @@ export type FinalArea = { landing: Landing; placement: Placement | null; recipie
 export function finalAreas(landings: readonly Landing[], plan: { origin: TemplateOrigin }, shooter: Point | null, candidates: readonly Candidate[]): FinalArea[] {
   return landings.map((l) => {
     if (!l.area) return { landing: l, placement: null, recipients: [] };
-    const placement = placementFor(plan.origin, shooter, l.final, l.scatter?.ok ? l.scatter.heading : null);
+    // A selected-point shape faces as it was aimed, wherever it landed.
+    const placement = placementFor(plan.origin, shooter, l.final, l.facing ?? null);
     if (!placement) return { landing: l, placement: null, recipients: [] };
     const includeSelf = l.area.kind === "radii" || plan.origin !== "user";
     // Nearest first: the centre of the area outward.
