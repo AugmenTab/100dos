@@ -66,6 +66,23 @@
         <select id="{{dialogId}}-test" name="testId">{{selectOptions view.testOptions selected=state.testId}}</select>
       </div>
     {{/if}}
+    {{!-- A Skill Test's Characteristic (only those both the Skill and the
+         Action allow) and an applicable Education, as in a 19.2 Test. --}}
+    {{#if view.characteristicOptions}}
+      <div class="dos100-form-group">
+        <label for="{{dialogId}}-characteristic">{{localize "DOS100.test.characteristic"}}</label>
+        <select id="{{dialogId}}-characteristic" name="characteristic">{{selectOptions view.characteristicOptions selected=view.characteristic}}</select>
+      </div>
+    {{/if}}
+    {{#if view.educationOptions}}
+      <div class="dos100-form-group">
+        <label for="{{dialogId}}-education">{{localize "DOS100.test.education"}}</label>
+        <select id="{{dialogId}}-education" name="education">
+          <option value="">{{localize "DOS100.test.educationNone"}}</option>
+          {{selectOptions view.educationOptions selected=view.education}}
+        </select>
+      </div>
+    {{/if}}
     {{#if view.modes}}
       <div class="dos100-form-group">
         <label for="{{dialogId}}-mode">{{localize "DOS100.actionUse.firingMode"}}</label>
@@ -99,6 +116,8 @@
       <input type="number" id="{{dialogId}}-situational" name="situational" step="1" value="{{state.attack.situational}}" />
     </div>
   </div>
+
+  {{#each view.testNotes}}<p class="dos100-hint" data-use-test-note>{{this}}</p>{{/each}}
 
   {{#if view.wield}}
     <details class="dos100-action-use-section" data-use-wield{{#if view.wield.open}} open{{/if}}>

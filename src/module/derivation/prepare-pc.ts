@@ -17,7 +17,7 @@ import { LOAD_STAGE_TARGETS, type LoadStage, prepareLoad } from "./load.js";
 import { MOVEMENT_STAGE_TARGETS, type PreparedMovement, type Speed, prepareMovement } from "./movement.js";
 import { DR_STAGE_TARGETS, type DrStage, prepareDamageResistance } from "./damage-resistance.js";
 import { SKILL_STAGE_TARGETS, type SkillStage, prepareSkills } from "./skills.js";
-import { ATTACK_STAGE_TARGETS, prepareAttacks } from "./attacks.js";
+import { ATTACK_STAGE_TARGETS, prepareAttacks, restrictedSkillBase } from "./attacks.js";
 import { type ProjectedAttack, projectAttacks } from "./attack-projection.js";
 import { type PreparedWeapon, prepareWeapons } from "./weapons.js";
 import { ENERGY_SHIELD_STAGE_TARGETS, type EnergyShieldStage, prepareEnergyShields } from "./energy-shields.js";
@@ -249,7 +249,10 @@ export function preparePc(input: PcDerivationInput): PcDerivation {
   // 10. Attacks: each static Test target, then its projection (damage,
   // range, Special Rules, identities, the next round's overrides), and
   // each Weapon's reload with its installed Magazine.
-  const attacks = projectAttacks(prepareAttacks(collection, characteristics, tests, labels, diagnostics), collection, characteristics, labels);
+  // A Skill Test restricted by its Action never takes a Characteristic
+  // the Action excludes, even as the default Combat shows.
+  const skillBase = restrictedSkillBase(input.source.skills, { characteristicTests: tests.characteristicTests, load, changes: collection.changes, scope: characteristics.scope, labels, diagnostics: [] }, tests.skills);
+  const attacks = projectAttacks(prepareAttacks(collection, characteristics, tests, labels, diagnostics, skillBase), collection, characteristics, labels);
   const weapons = prepareWeapons(collection, characteristics, labels);
 
   // 11. Energy Shields.

@@ -8,7 +8,9 @@ import type { CharacteristicStage } from "./characteristics.js";
 import type { Diagnostics } from "./diagnostics.js";
 import { evaluateFormula } from "./formula.js";
 import type { DerivationLabels } from "./labels.js";
-import type { PreparedTest, SkillStage } from "./skills.js";
+import { type PreparedTest, type SkillStage, type SkillTestContext, skillTestFor } from "./skills.js";
+import type { CharacteristicId } from "../characteristic.js";
+import type { ActorSkillsSource } from "../skill.js";
 
 // ── Attacks: the static part of each Attack Test ────────────────────────
 //
@@ -55,6 +57,22 @@ const TYPE_TARGET: Partial<Record<ActionType, AttackFamily>> = {
 
 export const ATTACK_STAGE_TARGETS: readonly string[] = ["allAttacks", "weaponAttacks", ...Object.values(TYPE_TARGET)];
 
+// A Skill's prepared Test with the first Characteristic both it and the
+// Action allow (its own selection when allowed), or null: never one the
+// Action excludes.
+export type SkillBase = (identifier: string, allowed: readonly CharacteristicId[]) => PreparedTest | null;
+
+export function restrictedSkillBase(skills: ActorSkillsSource, context: SkillTestContext, prepared: Record<string, PreparedTest>): SkillBase {
+  return (identifier, allowed) => {
+    const skill = Object.hasOwn(skills, identifier) ? skills[identifier] : undefined;
+    if (!skill) return null;
+    const permitted = allowed.length > 0 ? skill.characteristics.filter((id) => allowed.includes(id)) : [...skill.characteristics];
+    if (permitted.includes(skill.characteristic)) return prepared[identifier] ?? null;
+    const id = permitted[0];
+    return id ? skillTestFor(identifier, skill, id, { ...context, diagnostics: [] }) : null;
+  };
+}
+
 // One initiating Test option's static Attack target: its Characteristic
 // or Skill, its bonus, and the outbound Attack Changes, each once. The
 // default (first) option is what Combat shows; execution resolves the
@@ -70,12 +88,20 @@ export function attackTestFor(
   tests: SkillStage,
   labels: DerivationLabels,
   diagnostics: Diagnostics | null,
+  // The option's prepared base when the caller resolved it (a Skill with
+  // the Characteristic the Action allows and the user chose, through the
+  // 19.2 resolver); otherwise the Characteristic's, or the Skill's default
+  // as `skillBase` restricts it.
+  prepared?: PreparedTest | null,
+  skillBase?: SkillBase,
 ): PreparedTest {
   const typeTarget = TYPE_TARGET[action.type]!;
   const characteristic = option.basis.type === "characteristic" ? option.basis.characteristic : (ATTACK_CHARACTERISTIC_DEFAULTS[action.type] ?? "wfm");
-  const base: PreparedTest = option.basis.type === "characteristic"
-    ? tests.characteristicTests[characteristic]
-    : (tests.skills[option.basis.identifier] ?? { value: null, contributions: [], noteTargets: tests.characteristicTests[characteristic].noteTargets });
+  const unavailable = { value: null, contributions: [], noteTargets: tests.characteristicTests[characteristic].noteTargets };
+  const base: PreparedTest = prepared
+    ?? (option.basis.type === "characteristic"
+      ? tests.characteristicTests[characteristic]
+      : ((skillBase ? skillBase(option.basis.identifier, option.basis.characteristics) : tests.skills[option.basis.identifier]) ?? unavailable));
   const noteTargets: ConditionalNoteTarget[] = [...base.noteTargets, "allAttacks", ...(item.weapon ? (["weaponAttacks"] as const) : []), typeTarget];
   if (base.value === null) return { value: null, contributions: [], noteTargets };
   const contributions: Contribution[] = [...base.contributions];
@@ -105,6 +131,7 @@ export function prepareAttacks(
   tests: SkillStage,
   labels: DerivationLabels,
   diagnostics: Diagnostics,
+  skillBase?: SkillBase,
 ): PreparedAttack[] {
   const attacks: PreparedAttack[] = [];
   for (const { itemId, actionId, action } of collection.actions) {
@@ -125,7 +152,7 @@ export function prepareAttacks(
       name: action.name,
       type: action.type,
       equipped: collection.contributing.has(itemId),
-      test: attackTestFor(first, action, { id: itemId, weapon: item.type === "weapon" }, collection, stage, tests, labels, diagnostics),
+      test: attackTestFor(first, action, { id: itemId, weapon: item.type === "weapon" }, collection, stage, tests, labels, diagnostics, null, skillBase),
     });
   }
   return attacks;

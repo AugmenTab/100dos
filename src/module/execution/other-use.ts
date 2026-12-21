@@ -1,7 +1,6 @@
 import type { Contribution } from "../contribution.js";
 import type { CharacteristicStage } from "../derivation/characteristics.js";
 import { type FormulaScope, evaluateFormula } from "../derivation/formula.js";
-import type { SkillStage } from "../derivation/skills.js";
 import type { ActionDamage } from "../items/action.js";
 import type { FailureHandling, TestOption } from "../items/action-authoring.js";
 import type { RoundDamage } from "./attack-execution.js";
@@ -16,10 +15,10 @@ import { overriddenDamage } from "./attack-use-model.js";
 
 export type OtherTest = { value: number | null; contributions: Contribution[] };
 
-// The chosen option's target: the Characteristic or the Actor's own
-// Skill, plus its bonus and the dialog's Situational Modifier.
-export function otherTest(option: TestOption, stage: CharacteristicStage, tests: SkillStage, situational: number, labels: { bonus: string; situational: string }): OtherTest {
-  const base = option.basis.type === "characteristic" ? tests.characteristicTests[option.basis.characteristic] : tests.skills[option.basis.identifier];
+// The chosen option's target: its base as the 19.2 resolver prepared it
+// (the Characteristic, or the Skill with the allowed Characteristic chosen
+// and any Education), plus its bonus and the Situational Modifier.
+export function otherTest(option: TestOption, base: { value: number | null; contributions: Contribution[] } | null, stage: CharacteristicStage, situational: number, labels: { bonus: string; situational: string }): OtherTest {
   if (!base || base.value === null) return { value: null, contributions: [] };
   const contributions = [...base.contributions];
   const bonus = option.bonus.trim();

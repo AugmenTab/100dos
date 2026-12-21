@@ -25,6 +25,9 @@ import { type AttackInputs, type UseSource, attackInputs, capacityPools, deliver
 import type { WeaponData } from "../../items/weapon.js";
 import { bindFocusTooltips } from "../../tooltip-focus.js";
 import { PromptDialog } from "../prompt-dialog.js";
+import { type CharacteristicId, isCharacteristicId } from "../../characteristic.js";
+import { type ActionTest, actionTest, choiceStands } from "../../execution/test-choice.js";
+import { testActorView } from "./test-flow.js";
 
 const P = "DOS100.actionUse";
 
@@ -32,6 +35,10 @@ type Option = { value: string; label: string };
 
 export type ActionUseState = {
   testId: string | null;
+  // The chosen Characteristic of a Skill option and any Education (null:
+  // the option's default), kept only while they stand.
+  characteristic: CharacteristicId | null;
+  education: string | null;
   mode: TestMessageMode;
   attack: AttackUseState;
   hands: 1 | 2;
@@ -156,6 +163,8 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const modeId = attack?.projection.firingModes[0]?.id ?? null;
     this.#state = {
       testId: tests[0]?.id ?? null,
+      characteristic: null,
+      education: null,
       mode: initialTestMessageMode(),
       attack: {
         modeId,
@@ -202,9 +211,40 @@ export class ActionUseDialog extends PromptDialog<boolean> {
 
   // ── Model ─────────────────────────────────────────────────────────────
 
+  // The selected option and its base through the 19.2 resolver.
+  #test(source: UseSource): { option: TestOption; test: ActionTest } | null {
+    const tests = effectiveTests(source.action);
+    const option = tests.find((t) => t.id === this.#state.testId) ?? tests[0];
+    if (!option) return null;
+    const view = testActorView(source.actor);
+    // Without a prepared view the option exists but doesn't resolve.
+    if (!view) return { option, test: { characteristics: [], characteristic: null, educations: [], education: null, base: null } };
+    return { option, test: actionTest(view, option, { characteristic: this.#state.characteristic, education: this.#state.education }) };
+  }
+
+  // The Test's label: a Skill names the Characteristic it's tested with.
+  #testLabel(option: TestOption, test: ActionTest | null): string {
+    const label = testLabel(option);
+    if (option.basis.type !== "skill" || !test?.characteristic) return label;
+    return `${label} (${game.i18n.localize(`DOS100.characteristic.${test.characteristic}.abbr`)})`;
+  }
+
+  // The Characteristic and Education selects, and the Test's notes.
+  #testControls(test: ActionTest | null): Record<string, unknown> {
+    if (!test) return { characteristicOptions: null, educationOptions: null, testNotes: [] };
+    return {
+      characteristicOptions: test.characteristics.length > 1 ? test.characteristics.map((id) => ({ value: id, label: game.i18n.localize(`DOS100.characteristic.${id}.abbr`) })) : null,
+      characteristic: test.characteristic ?? "",
+      educationOptions: test.educations.length ? test.educations.map((e) => ({ value: e.identifier, label: `${e.name} ${signed(e.bonus)}` })) : null,
+      education: test.education ?? "",
+      testNotes: (test.base?.notes ?? []).map((n) => `${n.source}: ${n.text}`),
+    };
+  }
+
   #attack(source: UseSource): { inputs: AttackInputs; model: AttackUseModel } | null {
     const attack = projectedAttack(source);
     if (!attack) return null;
+    const chosen = this.#test(source);
     const text = gameText();
     const labels = derivationLabels(text);
     const generic = game.i18n.localize(`${P}.genericLocations`).split(",").map((s) => s.trim()).filter(Boolean);
@@ -212,7 +252,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const inputs = attackInputs(
       source,
       attack,
-      { testId: this.#state.testId, hands: this.#state.hands, braced: this.#state.braced, dual: this.#state.dual, arms: this.#state.arms, maxRounds: 400 },
+      { testId: this.#state.testId, hands: this.#state.hands, braced: this.#state.braced, dual: this.#state.dual, arms: this.#state.arms, maxRounds: 400, base: chosen?.test.base ?? null },
       labels,
       {
         wield: (part) => game.i18n.format(`${P}.wieldPart.${part.key}`, { arm: part.arm ?? "" }),
@@ -501,13 +541,16 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const custom = this.#state.attack.length === "custom";
     const ready = model.ready && !inputs.wield?.blocked && overrideResult !== "invalid" && !(isThrown && !releasable(source)) && throwCheck?.result.ok !== false && areaContext?.area !== "invalid";
     const base = input.base.value;
+    const chosen = this.#test(source);
+    const label = this.#testLabel(inputs.option, chosen?.test ?? null);
     return {
+      ...this.#testControls(chosen?.test ?? null),
       kind: "attack",
       eyebrow: `${(source.item.system as { nickname?: string }).nickname || source.item.name} · ${game.i18n.localize(`DOS100.action.type.${source.action.type}`)}`,
       title: source.action.name,
       supply,
       notice: this.#notice,
-      base: { text: base === null ? "—" : String(base), tip: tooltip([testLabel(inputs.option), base === null ? "—" : String(base)], contributionRows([...input.base.contributions, ...input.adjustments], text)), label: testLabel(inputs.option) },
+      base: { text: base === null ? "—" : String(base), tip: tooltip([label, base === null ? "—" : String(base)], contributionRows([...input.base.contributions, ...input.adjustments], text)), label },
       testOptions: this.#testOptions(source, false),
       modes: input.family === "ranged" && input.firing.length > 0 ? input.firing.map((m) => ({ value: m.id, label: m.label })) : null,
       lengths: input.family !== "thrown" && (input.family === "melee" || mode) ? LENGTHS.map((l) => ({ value: l, label: game.i18n.localize(`${P}.lengths.${l}`) })) : null,
@@ -590,22 +633,21 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     return allowed.units < 1 ? (allowed.limitedBy ?? "action") : null;
   }
 
-  #otherSelection(source: UseSource): { option: TestOption | null; test: { value: number | null; contributions: { label: string; value: number }[] } | null } {
+  #otherSelection(source: UseSource): { option: TestOption | null; resolved: ActionTest | null; test: { value: number | null; contributions: { label: string; value: number }[] } | null } {
     // An Action with Tests is always used through one of them; only an
     // untested Action has no Test.
-    const tests = effectiveTests(source.action);
-    const option = tests.find((t) => t.id === this.#state.testId) ?? tests[0] ?? null;
+    const chosen = this.#test(source);
+    if (!chosen) return { option: null, resolved: null, test: null };
     const derivation = source.actor.derivation!;
-    const test = option
-      ? otherTest(option, derivation.characteristics, derivation.tests, this.#state.attack.situational, { bonus: game.i18n.localize(`${P}.math.bonus`), situational: game.i18n.localize(`${P}.math.situational`) })
-      : null;
-    return { option, test };
+    const test = otherTest(chosen.option, chosen.test.base, derivation.characteristics, this.#state.attack.situational, { bonus: game.i18n.localize(`${P}.math.bonus`), situational: game.i18n.localize(`${P}.math.situational`) });
+    return { option: chosen.option, resolved: chosen.test, test };
   }
 
   #otherView(source: UseSource): Record<string, unknown> {
     const text = gameText();
-    const { option, test } = this.#otherSelection(source);
+    const { option, resolved, test } = this.#otherSelection(source);
     this.#shown = this.#signature(null, test ?? { value: null });
+    const label = option ? this.#testLabel(option, resolved) : "";
     const derivation = source.actor.derivation!;
     const authored = source.action.damage ? payloadDamage(source.action.damage, derivation.characteristics.scope) : null;
     const plan = otherPlan(authored, { formula: this.#state.attack.damageOverride, pierce: this.#state.attack.pierceOverride }, effectiveOnFailure(source.action));
@@ -618,13 +660,14 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     if (short) problems.push(game.i18n.format(`${P}.exhausted`, { by: game.i18n.localize(`${P}.limitedBy.${short}`) }));
     const base = test?.value ?? null;
     return {
+      ...this.#testControls(resolved),
       kind: "other",
       eyebrow: `${(source.item.system as { nickname?: string }).nickname || source.item.name} · ${game.i18n.localize(`DOS100.action.type.${source.action.type}`)}`,
       title: source.action.name,
       supply: null,
       notice: this.#notice,
       base: option
-        ? { text: base === null ? "—" : String(base), tip: tooltip([testLabel(option), base === null ? "—" : String(base)], contributionRows(test?.contributions ?? [], text)), label: testLabel(option) }
+        ? { text: base === null ? "—" : String(base), tip: tooltip([label, base === null ? "—" : String(base)], contributionRows(test?.contributions ?? [], text)), label }
         : { text: "—", tip: "", label: game.i18n.localize(`${P}.noTest`) },
       testOptions: this.#testOptions(source, false),
       problems,
@@ -732,6 +775,15 @@ export class ActionUseDialog extends PromptDialog<boolean> {
         return;
       case "testId":
         state.testId = el.value;
+        state.characteristic = null;
+        state.education = null;
+        break;
+      case "characteristic":
+        state.characteristic = isCharacteristicId(el.value) ? el.value : null;
+        state.education = null;
+        break;
+      case "education":
+        state.education = el.value === "" ? null : el.value;
         break;
       case "modeId":
         a.modeId = el.value;
@@ -1010,6 +1062,8 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     if (!computed || !computed.model.ready || computed.inputs.wield?.blocked) return "changed";
     const { inputs, model } = computed;
     if (this.#signature(model, null) + this.#aimKey() !== shown) return "changed";
+    const chosen = this.#test(source);
+    if (!chosen || !choiceStands(chosen.test, { characteristic: this.#state.characteristic, education: this.#state.education })) return "changed";
     const areaContext = this.#areaContext(source, computed);
     if (areaContext?.area === "invalid") return "changed";
     const aim = areaContext ? this.#currentAim(areaContext) : null;
@@ -1058,8 +1112,9 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const details: string[] = [];
     if (w && w.toHit) details.push(`${game.i18n.localize(`${P}.wielding`)} ${signed(w.toHit)}`);
     if (damageOverride.trim() || pierceOverride.trim()) details.push(game.i18n.format(`${P}.overrideDetail`, { formula: damageOverride || "—", pierce: pierceOverride || "—" }));
+    details.push(...(chosen.test.base?.notes ?? []).map((n) => `${n.source}: ${n.text}`));
     const meta: ActionCardMeta = cardMeta(source, {
-      testLabel: testLabel(inputs.option),
+      testLabel: this.#testLabel(inputs.option, chosen.test),
       modeLabel: model.mode?.label ?? null,
       timeLabel: game.i18n.localize(`${P}.lengths.${this.#state.attack.length}`),
       standard: damage ? { formula: payloadFormula(damage), pierce: damage.pierce } : null,
@@ -1133,8 +1188,10 @@ export class ActionUseDialog extends PromptDialog<boolean> {
   }
 
   async #runOther(source: UseSource, shown: string | null): Promise<"posted" | "changed" | "stopped"> {
-    const { option, test } = this.#otherSelection(source);
+    const { option, resolved, test } = this.#otherSelection(source);
     if (this.#signature(null, test ?? { value: null }) !== shown) return "changed";
+    if (resolved && !choiceStands(resolved, { characteristic: this.#state.characteristic, education: this.#state.education })) return "changed";
+    const label = option ? this.#testLabel(option, resolved) : null;
     if (option && test?.value == null) return "changed";
     if (!option && effectiveTests(source.action).length > 0) return "changed";
     if (this.#otherShortfall(source)) return "changed";
@@ -1145,7 +1202,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     if (plan.payload === "invalid") return "changed";
     const dice = nativeDice();
     const result = option && test?.value != null
-      ? resolveAttackTest(await dice.d100("test"), { ordinary: test.value, target: test.value, called: false }, option.critical, option.basis.type === "characteristic" ? (derivation.characteristics.characteristics[option.basis.characteristic].mod.value ?? null) : null)
+      ? resolveAttackTest(await dice.d100("test"), { ordinary: test.value, target: test.value, called: false }, option.critical, resolved?.base?.characteristicModifier ?? null)
       : null;
     const success = !result || result.outcome === "success";
     const rolls = plan.payload && (success || failure.roll);
@@ -1166,12 +1223,12 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     await writeSpend(source, spend);
     const deliveries = await applyDeliveries(source, apply, pending, this.#speaker.token);
     const healing = source.action.type === "healing";
-    const meta = cardMeta(source, { testLabel: option ? testLabel(option) : null, resources: spend.lines, deliveries });
+    const meta = cardMeta(source, { testLabel: label, resources: spend.lines, deliveries, details: resolved?.base?.notes.map((n) => `${n.source}: ${n.text}`) ?? [] });
     const overridden = this.#state.attack.damageOverride.trim() !== "";
     const view = otherCardView(
       meta,
       {
-        test: result && option ? { name: testLabel(option), roll: result.roll, target: result.target, outcome: result.outcome, critical: result.critical, degrees: result.degrees, margin: result.margin, contributions: test?.contributions ?? [] } : null,
+        test: result && option ? { name: label ?? testLabel(option), roll: result.roll, target: result.target, outcome: result.outcome, critical: result.critical, degrees: result.degrees, margin: result.margin, contributions: test?.contributions ?? [] } : null,
         payload: plan.payload
           ? payloadResult
             ? { rolled: true, healing, formula: payloadFormula(plan.payload), original: overridden && authored ? payloadFormula(authored) : null, damage: payloadResult, shared: targets.length > 1 }

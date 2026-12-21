@@ -18,6 +18,7 @@ import { weaponTrainingFor } from "../weapon-training.js";
 import type { OutcomeOp, OutcomePatch, RoundDamage, RoundOutcome } from "./attack-execution.js";
 import { type FormulaScope, evaluateFormula } from "../derivation/formula.js";
 import type { DamageOverrides, NumericOverride } from "../items/overrides.js";
+import type { TestBase } from "../test-resolution/selection.js";
 import type { DeliverySource } from "./deliveries.js";
 import type { AttackFamily, RangeBands, TargetState } from "./attack-math.js";
 import type { AttackUseInput, FiringOption, UseRound, UseTarget } from "./attack-use-model.js";
@@ -283,7 +284,9 @@ export type AttackInputs = {
 export function attackInputs(
   source: UseSource,
   attack: ProjectedAttack,
-  choice: { testId: string | null; hands: 1 | 2; braced: boolean; dual: boolean; arms: string[]; maxRounds: number },
+  // `base`: the option resolved through the 19.2 resolver for the chosen
+  // Characteristic and Education (execution/test-choice.ts).
+  choice: { testId: string | null; hands: 1 | 2; braced: boolean; dual: boolean; arms: string[]; maxRounds: number; base?: TestBase | null },
   labels: DerivationLabels,
   text: { wield: WieldText; training: string; locations: string[] },
   targets: UseTarget[],
@@ -294,7 +297,12 @@ export function attackInputs(
   if (!option) return null;
   const family = FAMILY[source.action.type]!;
   const isWeapon = source.item.type === "weapon";
-  const test = attackTestFor(option, source.action, { id: source.item.id!, weapon: isWeapon }, derivation.collection, derivation.characteristics, derivation.tests, labels, null);
+  const prepared = choice.base ? { value: choice.base.value, contributions: choice.base.contributions, noteTargets: [] } : null;
+  // A Skill option the resolver couldn't resolve is unresolved, never its
+  // unrestricted default.
+  const test = option.basis.type === "skill" && choice.base === null
+    ? { value: null, contributions: [] }
+    : attackTestFor(option, source.action, { id: source.item.id!, weapon: isWeapon }, derivation.collection, derivation.characteristics, derivation.tests, labels, null, prepared);
   const stage = derivation.characteristics;
   const strength = { value: derivation.tests.characteristicTests.str.value, modifier: stage.characteristics.str.mod.value ?? 0, mythic: stage.mythic.str?.value ?? 0 };
   const rules = attack.projection.specialRules;
@@ -339,7 +347,8 @@ export function attackInputs(
     option,
     wield: wielded,
     strength,
-    characteristicModifier: option.basis.type === "characteristic" ? (stage.characteristics[option.basis.characteristic].mod.value ?? null) : null,
+    // The chosen Characteristic's modifier: a Skill Test's critical floor too.
+    characteristicModifier: choice.base ? choice.base.characteristicModifier : option.basis.type === "characteristic" ? (stage.characteristics[option.basis.characteristic].mod.value ?? null) : null,
     input: {
       family,
       base: { value: test.value, contributions: test.contributions },
