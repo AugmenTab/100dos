@@ -20,7 +20,7 @@ import { type DeliverySource, type TestEvent, immediateDeliveries } from "../../
 import type { ActionLength } from "../../execution/firing-plan.js";
 import { otherPlan, otherTest, payloadDamage, payloadFormula } from "../../execution/other-use.js";
 import { applyDeliveries, cardMeta, nativeDice, postActionCard, releasable, spendFor, writeSpend } from "../../execution/run-action.js";
-import { type Grip, GRIPS, GRIP_TO_HIT, throwDistance } from "../../execution/thrown.js";
+import { type Grip, GRIPS, GRIP_TO_HIT, type ThrowResult, throwDistance } from "../../execution/thrown.js";
 import { type AttackInputs, type UseSource, attackInputs, deliverySources, projectedAttack, speakerToken, useSource, userTargets } from "../../execution/use-context.js";
 import type { WeaponData } from "../../items/weapon.js";
 import { bindFocusTooltips } from "../../tooltip-focus.js";
@@ -261,14 +261,24 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     };
   }
 
-  // A throw's revised range at the given Degrees of Failure, or null.
-  #throwRange(source: UseSource, inputs: AttackInputs, degreesOfFailure: number): number | null {
+  // A throw's distance at the given Degrees of Failure (null when the
+  // Action isn't a throw), with the mass it was computed from.
+  #throw(source: UseSource, inputs: AttackInputs, degreesOfFailure: number): { result: ThrowResult; kg: number } | null {
     if (source.action.type !== "thrownAttack") return null;
     const weapon = source.item.system as Partial<WeaponData> & { weight?: { actual?: number; assembled?: number } };
     const kg = weapon.weight?.assembled ?? weapon.weight?.actual ?? 0;
     const carry = (source.actor.derivation?.load.thresholds?.base.carry as { value?: number | null } | undefined)?.value ?? null;
     const result = throwDistance({ strengthModifier: inputs.strength.modifier, mythicStrength: inputs.strength.mythic, kilograms: kg, grip: this.#state.grip, oneHandHeavy: this.#state.hands === 1 && !!inputs.wield && !["dualWield", "oneHanded"].includes(inputs.wield.effective), degreesOfFailure, carryWeight: carry });
-    return result.ok ? result.metres : null;
+    return { result, kg };
+  }
+
+  // A released throw's revised reach: refused at these Degrees of Failure
+  // (it can't carry that far), it falls at the thrower's feet; it never
+  // becomes unlimited. Null only for something that isn't a throw.
+  #throwRange(source: UseSource, inputs: AttackInputs, degreesOfFailure: number): number | null {
+    const thrown = this.#throw(source, inputs, degreesOfFailure);
+    if (!thrown) return null;
+    return thrown.result.ok ? thrown.result.metres : 0;
   }
 
   // The aim, from the picker or from the typed range and facing.
@@ -466,15 +476,15 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       };
     }
 
-    // Thrown distance at 0 DoF.
+    // Thrown distance at 0 DoF. An object that can't be thrown at all
+    // can't be released: the refusal blocks Roll.
     let thrown: string | null = null;
-    if (isThrown) {
-      const weapon = source.item.system as Partial<WeaponData> & { weight?: { actual?: number } };
-      const kg = (weapon.weight as { assembled?: number; actual?: number } | undefined)?.assembled ?? (weapon.weight as { actual?: number } | undefined)?.actual ?? 0;
-      const carry = (source.actor.derivation?.load.thresholds?.base.carry as { value?: number | null } | undefined)?.value ?? null;
-      const result = throwDistance({ strengthModifier: inputs.strength.modifier, mythicStrength: inputs.strength.mythic, kilograms: kg, grip: this.#state.grip, oneHandHeavy: this.#state.hands === 1 && !!inputs.wield && !["dualWield", "oneHanded"].includes(inputs.wield.effective), degreesOfFailure: 0, carryWeight: carry });
+    const throwCheck = this.#throw(source, inputs, 0);
+    if (throwCheck) {
+      const { result, kg } = throwCheck;
       thrown = result.ok ? game.i18n.format(`${P}.throwRange`, { metres: String(Math.floor(result.metres)), kg: String(kg) }) : game.i18n.localize(`${P}.throwRefused.${result.reason}`);
-      if (result.ok && model.rows.some((r) => r.distance !== null && r.distance > result.metres)) warnings.push(game.i18n.localize(`${P}.beyondThrow`));
+      if (!result.ok) problems.push(thrown);
+      else if (model.rows.some((r) => r.distance !== null && r.distance > result.metres)) warnings.push(game.i18n.localize(`${P}.beyondThrow`));
     }
 
     const damage = input.attackRound.damage ?? input.rounds[0]?.damage ?? null;
@@ -484,7 +494,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const supply = fires ? game.i18n.format(`${P}.supply`, { before: String(input.roundsAvailable), after: String(Math.max(0, (input.roundsAvailable ?? 0) - rounds)) }) : null;
     const mode = model.mode;
     const custom = this.#state.attack.length === "custom";
-    const ready = model.ready && !inputs.wield?.blocked && overrideResult !== "invalid" && !(isThrown && !releasable(source)) && areaContext?.area !== "invalid";
+    const ready = model.ready && !inputs.wield?.blocked && overrideResult !== "invalid" && !(isThrown && !releasable(source)) && throwCheck?.result.ok !== false && areaContext?.area !== "invalid";
     const base = input.base.value;
     return {
       kind: "attack",
@@ -989,6 +999,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const aim = areaContext ? this.#currentAim(areaContext) : null;
     const isThrown = source.action.type === "thrownAttack";
     if (isThrown && !releasable(source)) return "changed";
+    if (this.#throw(source, inputs, 0)?.result.ok === false) return "changed";
     const damageOverride = this.#state.attack.damageOverride;
     const pierceOverride = this.#state.attack.pierceOverride;
     const override = (damage: RoundDamage | null): RoundDamage | null => {
@@ -1082,7 +1093,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
         roll = { face: face ?? 1, dice: distanceDice };
       }
       const reach = isThrown ? this.#throwRange(source, inputs, p.degreesOfFailure) : null;
-      landings.push(landing(p, aim, areaContext.shooter, roll, { maximum: isThrown ? reach : maximum, wfm: this.#wfm, reach }));
+      landings.push(landing(p, aim, areaContext.shooter, roll, { maximum, wfm: this.#wfm, reach }));
     }
     if (landings.some((l) => l.scatter) && !game.user?.isGM) notes.push(game.i18n.localize("DOS100.actionCard.area.gmDirection"));
     const finish = async (final: Landing[]) => {
