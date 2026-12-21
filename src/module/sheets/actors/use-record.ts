@@ -120,7 +120,9 @@ export async function savePendingUse(actor: Actor, record: PendingUse): Promise<
   const user = me();
   if (!user) throw new Error("No user to keep the use");
   // A copy: the stored data never shares an object with the live record.
-  await user.setFlag(game.system.id, `${FLAG}.${record.id}`, foundry.utils.deepClone(record));
+  // A refused update resolves without the document: that is a failed save.
+  const saved = await user.setFlag(game.system.id, `${FLAG}.${record.id}`, foundry.utils.deepClone(record));
+  if (!saved) throw new Error("The use wasn't kept");
   if (!pendingUseRefs(actor).some((r) => r.id === record.id)) {
     const ref: PendingUseRef = { version: 1, id: record.id, user: record.user, itemId: record.itemId, actionId: record.actionId };
     await actor.setFlag(game.system.id, `${FLAG}.${record.id}`, ref);
@@ -202,8 +204,22 @@ function publication(record: PendingUse) {
   return { view, snapshot, public: audienceResolution(snapshot, hiddenUuids), withheld };
 }
 
+// The documents a retry looks through for its own earlier writes.
+type Flagged = { id: string; flags: Record<string, unknown> };
+const world = () => game as unknown as { messages?: { contents: Flagged[] }; scenes?: { get(id: string): { regions: { contents: Flagged[] } } | undefined } };
+
+// This execution's card (or the GMs' companion), already posted.
+function postedCard(execution: string, withheld: boolean): string | undefined {
+  const sys = game.system.id;
+  const found = world().messages?.contents.find((m) => {
+    const flag = (m.flags[sys] as { actionCard?: { execution?: string; withheld?: true } } | undefined)?.actionCard;
+    return flag?.execution === execution && !!flag.withheld === withheld;
+  });
+  return found?.id ?? undefined;
+}
+
 function steps(record: PendingUse, source: UseSource, speaker: ItemCardSpeaker): StepRun<PendingUse>[] {
-  const run = (name: PendingStep, fn: () => Promise<unknown>): StepRun<PendingUse> => ({ name, run: fn });
+  const run = (name: PendingStep, fn: () => Promise<unknown>, reconcile?: () => Promise<unknown>): StepRun<PendingUse> => ({ name, run: fn, ...(reconcile ? { reconcile } : {}) });
   return [
     run("item", () => writeItemSpend(source, record.spend)),
     run("magazine", () => writeMagazineSpend(source, record.spend)),
@@ -235,7 +251,7 @@ function steps(record: PendingUse, source: UseSource, speaker: ItemCardSpeaker):
       // Each target by the token the use recorded, on its own Scene.
       const refs = refsOf(record, frozen.named);
       const target = (id: string) => recordedRecipient(refs.get(id), (uuid) => fromUuidSync<{ name?: string | null; actor?: Actor | null }>(uuid));
-      return { lines: await applyDeliveries(source, apply, pending, speaker.token, target), pending: [...pending] };
+      return { lines: await applyDeliveries(source, apply, pending, speaker.token, target, record.id), pending: [...pending] };
     }),
     run("regions", async (): Promise<Placed> => {
       const frozen = record.steps.freeze as Frozen;
@@ -246,16 +262,29 @@ function steps(record: PendingUse, source: UseSource, speaker: ItemCardSpeaker):
       const link = { execution: record.id, actorUuid: source.actor.uuid, itemUuid: source.item.uuid, actionId: record.actionId };
       const ids = await createRegions(frame, frozen.areas, { name: record.meta.actionName, mode: record.mode, link });
       return { ids: [...ids.entries()], refused: false };
+    }, async () => {
+      // This execution's Regions, already on its Scene.
+      const area = record.attack?.area;
+      const scene = area?.sceneId ? world().scenes?.get(area.sceneId) : null;
+      const sys = game.system.id;
+      const ours = (scene?.regions.contents ?? []).flatMap((r) => {
+        const link = (r.flags[sys] as { area?: { execution?: string; test: number; hit: number; part: number } } | undefined)?.area;
+        return link?.execution === record.id ? [{ key: `${link.test}.${link.hit}.${link.part}`, id: r.id }] : [];
+      });
+      if (ours.length === 0) return undefined;
+      const ids = new Map<string, string[]>();
+      for (const { key, id } of ours) ids.set(key, [...(ids.get(key) ?? []), id]);
+      return { ids: [...ids.entries()], refused: false } satisfies Placed;
     }),
     run("card", async () => {
       const p = publication(record);
       const rolls = record.rolls.map((r) => Roll.fromData(r));
       return (await postActionCard(p.view, rolls, speaker, record.mode, p.public)).id;
-    }),
+    }, async () => postedCard(record.id, false)),
     run("withheld", async () => {
       const p = publication(record);
       return p.withheld ? (await postWithheldCard(p.withheld, speaker, p.snapshot)).id : null;
-    }),
+    }, async () => postedCard(record.id, true)),
   ];
 }
 

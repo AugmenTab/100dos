@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type StepResults, type StepRun, runSteps, sameValue, spendState, unfinishedSteps } from "./pending-use.js";
+import { type StepResults, type StepRun, alreadyApplied, applicationKey, markApplied, runSteps, sameValue, spendState, unfinishedSteps } from "./pending-use.js";
 
 type Record_ = { id: string; steps: StepResults };
 
@@ -70,6 +70,42 @@ describe("runSteps", () => {
     const sequence = { "system.storage": { sequence: [{ round: "a", quantity: 3 }], snapshots: {} } };
     expect(spendState({ "system.storage": { snapshots: {}, sequence: [{ quantity: 3, round: "a" }] } }, sequence, { "system.storage": { sequence: [], snapshots: {} } })).toBe("before");
     expect(sameValue([1, 2], { 0: 1, 1: 2 })).toBe(false);
+  });
+
+  it("finds a card, Region or Extend written before a failed checkpoint, from a fresh record after reload", async () => {
+    // The world: what earlier attempts wrote, by execution.
+    const posted: string[] = [];
+    const regions: string[] = [];
+    const runs: string[] = [];
+    const steps: StepRun<Record_>[] = [
+      { name: "regions", run: async (r) => (runs.push("regions"), regions.push(r.id), ["r1"]), reconcile: async (r) => (regions.includes(r.id) ? ["r1"] : undefined) },
+      { name: "card", run: async (r) => (runs.push("card"), posted.push(r.id), "msg1"), reconcile: async (r) => (posted.includes(r.id) ? "msg1" : undefined) },
+    ];
+    // Each write succeeds and the save right after it fails.
+    for (const fail of ["regions", "card"]) {
+      let persisted: Record_ = { id: `exec-${fail}`, steps: {} };
+      const record: Record_ = JSON.parse(JSON.stringify(persisted));
+      const outcome = await runSteps(record, steps, async (r) => {
+        if (fail in r.steps) throw new Error("save failed");
+        persisted = JSON.parse(JSON.stringify(r));
+      });
+      expect(outcome).toMatchObject({ done: false, failed: fail });
+      // Reload: the fresh record lacks the step, and the write is found.
+      const fresh: Record_ = JSON.parse(JSON.stringify(persisted));
+      expect(await runSteps(fresh, steps, async () => {})).toEqual({ done: true });
+      expect(fresh.steps).toEqual({ regions: ["r1"], card: "msg1" });
+    }
+    // Every write made exactly once per execution.
+    expect(runs).toEqual(["regions", "card", "regions", "card"]);
+    expect([posted, regions]).toEqual([["exec-regions", "exec-card"], ["exec-regions", "exec-card"]]);
+
+    // An Extend made before its checkpoint failed is found on the Effect:
+    // the application is marked by execution, so a replay extends nothing.
+    const app = { delivery: { id: "d1", origin: "round", round: 2 }, recipient: "t1", event: "test:1" };
+    const key = applicationKey(app);
+    const mark = markApplied(markApplied(null, "old", key), "exec", key);
+    expect([alreadyApplied(mark, "exec", key), alreadyApplied(mark, "other", key), alreadyApplied(mark, "exec", applicationKey({ ...app, recipient: "t2" }))]).toEqual([true, false, false]);
+    expect(markApplied(mark, "exec", "x").keys).toEqual([key, "x"]);
   });
 
   it("keeps a completed step in memory when only its save failed", async () => {

@@ -347,6 +347,8 @@ declare const Hooks: {
   on(hook: "preCreateChatMessage", fn: (message: E2EChatMessage) => void): number;
   // Returning false from a pre-hook refuses the creation.
   once(hook: "preCreateChatMessage", fn: (message: E2EChatMessage) => boolean | void): number;
+  // After a message is created; and before a User update (false refuses it).
+  once(hook: "createChatMessage" | "preUpdateUser", fn: () => boolean | void): number;
   off(hook: string, id: number): void;
 };
 

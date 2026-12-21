@@ -11,7 +11,7 @@ import { consumeRounds, isDiscreteStorage, pruneSnapshots } from "../items/stora
 import type { Dice } from "./attack-execution.js";
 import type { Application, DeliverySource, PendingDelivery } from "./deliveries.js";
 import { overrideDuration, reapplication } from "./effect-application.js";
-import { spendState } from "./pending-use.js";
+import { type AppliedMark, alreadyApplied, applicationKey, markApplied, spendState } from "./pending-use.js";
 import { type PoolState, chargesSpent, spendFrom } from "./spending.js";
 import type { UseSource } from "./use-context.js";
 import { poolStates } from "./use-context.js";
@@ -191,6 +191,7 @@ export async function applyDeliveries(
   pending: readonly PendingDelivery[],
   speakerToken: TokenDocument | null,
   target: (tokenId: string) => TargetRecipient,
+  execution: string,
 ): Promise<DeliveryLine[]> {
   const lines: DeliveryLine[] = [];
   const state = (key: DeliveryLine["state"]) => game.i18n.localize(`${P}.${key}`);
@@ -219,9 +220,19 @@ export async function applyDeliveries(
       const duration = overrideDuration(data.duration, delivery.duration);
       const key = `${source.item.uuid}.${source.actionId}.${delivery.id}`;
       const sys = game.system.id;
-      const existing = recipient.actor.items.filter((i) => (i.getFlag(sys, "delivered") as { key?: string } | undefined)?.key === key)[0];
+      type Delivered = { key?: string; applied?: AppliedMark };
+      const marked = (i: Item) => i.getFlag(sys, "delivered") as Delivered | undefined;
+      const ours = recipient.actor.items.filter((i) => marked(i)?.key === key);
+      // Written already by this execution (an attempt whose record wasn't
+      // saved): applied, never created or extended twice.
+      const applied = applicationKey(application);
+      if (ours.some((i) => alreadyApplied(marked(i)?.applied, execution, applied))) {
+        lines.push({ name: delivery.effect.name, detail, state: "applied", stateLabel: state("applied"), recipient: to });
+        continue;
+      }
+      const existing = ours[0];
       const plan = reapplication(existing ? (existing.system as EffectData).duration : null, duration, data.stackingRule);
-      const flag = { key, actionId: source.actionId, sourceUuid: source.item.uuid, deliveryId: delivery.id, anchor: delivery.duration.anchor, user: source.actor.uuid };
+      const flag = { key, actionId: source.actionId, sourceUuid: source.item.uuid, deliveryId: delivery.id, anchor: delivery.duration.anchor, user: source.actor.uuid, applied: markApplied(null, execution, applied) };
       if (plan.type === "create" || !existing) {
         const created = effect.toObject() as Record<string, unknown> & { system: Record<string, unknown>; flags?: Record<string, Record<string, unknown>> };
         delete (created as { _id?: string })._id;
@@ -229,7 +240,7 @@ export async function applyDeliveries(
         created.flags = { ...(created.flags ?? {}), [sys]: { ...(created.flags?.[sys] ?? {}), delivered: flag } };
         await recipient.actor.createEmbeddedDocuments("Item", [created]);
       } else {
-        await existing.update({ "system.active": true, "system.duration": plan.duration });
+        await existing.update({ "system.active": true, "system.duration": plan.duration, [`flags.${sys}.delivered.applied`]: markApplied(marked(existing)?.applied, execution, applied) });
       }
       lines.push({ name: delivery.effect.name, detail, state: "applied", stateLabel: state("applied"), recipient: to });
     } catch (error) {

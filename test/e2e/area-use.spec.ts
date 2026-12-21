@@ -266,16 +266,32 @@ test("a closed review resumes, reads the Scene live, finishes a failed card once
     });
     await dialog.locator("[data-use-roll]").click();
     await expect(dialog).toContainText("Unfinished Use");
-    await page.evaluate(() => {
-      const holder = window as unknown as { originalError?: typeof console.error };
-      if (holder.originalError) console.error = holder.originalError;
-    });
     now = await state();
     expect(now.cards).toEqual([]);
     expect(now.regions).toHaveLength(1);
     expect(now.kept).toEqual([{ stage: "commit", steps: ["item", "magazine", "freeze", "deliveries", "regions"] }]);
 
-    // Finish posts the card (and the GMs' companion) once, with no second Region.
+    // This time the card is posted, but the checkpoint after it isn't kept.
+    await page.evaluate(() => {
+      Hooks.once("createChatMessage", () => {
+        Hooks.once("preUpdateUser", () => false);
+      });
+    });
+    await dialog.locator("[data-use-roll]").click();
+    await expect.poll(async () => (await state()).cards.length).toBe(1);
+    await expect(dialog).toContainText("Unfinished Use");
+    await page.evaluate(() => {
+      const holder = window as unknown as { originalError?: typeof console.error };
+      if (holder.originalError) console.error = holder.originalError;
+    });
+    expect((await state()).kept).toEqual([{ stage: "commit", steps: ["item", "magazine", "freeze", "deliveries", "regions"] }]);
+
+    // Reopened from what was kept, Finish finds that card: no second one,
+    // and no second Region; the GMs' companion is posted once.
+    await dialog.locator("form").press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await open();
+    await expect(dialog).toContainText("Unfinished Use");
     await dialog.locator("[data-use-roll]").click();
     await expect(dialog).toHaveCount(0);
     now = await state();

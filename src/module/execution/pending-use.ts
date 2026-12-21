@@ -14,19 +14,25 @@ export type PendingStep = (typeof PENDING_STEPS)[number];
 
 export type StepResults = Partial<Record<PendingStep, unknown>>;
 
-export type StepRun<R> = { name: PendingStep; run: (record: R) => Promise<unknown> };
+// `reconcile` finds a step's write already made by an earlier attempt
+// whose record wasn't saved (its result, or undefined when there is none):
+// the write is then taken as done, never made twice.
+export type StepRun<R> = { name: PendingStep; run: (record: R) => Promise<unknown>; reconcile?: (record: R) => Promise<unknown> };
 
 export type StepOutcome = { done: true } | { done: false; failed: PendingStep; error: unknown };
 
 // Runs, in order, every step the record hasn't completed; saves the record
 // after each. A step's result is stored as returned (true when it returns
-// nothing); a step already stored is never run again.
+// nothing); a step already stored is never run again, and one whose write
+// is found already made (a record saved before it, after a reload) is
+// reconciled instead of run.
 export async function runSteps<R extends { steps: StepResults }>(record: R, steps: readonly StepRun<R>[], save: (record: R) => Promise<void>): Promise<StepOutcome> {
   for (const step of steps) {
     if (step.name in record.steps) continue;
     let result: unknown;
     try {
-      result = await step.run(record);
+      const found = step.reconcile ? await step.reconcile(record) : undefined;
+      result = found !== undefined ? found : await step.run(record);
     } catch (error) {
       return { done: false, failed: step.name, error };
     }
@@ -41,6 +47,22 @@ export async function runSteps<R extends { steps: StepResults }>(record: R, step
   }
   return { done: true };
 }
+
+// ── Delivered Effects, once per application ─────────────────────────────
+
+// One application's identity within its execution: the delivery (by its
+// origin and round), its recipient and its event.
+export const applicationKey = (a: { delivery: { id: string; origin: string; round: number | null }; recipient: string | null; event: string }): string =>
+  `${a.delivery.origin}:${a.delivery.round ?? ""}:${a.delivery.id}|${a.recipient ?? ""}|${a.event}`;
+
+// What a delivered Effect records of the applications that wrote it: the
+// last execution's keys (a later execution starts the list over).
+export type AppliedMark = { execution: string; keys: string[] };
+
+export const alreadyApplied = (mark: AppliedMark | null | undefined, execution: string, key: string): boolean => !!mark && mark.execution === execution && mark.keys.includes(key);
+
+export const markApplied = (mark: AppliedMark | null | undefined, execution: string, key: string): AppliedMark =>
+  mark && mark.execution === execution ? { execution, keys: [...new Set([...mark.keys, key])] } : { execution, keys: [key] };
 
 // Plain data, equal by value (key order aside).
 export function sameValue(a: unknown, b: unknown): boolean {
