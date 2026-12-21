@@ -195,6 +195,25 @@
         {{/if}}
         {{#each view.area.recipients.warnings}}<p class="dos100-action-use-problem" role="status">{{this}}</p>{{/each}}
       {{/if}}
+      {{#if view.area.slots.length}}
+        {{!-- Several areas: each reuses the shared aim unless aimed alone. --}}
+        <div class="dense-table-wrap">
+          <table class="dense-table" data-use-area-slots>
+            <tbody>
+              {{#each view.area.slots}}
+                <tr data-slot="{{this.key}}">
+                  <td class="dense-table-flexible">{{this.name}}</td>
+                  <td>{{this.summary}}</td>
+                  <td>
+                    <button type="button" class="icon-button" data-place-slot="{{this.key}}" aria-label="{{this.placeLabel}}" data-tooltip="{{this.placeLabel}}"><i class="fa-solid fa-crosshairs" inert></i></button>
+                    {{#if this.own}}<button type="button" class="icon-button" data-share-slot="{{this.key}}" aria-label="{{this.clearLabel}}" data-tooltip="{{this.clearLabel}}"><i class="fa-solid fa-link" inert></i></button>{{/if}}
+                  </td>
+                </tr>
+              {{/each}}
+            </tbody>
+          </table>
+        </div>
+      {{/if}}
       {{#if view.area.pointBlank}}<p class="dos100-hint">{{view.area.pointBlank}}</p>{{/if}}
     </section>
   {{/if}}

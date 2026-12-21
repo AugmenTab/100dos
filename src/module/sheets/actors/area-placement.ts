@@ -346,11 +346,11 @@ export async function createRegions(frame: SceneFrame, areas: readonly FinalArea
   const data = areas
     .filter((a) => a.landing.area && a.placement)
     .map((a) => ({
-      name: `${meta.name} · #${a.landing.test}${a.landing.hit > 1 ? `.${a.landing.hit}` : ""}`,
+      name: `${meta.name} · #${a.landing.test}${a.landing.hit > 1 || a.landing.part ? `.${a.landing.hit}` : ""}${a.landing.part ? `.${a.landing.part}` : ""}`,
       color: a.landing.area!.kind === "radii" ? "#d9822b" : "#e0b23a",
       shapes: shapesOf(frame, a.landing.area!, a.placement!),
       visibility: regionVisibility(meta.mode),
-      flags: { [game.system.id]: { area: { ...meta.link, test: a.landing.test, hit: a.landing.hit, zone: a.landing.area!.kind } } },
+      flags: { [game.system.id]: { area: { ...meta.link, test: a.landing.test, hit: a.landing.hit, part: a.landing.part ?? 1, zone: a.landing.area!.kind } } },
     }));
   if (data.length === 0) return 0;
   const created = await frame.scene.createEmbeddedDocuments("Region", data);

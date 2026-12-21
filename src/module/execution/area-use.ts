@@ -5,12 +5,13 @@ import { type ScatterBand, type ScatterMode, type ScatterResult, clampThrow, sca
 
 // ── An Action use's areas, from aim to final landing (Phase 19.6) ───────
 //
-// One aim per use (shared by every projectile: the alpha's reuse of one
-// intended point). Each performed projectile with an area, or a missed
-// one that scatters, becomes a landing: a hit lands on the aim at once; a
-// miss rolls its own Scatter, which the player confirms (or moves, or
-// restores) before anything is placed. Coverage is recomputed from the
-// final positions. Pure; metres throughout.
+// One intended point shared by every area of a use, unless an area is
+// given its own aim. Each performed projectile with an area places the
+// template's count of areas, each its own landing; a missed one that
+// scatters without an area still records its displacement. A hit lands on
+// its aim at once; a miss rolls its own Scatter, which the player confirms
+// (or moves, or restores) before anything is placed. Coverage is
+// recomputed from the final positions. Pure; metres throughout.
 
 export type Aim = { point: Point; direction: number | null };
 
@@ -31,6 +32,39 @@ export function projectileArea(plan: AreaPlan, round: AreaRound): Area | null | 
 
 export const isExplosive = (area: Area | null) => area?.kind === "radii";
 
+// The template's count of areas per applicable payload: a positive whole
+// number, 1 when unset; null when it doesn't resolve (blocks rolling).
+export function templateCount(plan: AreaPlan): number | null {
+  const formula = plan.template.count.trim();
+  if (formula === "") return 1;
+  const value = plan.evaluate(formula);
+  return value !== null && Number.isInteger(value) && value >= 1 ? value : null;
+}
+
+// One planned child of the use: its Test, its place in the Test (1-based)
+// and the area its round places, if any.
+export type PlannedChild = { test: number; hit: number; area: Area | null | "invalid" };
+
+// Every area a use may place, before rolling: the count of areas for each
+// planned child that has one, in firing order. The slot key names a
+// child's area ("test.hit" or, past the first of a count, "test.hit.part").
+export type AreaSlot = { key: string; test: number; hit: number; part: number };
+
+export const slotKey = (test: number, hit: number, part: number) => (part > 1 ? `${test}.${hit}.${part}` : `${test}.${hit}`);
+
+export function areaSlots(children: readonly PlannedChild[], count: number): AreaSlot[] {
+  return children
+    .filter((c) => c.area !== null && c.area !== "invalid")
+    .flatMap((c) => Array.from({ length: count }, (_, i) => ({ key: slotKey(c.test, c.hit, i + 1), test: c.test, hit: c.hit, part: i + 1 })));
+}
+
+// The first area any planned child places (the preview's shape), "invalid"
+// when any child's can't resolve, or null when none places one.
+export function plannedArea(children: readonly PlannedChild[]): Area | null | "invalid" {
+  if (children.some((c) => c.area === "invalid")) return "invalid";
+  return children.find((c) => c.area !== null)?.area ?? null;
+}
+
 // Where the shape sits and faces for an aim: a user-anchored shape at the
 // shooter facing the aim; a selected-point shape on the aim, facing along
 // the attack (or the chosen facing).
@@ -46,6 +80,8 @@ export type Projectile = {
   // The Test (1-based) and the hit within it (1-based).
   test: number;
   hit: number;
+  // Which of the template's count of areas (1-based); absent for the first.
+  part?: number;
   // The Test hit: its projectile lands on the aim.
   succeeded: boolean;
   degreesOfFailure: number;
@@ -60,6 +96,7 @@ export type ScatterRoll = { face: number | null; dice: number[] };
 export type Landing = {
   test: number;
   hit: number;
+  part?: number;
   succeeded: boolean;
   area: Area | null;
   damage: number | null;
@@ -103,7 +140,7 @@ export function landing(
 ): Landing {
   const forward = shooter ? (bearing(shooter, aim.point) ?? aim.direction) : null;
   const limit = shooter && options.reach !== null && forward !== null ? { origin: shooter, forward, reach: options.reach } : null;
-  const base = { test: p.test, hit: p.hit, succeeded: p.succeeded, area: p.area, damage: p.damage, aim: aim.point, moved: false, limit };
+  const base = { test: p.test, hit: p.hit, ...(p.part && p.part > 1 ? { part: p.part } : {}), succeeded: p.succeeded, area: p.area, damage: p.damage, aim: aim.point, moved: false, limit };
   if (!roll || !shooter) {
     const held = within(limit, aim.point);
     return { ...base, scatter: null, final: held.point, limited: held.limited };

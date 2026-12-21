@@ -2,7 +2,7 @@ import { type ActionCardMeta, areaShapeText, attackCardView, audienceSplit, card
 import { evaluateFormula } from "../../derivation/formula.js";
 import { effectiveTemplate } from "../../items/action-authoring.js";
 import { type Area, type Candidate, type Point, coverage, distance, offset } from "../../execution/area.js";
-import { type Aim, type AreaPlan, type FinalArea, type Landing, type Projectile, finalAreas, landing, moveLanding, needsLanding, placementFor, projectileArea, restoreLanding } from "../../execution/area-use.js";
+import { type Aim, type AreaPlan, type AreaSlot, type FinalArea, type Landing, type PlannedChild, type Projectile, areaSlots, finalAreas, landing, moveLanding, needsLanding, placementFor, plannedArea, projectileArea, restoreLanding, slotKey, templateCount } from "../../execution/area-use.js";
 import { scatterDice } from "../../execution/scatter.js";
 import { type SceneFrame, canCreateRegions, canPreview, candidates as sceneCandidates, createRegions, pickAim, sceneFrame, shooterPoint, shooterToken } from "./area-placement.js";
 import type { ItemCardSpeaker } from "../../chat/item-card.js";
@@ -97,7 +97,12 @@ type AreaContext = {
   plan: AreaPlan;
   origin: "user" | "selectedPoint";
   scatter: "automatic" | "onMiss" | "never";
+  // The preview's shape: the first area any planned child places.
   area: Area | null | "invalid";
+  // The template's count of areas per applicable payload, and every area
+  // the plan may place, each aimable on its own.
+  count: number;
+  slots: AreaSlot[];
 };
 
 // A rolled use waiting on its scattered landings (19.6). Its dice, spend
@@ -137,6 +142,8 @@ export class ActionUseDialog extends PromptDialog<boolean> {
   // Range and facing typed by hand (no canvas, or a correction).
   #aimRange = "";
   #aimFacing = "";
+  // Areas given their own aim, by slot key; the rest reuse the shared one.
+  #slotAims = new Map<string, Aim>();
   #review: Review | null = null;
   #finishing: Promise<void> | null = null;
   #moves = new Map<number, { metres: string; bearing: string }>();
@@ -294,8 +301,14 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     };
     const thrown = source.action.type === "thrownAttack";
     const plan: AreaPlan = { template, evaluate, spread: !!inputs.input.spread, thrown };
-    const radii = model.rows[0]?.rounds[0]?.radii ?? inputs.input.rounds[0]?.radii ?? inputs.input.attackRound.radii ?? { blast: null, kill: null };
-    const area = projectileArea(plan, radii);
+    // Every planned child's own area, so a volley whose explosive round
+    // comes later still places it.
+    const fallback = inputs.input.rounds[0]?.radii ?? inputs.input.attackRound.radii ?? { blast: null, kill: null };
+    const children: PlannedChild[] = model.rows.length
+      ? model.rows.flatMap((row, i) => (row.rounds.length ? row.rounds : [null]).map((round, j) => ({ test: i + 1, hit: j + 1, area: projectileArea(plan, round?.radii ?? inputs.input.attackRound.radii ?? fallback) })))
+      : [{ test: 1, hit: 1, area: projectileArea(plan, fallback) }];
+    const area = plannedArea(children);
+    const count = templateCount(plan);
     const scatters = template.scatter === "onMiss" || (template.scatter === "automatic" && (thrown || area !== null));
     if (area === null && !scatters) return null;
     const frame = sceneFrame();
@@ -308,7 +321,9 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       plan,
       origin: template.origin,
       scatter: template.scatter,
-      area,
+      area: count === null ? "invalid" : area,
+      count: count ?? 1,
+      slots: areaSlots(children, count ?? 1),
     };
   }
 
@@ -332,7 +347,12 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     return thrown.result.ok ? thrown.result.metres : 0;
   }
 
-  // The aim, from the picker or from the typed range and facing.
+  // An area's own aim, or the shared one.
+  #aimFor(context: AreaContext, key: string): Aim | null {
+    return this.#slotAims.get(key) ?? this.#currentAim(context);
+  }
+
+  // The shared aim, from the picker or from the typed range and facing.
   #currentAim(context: AreaContext): Aim | null {
     if (this.#aim) return this.#aim;
     const range = Number(this.#aimRange);
@@ -378,14 +398,32 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       placeLabel: game.i18n.localize(`${P}.area.${aim ? "reposition" : "place"}`),
       status: aim ? null : game.i18n.localize(`${P}.area.notSet`),
       recipients: area && aim && context.frame ? this.#recipientRows(context, area, aim) : null,
+      // Several areas: each reuses the shared aim unless aimed on its own.
+      slots: context.slots.length > 1 && context.frame && context.shooter && canPreview() ? context.slots.map((slot) => this.#slotView(context, slot)) : [],
       // Spread at Point Blank normally stops in its first target.
       pointBlank: context.plan.spread && source.action.type !== "thrownAttack" ? game.i18n.localize(`${P}.area.pointBlank`) : null,
     };
   }
 
+  #slotView(context: AreaContext, slot: AreaSlot): Record<string, unknown> {
+    const own = this.#slotAims.get(slot.key);
+    const name = game.i18n.format(`${P}.area.landing`, { test: String(slot.test), hit: String(slot.hit) }) + (context.count > 1 ? ` · ${game.i18n.format(`${P}.area.part`, { part: String(slot.part) })}` : "");
+    return {
+      key: slot.key,
+      name,
+      own: !!own,
+      summary: own && context.shooter
+        ? game.i18n.format(`${P}.area.ownAim`, { range: String(tenth(distance(context.shooter, own.point))), facing: String(Math.round(own.direction ?? 0)) })
+        : game.i18n.localize(`${P}.area.sharedAim`),
+      placeLabel: game.i18n.format(`${P}.area.${own ? "reaimSlot" : "aimSlot"}`, { name }),
+      clearLabel: game.i18n.format(`${P}.area.shareSlot`, { name }),
+    };
+  }
+
   #aimKey(): string {
     const a = this.#aim;
-    return `|aim:${a ? `${a.point.x},${a.point.y},${a.direction}` : ""}|${this.#aimRange}|${this.#aimFacing}`;
+    const own = [...this.#slotAims].map(([k, s]) => `${k}@${s.point.x},${s.point.y},${s.direction}`).join(",");
+    return `|aim:${a ? `${a.point.x},${a.point.y},${a.direction}` : ""}|${this.#aimRange}|${this.#aimFacing}|${own}`;
   }
 
   // A fingerprint of what the player confirms by rolling.
@@ -939,13 +977,19 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     this.#state.attack.rows = this.#state.attack.rows.map((r) => ({ ...r, distance: range }));
   }
 
-  async #place(): Promise<void> {
+  // Aims the shared point, or one area's own (`slot`).
+  async #place(slot: string | null = null): Promise<void> {
     const context = this.#context();
     if (!context?.frame || !context.shooter || !canPreview()) return;
     const area = context.area === "invalid" ? null : context.area;
-    const start = this.#currentAim(context);
+    const start = slot ? this.#aimFor(context, slot) : this.#currentAim(context);
+    const focus = slot ? `[data-place-slot='${slot}']` : "[data-place]";
     const result = await this.#pick(context, area, start ? { point: start.point, direction: start.direction ?? 0 } : null);
-    if (!result) return this.#rerender("[data-place]");
+    if (!result) return this.#rerender(focus);
+    if (slot) {
+      this.#slotAims.set(slot, { point: result.point, direction: result.direction });
+      return this.#rerender(focus);
+    }
     this.#aim = { point: result.point, direction: result.direction };
     this.#aimRange = "";
     this.#aimFacing = "";
@@ -1003,9 +1047,14 @@ export class ActionUseDialog extends PromptDialog<boolean> {
   }
 
   #onClick(event: Event): void {
-    const area = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-place], button[data-move], button[data-restore-landing]");
+    const area = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-place], button[data-place-slot], button[data-share-slot], button[data-move], button[data-restore-landing]");
     if (area) {
       if (area.dataset.place !== undefined) void this.#place();
+      else if (area.dataset.placeSlot !== undefined) void this.#place(area.dataset.placeSlot);
+      else if (area.dataset.shareSlot !== undefined) {
+        this.#slotAims.delete(area.dataset.shareSlot);
+        this.#rerender(`[data-place-slot='${area.dataset.shareSlot}']`);
+      }
       else if (area.dataset.move !== undefined) void this.#moveLanding(Number(area.dataset.move));
       else if (this.#review) {
         const i = Number(area.dataset.restoreLanding);
@@ -1107,7 +1156,6 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     if (!chosen || !choiceStands(chosen.test, { characteristic: this.#state.characteristic, education: this.#state.education })) return "changed";
     const areaContext = this.#areaContext(source, computed);
     if (areaContext?.area === "invalid") return "changed";
-    const aim = areaContext ? this.#currentAim(areaContext) : null;
     const isThrown = source.action.type === "thrownAttack";
     if (isThrown && !releasable(source)) return "changed";
     if (this.#throw(source, inputs, 0)?.result.ok === false) return "changed";
@@ -1141,12 +1189,17 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     // that area's final coverage (after Scatter and corrections). An area
     // whose coverage isn't known is left for manual resolution (null).
     const deliver = async (areas: FinalArea[] | null, areaHits: ReadonlySet<string>) => {
-      const covered = new Map((areas ?? []).map((a) => [`${a.landing.test}.${a.landing.hit}`, a]));
+      // A hit's areas (the template's count of them), placed or not.
+      const covered = new Map<string, FinalArea[]>();
+      for (const a of areas ?? []) {
+        const key = `${a.landing.test}.${a.landing.hit}`;
+        covered.set(key, [...(covered.get(key) ?? []), a]);
+      }
       const events: TestEvent[] = execution.rows.map((row, i) =>
         attackEvent(row.index + 1, row.result.outcome, row.result.critical, row.hits.map((hit, j) => {
           const key = `${row.index + 1}.${j + 1}`;
-          const area = covered.get(key);
-          const recipients = area?.placement ? area.recipients.map((r) => r.id) : areaHits.has(key) ? [null] : [row.target?.id ?? null];
+          const placed = (covered.get(key) ?? []).filter((a) => a.placement);
+          const recipients = placed.length ? [...new Set(placed.flatMap((a) => a.recipients.map((r) => r.id)))] : areaHits.has(key) ? [null] : [row.target?.id ?? null];
           return { round: model.rows[i]?.rounds[j]?.position ?? hit.round.position, recipients };
         })),
       );
@@ -1195,16 +1248,22 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     this.#wfm = inputs.option.basis.type === "characteristic" && inputs.option.basis.characteristic === "wfm";
     const notes: string[] = [];
     const projectiles: Projectile[] = [];
+    // Each released child with an area places the template's count of
+    // areas, every one landing (and scattering) on its own.
     execution.rows.forEach((row, i) =>
       row.hits.forEach((hit, j) => {
         const radii = model.rows[i]?.rounds[j]?.radii ?? inputs.input.attackRound.radii ?? { blast: null, kill: null };
-        const area = projectileArea(areaContext.plan, radii);
-        projectiles.push({ test: row.index + 1, hit: j + 1, succeeded: row.result.hit, degreesOfFailure: row.result.hit ? 0 : row.result.degrees, damage: hit.damage?.total ?? null, area: area === "invalid" ? null : area });
+        const resolved = projectileArea(areaContext.plan, radii);
+        const area = resolved === "invalid" ? null : resolved;
+        for (let part = 1; part <= (area ? areaContext.count : 1); part++)
+          projectiles.push({ test: row.index + 1, hit: j + 1, ...(part > 1 ? { part } : {}), succeeded: row.result.hit, degreesOfFailure: row.result.hit ? 0 : row.result.degrees, damage: hit.damage?.total ?? null, area });
       }),
     );
     const placed = projectiles.map((p) => ({ p, need: needsLanding(p, areaContext.scatter, isThrown) })).filter((x) => x.need.landing);
     const areaHits = new Set(projectiles.filter((p) => p.area).map((p) => `${p.test}.${p.hit}`));
-    if (!aim || !areaContext.frame) {
+    // Each area's own aim, or the shared one.
+    const aimOf = (p: Projectile) => this.#aimFor(areaContext, slotKey(p.test, p.hit, p.part ?? 1));
+    if (!areaContext.frame || placed.some(({ p }) => !aimOf(p))) {
       if (placed.length) notes.push(game.i18n.localize(`DOS100.actionCard.area.${areaContext.frame ? "unplaced" : "manual"}`));
       await post(null, notes, areaHits);
       return "posted";
@@ -1230,6 +1289,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       }
       const reach = isThrown ? this.#throwRange(source, inputs, p.degreesOfFailure) : null;
       const options = { maximum, wfm: this.#wfm, reach };
+      const aim = aimOf(p)!;
       const made = landing(p, aim, areaContext.shooter, roll, options);
       landings.push(made);
       redo.push((face) => landing(p, aim, areaContext.shooter, { face, dice: made.awaiting ?? [] }, options));

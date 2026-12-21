@@ -94,7 +94,8 @@ export function cardAreas(areas: readonly FinalArea[], names: ReadonlyMap<string
   return areas.map(({ landing: l, recipients }) => {
     const title = !l.area
       ? text.format(`${P}.area.displacement`, { test: text.number(l.test) })
-      : text.format(`${P}.area.${l.hit > 1 ? "titleHit" : "title"}`, { test: text.number(l.test), hit: text.number(l.hit), shape: areaShapeText(l.area, text) });
+      : text.format(`${P}.area.${l.hit > 1 ? "titleHit" : "title"}`, { test: text.number(l.test), hit: text.number(l.hit), shape: areaShapeText(l.area, text) }) +
+        (l.part ? ` · ${text.format(`${P}.area.part`, { part: text.number(l.part) })}` : "");
     const lines: string[] = [];
     if (l.succeeded) lines.push(text.localize(`${P}.area.onTarget`));
     else if (!l.scatter) lines.push(text.localize(`${P}.area.missOnTarget`));

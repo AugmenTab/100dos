@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TemplateDefinition } from "../items/action-authoring.js";
-import { type AreaPlan, type Projectile, finalAreas, landing, manualAim, moveLanding, needsLanding, placementFor, projectileArea, restoreLanding } from "./area-use.js";
+import { type AreaPlan, type PlannedChild, type Projectile, areaSlots, finalAreas, landing, manualAim, moveLanding, needsLanding, placementFor, plannedArea, projectileArea, restoreLanding, templateCount } from "./area-use.js";
 import { cardAreas } from "../chat/action-card-view.js";
 import type { DerivationText } from "../derivation/labels.js";
 
@@ -26,6 +26,42 @@ const text: DerivationText = {
   format: (key, data) => `${key.split(".").pop()}(${Object.values(data ?? {}).join("|")})`,
   number: (value) => String(value),
 } as DerivationText;
+
+describe("what a use may place, from every planned child", () => {
+  // A Burst of three: FMJ, FMJ, then a frag round with its own radii.
+  const fmj = projectileArea(plan(), { blast: null, kill: null });
+  const frag = projectileArea(plan(), { blast: 6, kill: 2 });
+  const volley: PlannedChild[] = [
+    { test: 1, hit: 1, area: fmj },
+    { test: 1, hit: 2, area: fmj },
+    { test: 1, hit: 3, area: frag },
+  ];
+
+  it("places a later explosive round even when the first round is standard", () => {
+    expect(fmj).toBeNull();
+    expect(plannedArea(volley)).toEqual({ kind: "radii", blast: 6, kill: 2, sector: null });
+    expect(areaSlots(volley, 1).map((s) => s.key)).toEqual(["1.3"]);
+    expect(plannedArea([{ test: 1, hit: 1, area: fmj }])).toBeNull();
+    expect(plannedArea([...volley, { test: 2, hit: 1, area: "invalid" }])).toBe("invalid");
+  });
+
+  it("keeps the template's count per applicable payload, each its own aimable slot", () => {
+    expect(templateCount(plan({ count: "2" }))).toBe(2);
+    expect(templateCount(plan({ count: "" }))).toBe(1);
+    expect([templateCount(plan({ count: "0" })), templateCount(plan({ count: "1.5" })), templateCount(plan({ count: "@x" }))]).toEqual([null, null, null]);
+    const two = areaSlots([...volley, { test: 2, hit: 1, area: frag }], 2);
+    expect(two.map((s) => [s.key, s.part])).toEqual([["1.3", 1], ["1.3.2", 2], ["2.1", 1], ["2.1.2", 2]]);
+  });
+
+  it("lands each of a count's areas on its own aim, sharing the payload's one damage roll", () => {
+    const p = (part: number): Projectile => ({ ...projectile({ succeeded: true }), part });
+    const first = landing(p(1), { point: { x: 30, y: 0 }, direction: 0 }, shooter, null, { maximum: 100, wfm: false, reach: null });
+    const second = landing(p(2), { point: { x: 30, y: 20 }, direction: 0 }, shooter, null, { maximum: 100, wfm: false, reach: null });
+    expect([first.part, second.part, first.final, second.final, first.damage === second.damage]).toEqual([undefined, 2, { x: 30, y: 0 }, { x: 30, y: 20 }, true]);
+    const [card] = cardAreas(finalAreas([second], { origin: "selectedPoint" }, shooter, tokens), new Map(), false, text);
+    expect(card!.title).toContain("part(2)");
+  });
+});
 
 describe("an Action use's areas", () => {
   it("lands a Launcher miss 10 m right, and the final area catches Kestrel in Blast and Finch in Kill for 24 and 48", () => {
