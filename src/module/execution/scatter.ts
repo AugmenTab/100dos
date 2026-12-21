@@ -5,7 +5,8 @@ import { type Point, bearing, distance, offset } from "./area.js";
 // A missed projectile lands away from its intended point: a 1D10 direction
 // relative to the attack's bearing (attacker → intended point, never
 // screen north) and (1 + DoF)D10 metres, doubled beyond the weapon's
-// maximum (or a revised throw range), ×4 beyond Extreme, halved for a WFM
+// maximum (or a revised throw range), ×4 beyond Extreme (3× the maximum;
+// never for a throw), halved for a WFM
 // throw. Exact values are kept; presentation rounds. A throw never lands
 // behind the thrower or beyond its revised reach: an illegal landing is
 // projected onto the nearest legal point and the raw one kept. Pure.
@@ -81,10 +82,12 @@ export function clampThrow(attacker: Point, p: Point, forward: number, reach: nu
   return { point: { x: attacker.x + dx, y: attacker.y + dy }, limited };
 }
 
-// The band a miss's intended point lies in, from the attack's distance.
-export function scatterBand(metres: number, maximum: number | null): ScatterBand {
+// The band a miss's intended point lies in, from the attack's distance:
+// ×2 beyond the weapon's maximum through Extreme (3×), ×4 only beyond
+// Extreme. A throw's revised range has no Extreme: beyond it is ×2.
+export function scatterBand(metres: number, maximum: number | null, options: { thrown?: boolean } = {}): ScatterBand {
   if (maximum === null || maximum <= 0) return "normal";
-  if (metres > 2 * maximum) return "beyondExtreme";
+  if (!options.thrown && metres > 3 * maximum) return "beyondExtreme";
   if (metres > maximum) return "beyondMaximum";
   return "normal";
 }

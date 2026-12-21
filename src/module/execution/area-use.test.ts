@@ -64,9 +64,38 @@ describe("an Action use's areas", () => {
     expect([back.moved, back.final]).toEqual([false, rolled.final]);
   });
 
-  it("doubles beyond the maximum, quadruples beyond Extreme, and halves a WFM throw", () => {
+  it("doubles beyond the maximum through Extreme, quadruples only beyond Extreme, and halves a WFM throw", () => {
     const far = (metres: number, wfm = false) => landing(projectile(), { point: { x: metres, y: 0 }, direction: 0 }, shooter, { face: 1, dice: [4, 6] }, { maximum: 30, wfm, reach: null }).scatter!.metres;
-    expect([far(25), far(40), far(61), far(25, true)]).toEqual([10, 20, 40, 5]);
+    // Maximum 30: Long is (30, 60], Extreme (60, 90], beyond Extreme > 90.
+    expect([far(30), far(30.01), far(60), far(61), far(90), far(90.01), far(25, true)]).toEqual([10, 20, 20, 20, 20, 40, 5]);
+    // The review's case: 250 m against a 100 m maximum is within Extreme.
+    expect(landing(projectile(), { point: { x: 250, y: 0 }, direction: 0 }, shooter, { face: 1, dice: [4, 6] }, { maximum: 100, wfm: false, reach: null }).scatter!.band).toBe("beyondMaximum");
+  });
+
+  it("doubles a throw only beyond its revised range, never ×4, then halves for WFM before holding it to reach", () => {
+    const knife = projectile({ area: null });
+    // Reach 10 m, aimed at 40 m: ×2 (not ×4 at 4× the reach), halved for WFM.
+    const l = landing(knife, { point: { x: 40, y: 0 }, direction: 0 }, shooter, { face: 1, dice: [4, 6] }, { maximum: 100, wfm: true, reach: 10 });
+    expect([l.scatter!.band, l.scatter!.metres]).toEqual(["beyondMaximum", 10]);
+    expect(l.final.x).toBeCloseTo(10, 9);
+    expect(l.limited).toBe("reach");
+  });
+
+  it("holds a successful throw beyond its reach, and any correction, inside the forward half-disc", () => {
+    const knife = projectile({ area: null, succeeded: true, degreesOfFailure: 0 });
+    const hit = landing(knife, { point: { x: 15, y: 0 }, direction: 0 }, shooter, null, { maximum: null, wfm: false, reach: 10 });
+    expect([hit.final.x, hit.limited]).toEqual([10, "reach"]);
+    // The review's case: a correction 20 m behind a 10 m throw.
+    const behind = moveLanding(hit, { x: -20, y: 0 });
+    expect(behind.limited).toBe("rear");
+    expect(behind.final.x).toBeCloseTo(0, 9);
+    expect(behind.final.y).toBeCloseTo(0, 9);
+    const wide = moveLanding(hit, { x: 6, y: 8 });
+    expect([wide.final, wide.limited]).toEqual([{ x: 6, y: 8 }, null]);
+    expect(restoreLanding(behind).final.x).toBeCloseTo(10, 9);
+    // A launcher's landing has no such limit.
+    const free = moveLanding(landing(projectile(), aim, shooter, null, { maximum: 100, wfm: false, reach: null }), { x: -20, y: 0 });
+    expect([free.final, free.limited]).toEqual([{ x: -20, y: 0 }, null]);
   });
 
   it("keeps a thrown knife's displacement without an area, inside its revised reach", () => {
@@ -77,7 +106,7 @@ describe("an Action use's areas", () => {
     expect(needsLanding(knife, "onMiss", false)).toEqual({ landing: true, scatters: true });
     // Face 1, 10 m on from a 15 m aim: limited to 18 m of reach.
     const l = landing(knife, { point: { x: 15, y: 0 }, direction: 0 }, shooter, { face: 1, dice: [4, 6] }, { maximum: 18, wfm: false, reach: 18 });
-    expect(l.scatter?.limited).toBe("reach");
+    expect([l.scatter?.limited, l.limited]).toEqual(["reach", "reach"]);
     expect(l.final.x).toBeCloseTo(18, 9);
     const [area] = finalAreas([l], { origin: "selectedPoint" }, shooter, tokens);
     expect([area!.placement, area!.recipients]).toEqual([null, []]);

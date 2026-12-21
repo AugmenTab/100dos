@@ -1,7 +1,7 @@
 import type { TemplateDefinition, TemplateOrigin } from "../items/action-authoring.js";
 import { templateGeometry } from "../items/action-authoring.js";
 import { type Area, type Candidate, type Caught, type Placement, type Point, bearing, coverage, distance, offset, resolveArea, zoneDamage } from "./area.js";
-import { type ScatterBand, type ScatterMode, type ScatterResult, scatter, scatterBand, scatterDistance, scatters } from "./scatter.js";
+import { type ScatterBand, type ScatterMode, type ScatterResult, clampThrow, scatter, scatterBand, scatterDistance, scatters } from "./scatter.js";
 
 // ── An Action use's areas, from aim to final landing (Phase 19.6) ───────
 //
@@ -67,7 +67,17 @@ export type Landing = {
   // Where it lands now (the rolled point, or the player's correction).
   final: Point;
   moved: boolean;
+  // A throw's legal landing area: the forward half-disc of its revised
+  // reach around the thrower. Every landing of a throw stays inside it,
+  // a hit, a Scatter or a correction alike; `limited` says what moved it.
+  limit: { origin: Point; forward: number; reach: number } | null;
+  limited: "rear" | "reach" | null;
 };
+
+// A point held to a throw's limit.
+function within(limit: Landing["limit"], p: Point): { point: Point; limited: "rear" | "reach" | null } {
+  return limit ? clampThrow(limit.origin, p, limit.forward, limit.reach) : { point: p, limited: null };
+}
 
 // Which projectiles leave a landing: every one with an area, and every
 // miss that scatters (a thrown knife records its displacement without an
@@ -77,8 +87,9 @@ export function needsLanding(p: Projectile, mode: ScatterMode, thrown: boolean):
   return { landing: p.area !== null || scattering, scatters: scattering };
 }
 
-// A landing from its rolls. `maximum` is the weapon's optimal maximum (or
-// a throw's revised range); `reach` limits a throw.
+// A landing from its rolls. `maximum` is the weapon's optimal maximum;
+// `reach` is a throw's revised range (its ×2 band and its limit), 0 when
+// the failure left none.
 export function landing(
   p: Projectile,
   aim: Aim,
@@ -86,21 +97,34 @@ export function landing(
   roll: ScatterRoll | null,
   options: { maximum: number | null; wfm: boolean; reach: number | null },
 ): Landing {
-  const base = { test: p.test, hit: p.hit, succeeded: p.succeeded, area: p.area, damage: p.damage, aim: aim.point, moved: false };
-  if (!roll || !shooter) return { ...base, scatter: null, final: aim.point };
-  const band = scatterBand(distance(shooter, aim.point), options.maximum);
+  const forward = shooter ? (bearing(shooter, aim.point) ?? aim.direction) : null;
+  const limit = shooter && options.reach !== null && forward !== null ? { origin: shooter, forward, reach: options.reach } : null;
+  const base = { test: p.test, hit: p.hit, succeeded: p.succeeded, area: p.area, damage: p.damage, aim: aim.point, moved: false, limit };
+  if (!roll || !shooter) {
+    const held = within(limit, aim.point);
+    return { ...base, scatter: null, final: held.point, limited: held.limited };
+  }
+  const thrown = options.reach !== null;
+  const band = scatterBand(distance(shooter, aim.point), thrown ? options.reach : options.maximum, { thrown });
   const metres = scatterDistance(roll.dice, { band, wfm: options.wfm });
   const result = scatter(shooter, aim.point, roll.face, metres, options.reach, aim.direction);
-  if (!result.ok) return { ...base, scatter: null, final: aim.point };
-  return { ...base, scatter: { ...result, dice: roll.dice, band }, final: result.landing };
+  if (!result.ok) {
+    const held = within(limit, aim.point);
+    return { ...base, scatter: null, final: held.point, limited: held.limited };
+  }
+  return { ...base, scatter: { ...result, dice: roll.dice, band }, final: result.landing, limited: result.limited };
 }
 
+// A correction; a throw's stays inside its legal half-disc.
 export function moveLanding(l: Landing, to: Point): Landing {
-  return { ...l, final: to, moved: true };
+  const held = within(l.limit, to);
+  return { ...l, final: held.point, limited: held.limited, moved: true };
 }
 
 export function restoreLanding(l: Landing): Landing {
-  return { ...l, final: l.scatter?.ok ? l.scatter.landing : l.aim, moved: false };
+  if (l.scatter?.ok) return { ...l, final: l.scatter.landing, limited: l.scatter.limited, moved: false };
+  const held = within(l.limit, l.aim);
+  return { ...l, final: held.point, limited: held.limited, moved: false };
 }
 
 export type Recipient = Caught & { amount: number | null };

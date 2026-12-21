@@ -106,9 +106,10 @@ export function cardAreas(areas: readonly FinalArea[], names: ReadonlyMap<string
         text.format(`${P}.area.scatter`, { face: text.number(s.face), direction: text.localize(`${P}.area.direction.${s.relative}`), dice: s.dice.map((d) => text.number(d)).join(" + "), metres: metres(s.metres, text) }) +
           (extras.length ? ` · ${extras.join(" · ")}` : ""),
       );
-      if (s.limited) lines.push(text.localize(`${P}.area.limited.${s.limited}`));
     }
     if (l.moved) lines.push(text.localize(`${P}.area.moved`));
+    // What held the final position to a throw's legal reach.
+    if (l.limited) lines.push(text.localize(`${P}.area.limited.${l.limited}`));
     if (!l.succeeded && (l.scatter || l.moved)) lines.push(text.localize(`${P}.area.aim`));
     if (l.area) lines.push(l.damage === null ? text.localize(`${P}.area.noDamage`) : text.format(`${P}.area.damage`, { total: text.number(l.damage) }));
     return {

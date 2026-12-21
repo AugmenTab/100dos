@@ -62,7 +62,11 @@ describe("Launcher scatter (the final gate)", () => {
   it("rolls one die at 0 DoF and multiplies beyond the maximum and Extreme", () => {
     expect(scatterDice(0)).toBe(1);
     expect(scatterBand(50, 40)).toBe("beyondMaximum");
-    expect(scatterBand(90, 40)).toBe("beyondExtreme");
+    // Extreme runs through 3× the maximum; ×4 starts just beyond it.
+    expect(scatterBand(90, 40)).toBe("beyondMaximum");
+    expect(scatterBand(120, 40)).toBe("beyondMaximum");
+    expect(scatterBand(120.5, 40)).toBe("beyondExtreme");
+    expect(scatterBand(120.5, 40, { thrown: true })).toBe("beyondMaximum");
     expect(scatterBand(40, 40)).toBe("normal");
     expect(scatterDistance([7], { band: "beyondMaximum", wfm: false })).toBe(14);
     expect(scatterDistance([7], { band: "beyondExtreme", wfm: true })).toBe(14);
