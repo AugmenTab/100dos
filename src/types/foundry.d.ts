@@ -229,6 +229,9 @@ declare class Actor {
   readonly sheet: { render(force?: boolean): unknown } | null;
   update(data: Record<string, unknown>, options?: { render?: boolean }): Promise<unknown>;
   toggleStatusEffect(statusId: string, options?: { active?: boolean; overlay?: boolean }): Promise<unknown>;
+  getFlag(scope: string, key: string): unknown;
+  setFlag(scope: string, key: string, value: unknown): Promise<this>;
+  unsetFlag(scope: string, key: string): Promise<this>;
   toObject(): Record<string, unknown>;
   updateSource(changes: Record<string, unknown>, options?: { recursive?: boolean }): object;
   protected _preCreate(data: Record<string, unknown>, options: object, user: unknown): Promise<boolean | void>;

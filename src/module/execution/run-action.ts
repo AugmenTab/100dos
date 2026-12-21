@@ -125,9 +125,24 @@ export function releasable(source: UseSource): boolean {
   return system.carried !== false;
 }
 
-export async function writeSpend(source: UseSource, spend: Spend): Promise<void> {
+// The Item's own spend (charges, release) and the Magazine's rounds, as
+// separate writes: a retry after one succeeded redoes only the other. Each
+// writes absolute values computed at roll time, so a repeat changes
+// nothing.
+export async function writeItemSpend(source: UseSource, spend: Spend): Promise<void> {
   if (Object.keys(spend.item).length > 0) await source.item.update(spend.item);
-  if (spend.magazine) await source.actor.items.get(spend.magazine.id)?.update(spend.magazine.update);
+}
+
+export async function writeMagazineSpend(source: UseSource, spend: Spend): Promise<void> {
+  if (!spend.magazine) return;
+  const magazine = source.actor.items.get(spend.magazine.id);
+  if (!magazine) throw new Error(`Magazine ${spend.magazine.id} not found`);
+  await magazine.update(spend.magazine.update);
+}
+
+export async function writeSpend(source: UseSource, spend: Spend): Promise<void> {
+  await writeItemSpend(source, spend);
+  await writeMagazineSpend(source, spend);
 }
 
 // ── Delivered Effects ───────────────────────────────────────────────────
@@ -202,11 +217,11 @@ export async function applyDeliveries(source: UseSource, applications: readonly 
 // companion to a public card, which carries the whole snapshot.
 export type ActionCardFlag = { version: 2; actorUuid: string; itemUuid: string; actionId: string; execution: string; resolution: ResolutionSnapshot; withheld?: true };
 
-const cardFlag = (source: UseSource, resolution: ResolutionSnapshot, withheld: boolean): ActionCardFlag => ({
+const cardFlag = (resolution: ResolutionSnapshot, withheld: boolean): ActionCardFlag => ({
   version: 2,
-  actorUuid: source.actor.uuid,
-  itemUuid: source.item.uuid,
-  actionId: source.actionId,
+  actorUuid: resolution.source.actorUuid,
+  itemUuid: resolution.source.itemUuid,
+  actionId: resolution.source.actionId,
   execution: resolution.execution,
   resolution,
   ...(withheld ? { withheld: true as const } : {}),
@@ -220,26 +235,27 @@ function created(message: ChatMessage | null | undefined): ChatMessage {
 
 // The GMs' companion to a public card that left hidden recipients out:
 // whispered, without dice (the public card carries them).
-export async function postWithheldCard(view: ActionCardView, speaker: ItemCardSpeaker, source: UseSource, resolution: ResolutionSnapshot): Promise<ChatMessage> {
+export async function postWithheldCard(view: ActionCardView, speaker: ItemCardSpeaker, resolution: ResolutionSnapshot): Promise<ChatMessage> {
   const html = await foundry.applications.handlebars.renderTemplate(ACTION_CARD_TEMPLATE, view);
   const message = await ChatMessage.implementation.create(
-    { author: game.user?.id, speaker: itemCardSpeaker(speaker), content: inertInlineRolls(html), flags: { [game.system.id]: { actionCard: cardFlag(source, resolution, true) } } },
+    { author: game.user?.id, speaker: itemCardSpeaker(speaker), content: inertInlineRolls(html), flags: { [game.system.id]: { actionCard: cardFlag(resolution, true) } } },
     { messageMode: "gm", chatBubble: false },
   );
   return created(message);
 }
 
-export async function postActionCard(view: ActionCardView, rolls: Roll[], speaker: ItemCardSpeaker, mode: TestMessageMode, source: UseSource, resolution: ResolutionSnapshot): Promise<ChatMessage> {
+export async function postActionCard(view: ActionCardView, rolls: Roll[], speaker: ItemCardSpeaker, mode: TestMessageMode, resolution: ResolutionSnapshot): Promise<ChatMessage> {
   const html = await foundry.applications.handlebars.renderTemplate(ACTION_CARD_TEMPLATE, view);
   const message = await ChatMessage.implementation.create(
-    { author: game.user?.id, speaker: itemCardSpeaker(speaker), content: inertInlineRolls(html), rolls, flags: { [game.system.id]: { actionCard: cardFlag(source, resolution, false) } } },
+    { author: game.user?.id, speaker: itemCardSpeaker(speaker), content: inertInlineRolls(html), rolls, flags: { [game.system.id]: { actionCard: cardFlag(resolution, false) } } },
     { messageMode: mode, chatBubble: false },
   );
   return created(message);
 }
 
-// What every snapshot of this use shares.
-export function resolutionInput(source: UseSource, execution: string, kind: "attack" | "other", refs: ReadonlyMap<string, RecipientRef>, shooter: RecipientRef | null, pending: readonly PendingDelivery[]): ResolutionInput {
+// What every snapshot of this use shares, frozen at roll time: the
+// source's identity and the response restrictions in force.
+export function resolutionBase(source: UseSource, execution: string, kind: "attack" | "other", shooter: RecipientRef | null): Omit<ResolutionInput, "refs" | "pending"> {
   const legacy = game.i18n.localize("DOS100.action.responses.legacyName");
   return {
     execution,
@@ -247,8 +263,6 @@ export function resolutionInput(source: UseSource, execution: string, kind: "att
     kind,
     source: { actorUuid: source.actor.uuid, itemUuid: source.item.uuid, actionId: source.actionId, itemName: source.item.name ?? "", actionName: source.action.name, actionType: source.action.type },
     shooter,
-    refs,
-    pending,
     responses: { evasion: effectiveEvasion(source.action), named: effectiveResponses(source.action, legacy).map((r) => ({ id: r.id, name: r.name, resolution: r.resolution })) },
   };
 }

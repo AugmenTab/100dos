@@ -1,10 +1,10 @@
-import { type ActionCardMeta, areaShapeText, attackCardView, audienceSplit, cardAreas, contributionRows, otherCardView, tooltip, withheldCardView } from "../../chat/action-card-view.js";
+import { type ActionCardMeta, areaShapeText, cardAreas, contributionRows, tooltip } from "../../chat/action-card-view.js";
 import { evaluateFormula } from "../../derivation/formula.js";
 import { effectiveTemplate } from "../../items/action-authoring.js";
-import { type Area, type Candidate, type Point, coverage, distance, offset } from "../../execution/area.js";
-import { type Aim, type AreaPlan, type AreaSlot, type FinalArea, type Landing, type PlannedChild, type Projectile, areaSlots, finalAreas, landing, moveLanding, needsLanding, placementFor, plannedArea, projectileArea, restoreLanding, slotKey, templateCount } from "../../execution/area-use.js";
+import { type Area, type Point, coverage, distance, offset } from "../../execution/area.js";
+import { type Aim, type AreaPlan, type AreaSlot, type Landing, type PlannedChild, type Projectile, areaSlots, finalAreas, landing, moveLanding, needsLanding, placementFor, plannedArea, projectileArea, restoreLanding, slotKey, templateCount } from "../../execution/area-use.js";
 import { scatterDice } from "../../execution/scatter.js";
-import { type SceneFrame, canCreateRegions, canPreview, candidates as sceneCandidates, createRegions, pickAim, sceneFrame, shooterPoint, shooterToken } from "./area-placement.js";
+import { type SceneCandidate, type SceneFrame, canCreateRegions, canPreview, candidates as sceneCandidates, pickAim, sceneFrame, shooterPoint, shooterToken } from "./area-placement.js";
 import type { ItemCardSpeaker } from "../../chat/item-card.js";
 import { TEST_MESSAGE_MODES, type TestMessageMode, initialTestMessageMode, isTestMessageMode, speakerIsLive } from "../../chat/test-card.js";
 import { gameText } from "../../derivation/foundry-adapter.js";
@@ -16,11 +16,12 @@ import { executeAttacks, type RoundDamage } from "../../execution/attack-executi
 import type { RowText } from "../../execution/attack-math.js";
 import { damageResult, resolveAttackTest, DIE_FACES } from "../../execution/attack-resolution.js";
 import { type AttackUseModel, type AttackUseState, assignRange, attackUseModel, defaultRow, overriddenDamage, plannedAttacks, resizeRows } from "../../execution/attack-use-model.js";
-import { type DeliverySource, type TestEvent, attackEvent, immediateDeliveries } from "../../execution/deliveries.js";
+import type { DeliverySource, TestEvent } from "../../execution/deliveries.js";
 import { type ActionLength, affordTests } from "../../execution/firing-plan.js";
 import { otherPlan, otherTest, payloadDamage, payloadFormula } from "../../execution/other-use.js";
-import { applyDeliveries, cardMeta, nativeDice, postActionCard, postWithheldCard, releasable, resolutionInput, spendFor, writeSpend } from "../../execution/run-action.js";
-import { type RecipientRef, attackResolution, audienceResolution, otherResolution } from "../../execution/resolution.js";
+import { type Spend, cardMeta, nativeDice, releasable, resolutionBase, spendFor } from "../../execution/run-action.js";
+import type { RecipientRef } from "../../execution/resolution.js";
+import { type HitPlan, type LandingPlan, type PendingUse, type RecordedArea, type RecordedOther, completeUse, directedLanding, pendingUseFor, savePendingUse } from "./use-record.js";
 import { scatterDirections } from "../../execution/scatter-direction.js";
 import { type Grip, GRIPS, GRIP_TO_HIT, type ThrowResult, throwDistance } from "../../execution/thrown.js";
 import { type AttackInputs, type UseSource, attackInputs, capacityPools, deliverySources, projectedAttack, speakerToken, useSource, userTargets } from "../../execution/use-context.js";
@@ -88,7 +89,7 @@ const tenth = (value: number) => Math.round(value * 10) / 10;
 // What an Attack's area needs now (19.6): the Scene's frame (null when it
 // doesn't measure in metres), the shooter's centre, every token an area
 // could catch, and the geometry of the first projectile to be fired.
-type AreaCandidate = Candidate & { name: string; friendly: boolean; hidden: boolean; tokenUuid: string; actorUuid: string | null };
+type AreaCandidate = SceneCandidate;
 type AreaContext = {
   frame: SceneFrame | null;
   shooter: Point | null;
@@ -106,16 +107,18 @@ type AreaContext = {
   slots: AreaSlot[];
 };
 
-// A rolled use waiting on its scattered landings (19.6). Its dice, spend
-// and Effects are done; only the card and the Scene's areas remain.
-// `direct` lands a scatter that waited on the GM's direction; `directed`
-// records that a direction was given by hand.
+// A rolled use not yet published (19.6 review), kept on the Actor: waiting
+// on its scattered landings ("review"), or confirmed with steps left
+// after a failure ("commit"). `landings` are the review's corrections in
+// progress; `directed` records a GM direction given by hand.
 type Review = {
+  record: PendingUse;
   landings: Landing[];
-  finish: (landings: Landing[], directed: boolean) => Promise<void>;
-  direct: (index: number, face: number) => Landing;
   directed: boolean;
 };
+
+// The Scene a review's landings are on, as it is now.
+type ReviewScene = Pick<AreaContext, "frame" | "shooter" | "shooterToken" | "origin" | "candidates">;
 
 // The Action Use dialog (Phase 19.5): one fresh draft per use of an owned
 // Action, from every entry point (Combat, Inventory, Features, Effects,
@@ -206,7 +209,25 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       through: 0,
       grip: "solid",
     };
+    // A use already rolled resumes where it stopped: never a fresh roll.
+    const kept = pendingUseFor(source.actor, this.#itemId, this.#actionId);
+    if (kept) this.#resume(kept);
     ActionUseDialog.#open.set(key, this);
+  }
+
+  #resume(record: PendingUse): void {
+    const area = record.attack?.area ?? null;
+    this.#review = { record, landings: [...(area?.landings ?? [])], directed: area?.directed ?? false };
+    this.#wfm = !!area?.wfm;
+    this.#state.mode = record.mode;
+  }
+
+  // The kept use's Scene, re-read now.
+  #reviewScene(): ReviewScene | null {
+    const area = this.#review?.record.attack?.area;
+    if (!area) return null;
+    const frame = sceneFrame(area.sceneId);
+    return { frame, shooter: area.shooter, shooterToken: area.shooterToken, origin: area.origin, candidates: frame ? sceneCandidates(frame, area.shooterToken) : [] };
   }
 
   static override DEFAULT_OPTIONS = {
@@ -638,17 +659,12 @@ export class ActionUseDialog extends PromptDialog<boolean> {
   }
 
   // The landing review (19.6): each scattered projectile's aim, roll and
-  // proposed landing, its correction, and who the final areas catch.
-  #reviewContext: AreaContext | null = null;
-
-  // The Scene's tokens as they are now: whoever moved, appeared or left
-  // since the roll. The landings themselves never move.
-  static #live(context: AreaContext): AreaContext {
-    return context.frame ? { ...context, candidates: sceneCandidates(context.frame, context.shooterToken) } : context;
-  }
-
+  // proposed landing, its correction, and who the final areas catch, read
+  // from the Scene's tokens as they are now. A confirmed use whose
+  // publication stopped shows only what finishing it means.
   #reviewView(review: Review): Record<string, unknown> {
-    const context = this.#reviewContext ? ActionUseDialog.#live(this.#reviewContext) : null;
+    const resuming = review.record.stage === "commit";
+    const context = resuming ? null : this.#reviewScene();
     const text = gameText();
     const areas = context ? finalAreas(review.landings, { origin: context.origin }, context.shooter, context.candidates) : [];
     const names = new Map((context?.candidates ?? []).map((c) => [c.id, c.name]));
@@ -658,12 +674,12 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       kind: "review",
       review: true,
       eyebrow: source ? `${(source.item.system as { nickname?: string }).nickname || source.item.name} · ${game.i18n.localize(`DOS100.action.type.${source.action.type}`)}` : "",
-      title: game.i18n.localize(`${P}.area.review`),
+      title: game.i18n.localize(resuming ? `${P}.resume.title` : `${P}.area.review`),
       base: { text: "", tip: "", label: "" },
       notice: this.#notice,
-      hint: game.i18n.localize(`${P}.area.reviewHint`),
-      directionHint: review.landings.some((l) => l.awaiting) ? game.i18n.localize(`${P}.area.noGmDirection`) : null,
-      landings: review.landings.map((l, i) => {
+      hint: game.i18n.localize(resuming ? `${P}.resume.hint` : `${P}.area.reviewHint`),
+      directionHint: !resuming && review.landings.some((l) => l.awaiting) ? game.i18n.localize(`${P}.area.noGmDirection`) : null,
+      landings: (resuming ? [] : review.landings).map((l, i) => {
         const draft = this.#moves.get(i) ?? { metres: "", bearing: "" };
         return {
           index: i,
@@ -686,7 +702,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       warnings: [],
       rows: [],
       ready: true,
-      rollLabel: game.i18n.localize(`${P}.area.confirm`),
+      rollLabel: game.i18n.localize(resuming ? `${P}.resume.finish` : `${P}.area.confirm`),
     };
   }
 
@@ -804,12 +820,8 @@ export class ActionUseDialog extends PromptDialog<boolean> {
 
   override async close(options?: Record<string, unknown>): Promise<this> {
     if (this.#committing) return this;
-    // Closing a pending review confirms the landings as they stand: the
-    // dice are rolled and spent, so there is no free reroll.
-    if (this.#review) {
-      await this.#confirmReview();
-      return this;
-    }
+    // A rolled use stays on the Actor when this closes: never confirmed by
+    // closing, never rerolled. Opening the Action again resumes it.
     if (this.#pending) this.#cancelled = true;
     for (const [hook, id] of this.#hooks) Hooks.off(hook, id);
     this.#hooks = [];
@@ -947,8 +959,12 @@ export class ActionUseDialog extends PromptDialog<boolean> {
         const i = Number(el.dataset.landing);
         const face = Number(el.value);
         const review = this.#review;
-        if (!review || !review.landings[i]?.awaiting || !Number.isInteger(face) || face < 1 || face > 10) return;
-        review.landings[i] = review.direct(i, face);
+        const area = review?.record.attack?.area;
+        const current = review?.landings[i];
+        if (!review || !area || !current?.awaiting || !Number.isInteger(face) || face < 1 || face > 10) return;
+        const directed = directedLanding(area, i, current, face);
+        if (!directed) return;
+        review.landings[i] = directed;
         review.directed = true;
         this.#notice = null;
         break;
@@ -1006,7 +1022,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
 
   // The local preview, with this window out of the way and its draft
   // kept. Nothing is written or broadcast.
-  async #pick(context: AreaContext, area: Area | null, start: { point: Point; direction: number } | null): Promise<{ point: Point; direction: number } | null> {
+  async #pick(context: ReviewScene, area: Area | null, start: { point: Point; direction: number } | null): Promise<{ point: Point; direction: number } | null> {
     const app = this as unknown as { minimize(): Promise<void>; maximize(): Promise<void> };
     await app.minimize();
     try {
@@ -1027,7 +1043,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
 
   async #moveLanding(index: number): Promise<void> {
     const review = this.#review;
-    const context = this.#reviewContext;
+    const context = this.#reviewScene();
     const current = review?.landings[index];
     if (!review || !current) return;
     let to: Point | null = null;
@@ -1099,20 +1115,54 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       if (this.rendered) await this.render();
       return;
     }
-    this.#finishing ??= (async () => {
-      this.#committing = true;
+    const area = review.record.attack?.area;
+    if (review.record.stage === "review" && area) {
+      // The confirmed landings are kept before anything is written.
+      const confirmed: PendingUse = { ...review.record, stage: "commit", attack: { ...review.record.attack!, area: { ...area, landings: review.landings, directed: review.directed } } };
       try {
-        await review.finish(review.landings, review.directed);
+        await savePendingUse(this.#speaker.actor, confirmed);
       } catch (error) {
-        console.error("100DOS | Action use failed", error);
-        ui.notifications?.error(game.i18n.localize(`${P}.failed`));
-      } finally {
-        this.#review = null;
-        this.#committing = false;
+        console.error("100DOS | Couldn't keep the confirmed landings", error);
+        ui.notifications?.error(game.i18n.localize(`${P}.unfinished`));
+        return;
       }
-    })();
+      review.record = confirmed;
+    }
+    this.#finishing ??= this.#complete().finally(() => {
+      this.#finishing = null;
+    });
     await this.#finishing;
-    await this.settle(true);
+  }
+
+  // Publishes the kept use, step by step. A failure keeps what was done
+  // and offers to finish the rest; nothing is rolled or written twice.
+  async #complete(): Promise<void> {
+    const review = this.#review;
+    const source = this.#source;
+    if (!review) return;
+    if (!source || !speakerIsLive(this.#speaker)) {
+      ui.notifications?.warn(game.i18n.localize(`${P}.unavailable`));
+      return;
+    }
+    this.#committing = true;
+    let done = false;
+    try {
+      const outcome = await completeUse(review.record, source, this.#speaker);
+      done = outcome.done;
+      if (!outcome.done) console.error(`100DOS | Action use stopped at ${outcome.failed}`, outcome.error);
+    } catch (error) {
+      console.error("100DOS | Action use failed", error);
+    } finally {
+      this.#committing = false;
+    }
+    if (done) {
+      this.#review = null;
+      await this.settle(true);
+      return;
+    }
+    ui.notifications?.error(game.i18n.localize(`${P}.unfinished`));
+    this.#notice = game.i18n.localize(`${P}.unfinished`);
+    if (this.rendered) await this.render();
   }
 
   async #submit(): Promise<void> {
@@ -1127,24 +1177,26 @@ export class ActionUseDialog extends PromptDialog<boolean> {
         await this.close();
         return;
       }
-      const posted = ATTACK_ACTION_TYPES.has(source.action.type) ? await this.#runAttack(source, shown) : await this.#runOther(source, shown);
-      if (posted === "changed") {
+      const rolled = ATTACK_ACTION_TYPES.has(source.action.type) ? await this.#runAttack(source, shown) : await this.#runOther(source, shown);
+      if (rolled === "changed") {
         this.#notice = game.i18n.localize(`${P}.changed`);
         this.#pending = false;
         await this.render();
         return;
       }
-      if (posted === "stopped") return;
-      if (posted === "review") {
+      if (rolled === "stopped") return;
+      // Rolled: kept on the Actor before anything is written.
+      this.#committing = true;
+      try {
+        await savePendingUse(source.actor, rolled);
+      } finally {
         this.#committing = false;
-        this.#pending = false;
-        this.#notice = null;
-        await this.render();
-        return;
       }
-      this.#committing = false;
+      this.#resume(rolled);
       this.#pending = false;
-      await this.settle(true);
+      this.#notice = null;
+      if (rolled.stage === "review") await this.render();
+      else await this.#confirmReview();
     } catch (error) {
       console.error("100DOS | Action use failed", error);
       ui.notifications?.error(game.i18n.localize(`${P}.failed`));
@@ -1154,7 +1206,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     }
   }
 
-  async #runAttack(source: UseSource, shown: string | null): Promise<"posted" | "changed" | "stopped" | "review"> {
+  async #runAttack(source: UseSource, shown: string | null): Promise<PendingUse | "changed" | "stopped"> {
     const computed = this.#attack(source);
     if (!computed || !computed.model.ready || computed.inputs.wield?.blocked) return "changed";
     const { inputs, model } = computed;
@@ -1184,7 +1236,6 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       dice,
     );
     if (this.#cancelled) return "stopped";
-    this.#committing = true;
 
     // What was actually performed: Tests, hits, rounds, release.
     const performed = { tests: execution.rows.length, succeeded: execution.rows.filter((r) => r.result.hit).length };
@@ -1192,80 +1243,56 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const fired = model.rows.slice(0, execution.rows.length).flatMap((r) => r.rounds).filter((r) => r.position !== null);
     const attack = projectedAttack(source)!;
     const sources: DeliverySource[] = deliverySources(attack, fired);
-    // Who each hit reached: its Test's target, or, for a hit with an area,
-    // that area's final coverage (after Scatter and corrections). An area
-    // whose coverage isn't known is left for manual resolution (null).
-    const deliver = async (areas: FinalArea[] | null, areaHits: ReadonlySet<string>) => {
-      // A hit's areas (the template's count of them), placed or not.
-      const covered = new Map<string, FinalArea[]>();
-      for (const a of areas ?? []) {
-        const key = `${a.landing.test}.${a.landing.hit}`;
-        covered.set(key, [...(covered.get(key) ?? []), a]);
-      }
-      const events: TestEvent[] = execution.rows.map((row, i) =>
-        attackEvent(row.index + 1, row.result.outcome, row.result.critical, row.hits.map((hit, j) => {
-          const key = `${row.index + 1}.${j + 1}`;
-          const placed = (covered.get(key) ?? []).filter((a) => a.placement);
-          const recipients = placed.length ? [...new Set(placed.flatMap((a) => a.recipients.map((r) => r.id)))] : areaHits.has(key) ? [null] : [row.target?.id ?? null];
-          return { round: model.rows[i]?.rounds[j]?.position ?? hit.round.position, recipients };
-        })),
-      );
-      const { apply, pending } = immediateDeliveries(sources, events, [...new Set(events.flatMap((e) => e.targets))]);
-      return { lines: await applyDeliveries(source, apply, pending, this.#speaker.token), pending };
-    };
-    await writeSpend(source, spend);
+    // Who each hit reaches without an area: its Test's target.
+    const reach: HitPlan[] = execution.rows.map((row, i) => ({
+      test: row.index + 1,
+      outcome: row.result.outcome,
+      critical: row.result.critical,
+      hits: row.hits.map((hit, j) => ({ round: model.rows[i]?.rounds[j]?.position ?? hit.round.position, target: row.target?.id ?? null })),
+    }));
 
     const damage = inputs.input.rounds.find((r) => r.standard)?.damage ?? inputs.input.attackRound.damage;
     const details: string[] = [];
     if (w && w.toHit) details.push(`${game.i18n.localize(`${P}.wielding`)} ${signed(w.toHit)}`);
     if (damageOverride.trim() || pierceOverride.trim()) details.push(game.i18n.format(`${P}.overrideDetail`, { formula: damageOverride || "—", pierce: pierceOverride || "—" }));
     details.push(...(chosen.test.base?.notes ?? []).map((n) => `${n.source}: ${n.text}`));
-    const metaFor = (deliveries: Awaited<ReturnType<typeof applyDeliveries>>): ActionCardMeta => cardMeta(source, {
+    const meta = cardMeta(source, {
       testLabel: this.#testLabel(inputs.option, chosen.test),
       modeLabel: model.mode?.label ?? null,
       timeLabel: game.i18n.localize(`${P}.lengths.${this.#state.attack.length}`),
       standard: damage ? { formula: payloadFormula(damage), pierce: damage.pierce } : null,
       resources: spend.lines,
-      deliveries,
       details,
     });
-    const mode = this.#state.mode;
-    const execution_ = foundry.utils.randomID();
-    // Deliveries apply once every hit's recipients are final, then the card.
-    // Every token this use touched, by its token: targets and area
-    // candidates alike, so same-named tokens stay apart on the card.
+    // Everything publication needs, frozen now as plain data: the record
+    // is kept on the Actor before the first write.
+    const id = foundry.utils.randomID();
     const targets = inputs.input.targets;
-    const refsFor = (named: readonly AreaCandidate[]) => {
-      const refs = new Map<string, RecipientRef>();
-      for (const t of targets) if (t.tokenUuid) refs.set(t.id, { tokenUuid: t.tokenUuid, actorUuid: t.actorUuid ?? null, name: t.name });
-      for (const c of named) refs.set(c.id, { tokenUuid: c.tokenUuid, actorUuid: c.actorUuid, name: c.name });
-      return refs;
-    };
-    const shooterRef = this.#shooterRef(source);
-    const roundOf = (test: number, hit: number) => {
-      const r = model.rows[test]?.rounds[hit];
-      return { key: r?.key ?? null, embedding: r?.embedding ?? null };
-    };
-    const anatomyOf = (id: string | null) => targets.find((t) => t.id === id)?.anatomySource ?? null;
-    const post = async (areas: FinalArea[] | null, notes: string[], areaHits: ReadonlySet<string> = new Set(), named: readonly AreaCandidate[] = areaContext?.candidates ?? [], regions: ReadonlyMap<string, string[]> = new Map()) => {
-      const { lines, pending } = await deliver(areas, areaHits);
-      const names = new Map(named.map((c) => [c.id, c.name]));
-      const refs = refsFor(named);
-      // A public card never names a hidden token; the GMs get the rest.
-      const hidden = mode === "public" ? named.filter((c) => c.hidden) : [];
-      const secret = new Set(hidden.map((c) => c.id));
-      const split = audienceSplit(areas, lines, secret);
-      const resolution = attackResolution(resolutionInput(source, execution_, "attack", refs, shooterRef, pending), execution, roundOf, areas, anatomyOf, (t, h, p) => regions.get(`${t}.${h}.${p}`) ?? []);
-      const meta = metaFor(split.deliveries);
-      const withAreas = { ...meta, notes: [...meta.notes, ...notes], areas: areas ? cardAreas(split.areas, names, this.#wfm, gameText()) : [] };
-      const view = attackCardView(withAreas, execution, planned.length, gameText());
-      await postActionCard(view, dice.rolls, this.#speaker, mode, source, audienceResolution(resolution, new Set(hidden.map((c) => c.tokenUuid))));
-      if (split.withheld) await postWithheldCard(withheldCardView(meta, cardAreas(split.withheld.areas, names, this.#wfm, gameText()), split.withheld.deliveries, gameText()), this.#speaker, source, resolution);
-    };
-    if (!areaContext) {
-      await post(null, []);
-      return "posted";
-    }
+    const record = (area: RecordedArea | null, notes: string[], areaHits: ReadonlySet<string>): PendingUse => ({
+      ...this.#recordBase(source, id, "attack", dice.rolls, spend, meta, notes, sources, targets),
+      stage: area?.landings?.some((l) => l.scatter || l.awaiting) ? "review" : "commit",
+      attack: {
+        execution,
+        planned: planned.length,
+        reach,
+        areaHits: [...areaHits],
+        rounds: model.rows.map((r) => r.rounds.map((round) => ({ key: round.key ?? null, embedding: round.embedding ?? null }))),
+        anatomy: Object.fromEntries(targets.flatMap((t) => (t.anatomySource ? [[t.id, t.anatomySource]] : []))),
+        area,
+      },
+      other: null,
+    });
+    if (!areaContext) return record(null, [], new Set());
+    const recordedArea = (landings: Landing[] | null, plans: LandingPlan[]): RecordedArea => ({
+      sceneId: areaContext.frame?.scene.id ?? null,
+      shooterToken: areaContext.shooterToken,
+      shooter: areaContext.shooter,
+      origin: areaContext.origin,
+      wfm: this.#wfm,
+      landings,
+      plans,
+      directed: false,
+    });
 
     // Areas (19.6): every projectile actually released, in firing order.
     // A hit lands on the aim; a miss that scatters rolls its own direction
@@ -1290,8 +1317,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const aimOf = (p: Projectile) => this.#aimFor(areaContext, slotKey(p.test, p.hit, p.part ?? 1));
     if (!areaContext.frame || placed.some(({ p }) => !aimOf(p))) {
       if (placed.length) notes.push(game.i18n.localize(`DOS100.actionCard.area.${areaContext.frame ? "unplaced" : "manual"}`));
-      await post(null, notes, areaHits);
-      return "posted";
+      return record(recordedArea(null, []), notes, areaHits);
     }
     const maximum = inputs.input.bands.type === "optimal" ? inputs.input.bands.max : null;
     // The direction die is the GM's: a GM rolls it here, in order; a
@@ -1304,7 +1330,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     if (this.#cancelled) return "stopped";
     let next = 0;
     const landings: Landing[] = [];
-    const redo: ((face: number) => Landing)[] = [];
+    const plans: LandingPlan[] = [];
     for (const { p, need } of placed) {
       let roll = null;
       if (need.scatters && areaContext.shooter) {
@@ -1315,37 +1341,37 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       const reach = isThrown ? this.#throwRange(source, inputs, p.degreesOfFailure) : null;
       const options = { maximum, wfm: this.#wfm, reach };
       const aim = aimOf(p)!;
-      const made = landing(p, aim, areaContext.shooter, roll, options);
-      landings.push(made);
-      redo.push((face) => landing(p, aim, areaContext.shooter, { face, dice: made.awaiting ?? [] }, options));
+      landings.push(landing(p, aim, areaContext.shooter, roll, options));
+      plans.push({ projectile: p, aim, options });
     }
     if (remote && scattering > 0) notes.push(game.i18n.localize("DOS100.actionCard.area.gmDirection"));
-    const finish = async (final: Landing[], directed: boolean) => {
-      // Who is caught is read at confirmation, from the Scene as it is.
-      const live = ActionUseDialog.#live(areaContext);
-      const areas = finalAreas(final, { origin: areaContext.origin }, areaContext.shooter, live.candidates);
-      const frame = areaContext.frame!;
-      const extra = [...notes];
-      if (directed) extra.push(game.i18n.localize("DOS100.actionCard.area.gmDirectionManual"));
-      let regions = new Map<string, string[]>();
-      if (areas.some((a) => a.placement)) {
-        if (canCreateRegions()) regions = await createRegions(frame, areas, { name: source.action.name, mode, link: { execution: execution_, actorUuid: source.actor.uuid, itemUuid: source.item.uuid, actionId: source.actionId } });
-        else extra.push(game.i18n.localize("DOS100.actionCard.area.noRegions"));
-      }
-      await post(areas, extra, areaHits, live.candidates, regions);
-    };
-    if (!landings.some((l) => l.scatter || l.awaiting)) {
-      await finish(landings, false);
-      return "posted";
-    }
     // A scattered landing waits for the player's confirmation, and one
-    // without a direction for the GM's.
-    this.#reviewContext = areaContext;
-    this.#review = { landings, finish, direct: (i, face) => redo[i]!(face), directed: false };
-    return "review";
+    // without a direction for the GM's: the record's stage says which.
+    return record(recordedArea(landings, plans), notes, areaHits);
   }
 
-  async #runOther(source: UseSource, shown: string | null): Promise<"posted" | "changed" | "stopped"> {
+  // What every kept use holds, Attack or not.
+  #recordBase(source: UseSource, id: string, kind: "attack" | "other", rolls: Roll[], spend: Spend, meta: ActionCardMeta, notes: string[], sources: DeliverySource[], targets: readonly { id: string; name: string; tokenUuid?: string | null; actorUuid?: string | null }[]) {
+    const refs = targets.flatMap((t) => (t.tokenUuid ? [{ id: t.id, tokenUuid: t.tokenUuid, actorUuid: t.actorUuid ?? null, name: t.name }] : []));
+    const resolution = resolutionBase(source, id, kind, this.#shooterRef(source));
+    return {
+      version: 1 as const,
+      id,
+      itemId: this.#itemId,
+      actionId: this.#actionId,
+      mode: this.#state.mode,
+      rolls: rolls.map((r) => r.toJSON()),
+      spend,
+      meta,
+      notes,
+      sources,
+      targets: refs,
+      resolution,
+      steps: {},
+    };
+  }
+
+  async #runOther(source: UseSource, shown: string | null): Promise<PendingUse | "changed" | "stopped"> {
     const { option, resolved, test } = this.#otherSelection(source);
     if (this.#signature(null, test ?? { value: null }) !== shown) return "changed";
     if (resolved && !choiceStands(resolved, { characteristic: this.#state.characteristic, education: this.#state.education })) return "changed";
@@ -1370,41 +1396,37 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       payloadResult = damageResult({ dice: values, die: plan.payload.die, base: plan.payload.base, pierce: plan.payload.pierce, specialDamage: 0, diceMinimum: null, critical: false, earlyHalves: 0, band: "full", pierceOverride: null });
     }
     if (this.#cancelled) return "stopped";
-    this.#committing = true;
     const targets = userTargets(speakerToken(source.actor));
     // One use happened, tested or not: an untested use is one performed,
     // successful use, so a fixed cost is spent once.
     const spend = spendFor(source, { tests: 1, succeeded: success ? 1 : 0 }, 0, false);
     const sources: DeliverySource[] = effectiveDeliveries(source.action).map((d) => ({ ...d, origin: "action", source: source.action.name, round: null }));
-    const events: TestEvent[] = result ? [{ test: 1, outcome: result.outcome, critical: result.critical, targets: targets.length ? targets.map((t) => t.id) : [null], rounds: [] }] : [];
-    const { apply, pending } = immediateDeliveries(sources, events, targets.length ? targets.map((t) => t.id) : [null]);
-    await writeSpend(source, spend);
-    const deliveries = await applyDeliveries(source, apply, pending, this.#speaker.token);
+    const ids = targets.map((t) => t.id);
+    const events: TestEvent[] = result ? [{ test: 1, outcome: result.outcome, critical: result.critical, targets: ids.length ? ids : [null], rounds: [] }] : [];
     const healing = source.action.type === "healing";
-    const meta = cardMeta(source, { testLabel: label, resources: spend.lines, deliveries, details: resolved?.base?.notes.map((n) => `${n.source}: ${n.text}`) ?? [] });
+    const meta = cardMeta(source, { testLabel: label, resources: spend.lines, details: resolved?.base?.notes.map((n) => `${n.source}: ${n.text}`) ?? [] });
     const overridden = this.#state.attack.damageOverride.trim() !== "";
-    const view = otherCardView(
-      meta,
-      {
-        test: result && option ? { name: label ?? testLabel(option), roll: result.roll, target: result.target, outcome: result.outcome, critical: result.critical, degrees: result.degrees, margin: result.margin, contributions: test?.contributions ?? [] } : null,
-        payload: plan.payload
-          ? payloadResult
-            ? { rolled: true, healing, formula: payloadFormula(plan.payload), original: overridden && authored ? payloadFormula(authored) : null, damage: payloadResult, shared: targets.length > 1 }
-            : { rolled: false, healing }
-          : null,
-        recipients: targets.map((t) => ({ name: t.name, img: t.img, distance: t.measured, state: null })),
-        self: /^\s*self\s*$/i.test(source.action.target),
+    const card: RecordedOther["card"] = {
+      test: result && option ? { name: label ?? testLabel(option), roll: result.roll, target: result.target, outcome: result.outcome, critical: result.critical, degrees: result.degrees, margin: result.margin, contributions: test?.contributions ?? [] } : null,
+      payload: plan.payload
+        ? payloadResult
+          ? { rolled: true, healing, formula: payloadFormula(plan.payload), original: overridden && authored ? payloadFormula(authored) : null, damage: payloadResult, shared: targets.length > 1 }
+          : { rolled: false, healing }
+        : null,
+      recipients: targets.map((t) => ({ name: t.name, img: t.img, distance: t.measured, state: null })),
+      self: /^\s*self\s*$/i.test(source.action.target),
+    };
+    return {
+      ...this.#recordBase(source, foundry.utils.randomID(), "other", dice.rolls, spend, meta, [], sources, targets),
+      stage: "commit",
+      attack: null,
+      other: {
+        card,
+        test: result && test?.value != null ? { outcome: result.outcome, critical: result.critical, degrees: result.degrees, roll: result.roll, tn: test.value } : null,
+        events,
+        targets: ids,
       },
-      gameText(),
-    );
-    const refs = new Map(targets.flatMap((t): [string, RecipientRef][] => (t.tokenUuid ? [[t.id, { tokenUuid: t.tokenUuid, actorUuid: t.actorUuid ?? null, name: t.name }]] : [])));
-    const resolution = otherResolution(
-      resolutionInput(source, foundry.utils.randomID(), "other", refs, this.#shooterRef(source), pending),
-      result && test?.value != null ? { outcome: result.outcome, critical: result.critical, degrees: result.degrees, roll: result.roll, tn: test.value } : null,
-      targets.map((t) => t.id),
-    );
-    await postActionCard(view, dice.rolls, this.#speaker, this.#state.mode, source, resolution);
-    return "posted";
+    };
   }
 }
 

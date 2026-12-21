@@ -42,7 +42,7 @@ const env = globalThis as unknown as {
   };
   PIXI?: { Graphics: new () => Graphics };
   CONST: { GRID_SNAPPING_MODES: { CENTER: number; VERTEX: number }; REGION_VISIBILITY: { ALWAYS: number; OBSERVER: number; GAMEMASTER: number } };
-  game: { scenes?: { viewed?: SceneDoc | null; active?: SceneDoc | null }; user?: { isGM: boolean; can(permission: string): boolean } };
+  game: { scenes?: { viewed?: SceneDoc | null; active?: SceneDoc | null; get(id: string): SceneDoc | undefined }; user?: { isGM: boolean; can(permission: string): boolean } };
 };
 
 const METRES = ["m", "meter", "meters", "metre", "metres"];
@@ -52,8 +52,12 @@ export type SceneFrame = { scene: SceneDoc; pixelsPerMetre: number };
 // The Scene areas are placed on: the canvas's, or with the canvas off
 // (where nothing is "viewed") the active one. Null when there is none or
 // it doesn't measure in metres.
-export function sceneFrame(): SceneFrame | null {
-  const scene = env.canvas?.scene ?? env.game.scenes?.viewed ?? env.game.scenes?.active ?? null;
+// `sceneId` names a particular Scene (a use resumed later, wherever the
+// canvas is now).
+export function sceneFrame(sceneId?: string | null): SceneFrame | null {
+  const scene = sceneId !== undefined
+    ? (sceneId ? (env.game.scenes?.get(sceneId) ?? null) : null)
+    : (env.canvas?.scene ?? env.game.scenes?.viewed ?? env.game.scenes?.active ?? null);
   if (!scene) return null;
   const { size, distance, units } = scene.grid;
   if (!METRES.includes((units ?? "").trim().toLowerCase()) || !(size > 0) || !(distance > 0)) return null;
@@ -71,7 +75,9 @@ function centre(frame: SceneFrame, token: TokenDoc): Point {
 // Every token an area could catch, by its centre in metres, and whether
 // it shares the shooter's disposition. A hidden token is only a candidate
 // for a GM (it is never revealed to a player).
-export function candidates(frame: SceneFrame, shooterTokenId: string | null): (Candidate & { name: string; friendly: boolean; hidden: boolean; tokenUuid: string; actorUuid: string | null })[] {
+export type SceneCandidate = Candidate & { name: string; friendly: boolean; hidden: boolean; tokenUuid: string; actorUuid: string | null };
+
+export function candidates(frame: SceneFrame, shooterTokenId: string | null): SceneCandidate[] {
   const gm = !!env.game.user?.isGM;
   const shooter = shooterTokenId ? frame.scene.tokens.get(shooterTokenId) : undefined;
   return Array.from(frame.scene.tokens)

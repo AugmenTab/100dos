@@ -654,7 +654,7 @@
         "notSet": "Aim not set",
         "pointBlank": "At Point Blank, check Pierce Through before including others.",
         "review": "Review Impact",
-        "reviewHint": "Check the final recipients. Move a landing or restore its roll, then confirm. Closing confirms the landings as they are.",
+        "reviewHint": "Check the final recipients. Move a landing or restore its roll, then confirm. Closing keeps the rolled use: open this Action again to confirm it.",
         "move": "Move Impact",
         "restore": "Restore Roll",
         "confirm": "Confirm Impact",
@@ -818,6 +818,12 @@
       "unavailable": "This Action can't be used now.",
       "notOwner": "Only an owner can use this Action.",
       "failed": "The Action couldn't be completed. Nothing was posted.",
+      "unfinished": "The use couldn't be finished. What was done is kept; Finish does the rest.",
+      "resume": {
+        "title": "Unfinished Use",
+        "hint": "This use was rolled and is partly recorded. Finish completes only what's left: nothing is rolled, spent, delivered or placed twice.",
+        "finish": "Finish"
+      },
       "math": {
         "firingMode": "Firing Mode",
         "switches": "Target Switches",
