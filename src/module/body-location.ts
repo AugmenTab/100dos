@@ -57,6 +57,13 @@ export function resolveHitLocation(locations: Readonly<Record<string, AnatomyLoc
   return { kind: "resolved", key, label: location.label };
 }
 
+// A location's stable key from its label (a Called Shot names the label):
+// only when exactly one location bears it.
+export function locationKeyOf(locations: Readonly<Record<string, AnatomyLocation>> | null, label: string): string | null {
+  const matches = Object.entries(locations ?? {}).filter(([, l]) => l.label === label);
+  return matches.length === 1 ? matches[0]![0] : null;
+}
+
 // Sorts a set of same-category locations for display: `order` ascending,
 // then `placement` (left, then right, then none). Never infers pairing or
 // ordering from the label — both are explicit fields. Generic so callers

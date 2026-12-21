@@ -79,6 +79,24 @@ describe("an Attack's resolution snapshot", () => {
     expect(hitConsequence(card, { test: 2, hit: 9, recipient: "Scene.s.Token.t2", status: "confirmed", hitConfirmed: true, shieldIntercepted: false, woundDamage: null, messageId: null })).toBeNull();
   });
 
+  it("ingests a hit only for that Test's own recipients, and keeps a Called Shot's location on its anatomy", async () => {
+    // Test 1 is a Called Shot to Grunt 1's Head; Test 2 hits Grunt 2. Test
+    // 1's area also catches the Spy beside Grunt 1.
+    const called: PlannedAttack = { ...test(0, "t1"), calledLocation: "Head", math: { ...math(90), calledPenalty: -20, target: 70 } };
+    const execution = await executeAttacks([called, test(1, "t2")], { critical: DEFAULT_CRITICAL, characteristicModifier: 4, rollOnMiss: true, earlyHalves: 0, drop: null }, scripted([21, 48]));
+    const landing = { test: 1, hit: 1, succeeded: true, area: { kind: "radii", blast: 6, kill: 2, sector: null }, damage: 14, aim: { x: 1, y: 1 }, final: { x: 1, y: 1 }, facing: 0, scatter: null, moved: false, limit: null, limited: null } as unknown as Landing;
+    const area: FinalArea = { landing, placement: { origin: { x: 1, y: 1 }, direction: 0 }, recipients: [{ id: "t1", zone: "kill", distance: 0, amount: 28 }, { id: "spy", zone: "blast", distance: 3, amount: 14 }] };
+    const snapshot = attackResolution(input("exec5"), execution, () => ({ key: "needleRound", embedding: needles }), [area], () => "race1");
+    expect(snapshot.tests[0]!.location).toEqual({ kind: "called", label: "Head", key: "head", anatomy: "race1" });
+    const confirm = (t: number, recipient: string) => hitConsequence(snapshot, { test: t, hit: 1, recipient, status: "confirmed", hitConfirmed: true, shieldIntercepted: false, woundDamage: null, messageId: null });
+    // Grunt 2 is in the execution, but Test 1 never reached it.
+    expect(confirm(1, "Scene.s.Token.t2")).toBeNull();
+    expect(confirm(1, "Scene.s.Token.t1")?.location).toEqual({ sourceItemId: "race1", locationId: "head", label: "Head" });
+    expect(confirm(2, "Scene.s.Token.t2")?.location).toEqual({ sourceItemId: "race1", locationId: "torso", label: "Torso" });
+    // The Spy was caught by Test 1's area (no location of its own), not Test 2's.
+    expect([confirm(1, "Scene.s.Token.spy")?.location, confirm(2, "Scene.s.Token.spy")]).toEqual([null, null]);
+  });
+
   it("gives a Healing or Other use its execution id and recipients too", () => {
     const snapshot = otherResolution({ ...input("exec4"), kind: "other" }, { outcome: "success", critical: false, degrees: 2, roll: 30, tn: 55 }, ["t1", "t2"]);
     expect([snapshot.execution, snapshot.recipients.map((r) => r.tokenUuid), snapshot.tests[0]!.target]).toEqual(["exec4", ["Scene.s.Token.t1", "Scene.s.Token.t2"], null]);

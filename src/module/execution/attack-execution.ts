@@ -1,4 +1,4 @@
-import { type AnatomyLocation, type HitResolution, resolveHitLocation } from "../body-location.js";
+import { type AnatomyLocation, type HitResolution, locationKeyOf, resolveHitLocation } from "../body-location.js";
 import type { Contribution } from "../contribution.js";
 import type { DamageDie, DamageType } from "../items/damage.js";
 import {
@@ -127,6 +127,9 @@ export type ExecutedAttack = {
   // target's own anatomy: the location's stable key and label, or why it
   // is chosen by hand. Null for a miss, Called Shot or attacker's choice.
   hitLocation?: HitResolution | null;
+  // A successful Called Shot's location, by its stable key on the
+  // target's anatomy (null when the anatomy doesn't name it once).
+  calledKey?: string | null;
   contributions: Contribution[];
   ordinary: number;
   tn: number;
@@ -229,6 +232,7 @@ export async function executeAttacks(planned: readonly PlannedAttack[], options:
       manualDistance: plan.manualDistance,
       calledLocation: plan.calledLocation,
       hitLocation: result.hit && result.location?.kind === "reversed" ? resolveHitLocation(plan.anatomy ?? null, result.location.digits) : null,
+      calledKey: result.hit && result.location?.kind === "called" && plan.calledLocation ? locationKeyOf(plan.anatomy ?? null, plan.calledLocation) : null,
       contributions: math.contributions,
       ordinary: math.ordinary,
       tn: math.target,

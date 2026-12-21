@@ -34,7 +34,8 @@ export type RecipientRef = { tokenUuid: string; actorUuid: string | null; name: 
 export type ResolvedLocation =
   | { kind: "resolved"; key: string; label: string; anatomy: string | null }
   | { kind: "reversed"; digits: string }
-  | { kind: "called"; label: string }
+  // `key` and `anatomy` when the target's anatomy names the called label.
+  | { kind: "called"; label: string; key: string | null; anatomy: string | null }
   | { kind: "choose" };
 
 export type ResolvedHit = {
@@ -147,7 +148,10 @@ export function attackResolution(
     let location: ResolvedLocation | null = null;
     if (r.hit) {
       if (r.location?.kind === "choose") location = { kind: "choose" };
-      else if (r.location?.kind === "called" && row.calledLocation) location = { kind: "called", label: row.calledLocation };
+      else if (r.location?.kind === "called" && row.calledLocation) {
+        const key = row.calledKey ?? null;
+        location = { kind: "called", label: row.calledLocation, key, anatomy: key ? anatomy(id) : null };
+      }
       else if (row.hitLocation?.kind === "resolved") location = { kind: "resolved", key: row.hitLocation.key, label: row.hitLocation.label, anatomy: anatomy(id) };
       else if (r.location?.kind === "reversed") location = { kind: "reversed", digits: r.location.digits };
     }
@@ -266,15 +270,27 @@ export type ConfirmedHit = {
   messageId: string | null;
 };
 
+// Whether this Test's hit actually reached the recipient: its target, or
+// someone its own final area caught. Anyone else in the execution isn't.
+function reached(snapshot: ResolutionSnapshot, test: ResolvedTest, hit: number, recipient: string): boolean {
+  if (!recipientIn(snapshot, recipient)) return false;
+  if (test.target === recipient) return true;
+  return snapshot.areas.some((a) => a.test === test.test && a.hit === hit && a.recipients.some((r) => r.target === recipient));
+}
+
 // The embedded-object consequence of a confirmed hit, from the snapshot
 // alone (its source may be gone): the exact Test and hit, its round, its
 // embedding rules, its location on the recipient's anatomy, and who fired.
 export function hitConsequence(snapshot: ResolutionSnapshot, confirmed: ConfirmedHit): EmbeddedConsequence | null {
   const test = snapshot.tests.find((t) => t.test === confirmed.test);
   const hit = test?.hits.find((h) => h.hit === confirmed.hit);
-  if (!test || !hit || !hit.embedding || !recipientIn(snapshot, confirmed.recipient)) return null;
-  const location: EmbeddedLocation | null = test.location?.kind === "resolved" && test.location.anatomy
-    ? { sourceItemId: test.location.anatomy, locationId: test.location.key, label: test.location.label }
+  if (!test || !hit || !hit.embedding || !reached(snapshot, test, hit.hit, confirmed.recipient)) return null;
+  // A resolved or called location on the recipient's own anatomy; an area
+  // recipient other than the Test's target has none of its own.
+  const at = test.location;
+  const onTarget = test.target === confirmed.recipient;
+  const location: EmbeddedLocation | null = onTarget && (at?.kind === "resolved" || at?.kind === "called") && at.key && at.anatomy
+    ? { sourceItemId: at.anatomy, locationId: at.key, label: at.label }
     : null;
   return {
     provenance: { executionId: snapshot.execution, testIndex: test.test, hitIndex: hit.hit, roundId: hit.round.key, messageId: confirmed.messageId },
