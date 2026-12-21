@@ -121,11 +121,32 @@ describe("executeAttacks", () => {
   });
 
   it("chooses a weighted Outcome per hit: the thrown axe's blunt impact zeroes Pierce", async () => {
-    const blunt = { id: "blunt", label: "Blunt Impact", probability: 50, damage: { count: 2, die: "d10" as const, base: 8, pierce: 4, specialDamage: 0, types: ["bludgeoning" as never] }, pierceZero: true };
-    const axe = round(null, { name: null, outcomes: [blunt] });
+    const blunt = { id: "blunt", label: "Blunt Impact", probability: 50, patch: { types: ["bludgeoning" as never], pierce: { type: "set" as const, value: 0 } } };
+    const axe = round(null, { name: null, damage: { count: 2, die: "d10", base: 8, pierce: 4, specialDamage: 0, types: ["slashing" as never] }, outcomes: [blunt] });
     const result = await executeAttacks([{ index: 0, group: 0, target: null, distance: 18, manualDistance: false, calledLocation: null, math: math(30), rounds: [axe] }], options(), scripted([24, 37], [[7, 5]]));
-    expect(result.rows[0]!.hits[0]).toMatchObject({ outcome: { label: "Blunt Impact", roll: 37 }, damage: { pierce: 0, total: 20 } });
+    expect(result.rows[0]!.hits[0]).toMatchObject({ outcome: { label: "Blunt Impact", roll: 37 }, types: ["bludgeoning"], damage: { pierce: 0, total: 20 } });
     expect(result.roundsFired).toBe(0);
+  });
+
+  it("applies an Outcome to the fired child's own damage: special rounds, Spread dice and the roller's override survive", async () => {
+    // A 100% type-only Outcome on a special round (4D10+9, Pierce 15).
+    const sabot = { count: 4, die: "d10" as const, base: 9, pierce: 15, specialDamage: 2, types: ["kinetic" as never] };
+    const typed = { id: "t", label: "Burning", probability: 100, patch: { types: ["fire" as never] } };
+    const one = await executeAttacks([{ index: 0, group: 0, target: null, distance: 5, manualDistance: false, calledLocation: null, math: math(60, { diceDelta: 1 }), rounds: [round(1, { name: "Sabot", standard: false, damage: sabot, outcomes: [typed] })] }], options(), scripted([20, 50], [[1, 1, 1, 1, 1]]));
+    // Spread's +1 die still applies: five dice, base 9, Pierce 15, fire.
+    expect(one.rows[0]!.hits[0]).toMatchObject({ types: ["fire"], specialDamage: 2, damage: { dice: [1, 1, 1, 1, 1], pierce: 15, total: 14 } });
+
+    // A nonzero Pierce change adds to the child's own Pierce.
+    const harder = { id: "h", label: "Hard", probability: 100, patch: { pierce: { type: "add" as const, value: 3 } } };
+    const two = await executeAttacks([{ index: 0, group: 0, target: null, distance: 5, manualDistance: false, calledLocation: null, math: math(60), rounds: [round(1, { damage: sabot, outcomes: [harder] })] }], options(), scripted([20, 50]));
+    expect(two.rows[0]!.hits[0]!.damage).toMatchObject({ pierce: 18 });
+
+    // The roller's one-use override (2D10+1, Pierce 4) is kept against an
+    // Outcome that changes the dice and Pierce; its type still applies.
+    const blunt = { id: "b", label: "Blunt", probability: 100, patch: { count: { type: "set" as const, value: 6 }, pierce: { type: "set" as const, value: 0 }, types: ["bludgeoning" as never] } };
+    const overridden = { count: 2, die: "d10" as const, base: 1, pierce: 4, specialDamage: 0, types: ["kinetic" as never] };
+    const three = await executeAttacks([{ index: 0, group: 0, target: null, distance: 5, manualDistance: false, calledLocation: null, math: math(60), rounds: [round(1, { damage: overridden, outcomes: [blunt], locked: { dice: true, pierce: true } })] }], options(), scripted([20, 50], [[3, 3]]));
+    expect(three.rows[0]!.hits[0]).toMatchObject({ types: ["bludgeoning"], damage: { dice: [3, 3], pierce: 4, total: 7 } });
   });
 
   it("keeps both rolls for a helpless melee target and uses the better", async () => {

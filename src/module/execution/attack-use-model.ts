@@ -1,6 +1,6 @@
 import type { Contribution } from "../contribution.js";
 import type { FiringTypeId } from "../items/action.js";
-import type { PlannedAttack, PlannedRound, RoundDamage, RoundOutcome } from "./attack-execution.js";
+import type { PlannedAttack, PlannedRound, RoundDamage, RoundOutcome, UseLock } from "./attack-execution.js";
 import { type AttackFamily, type RangeBands, type RowMath, type RowText, type TargetState, NO_TARGET_STATE, rowMath, switchCounts } from "./attack-math.js";
 import { calledShots } from "./attack-execution.js";
 import { type ActionLength, type FiringCapacity, type FiringPlan, affordTests, firingPlan } from "./firing-plan.js";
@@ -267,7 +267,8 @@ export function overriddenDamage(damage: RoundDamage | null, formula: string, pi
 }
 
 // The planned Attacks the execution resolves, from a ready model.
-export function plannedAttacks(model: AttackUseModel, input: AttackUseInput, override: (damage: RoundDamage | null) => RoundDamage | null): PlannedAttack[] {
+// `locked` names what the roller's override set, which an Outcome keeps.
+export function plannedAttacks(model: AttackUseModel, input: AttackUseInput, override: (damage: RoundDamage | null) => RoundDamage | null, locked: UseLock = { dice: false, pierce: false }): PlannedAttack[] {
   const byId = new Map(input.targets.map((t) => [t.id, t]));
   return model.rows.map((row) => {
     const target = row.target ? byId.get(row.target) : undefined;
@@ -279,7 +280,7 @@ export function plannedAttacks(model: AttackUseModel, input: AttackUseInput, ove
       manualDistance: row.manual,
       calledLocation: row.called,
       math: row.math!,
-      rounds: row.rounds.map((round) => ({ ...round, damage: override(round.damage), outcomes: input.outcomes })),
+      rounds: row.rounds.map((round) => ({ ...round, damage: override(round.damage), outcomes: input.outcomes, locked })),
     };
   });
 }

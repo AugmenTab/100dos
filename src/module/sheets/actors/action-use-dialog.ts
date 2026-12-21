@@ -1022,7 +1022,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       const next = overriddenDamage(damage, damageOverride, pierceOverride);
       return next === "invalid" ? damage : next;
     };
-    const planned = plannedAttacks(model, inputs.input, override);
+    const planned = plannedAttacks(model, inputs.input, override, { dice: damageOverride.trim() !== "", pierce: pierceOverride.trim() !== "" });
     const dice = nativeDice();
     const w = inputs.wield;
     const heavyCheck = w && (w.drop || (w.effective === "heavy" && !this.#state.braced));

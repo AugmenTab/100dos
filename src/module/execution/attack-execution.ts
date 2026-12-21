@@ -31,7 +31,28 @@ export type RoundDamage = {
   types: DamageType[];
 };
 
-export type RoundOutcome = { id: string; label: string; probability: number; damage: RoundDamage; pierceZero: boolean };
+// A weighted Outcome's own changes, resolved to numbers: only what it
+// authors. It applies to the fired child's effective damage (its round,
+// the roller's override), so a type-only Outcome keeps everything else.
+export type OutcomeOp = { type: "add" | "scale" | "set"; value: number };
+export type OutcomePatch = { count?: OutcomeOp; die?: DamageDie; base?: OutcomeOp; pierce?: OutcomeOp; specialDamage?: OutcomeOp; types?: DamageType[] };
+export type RoundOutcome = { id: string; label: string; probability: number; patch: OutcomePatch };
+
+// What the roller overrode for this use: an Outcome never undoes it.
+export type UseLock = { dice: boolean; pierce: boolean };
+
+const operate = (value: number, op: OutcomeOp | undefined) => (!op ? value : op.type === "set" ? op.value : op.type === "add" ? value + op.value : value * op.value);
+
+export function applyOutcome(damage: RoundDamage, patch: OutcomePatch, locked: UseLock = { dice: false, pierce: false }): RoundDamage {
+  return {
+    count: locked.dice ? damage.count : Math.max(0, Math.floor(operate(damage.count, patch.count))),
+    die: locked.dice ? damage.die : (patch.die ?? damage.die),
+    base: locked.dice ? damage.base : Math.floor(operate(damage.base, patch.base)),
+    pierce: locked.pierce ? damage.pierce : Math.max(0, Math.floor(operate(damage.pierce, patch.pierce))),
+    specialDamage: Math.floor(operate(damage.specialDamage, patch.specialDamage)),
+    types: patch.types?.length ? [...patch.types] : damage.types,
+  };
+}
 
 // One round (or, for an attack that fires none, the attack itself) as it
 // will be fired: its own figures after Magazine and round overrides.
@@ -45,6 +66,7 @@ export type PlannedRound = {
   homing: boolean;
   diceMinimum: number | null;
   outcomes: RoundOutcome[];
+  locked?: UseLock;
 };
 
 export type ExecutionTarget = { id: string | null; name: string; img: string | null };
@@ -117,7 +139,7 @@ export type AttackExecution = {
   roundsFired: number;
 };
 
-async function rollDamage(damage: RoundDamage, options: ExecutionOptions, critical: boolean, band: DamageBand, round: PlannedRound, pierceZero: boolean, dice: Dice): Promise<DamageResult> {
+async function rollDamage(damage: RoundDamage, options: ExecutionOptions, critical: boolean, band: DamageBand, round: PlannedRound, dice: Dice): Promise<DamageResult> {
   const values = damage.count > 0 ? await dice.damage(damage.count, DIE_FACES[damage.die]) : [];
   return damageResult({
     dice: values,
@@ -129,7 +151,7 @@ async function rollDamage(damage: RoundDamage, options: ExecutionOptions, critic
     critical,
     earlyHalves: options.earlyHalves,
     band,
-    pierceOverride: pierceZero ? 0 : null,
+    pierceOverride: null,
   });
 }
 
@@ -154,23 +176,24 @@ export async function executeAttacks(planned: readonly PlannedAttack[], options:
         hits.push({ round: meta, outcome: null, die: "d10", types: [], damage: null, alternate: null, specialDamage: 0 });
         continue;
       }
-      // Spread's range dice change the count, never below none.
-      let damage = math.diceDelta ? { ...round.damage, count: Math.max(0, round.damage.count + math.diceDelta) } : round.damage;
+      // The child's effective damage (its round, then the roller's
+      // override), changed only by what a weighted Outcome authors.
+      let damage = round.damage;
       let outcome: ExecutedHit["outcome"] = null;
-      let pierceZero = false;
       if (result.hit && round.outcomes.length > 0) {
         const roll = await dice.d100("outcome");
         const picked = pickOutcome(round.outcomes, roll);
         if (picked) {
           outcome = { id: picked.id, label: picked.label, roll };
-          damage = picked.damage;
-          pierceZero = picked.pierceZero;
+          damage = applyOutcome(damage, picked.patch, round.locked);
         }
       }
+      // Spread's range dice change the count, never below none.
+      if (math.diceDelta) damage = { ...damage, count: Math.max(0, damage.count + math.diceDelta) };
       const rolls = result.hit || options.rollOnMiss;
-      const primary = rolls ? await rollDamage(damage, options, result.hit && result.critical, math.damage, round, pierceZero, dice) : null;
+      const primary = rolls ? await rollDamage(damage, options, result.hit && result.critical, math.damage, round, dice) : null;
       // Helpless melee: the better of two damage rolls, both kept.
-      const second = rolls && math.automatic ? await rollDamage(damage, options, false, math.damage, round, pierceZero, dice) : null;
+      const second = rolls && math.automatic ? await rollDamage(damage, options, false, math.damage, round, dice) : null;
       const better = second && primary && second.total > primary.total;
       hits.push({
         round: meta,

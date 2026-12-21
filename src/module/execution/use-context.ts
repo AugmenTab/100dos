@@ -15,7 +15,9 @@ import type { MagazineData } from "../items/magazine.js";
 import { isDiscreteStorage } from "../items/storage.js";
 import type { WeaponData } from "../items/weapon.js";
 import { weaponTrainingFor } from "../weapon-training.js";
-import type { RoundDamage, RoundOutcome } from "./attack-execution.js";
+import type { OutcomeOp, OutcomePatch, RoundDamage, RoundOutcome } from "./attack-execution.js";
+import { type FormulaScope, evaluateFormula } from "../derivation/formula.js";
+import type { DamageOverrides, NumericOverride } from "../items/overrides.js";
 import type { DeliverySource } from "./deliveries.js";
 import type { AttackFamily, RangeBands, TargetState } from "./attack-math.js";
 import type { AttackUseInput, FiringOption, UseRound, UseTarget } from "./attack-use-model.js";
@@ -244,6 +246,29 @@ function meleeCost(action: ActionData): MeleeCost {
   return { type: "attacks", attacks: action.activation.type === "attack" ? Math.max(1, action.activation.cost ?? 1) : 1 };
 }
 
+// A weighted Outcome's authored damage overrides as numbers. A formula
+// that doesn't resolve changes nothing (the editor already reports it).
+export function outcomePatch(overrides: DamageOverrides | null | undefined, scope: FormulaScope): OutcomePatch {
+  const patch: OutcomePatch = {};
+  if (!overrides) return patch;
+  const op = (override: NumericOverride | undefined): OutcomeOp | undefined => {
+    if (!override) return undefined;
+    const result = evaluateFormula(override.value, scope);
+    return result.ok ? { type: override.type, value: result.value } : undefined;
+  };
+  const count = op(overrides.dice?.count);
+  if (count) patch.count = count;
+  if (overrides.dice?.die) patch.die = overrides.dice.die;
+  const base = op(overrides.baseDamage);
+  if (base) patch.base = base;
+  const pierce = op(overrides.pierce);
+  if (pierce) patch.pierce = pierce;
+  const special = op(overrides.specialDamage);
+  if (special) patch.specialDamage = special;
+  if (overrides.damageTypes?.length) patch.types = [...overrides.damageTypes];
+  return patch;
+}
+
 export type WieldText =(part: WieldResult["parts"][number]) => string;
 
 export type AttackInputs = {
@@ -305,12 +330,7 @@ export function attackInputs(
   const fires = available !== null;
   const rounds = fires ? upcomingRounds(source, attack, Math.min(available, choice.maxRounds)) : [];
   const attackRound = roundFrom(null, null, true, 0, attack.projection.damage, rules);
-  const outcomes: RoundOutcome[] = (source.action.outcomes ?? []).map((outcome) => {
-    const base = attackRound.damage ?? { count: 0, die: "d10" as const, base: 0, pierce: 0, specialDamage: 0, types: [] };
-    const overrides = outcome.overrides as { damageTypes?: string[]; pierce?: { type: string; formula: string } } & Record<string, unknown>;
-    const pierceZero = overrides.pierce?.type === "set" && overrides.pierce.formula.trim() === "0";
-    return { id: outcome.id, label: outcome.label, probability: outcome.probability, pierceZero, damage: { ...base, types: overrides.damageTypes?.length ? (overrides.damageTypes as RoundDamage["types"]) : base.types } };
-  });
+  const outcomes: RoundOutcome[] = (source.action.outcomes ?? []).map((outcome) => ({ id: outcome.id, label: outcome.label, probability: outcome.probability, patch: outcomePatch(outcome.overrides, stage.scope) }));
   const wfmMod = stage.characteristics.wfm.mod.value ?? 0;
   const melee = family === "melee"
     ? { perHalf: meleeAttacksPerHalf(wfmMod), cost: meleeCost(source.action), slow: !!rule(rules, "slow") }
