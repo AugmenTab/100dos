@@ -1,0 +1,159 @@
+{{!-- An Action card (chat/action-card.ts, Phase 19.5): rendered once from
+     what the execution did and stored as the message's content, beside its
+     native Rolls. The header folds the whole card; Attack Details and
+     Action Details fold the secondary lines. Every underlined value is a
+     button whose tooltip (hover, focus or tap) explains it. Attack rows
+     are grouped by target in order of first appearance and keep their
+     original Test numbers. --}}
+<details class="dos100-chat-card dos100-test-card dos100-action-card" open data-test-card data-action-card="{{kind}}">
+  <summary>
+    <span class="dos100-test-card-die" aria-hidden="true"><i class="fa-solid {{#if (eq kind "attack")}}fa-crosshairs{{else}}fa-hand-sparkles{{/if}}" inert></i></span>
+    <span>
+      <span class="eyebrow-label">{{eyebrow}}</span>
+      <strong>{{title}}</strong>
+    </span>
+    <i class="fa-solid fa-chevron-down" inert></i>
+  </summary>
+  <div>
+    {{#if (eq kind "attack")}}
+      <div class="dos100-action-card-facts">
+        {{#if mode}}<strong>{{mode}}</strong>{{/if}}
+        <span>{{summary}}</span>
+      </div>
+      <p class="dos100-action-card-line">{{#each line}}<span>{{this}}</span>{{/each}}</p>
+      <div class="dos100-action-card-grid dos100-action-card-head" role="row">
+        <span>{{labels.index}}</span><span>{{labels.tn}}</span><span>{{labels.roll}}</span><span>{{labels.result}}</span><span>{{labels.degrees}}</span><span>{{labels.location}}</span><span>{{labels.damage}}</span>
+      </div>
+      {{#each groups}}
+        <div class="dos100-action-card-target" data-card-target>
+          {{#if this.target}}
+            {{#if this.target.img}}<img src="{{this.target.img}}" alt="" />{{/if}}
+            <strong>{{this.target.name}}</strong>
+            {{#if this.target.distance}}<span {{#if this.target.manual}}data-manual{{/if}}>{{this.target.distance}}</span>{{/if}}
+          {{else}}
+            <strong>{{../labels.noToken}}</strong>
+          {{/if}}
+          {{#if this.tally}}<span>· {{this.tally}}</span>{{/if}}
+        </div>
+        {{#each this.rows}}
+          <div class="dos100-action-card-grid" data-card-row="{{this.index}}" data-outcome="{{this.outcome}}">
+            <span data-card-index>{{this.index}}</span>
+            <button type="button" class="dos100-test-card-inspect" data-test-tooltip data-tooltip-html="{{this.tn.tip}}" aria-label="{{this.tn.label}}" data-card-tn>{{this.tn.text}}</button>
+            <button type="button" class="dos100-test-card-inspect" data-test-tooltip data-tooltip-html="{{this.roll.tip}}" aria-label="{{this.roll.label}}">{{this.roll.text}}</button>
+            <button type="button" class="dos100-test-card-inspect" data-test-tooltip data-test-accent data-tooltip-html="{{this.result.tip}}" aria-label="{{this.result.label}}">{{this.result.text}}</button>
+            <button type="button" class="dos100-test-card-inspect" data-test-tooltip data-test-accent data-tooltip-html="{{this.degrees.tip}}" aria-label="{{this.degrees.label}}">{{this.degrees.text}}</button>
+            <button type="button" class="dos100-test-card-inspect" data-test-tooltip data-tooltip-html="{{this.location.tip}}" aria-label="{{this.location.label}}">{{this.location.text}}</button>
+            {{#if this.multiple}}
+              <strong>×{{this.multiple}}</strong>
+            {{else if this.damage}}
+              <button type="button" class="dos100-test-card-inspect" data-test-tooltip data-card-damage data-tooltip-html="{{this.damage.tip}}" aria-label="{{this.damage.label}}">{{this.damage.text}}</button>
+            {{else}}
+              <span>—</span>
+            {{/if}}
+          </div>
+          {{#if this.children.length}}
+            <div class="dos100-action-card-grid dos100-action-card-child dos100-action-card-head"><span>{{../../labels.hit}}</span><span>{{../../labels.round}}</span><span>{{../../labels.location}}</span><span>{{../../labels.damage}}</span></div>
+            {{#each this.children}}
+              <div class="dos100-action-card-grid dos100-action-card-child" data-card-child="{{this.hit}}">
+                <span>{{this.hit}}</span>
+                <span>{{this.round}}</span>
+                <span>{{this.location}}</span>
+                {{#if this.damage}}
+                  <button type="button" class="dos100-test-card-inspect" data-test-tooltip data-card-damage data-tooltip-html="{{this.damage.tip}}" aria-label="{{this.damage.label}}">{{this.damage.text}}</button>
+                {{else}}<span>—</span>{{/if}}
+              </div>
+              {{#if this.note}}<p class="dos100-action-card-round">{{this.note}}</p>{{/if}}
+            {{/each}}
+          {{/if}}
+          {{#if this.roundNote}}<p class="dos100-action-card-round">{{this.roundNote}}</p>{{/if}}
+          {{#if this.drop}}
+            <button type="button" class="dos100-test-card-inspect dos100-action-card-drop" data-test-tooltip data-tooltip-html="{{this.drop.tip}}" aria-label="{{this.drop.label}}">{{this.drop.text}}</button>
+          {{/if}}
+        {{/each}}
+      {{/each}}
+      {{#if stop}}
+        <p class="dos100-action-card-note" data-card-stop><strong>{{stop.title}}</strong><br />{{stop.text}}</p>
+      {{/if}}
+      {{#if areas.length}}
+        <section aria-label="{{labels.areas}}" data-card-areas>
+          {{#each areas}}
+            <div class="dos100-action-card-target" data-card-area="{{@index}}"><strong>{{this.title}}</strong></div>
+            <p class="dos100-action-card-line">{{#each this.lines}}<span>{{this}}</span>{{/each}}{{#if this.empty}}<span>{{this.empty}}</span>{{/if}}</p>
+            {{#each this.recipients}}
+              <div class="dos100-action-card-target" data-card-area-recipient data-zone="{{this.zone}}"><strong>{{this.name}}</strong><span>{{this.text}}</span></div>
+            {{/each}}
+          {{/each}}
+        </section>
+      {{/if}}
+    {{else}}
+      <p class="dos100-action-card-line">{{#each line}}<span>{{this}}</span>{{/each}}</p>
+      {{#if test}}
+        <p class="dos100-action-card-testname">{{test.name}}</p>
+        <div class="dos100-test-card-score" data-outcome="{{test.outcome}}">
+          <div>
+            <span class="eyebrow-label">{{labels.tn}}</span>
+            <button type="button" class="dos100-test-card-inspect" data-test-tooltip data-tooltip-html="{{test.tn.tip}}" aria-label="{{test.tn.label}}">{{test.tn.text}}</button>
+          </div>
+          <div>
+            <span class="eyebrow-label">{{labels.roll}}</span>
+            <button type="button" class="dos100-test-card-inspect" data-test-tooltip data-tooltip-html="{{test.roll.tip}}" aria-label="{{test.roll.label}}">{{test.roll.text}}</button>
+          </div>
+          <div data-test-outcome>
+            <span class="eyebrow-label" data-test-accent>{{test.result}}</span>
+            <button type="button" class="dos100-test-card-inspect" data-test-accent data-test-tooltip data-tooltip-html="{{test.degrees.tip}}" aria-label="{{test.degrees.label}}">{{test.degrees.text}}</button>
+          </div>
+        </div>
+      {{/if}}
+      {{#if payload}}
+        <div class="dos100-action-card-readout" data-card-payload>
+          <div><strong>{{payload.title}}</strong><small>{{payload.detail}}</small></div>
+          {{#if payload.total}}
+            <button type="button" class="dos100-test-card-inspect" data-test-tooltip data-tooltip-html="{{payload.total.tip}}" aria-label="{{payload.total.label}}">{{payload.total.text}}</button>
+          {{/if}}
+        </div>
+      {{/if}}
+      {{#each recipients}}
+        <div class="dos100-action-card-target" data-card-recipient>
+          {{#if this.img}}<img src="{{this.img}}" alt="" />{{/if}}
+          <strong>{{this.name}}</strong>
+          {{#if this.distance}}<span>{{this.distance}}</span>{{/if}}
+          {{#if this.state}}<em>{{this.state}}</em>{{/if}}
+        </div>
+      {{/each}}
+      {{#if manualRecipient}}
+        <div class="dos100-action-card-target" data-card-recipient><strong>{{labels.noToken}}</strong></div>
+      {{/if}}
+    {{/if}}
+    {{#if deliveries.length}}
+      <ul class="dos100-test-card-notes" aria-label="{{labels.effects}}" data-card-deliveries>
+        {{#each deliveries}}
+          <li data-delivery-state="{{this.state}}"><strong>{{this.name}}</strong> · {{this.detail}} · <em>{{this.stateLabel}}</em></li>
+        {{/each}}
+      </ul>
+    {{/if}}
+    {{#each notes}}
+      <p class="dos100-action-card-note">{{this}}</p>
+    {{/each}}
+    {{#if resources.length}}
+      <div class="dos100-action-card-resources" data-card-resources>
+        {{#each resources}}
+          <span>
+            {{this.label}}
+            {{#if this.tip}}
+              <button type="button" class="dos100-test-card-inspect" data-test-tooltip data-tooltip-html="{{this.tip}}" aria-label="{{this.label}} {{this.text}}">{{this.text}}</button>
+            {{else}}{{this.text}}{{/if}}
+          </span>
+        {{/each}}
+      </div>
+    {{/if}}
+    {{#if specialMarker}}<p class="dos100-action-card-round">⁎ {{labels.special}}</p>{{/if}}
+    {{#if effectNotes.length}}
+      <ul class="dos100-test-card-notes">{{#each effectNotes}}<li>{{this}}</li>{{/each}}</ul>
+    {{/if}}
+    <details class="dos100-action-card-details">
+      <summary>{{labels.details}}</summary>
+      {{#each details}}<p>{{this}}</p>{{/each}}
+      {{#each footnotes}}<p><small>{{this}}</small></p>{{/each}}
+    </details>
+  </div>
+</details>

@@ -66,11 +66,18 @@ export class ItemSheetView {
     if (spec.type) {
       await editor.locator('[role="tab"][data-tab="action"]').click();
       await editor.locator('select[name="type"]').selectOption(spec.type);
+      // The Attack's default initiating Test, edited in its dialog.
       if (spec.attack) {
-        await editor.locator('select[name="attack.characteristic"]').selectOption(spec.attack.characteristic);
-        await enter(editor.locator('input[name="attack.bonus"]'), spec.attack.bonus);
+        await editor.locator('[data-initiating-tests] tr[data-test-id] [data-action="editTest"]').first().click();
+        const dialog = this.page.locator(".action-authoring-dialog");
+        await expect(dialog).toBeVisible();
+        await dialog.locator('select[name="characteristic"]').selectOption(spec.attack.characteristic);
+        await dialog.locator('input[name="bonus"]').fill(spec.attack.bonus);
+        await dialog.locator('[data-action="saveTestOption"]').click();
+        await expect(dialog).toHaveCount(0);
       }
       if (spec.damage) {
+        await editor.locator('[role="tab"][data-tab="damage"]').click();
         await enter(editor.locator('input[name="damage.dice.count"]'), spec.damage.dice);
         await editor.locator('select[name="damage.dice.die"]').selectOption(spec.damage.die);
         await enter(editor.locator('input[name="damage.base"]'), spec.damage.base);

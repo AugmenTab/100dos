@@ -67,6 +67,7 @@ import * as planners from "./inventory/planners.js";
 import { snapshotAmmunition } from "./items/ammunition-snapshot.js";
 import { copyTree, deleteContainer, duplicateTree, moveToContainer } from "./items/container-operations.js";
 import { bindFocusTooltips } from "./tooltip-focus.js";
+import { ingestEmbeddedConsequences, submitEmbeddedPlan } from "./embedded-commit.js";
 
 const containerOperations = { copyTree, deleteContainer, duplicateTree, moveToContainer };
 
@@ -112,6 +113,12 @@ interface Dos100System {
   senses: {
     // Seams for reproducing concurrency under test; not for play.
     testing: { setSubmitObserver: typeof setSenseSubmitObserver };
+  };
+  // Embedded objects (see embedded-objects.ts): manual plans, and the
+  // shared ingestion of confirmed Attack consequences.
+  embedded: {
+    submit: typeof submitEmbeddedPlan;
+    ingest: typeof ingestEmbeddedConsequences;
   };
 }
 
@@ -214,6 +221,8 @@ Hooks.once("init", (): void => {
     "systems/100dos/templates/chat/item-card.hbs",
     "systems/100dos/templates/chat/test-card.hbs",
     "systems/100dos/templates/actors/dialogs/test.hbs",
+    "systems/100dos/templates/chat/action-card.hbs",
+    "systems/100dos/templates/actors/dialogs/action-use.hbs",
   ]);
 
   // A Test card's Roll and Target explain themselves on focus and tap as
@@ -392,6 +401,10 @@ Hooks.once("init", (): void => {
     },
     senses: {
       testing: { setSubmitObserver: setSenseSubmitObserver },
+    },
+    embedded: {
+      submit: submitEmbeddedPlan,
+      ingest: ingestEmbeddedConsequences,
     },
   };
 });

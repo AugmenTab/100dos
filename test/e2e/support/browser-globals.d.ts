@@ -61,6 +61,7 @@ interface E2EActorDocument {
     // The drop of an Item already resolved from its drag data.
     _onDropItem(event: object, item: E2EItemDocument): Promise<E2EItemDocument | null>;
     setPosition(position: { left?: number; top?: number; width?: number; height?: number }): unknown;
+    close(): Promise<unknown>;
   };
   readonly statuses: Set<string>;
   readonly effects: E2EEffects;
@@ -81,6 +82,7 @@ interface E2EActorDocument {
     [Symbol.iterator](): Iterator<E2EItemDocument>;
   };
   getFlag(scope: string, key: string): unknown;
+  unsetFlag(scope: string, key: string): Promise<unknown>;
   update(data: Record<string, unknown>): Promise<unknown>;
   delete(): Promise<unknown>;
   createEmbeddedDocuments(
@@ -206,6 +208,12 @@ interface E2ESensesApi {
   testing: { setSubmitObserver(observer: ((plan: { expected: E2ESenseSelection; next: E2ESenseSelection }) => void) | null): void };
 }
 
+// The system's embedded-objects API (game.dos100.embedded).
+interface E2EEmbeddedApi {
+  submit(actor: E2EActorDocument, plan: object): Promise<E2EPlanResult>;
+  ingest(actor: E2EActorDocument, consequences: object[]): Promise<E2EPlanResult>;
+}
+
 // A collection an Item can live in, as the system addresses it.
 type E2ECollectionRef = { kind: "actor"; actor: E2EActorDocument } | { kind: "world" } | { kind: "pack"; pack: string };
 
@@ -239,10 +247,11 @@ declare const game: {
     xp: E2EXpApi;
     ledger: E2ELedgerApi;
     senses: E2ESensesApi;
+    embedded: E2EEmbeddedApi;
   };
   packs: { get(id: string): E2ECompendium | undefined };
   settings: { get(scope: string, key: string): unknown; set(scope: string, key: string, value: unknown): Promise<unknown> };
-  user?: { id: string; isGM: boolean; name: string };
+  user?: { id: string; isGM: boolean; name: string; getFlag(scope: string, key: string): unknown; unsetFlag(scope: string, key: string): Promise<unknown> };
   users: E2EUserDocument[];
   actors: {
     filter(fn: (actor: E2EActorDocument) => boolean): E2EActorDocument[];
@@ -320,9 +329,12 @@ interface E2ETokenDocument {
 
 interface E2ESceneDocument {
   readonly id: string;
-  readonly tokens: { get(id: string): E2ETokenDocument | undefined; find(fn: (token: E2ETokenDocument) => boolean): E2ETokenDocument | undefined };
+  readonly tokens: { get(id: string): E2ETokenDocument | undefined; getName(name: string): E2ETokenDocument | undefined; find(fn: (token: E2ETokenDocument) => boolean): E2ETokenDocument | undefined };
   getFlag(scope: string, key: string): unknown;
   createEmbeddedDocuments(type: "Token", data: object[]): Promise<E2ETokenDocument[]>;
+  // Areas a use left (Phase 19.6: Foundry 14's Regions).
+  readonly regions: { contents: { id: string; shapes: { type: string; radius?: number }[]; flags: Record<string, Record<string, unknown> | undefined> }[] };
+  activate(): Promise<unknown>;
   delete(): Promise<unknown>;
 }
 
@@ -332,7 +344,11 @@ declare const Scene: {
 
 // Core's hooks, for a test to watch a document's creation being attempted.
 declare const Hooks: {
-  on(hook: "preCreateChatMessage", fn: (message: E2EChatMessage) => void): number;
+  on(hook: "preCreateChatMessage" | "createChatMessage", fn: (message: E2EChatMessage) => void): number;
+  // Returning false from a pre-hook refuses the creation.
+  once(hook: "preCreateChatMessage", fn: (message: E2EChatMessage) => boolean | void): number;
+  // After a message is created; and before a User update (false refuses it).
+  once(hook: "createChatMessage" | "preUpdateUser" | "preUpdateActor", fn: () => boolean | void): number;
   off(hook: string, id: number): void;
 };
 

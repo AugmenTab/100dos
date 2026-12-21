@@ -129,6 +129,78 @@
     font-style: italic;
   }
 
+  /* Embedded objects: a Needle group's count reads with one pip per
+     Needle of its threshold; a ready group takes the alert colour. */
+  .pc-embedded-pips {
+    display: flex;
+    gap: 2px;
+    max-width: 6rem;
+    height: 5px;
+    margin-top: 0.25rem;
+
+    > i {
+      flex: 1;
+      border-radius: 2px;
+      background: color-mix(in srgb, currentColor 20%, transparent);
+    }
+
+    > i.on {
+      background: currentColor;
+    }
+  }
+
+  [data-ready] {
+    color: var(--color-level-error, #952e22);
+  }
+
+  /* Embedded objects' cells wrap, each secondary line under its figure,
+     so the tables fit a narrow sheet rather than scrolling sideways. */
+  /* Short cells (kind, count, damage, controls) keep their words whole;
+     the long-text cells give way first, breaking anywhere if they must. */
+  [data-medical-embedded] .dense-table td {
+    white-space: normal;
+    overflow-wrap: break-word;
+
+    &.dense-table-flexible,
+    &[colspan] {
+      overflow-wrap: anywhere;
+    }
+
+    .dos100-hint {
+      display: block;
+    }
+  }
+  /* A group's contributions: location, count, shooter, provenance and the
+     row controls on one wrapping line each. */
+  .pc-embedded-records {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    > li {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.25rem 0.75rem;
+      padding-block: 0.25rem;
+
+      > p {
+        flex-basis: 100%;
+        margin: 0;
+      }
+    }
+
+    > li + li {
+      border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+    }
+  }
+
+  /* A row a concern or summary just opened briefly shows where it is. */
+  [data-embedded-row]:focus {
+    outline: 2px solid var(--color-border-highlight, #ff6400);
+    outline-offset: -2px;
+  }
+
   /* Secondary text (an Effect's treatment) gives way when narrow; it's in
      the Effect's own sheet. */
   @container (width < 46rem) {

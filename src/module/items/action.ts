@@ -3,6 +3,7 @@ import { type DamageDie, type DamageType, isDamageDie, isDamageType } from "./da
 import { type DamageOverrides, damageOverridesErrors } from "./overrides.js";
 import { type ActionSpecialRules, specialRulesErrors } from "./special-rules.js";
 import { identityErrors } from "../identity.js";
+import { type ActionResponse, type EffectDelivery, type EvasionOverride, type FailureHandling, type TemplateDefinition, type TestOption, authoringErrors } from "./action-authoring.js";
 
 export {
   DAMAGE_DICE,
@@ -185,9 +186,12 @@ export function firingModesErrors(value: unknown, path: string): string[] {
 // called. There is no second, attack-level name.
 export type ActionAttack = {
   held: AttackHeld;
-  characteristic: CharacteristicId;
-  bonus: string;
-  critical: {
+  // The pre-19.4 single Attack Test. Read as the one initiating Test until
+  // the Action's Tests are edited (action-authoring.ts), which then stand
+  // alone.
+  characteristic?: CharacteristicId;
+  bonus?: string;
+  critical?: {
     success: number;
     failure: number;
   };
@@ -403,7 +407,17 @@ export type ActionData = {
   specialRules?: ActionSpecialRules;
   // Attack Actions only; absent or empty means the ordinary outcome always.
   outcomes?: ActionOutcome[];
-  opposedTest: OpposedTest;
+  // Pre-19.4: read as one named response and its failure delivery until
+  // responses or deliveries are edited (action-authoring.ts).
+  opposedTest?: OpposedTest;
+  // Phase 19.4 (action-authoring.ts). Absent reads its effective default.
+  tests?: TestOption[];
+  evasion?: Partial<Record<ActionType, EvasionOverride>>;
+  responses?: ActionResponse[];
+  deliveries?: EffectDelivery[];
+  dealsDamage?: boolean;
+  template?: TemplateDefinition;
+  onFailure?: FailureHandling;
 };
 
 export type ActionNotes = {
@@ -711,6 +725,7 @@ export function actionDataErrors(action: unknown, path: string, options: { onWea
   }
   errors.push(...outcomesErrors(data["outcomes"], `${path}.outcomes`));
   errors.push(...specialRulesErrors(data["specialRules"], `${path}.specialRules`));
+  errors.push(...authoringErrors(data, path));
   return errors;
 }
 

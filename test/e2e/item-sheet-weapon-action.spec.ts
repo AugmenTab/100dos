@@ -150,7 +150,7 @@ test("a Weapon Action's range, Firing Modes and Outcomes persist, and an incompa
 
   // Range: inherit the Weapon's Optimal Range, switch to an explicit
   // range (only its field shown), and back.
-  await tab("usage");
+  await tab("targeting");
   const rangeType = editor.locator('select[name="range.type"]');
   await expect(rangeType.locator("option:checked")).toHaveText("Weapon");
   await expect(editor.locator("[data-inherited-range]")).toHaveText("Optimal Range 5–200");
@@ -189,6 +189,7 @@ test("a Weapon Action's range, Firing Modes and Outcomes persist, and an incompa
   await expect.poll(async () => (await firing())[1]).toMatchObject({ firing: { type: "burst", rate: "3" }, charge: null });
 
   // Outcomes: the ordinary outcome keeps what remains; over 100% is refused.
+  await tab("damage");
   const ordinary = editor.locator("[data-ordinary-probability]");
   await editor.locator('[data-action="addOutcome"]').click();
   await expect(ordinary).toHaveText("75%");
@@ -237,18 +238,22 @@ test("a Weapon Action's range, Firing Modes and Outcomes persist, and an incompa
   editor = await openAction();
   await tab("action");
   await expect(editor.locator("tr[data-firing-mode]")).toHaveCount(2);
+  await tab("damage");
   await expect(editor.locator("[data-ordinary-probability]")).toHaveText("40%");
   await expect(editor.locator("tr[data-outcome]").first()).toContainText(/5/);
 
   // A melee Action inherits the Weapon's Reach instead, keeping the
-  // inherited representation. Switching type also selects that type's
-  // usual characteristic: Warfare Ranged becomes Warfare Melee.
-  const characteristic = async () => ((await action())["attack"] as { characteristic: string }).characteristic;
-  expect(await characteristic()).toBe("wfr");
+  // inherited representation. Switching type also moves its untouched
+  // default Test to that type's usual Characteristic: Warfare Ranged
+  // becomes Warfare Melee.
+  await tab("action");
+  await expect(editor.locator("[data-initiating-tests] tr[data-test-id]")).toContainText(["Warfare Ranged"]);
   await editor.locator('select[name="type"]').selectOption({ label: "Melee Attack" });
   await expect.poll(async () => (await action())["type"]).toBe("meleeAttack");
-  expect(await characteristic()).toBe("wfm");
-  await tab("usage");
+  // Nothing is written for it: the type's default is read.
+  await expect(editor.locator("[data-initiating-tests] tr[data-test-id]")).toContainText(["Warfare Melee"]);
+  expect((await action())["tests"]).toBeUndefined();
+  await tab("targeting");
   await expect(editor.locator("[data-inherited-range]")).toHaveText("Reach 2");
   expect((await action())["range"]).toEqual({ type: "weapon" });
 
@@ -257,9 +262,11 @@ test("a Weapon Action's range, Firing Modes and Outcomes persist, and an incompa
   await tab("action");
   await editor.locator('select[name="type"]').selectOption({ label: "Healing" });
   await expect.poll(async () => (await action())["range"]).toEqual({ type: "none" });
+  // Its untouched Attack default Test leaves with the Attack.
+  await expect(editor.locator("[data-initiating-tests] .dense-table-empty-state")).toHaveText("No initiating Test required.");
   await closeApps(page, "action-sheet");
   editor = await openAction();
-  await tab("usage");
+  await tab("targeting");
   await expect(editor.locator('select[name="range.type"] option:checked')).toHaveText("None");
   await expect(editor.locator('select[name="range.type"] option', { hasText: "Weapon" })).toHaveCount(0);
   await closeApps(page, "action-sheet");

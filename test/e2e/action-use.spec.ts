@@ -1,0 +1,212 @@
+// Using an Action in a live world (Phase 19.5): what only Foundry can
+// show. The plan, the Test math and the card's markup are unit and browser
+// tier (execution/*.test.ts, chat-action-card.spec.ts). One setup: a WFR 50
+// rifle with Auto (3) and ten loaded rounds, five Action charges spent per
+// Test, and a medkit whose INT Test heals and delivers an Effect on use.
+import { type Page } from "@playwright/test";
+import { SYSTEM_ID } from "./support/constants.js";
+import { expect, test } from "./support/diagnostics.js";
+import { resetFixtures } from "./support/fixtures.js";
+import { openPcSheet } from "./support/pc-sheet.js";
+
+const RIFLE_ACTION = "fireAuto00000001";
+const KIT_ACTION = "treatWounds00001";
+
+type Card = { content: string; rolls: number; flag: { actorUuid: string; itemUuid: string; actionId: string } };
+
+async function cards(page: Page, actorId: string): Promise<Card[]> {
+  return page.evaluate(
+    ({ actorId, systemId }) =>
+      game.messages.contents
+        .filter((m) => ((m.flags[systemId] as { actionCard?: { actorUuid: string } } | undefined)?.actionCard?.actorUuid ?? "").endsWith(`Actor.${actorId}`))
+        .map((m) => ({ content: m.content, rolls: m.rolls.length, flag: (m.flags[systemId] as { actionCard: Card["flag"] }).actionCard })),
+    { actorId, systemId: SYSTEM_ID },
+  );
+}
+
+async function setup(page: Page, lane: number) {
+  const { actorId } = await resetFixtures(page, lane);
+  return page.evaluate(async ({ actorId, rifleAction, kitAction, systemId }) => {
+    for (const m of game.messages.contents.filter((m) => (m.flags[systemId] as { actionCard?: unknown } | undefined)?.actionCard)) await m.delete();
+    const actor = game.actors.get(actorId)!;
+    const lineup = Object.fromEntries(["str", "tou", "agi", "wfr", "wfm", "int", "per", "crg", "cha", "ldr"].map((id) => [id, id === "wfr" || id === "int" ? 50 : 40]));
+    const body = {
+      head: { type: "head", label: "Head", placement: "none", order: 0 },
+      torso: { type: "torso", label: "Torso", placement: "none", order: 0 },
+      left: { type: "arm", label: "Left Arm", placement: "left", order: 0 },
+      right: { type: "arm", label: "Right Arm", placement: "right", order: 0 },
+    };
+    const uses = (value: number) => ({ per: "day", value, max: value, formula: "", itemCost: { value: 0, formula: "", perAttack: false }, actionCost: { value: 1, formula: "", perAttack: true } });
+    // By name: a batch's results needn't come back in the order given.
+    const effect = (await actor.createEmbeddedDocuments("Item", [
+      { name: "Human", type: "race", system: { active: true, baseCharacteristics: lineup, baseSize: "normal", bodyLocations: body } },
+      { name: "Stimmed", type: "effect", system: { duration: { kind: "counted", formula: "", value: 1, unit: "round", expiration: null, event: null, remaining: 1 } } },
+    ])).find((i) => i.name === "Stimmed");
+    await actor.createEmbeddedDocuments("Item", [
+      {
+        name: "Rifle",
+        type: "weapon",
+        system: {
+          carried: true,
+          equipped: true,
+          wielding: "twoHanded",
+          ammunition: { type: "detachable", families: ["stanag"], caliber: "9mm", magazineId: null },
+          actions: {
+            items: {
+              [rifleAction]: {
+                id: rifleAction, name: "Fire", type: "rangedAttack", activation: { type: "full", cost: null }, uses: uses(5),
+                range: { type: "weapon" },
+                attack: { held: "default", characteristic: "wfr", bonus: "", critical: { success: 1, failure: 100 }, firingModes: [{ id: "auto", firing: { type: "automatic", rate: "3" }, charge: null }] },
+                damage: { dice: { count: "2", die: "d10" }, base: "8", pierce: "6", types: ["piercing"], specialDamageBonus: "" },
+              },
+            },
+          },
+        },
+      },
+      { name: "Box", type: "magazine", system: { carried: true, equipped: false, family: "STANAG", caliber: "9mm", capacity: 10 } },
+      { name: "Rounds", type: "ammunition", system: { carried: true, caliber: "9mm", abbreviation: "FMJ", quantity: 10, weight: { actual: { base: 0.01 }, felt: { base: 0.01 } }, price: { base: 1 } } },
+      {
+        name: "Medkit",
+        type: "gear",
+        system: {
+          actions: {
+            items: {
+              [kitAction]: {
+                id: kitAction, name: "Treat Wounds", type: "healing", activation: { type: "full", cost: null }, uses: { ...uses(3), actionCost: { value: 1, formula: "", perAttack: false } },
+                tests: [{ id: "int", basis: { type: "characteristic", characteristic: "int" }, bonus: "", critical: { success: 1, failure: 100 } }],
+                damage: { dice: { count: "1", die: "d10" }, base: "2", pierce: "0", types: [], specialDamageBonus: "" },
+                deliveries: [{ id: "stim", effect: { uuid: effect!.uuid, name: "Stimmed", img: effect!.img }, recipient: "user", trigger: "use", responseId: null, duration: { choice: "minute", amount: "2", expiration: null, anchor: null } }],
+                onFailure: { consume: true, roll: false },
+              },
+            },
+          },
+        },
+      },
+    ]);
+    const id = (name: string) => actor.items.getName(name)!.id;
+    const api = game.dos100.inventory;
+    const plan = api.planners.planRefill(api.view(actor), id("Box"), [{ snapshot: api.snapshot(actor.items.get(id("Rounds"))), quantity: 1 }]);
+    if (!plan.ok) throw new Error(JSON.stringify(plan));
+    await api.submit(actor, plan.value, "[E2E] setup");
+    await actor.items.get(id("Rifle"))!.update({ "system.ammunition.magazineId": id("Box") });
+    await game.settings.set("core", "messageMode", "public");
+    return { actorId, rifle: id("Rifle"), box: id("Box"), kit: id("Medkit"), effect: effect!.id };
+  }, { actorId, rifleAction: RIFLE_ACTION, kitAction: KIT_ACTION, systemId: SYSTEM_ID });
+}
+
+// The one entry point every sheet control calls (Dos100Item.useAction).
+const use = (page: Page, actorId: string, itemId: string, actionId: string) =>
+  page.evaluate(({ actorId, itemId, actionId }) => {
+    const item = game.actors.get(actorId)!.items.get(itemId) as unknown as { useAction(id: string): Promise<void> };
+    void item.useAction(actionId);
+  }, { actorId, itemId, actionId });
+
+const state = (page: Page, ids: { actorId: string; rifle: string; box: string; kit: string }) =>
+  page.evaluate(({ actorId, rifle, box, kit, rifleAction, kitAction, systemId }) => {
+    const actor = game.actors.get(actorId)!;
+    const charges = (itemId: string, action: string) => (actor.items.get(itemId)!.system as unknown as { actions: { items: Record<string, { uses: { value: number } }> } }).actions.items[action]!.uses.value;
+    const storage = (actor.items.get(box)!.system as unknown as { storage: { sequence: { quantity: number }[] } }).storage;
+    const delivered = actor.items.filter((i) => Boolean(i.getFlag(systemId, "delivered"))).map((i) => ({ active: (i.system as unknown as { active: boolean }).active, duration: (i.system as unknown as { duration: { unit: string; value: number } }).duration }));
+    return { rounds: storage.sequence.reduce((s, r) => s + r.quantity, 0), rifleCharges: charges(rifle, rifleAction), kitCharges: charges(kit, kitAction), delivered };
+  }, { ...ids, rifleAction: RIFLE_ACTION, kitAction: KIT_ACTION, systemId: SYSTEM_ID });
+
+test("Attacks and Healing are used through one dialog: plan, cancel, roll once, spend what was performed, deliver and post one card", async ({ foundryPage: page, fixtureLane }) => {
+  const ids = await setup(page, fixtureLane);
+  const { actorId } = ids;
+  const dialog = page.locator(".dos100-action-use-window");
+  const before = await state(page, ids);
+  expect(before).toMatchObject({ rounds: 10, rifleCharges: 5, kitCharges: 3, delivered: [] });
+
+  // From the Combat tab's Attack row.
+  const sheet = page.locator(`#${await openPcSheet(page, actorId)}`);
+  await sheet.locator('[role="tab"][data-group="primary"][data-tab="combat"]').click();
+  const toggle = sheet.locator(`[data-action="toggleCombatExpanded"][data-expand-key="weapon:${ids.rifle}"]`);
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+  await sheet.locator(`[data-attack="${ids.rifle}.${RIFLE_ACTION}"] [data-action="rollAttack"]`).click();
+  await expect(dialog).toHaveCount(1);
+  const form = dialog.locator("form[data-action-use='attack']");
+  // Auto (3) on a Full Action: three Tests, no token, rounds #1–#3.
+  await expect(form.locator("[data-use-row]")).toHaveCount(3);
+  await expect(form.locator("[data-use-row='0'] td").nth(3)).toContainText("#1");
+  await expect(form.locator("[data-use-supply]")).toHaveText("Rounds 10 → 7");
+  // WFR 50, −20 for the established Weapon Training this Actor lacks.
+  const tn = form.locator("[data-use-row='0'] [data-test-tooltip]");
+  await expect(tn).toHaveText("30");
+  expect(await tn.getAttribute("data-tooltip-html")).toContain("Weapon Training missing");
+  // A Half Action is one Test; Custom 2 is two; a typed distance is manual.
+  await form.locator("select[name='length']").selectOption("half");
+  await expect(form.locator("[data-use-row]")).toHaveCount(1);
+  await form.locator("select[name='length']").selectOption("custom");
+  await form.locator("input[name='custom']").fill("2");
+  await form.locator("input[name='custom']").press("Tab");
+  await expect(form.locator("[data-use-row]")).toHaveCount(2);
+  await form.locator("input[name='distance'][data-row='0']").fill("2");
+  await form.locator("input[name='distance'][data-row='0']").press("Tab");
+  // Point Blank +20 at 2 m (and Close +5 under an optimal minimum, if any).
+  await expect(form.locator("input[name='distance'][data-row='0']")).toHaveAttribute("data-manual", "");
+  // Cancel changes nothing and posts nothing.
+  await dialog.locator("[data-action='cancelDialog']").click();
+  await expect(dialog).toHaveCount(0);
+  expect(await state(page, ids)).toEqual(before);
+  expect(await cards(page, actorId)).toHaveLength(0);
+
+  // Roll: three Tests fired, three rounds and three charges spent, one
+  // card of native Rolls (a d100 and the damage for each Test).
+  await use(page, actorId, ids.rifle, RIFLE_ACTION);
+  await expect(dialog).toHaveCount(1);
+  await dialog.locator("[data-use-roll]").click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(async () => (await cards(page, actorId)).length).toBe(1);
+  const [attack] = await cards(page, actorId);
+  expect(attack!.rolls).toBe(6);
+  expect(attack!.flag).toMatchObject({ actionId: RIFLE_ACTION });
+  expect(attack!.content.match(/data-card-row=/g)).toHaveLength(3);
+  expect(attack!.content).toContain("Rounds");
+  await expect.poll(async () => (await state(page, ids)).rounds).toBe(7);
+  expect((await state(page, ids)).rifleCharges).toBe(2);
+  // Only two charges are left: the plan shortens to two Tests and says so.
+  await use(page, actorId, ids.rifle, RIFLE_ACTION);
+  await expect(dialog.locator("[data-use-row]")).toHaveCount(2);
+  await expect(dialog).toContainText("Reduced from 3 to 2 Tests · Action charges.");
+  await dialog.locator("[data-action='cancelDialog']").click();
+
+  // Healing: an INT 50 Test rolled 20 succeeds; one shared amount; the
+  // charge is spent once; the Effect is delivered on use, active, for the
+  // override's two minutes, and reapplying it replaces rather than stacks.
+  const fix = (faces: number[]) => page.evaluate((faces) => {
+    const holder = window as unknown as { originalUniform?: () => number };
+    holder.originalUniform ??= CONFIG.Dice.randomUniform;
+    const queue = [...faces];
+    CONFIG.Dice.randomUniform = () => {
+      const face = queue.shift();
+      return face === undefined ? holder.originalUniform!() : 1 - (face - 0.5) / 100;
+    };
+  }, faces);
+  try {
+    for (const roll of [20, 95]) {
+      await fix([roll]);
+      await use(page, actorId, ids.kit, KIT_ACTION);
+      const other = dialog.locator("form[data-action-use='other']");
+      await expect(other).toHaveCount(1);
+      await expect(other.locator(".dos100-test-target output")).toHaveText("50");
+      await other.locator("[data-use-roll]").click();
+      await expect(dialog).toHaveCount(0);
+    }
+  } finally {
+    await page.evaluate(() => {
+      const holder = window as unknown as { originalUniform?: () => number };
+      if (holder.originalUniform) CONFIG.Dice.randomUniform = holder.originalUniform;
+    });
+  }
+  await expect.poll(async () => (await cards(page, actorId)).length).toBe(3);
+  const [, healed, failed] = await cards(page, actorId);
+  // Success: the Test and the healing roll. Failure: the Test only (the
+  // policy rolls nothing on failure) and the charge is still spent.
+  expect(healed!.rolls).toBe(2);
+  expect(healed!.content).toContain("Applied");
+  expect(failed!.rolls).toBe(1);
+  expect(failed!.content).toContain("No Healing");
+  const after = await state(page, ids);
+  expect(after.kitCharges).toBe(1);
+  expect(after.delivered).toEqual([{ active: true, duration: expect.objectContaining({ unit: "minute", value: 2 }) }]);
+});

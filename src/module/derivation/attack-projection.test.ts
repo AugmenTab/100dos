@@ -112,6 +112,26 @@ describe("the ranged Attack's layers: Action, then Magazine, then the next round
     }
   });
 
+  it("delivers a round's Effects only with that round, alongside the Action's own", () => {
+    const traced = { uuid: "Item.traced", name: "Traced", img: "" };
+    const stunned = { uuid: "Item.stunned", name: "Stunned", img: "" };
+    const delivery = (id: string, effect: typeof traced) => ({ id, effect, recipient: "target" as const, trigger: "hit" as const, responseId: null, duration: { choice: "default" as const, amount: "", expiration: null, anchor: null } });
+    const tracer = { ...fmj, id: "tracer", name: "Tracer", system: { ...fmj.system, abbreviation: "T", attackOverrides: { effects: [delivery("traced", traced)] } } } as typeof fmj;
+    const items = rifle(loaded([[fmj, 2], [tracer, 1], [fmj, 2]]), {
+      actions: { shoot: action("shoot", "rangedAttack", { name: "Fire", deliveries: [delivery("stun", stunned)] } as Partial<ActionData>), butt: action("butt", "meleeAttack") },
+    });
+    const shot = find(items, "shoot");
+    const summary = (deliveries: { effect: { name: string }; origin: string; source: string }[]) => deliveries.map((d) => [d.effect.name, d.origin, d.source]);
+    // The next round is a standard one: the Action's Effect only.
+    expect(summary(shot.deliveries)).toEqual([["Stunned", "action", "Fire"]]);
+    expect(shot.variants.map((v) => [v.name, summary(v.deliveries)])).toEqual([
+      ["FMJ", [["Stunned", "action", "Fire"]]],
+      ["Tracer", [["Stunned", "action", "Fire"], ["Traced", "round", "Tracer"]]],
+    ]);
+    // Never on an attack that fires no rounds.
+    expect(find(items, "butt").deliveries).toEqual([]);
+  });
+
   it("keeps the Butt Strike free of the Magazine's and the round's overrides", () => {
     const butt = find(rifle(storage), "butt");
     expect(butt).toMatchObject({ feedsAmmunition: false, ready: true, supply: { status: "none" }, variants: [] });

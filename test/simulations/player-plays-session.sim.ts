@@ -1,7 +1,7 @@
 // Journey: an ordinary session with a finished character — use an Ability,
 // run out of uses, take damage, pick up a status and an Effect, and get the
 // Ability back when the encounter ends. Beats the system can't perform yet
-// (every roll) stay in the script as pending, in the order they'd happen.
+// stay in the script as pending, in the order they'd happen.
 import { PcSheetView } from "./support/sheets.js";
 import { expect, test } from "./support/table.js";
 import { SYSTEM_ID } from "../e2e/support/constants.js";
@@ -31,6 +31,9 @@ test("a player plays through a combat encounter", async ({ table }) => {
                 name: "Power Strike",
                 type: "meleeAttack",
                 activation: { type: "full", cost: null },
+                // As the sheet creates an Attack (abstract-item-sheet.ts).
+                attack: { held: "default", bonus: "", critical: { success: 1, failure: 100 } },
+                damage: { dice: { count: "1", die: "d10" }, base: "3", pierce: "0", types: ["bludgeoning"], specialDamageBonus: "" },
                 // max is seeded: nothing in the UI can set it (see the GM journey).
                 uses: { per: "encounter", value: 1, max: 1, formula: "", itemCost: { value: 0, formula: "", perAttack: false }, actionCost: { value: 1, formula: "", perAttack: false } },
               },
@@ -53,12 +56,22 @@ test("a player plays through a combat encounter", async ({ table }) => {
     await pc.tab("dashboard");
   });
 
-  await table.beat("use Power Strike from Quick Use, spending its one use", async () => {
+  await table.beat("use Power Strike from Quick Use: plan the Attack, roll it and read the card, spending its one use", async () => {
     await pc.root.getByRole("button", { name: strike }).click();
+    const dialog = table.page.locator(".dos100-action-use-window");
+    await expect(dialog.locator("[data-use-row]")).not.toHaveCount(0);
+    expect(await strikeUses()).toBe(1);
+    await dialog.getByRole("button", { name: "Roll" }).click();
+    await expect(dialog).toHaveCount(0);
     await expect.poll(strikeUses).toBe(0);
+    await table.page.evaluate(async () => {
+      ui.sidebar.expand();
+      await ui.sidebar.changeTab("chat", "primary");
+    });
+    const card = table.page.locator("#chat .dos100-action-card").last();
+    await expect(card.locator("summary strong")).toContainText("Power Strike");
+    await expect(card.locator("[data-card-row]").first()).toHaveAttribute("data-outcome", /success|failure/);
   });
-
-  await table.pending("roll the attack and then its damage", "no roll engine or chat card exists");
 
   await table.beat("try Power Strike again: a warning, and nothing spent", async () => {
     await pc.root.getByRole("button", { name: strike }).click();

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "fs";
-import { buildActionUpdates, buildOpposedTestRows, deleteOpposedTestOption, reorderOpposedTestOptions } from "./action-updates.js";
-import { CHARACTERISTIC_IDS, type CharacteristicId } from "../../characteristic.js";
-import { type OpposedTest, type OpposedTestOption } from "../../items/action.js";
+import { buildActionUpdates, onFailureFromForm, templateFromForm } from "./action-updates.js";
+import { CHARACTERISTIC_IDS } from "../../characteristic.js";
+import { effectiveTemplate } from "../../items/action-authoring.js";
 
 const ACTION_ID = "abc123";
 
@@ -273,235 +273,30 @@ describe("CHARACTERISTIC_IDS", () => {
   });
 });
 
-describe("OpposedTest", () => {
-  it("targetFailureEffect defaults to null", () => {
-    const opposedTest: OpposedTest = { options: [], targetFailureEffect: null };
-    expect(opposedTest.targetFailureEffect).toBeNull();
+describe("authored fields written whole", () => {
+  it("keeps template and failure fields out of the per-key updates", () => {
+    const updates = buildActionUpdates(ACTION_ID, { "template.shape": "circle", "onFailure.consume": false, target: "One" });
+    expect(Object.keys(updates)).toEqual([`system.actions.items.${ACTION_ID}.target`]);
   });
 
-  it("accepts a configured targetFailureEffect", () => {
-    const ref = { uuid: "Actor.abc.Item.xyz", name: "Stunned", img: "icons/svg/item-bag.svg" };
-    const opposedTest: OpposedTest = { options: [], targetFailureEffect: ref };
-    expect(opposedTest.targetFailureEffect).toEqual(ref);
+  it("reads the template from the form over the effective one", () => {
+    const prior = effectiveTemplate({ type: "rangedAttack" });
+    expect(templateFromForm(prior, { target: "x" })).toBeNull();
+    expect(templateFromForm(prior, { "template.shape": "automatic", "template.scatter": "onMiss" })).toEqual({ ...prior, scatter: "onMiss" });
   });
 
-  it("options and targetFailureEffect are independent", () => {
-    const option = { type: "characteristic" as const, characteristic: "str" as const };
-    const ref = { uuid: "Actor.abc.Item.xyz", name: "Stunned", img: "icons/svg/item-bag.svg" };
-    const opposedTest: OpposedTest = { options: [option], targetFailureEffect: ref };
-    expect(opposedTest.options).toHaveLength(1);
-    expect(opposedTest.targetFailureEffect).not.toBeNull();
-  });
-});
-
-describe("buildOpposedTestRows", () => {
-  const localize = (key: string): string => key;
-
-  it("returns an empty array when options is empty", () => {
-    expect(buildOpposedTestRows([], localize)).toEqual([]);
+  it("seeds the fields a newly chosen shape needs", () => {
+    const prior = effectiveTemplate({ type: "other" });
+    expect(templateFromForm(prior, { "template.shape": "cone" })).toMatchObject({ shape: "cone", size: "5", angle: "90", width: "" });
+    expect(templateFromForm(prior, { "template.shape": "ray" })).toMatchObject({ size: "5", width: "1", angle: "" });
+    // A shape already chosen keeps what the user cleared, to be refused.
+    expect(templateFromForm({ ...prior, shape: "circle", size: "3" }, { "template.shape": "circle", "template.size": "" })).toMatchObject({ size: "" });
   });
 
-  it("formats characteristic rows with the characteristic i18n key", () => {
-    const rows = buildOpposedTestRows([{ type: "characteristic", characteristic: "crg" }], localize);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]!.index).toBe(0);
-    expect(rows[0]!.label).toContain("DOS100.characteristic.crg.full");
-    expect(rows[0]!.label).toMatch(/^DOS100\.action\.opposedTest\.characteristicPrefix:/);
-  });
-
-  it("formats skill rows with uppercase characteristic abbreviations", () => {
-    const rows = buildOpposedTestRows(
-      [{ type: "skill", name: "Interrogation", identifier: "interrogation", characteristics: ["crg", "cha"] }],
-      localize,
-    );
-    expect(rows[0]!.label).toContain("Interrogation (CRG, CHA)");
-  });
-
-  it("formats skill rows with the skill prefix key", () => {
-    const rows = buildOpposedTestRows(
-      [{ type: "skill", name: "Deception", identifier: "deception", characteristics: ["cha"] }],
-      localize,
-    );
-    expect(rows[0]!.label).toMatch(/^DOS100\.action\.opposedTest\.skillPrefix:/);
-  });
-
-  it("assigns sequential indexes matching position in the array", () => {
-    const rows = buildOpposedTestRows(
-      [
-        { type: "characteristic", characteristic: "str" },
-        { type: "skill", name: "Stealth", identifier: "stealth", characteristics: ["agi"] },
-      ],
-      localize,
-    );
-    expect(rows[0]!.index).toBe(0);
-    expect(rows[1]!.index).toBe(1);
-  });
-
-  it("formats a skill row with a single characteristic without a trailing separator", () => {
-    const rows = buildOpposedTestRows(
-      [{ type: "skill", name: "Deception", identifier: "deception", characteristics: ["cha"] }],
-      localize,
-    );
-    expect(rows[0]!.label).toContain("(CHA)");
-    expect(rows[0]!.label).not.toContain(",");
-  });
-});
-
-describe("deleteOpposedTestOption", () => {
-  it("removes the option at the given index", () => {
-    const options = [
-      { type: "characteristic" as const, characteristic: "str" as const },
-      { type: "characteristic" as const, characteristic: "tou" as const },
-      { type: "characteristic" as const, characteristic: "agi" as const },
-    ];
-    const result = deleteOpposedTestOption(options, 1);
-    expect(result).toHaveLength(2);
-    expect(result[0]).toMatchObject({ characteristic: "str" });
-    expect(result[1]).toMatchObject({ characteristic: "agi" });
-  });
-
-  it("does not mutate the original array", () => {
-    const options = [{ type: "characteristic" as const, characteristic: "str" as const }];
-    deleteOpposedTestOption(options, 0);
-    expect(options).toHaveLength(1);
-  });
-
-  it("removes the first option", () => {
-    const options = [
-      { type: "characteristic" as const, characteristic: "str" as const },
-      { type: "characteristic" as const, characteristic: "tou" as const },
-    ];
-    const result = deleteOpposedTestOption(options, 0);
-    expect(result).toHaveLength(1);
-    expect(result[0]).toMatchObject({ characteristic: "tou" });
-  });
-
-  it("removes the last option", () => {
-    const options = [
-      { type: "characteristic" as const, characteristic: "str" as const },
-      { type: "characteristic" as const, characteristic: "tou" as const },
-    ];
-    const result = deleteOpposedTestOption(options, 1);
-    expect(result).toHaveLength(1);
-    expect(result[0]).toMatchObject({ characteristic: "str" });
-  });
-});
-
-describe("reorderOpposedTestOptions", () => {
-  const a = { type: "characteristic" as const, characteristic: "str" as const };
-  const b = { type: "characteristic" as const, characteristic: "tou" as const };
-  const c = { type: "characteristic" as const, characteristic: "agi" as const };
-
-  const chars = (opts: ReturnType<typeof reorderOpposedTestOptions>): string[] =>
-    opts.map(o => (o.type === "characteristic" ? o.characteristic : ""));
-
-  it("moves an option forward in the array", () => {
-    expect(chars(reorderOpposedTestOptions([a, b, c], 0, 2))).toEqual(["tou", "agi", "str"]);
-  });
-
-  it("moves an option backward in the array", () => {
-    expect(chars(reorderOpposedTestOptions([a, b, c], 2, 0))).toEqual(["agi", "str", "tou"]);
-  });
-
-  it("preserves the full array when moving to an adjacent position", () => {
-    expect(chars(reorderOpposedTestOptions([a, b, c], 1, 2))).toEqual(["str", "agi", "tou"]);
-  });
-
-  it("does not mutate the original array", () => {
-    const options = [a, b, c];
-    reorderOpposedTestOptions(options, 0, 2);
-    expect(chars(options)).toEqual(["str", "tou", "agi"]);
-  });
-
-  it("preserves all elements after reordering", () => {
-    const result = reorderOpposedTestOptions([a, b, c], 0, 1);
-    expect(result).toHaveLength(3);
-    expect(chars(result).sort()).toEqual(["agi", "str", "tou"]);
-  });
-});
-
-describe("Skill stamp → Opposed Test mapping", () => {
-  type SkillStamp = { name: string; identifier: string; characteristics: CharacteristicId[]; difficulty: string; type: string[]; description: string; cost: object };
-
-  const stamp: SkillStamp = {
-    name: "Interrogation",
-    identifier: "interrogation",
-    characteristics: ["crg", "cha"],
-    difficulty: "basic",
-    type: ["social"],
-    description: "<p>...</p>",
-    cost: { trained: 100, plus10: 200, plus20: 400 },
-  };
-
-  const toOption = (s: SkillStamp): Extract<OpposedTestOption, { type: "skill" }> => ({
-    type: "skill",
-    name: s.name,
-    identifier: s.identifier,
-    characteristics: [...s.characteristics],
-  });
-
-  it("produces a skill-type option", () => {
-    expect(toOption(stamp).type).toBe("skill");
-  });
-
-  it("copies name from item name", () => {
-    expect(toOption(stamp).name).toBe("Interrogation");
-  });
-
-  it("copies identifier from system.identifier", () => {
-    expect(toOption(stamp).identifier).toBe("interrogation");
-  });
-
-  it("copies all characteristics", () => {
-    expect(toOption(stamp).characteristics).toEqual(["crg", "cha"]);
-  });
-
-  it("characteristics array is an independent copy", () => {
-    const option = toOption(stamp);
-    option.characteristics.push("int");
-    expect(stamp.characteristics).toEqual(["crg", "cha"]);
-  });
-
-  it("does not include difficulty in the option", () => {
-    expect(toOption(stamp)).not.toHaveProperty("difficulty");
-  });
-
-  it("does not include skill type classification in the option", () => {
-    expect(toOption(stamp)).not.toHaveProperty("kind");
-    expect(toOption(stamp)).not.toHaveProperty("kinds");
-  });
-
-  it("does not include description in the option", () => {
-    expect(toOption(stamp)).not.toHaveProperty("description");
-  });
-
-  it("does not include cost in the option", () => {
-    expect(toOption(stamp)).not.toHaveProperty("cost");
-  });
-
-  it("new option is appended to the end of existing options", () => {
-    const existing: OpposedTestOption[] = [{ type: "characteristic", characteristic: "crg" }];
-    const appended = [...existing, toOption(stamp)];
-    expect(appended).toHaveLength(2);
-    expect(appended[1]!.type).toBe("skill");
-  });
-
-  it("duplicate identifier is detected before appending", () => {
-    const existing: OpposedTestOption[] = [toOption(stamp)];
-    const isDuplicate = existing.some(o => o.type === "skill" && o.identifier === stamp.identifier);
-    expect(isDuplicate).toBe(true);
-  });
-
-  it("non-matching identifier is not a duplicate", () => {
-    const existing: OpposedTestOption[] = [toOption(stamp)];
-    const isDuplicate = existing.some(o => o.type === "skill" && o.identifier === "stealth");
-    expect(isDuplicate).toBe(false);
-  });
-
-  it("characteristic options do not participate in duplicate identifier check", () => {
-    const existing: OpposedTestOption[] = [{ type: "characteristic", characteristic: "crg" }];
-    const isDuplicate = existing.some(o => o.type === "skill" && o.identifier === stamp.identifier);
-    expect(isDuplicate).toBe(false);
+  it("reads failure handling, keeping a hidden checkbox's value", () => {
+    expect(onFailureFromForm({ consume: true, roll: true }, {})).toBeNull();
+    expect(onFailureFromForm({ consume: true, roll: true }, { "onFailure.consume": false })).toEqual({ consume: false, roll: true });
+    expect(onFailureFromForm({ consume: true, roll: false }, { "onFailure.consume": true, "onFailure.roll": true })).toEqual({ consume: true, roll: true });
   });
 });
 
@@ -512,8 +307,8 @@ describe("ActionSheet Miscellaneous tab", () => {
     expect(source).toMatch(/TODO:.*Reintroduce.*Miscellaneous.*post-MVP/s);
   });
 
-  it("TODO mentions sound effects and measured-template configuration", () => {
+  it("TODO mentions sound effects; measured templates moved to Targeting", () => {
     expect(source).toMatch(/sound effects/);
-    expect(source).toMatch(/measured-template/);
+    expect(source).toMatch(/measured-template configuration now lives on Targeting/);
   });
 });

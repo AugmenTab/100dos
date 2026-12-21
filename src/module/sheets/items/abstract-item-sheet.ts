@@ -318,7 +318,9 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
         concentration: false,
         dismissible: false,
         uses: { per: "unlimited", value: 0, max: 0, formula: "", itemCost: { value: 0, formula: "", perAttack: false }, actionCost: { value: 0, formula: "", perAttack: false } },
-        attack: { held: "default", characteristic: "wfm", bonus: "", critical: { success: critSuccess, failure: critFailure } },
+        // No Characteristic: the initiating Test follows the type
+        // (action-authoring.ts), with the world's critical thresholds.
+        attack: { held: "default", bonus: "", critical: { success: critSuccess, failure: critFailure } },
         damage: { dice: { count: "0", die: "d10" }, base: "", pierce: "", types: ["universal"], specialDamageBonus: "" },
       },
     });

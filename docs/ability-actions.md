@@ -45,13 +45,272 @@ type ActionData = {
   attack?: ActionAttack;              // attack action types only
   damage?: ActionDamage;
   specialRules?: ActionSpecialRules;
-  opposedTest: OpposedTest;
+  opposedTest?: OpposedTest;   // pre-19.4; read as one response
+  // Phase 19.4, all optional (see "Authoring an Action" below):
+  tests?: TestOption[];
+  evasion?: Partial<Record<ActionType, EvasionOverride>>;
+  responses?: ActionResponse[];
+  deliveries?: EffectDelivery[];
+  dealsDamage?: boolean;
+  template?: TemplateDefinition;
+  onFailure?: { consume: boolean; roll: boolean };
 };
 ```
 
 An attack has no name of its own: the Action's `name` is the attack's only name, wherever it is shown. An earlier build stored an attack-level `attack.name`; it is dropped on load (`migrateActionSource`).
 
-`src/module/items/action.ts` is the authoritative definition. All of these fields are edited through the Action editor (`ActionSheet`). Apart from `uses` and `activation`, they are **authored data only**: nothing yet executes an attack, damage, special rule, or opposed test.
+`src/module/items/action.ts` is the authoritative definition. All of these fields are edited through the Action editor (`ActionSheet`).
+
+---
+
+## Authoring an Action (Phase 19.4)
+
+The Action editor has six tabs. **Damage** appears only when the Action
+has a payload, and reads **Healing** for a Healing Action.
+
+| Tab | What it holds |
+|---|---|
+| Description | Identifier; the text, Effect Notes and Footnotes as views |
+| Usage | Activation, duration, the Item's and the Action's own resources; **On Failure** once the Action has a Test |
+| Action | Type, **Deals Damage** (not for Healing), **Initiating Tests**; for Attacks, held, Firing Modes, Materials and Attack Properties |
+| Damage / Healing | Dice (D5 or D10), base, pierce, Damage Types, Special Damage, Special Rules; for Attacks, probabilistic outcomes |
+| Targeting | Target, range, area, **Measured Template**, and for Attacks **Scatter** |
+| Effects | **Responses** (an Attack's inherited Evasion row first) and **Delivered Effects** |
+
+How it behaves:
+
+- **Initiating Tests** are alternatives: the user picks one when using the
+  Action, and the first is the default. Each is a Characteristic, or a
+  Skill restricted to some of its Characteristics, with a bonus and
+  critical thresholds. An Attack keeps at least one. Dropping a Skill on
+  the Action tab starts one from it. Changing the type moves an untouched
+  default Test to the new type's Characteristic (Ranged WFR, Melee WFM).
+- **Evasion** is inherited by every Attack, never authored as a named
+  response: Ranged and Thrown Attacks are evaded with AGI, Melee and
+  Natural with AGI or WFM. Edit narrows it (only to what the type allows)
+  and adds a bonus; Disable removes it; Restore returns to the default.
+  The override is kept per Attack type.
+- **Responses** are named Resistance or Opposed Tests a target may make,
+  each with one or more Test options. Opposed needs an initiating Test.
+  A response can't be named "Evasion".
+- **Delivered Effects** name an Effect Item, a trigger (On Use, On
+  Success/Failure, On Critical Success/Failure, On Hit, On Damage, On
+  Response Success/Failure with the response), the recipient (Target or
+  User), and a duration: the Effect's own, or an override (a number of
+  Half Actions, Turns, Rounds, Minutes, Hours or Days; Indefinite; End of
+  Combat). Turn and Round overrides also say when they expire and on
+  whose turn. Reapplying uses the Effect's own stacking rule. Drop an
+  Effect on the Effects tab, or choose one in the dialog.
+- A change that would strand a delivered Effect is refused: removing a
+  linked response, disabling a linked Evasion, turning off Deals Damage
+  under an On Damage Effect. Changing the type offers to move the
+  stranded Effects to On Use instead.
+- **Measured Template**: Automatic (Attacks' default) uses the effective
+  Blast and Kill radii after Magazine and round overrides, both under one
+  placement. Circle, Cone, Ray and Rectangle take a size (and an angle or
+  width), an origin and a count. **Scatter**: Automatic, On Miss or Never.
+- **On Failure**: whether a failed initiating Test still consumes the
+  Action's resources (default yes) and still rolls its payload (default
+  yes for Attacks, shown but never applied to a missed target).
+- Ammunition and Magazine **Attack Overrides** can deliver Effects too:
+  each round fired with them delivers its own, beside the Action's.
+
+Every 19.4 field is optional and nothing is migrated: an older Action
+reads its attack's Characteristic, bonus and thresholds as its one Test,
+its Opposed Test as a response, and that Test's failure Effect as an On
+Response Failure delivery. The editor stores a field whole once it is
+edited. Records keep stable ids, so a duplicated Action's links stay
+inside the copy. `src/module/items/action-authoring.ts` is the pure model.
+
+## Using an Action (Phase 19.5)
+
+An owned Action with something to resolve (any Attack, an initiating
+Test, a healing or damage amount, or a delivered Effect) opens the
+**Action Use** dialog. This happens wherever it is used: the Combat tab's
+Attack row (the d10 button), Quick Use, Inventory, Features and Effects.
+An Action with nothing to resolve spends its cost at once, as before.
+Every path first refuses a use its resources can't cover.
+
+- **Plan before rolling.** Choose the Test (when there is more than one),
+  firing mode, Full, Half or Custom count, Situational Modifier and
+  wielding. The dialog lists each Test in order with its target,
+  distance, the actual next round and its TN. Hover, focus or tap a TN for
+  its contributions. Nothing is written until you roll.
+- **Targets.** Tokens you target on the Scene fill the rows, and their
+  measured distance in metres fills in when the Scene measures in metres.
+  Targeting is optional. A typed distance is shown as manual. A Test aimed
+  at an area takes its range from the aim, whatever its target. A changed
+  target keeps that range, and a distance typed over it is kept as a
+  correction until that Test's own aim moves; aiming another Test, or the
+  shared point a separately aimed Test doesn't use, leaves it. An unknown
+  distance never grants Close or Point Blank. Assign a range of Tests, or
+  all of them, to one target with Assign Tests, or pick per row. Each
+  target switch costs −10, cumulatively.
+- **Called Shots.** Choose one per target per Half Action. A global choice
+  fills in the targets that have that location. Otherwise the Test falls
+  back to Random, with a warning. A row with no token offers generic
+  locations.
+- **Capacity.** Rounds, complete bursts and Item or Action charges cap the
+  plan, and the dialog says which one limited it. With nothing to fire,
+  Roll is disabled.
+- **Wielding.** Arms come from the current anatomy: Lost and Destroyed
+  arms can't be used, and Broken and Useless arms add their penalties.
+  The dialog shows the original and effective tag, Dual Wielding and
+  Bracing. A one-handed [TH] or [HW], or unbraced Heavy, adds a Strength
+  check after each Test. A failed check stops the sequence there, and
+  later Tests roll and spend nothing.
+- **Overrides.** Damage (`2d10+3`, a flat number, or a deliberate `0`) and
+  Pierce apply to this use only, and are never saved to the Action. When
+  the damage allows several types, the use deals one: the type chosen, or
+  the first allowed. An on/off Special Rule (Nonlethal for an unarmed
+  strike, say) can be enabled or disabled for this use. The card and its
+  snapshot record both. The next use starts from the authored values.
+- **Roll.** The dialog first checks the plan against the Actor as it is
+  now. If anything changed, it shows the new plan and waits. It then rolls
+  native dice once and spends only what was performed: rounds fired (even
+  on a miss), charges under the Action's failure policy, and one thrown
+  object released. On Use and Test-triggered Effects are applied with the
+  Effect's own Replace or Extend. Hit, Damage and response Effects stay
+  pending on the card. If you lack permission on the recipient, the card
+  says so instead of claiming the Effect was applied.
+- **The card.** One message with the speaker and visibility you chose.
+  Attack rows are grouped by target in order of first appearance, and each
+  keeps its original Test number. Attack Details gives the resolution
+  order. A missed Called Shot that still beats the ordinary TN by 20 is an
+  ordinary hit at the reversed location. Read the reversed digits on the
+  target's own anatomy. A critical hit lets the attacker choose.
+  Healing and Other cards show the Test only when there was one, and one
+  shared amount for every recipient.
+
+`src/module/execution/` is the pure model (planning, Test math,
+resolution, spending, deliveries). `src/module/sheets/actors/action-use-dialog.ts`
+and `src/module/execution/run-action.ts` are its Foundry side.
+
+## Areas and Scatter (Phase 19.6)
+
+An Attack with an area (Blast and Kill, or its template's Circle, Cone,
+Ray or Rectangle), or one whose misses scatter, adds an **Area** section
+to the same dialog. There is still only one roller and one card.
+
+- **Aim.** Choose Place Template. The dialog minimizes and a local preview
+  follows the pointer. It snaps to the grid; hold Alt to place freely.
+  Turn a directional shape with the wheel or Q / E (5°, or 15° with
+  Shift), and move the aim with the arrow keys. Every control also has a
+  button. Left-click or Enter accepts; right-click or Escape cancels and
+  leaves nothing behind. The preview highlights the tokens the area would
+  catch. It never targets them and never writes to the Scene. Accepting an
+  aim never fires the weapon: Roll still does. Without a canvas, type the
+  Range to Aim and Facing instead. Reposition moves an aim you already
+  set.
+- **What the dialog shows.** Each Test's range to the aimed point, the
+  projected recipients nearest first with their zone (Kill ×2, Blast, In
+  Area) and distance, and a warning when a friendly token or you are
+  inside. Explosions catch everyone, you and your allies included. A spray
+  anchored on you leaves you out. A token counts when its centre is in the
+  shape, boundary included. Its size never widens the area. A token in
+  both Kill and Blast is listed once, in Kill.
+- **Rounds.** Each round fired brings its own Blast and Kill after its
+  Magazine and round overrides, so a mixed load places mixed areas. The
+  dialog plans from every child that could fire, so a standard first round
+  never hides a later explosive one. A template with a count places that
+  many areas per payload. Each area can reuse the shared aim or take its
+  own, previewed with its own shape. A Test with an area takes its range
+  (TN and Pierce) from its first area's aim; a Test without one keeps its
+  target's range. Each projectile released is its own area and its own
+  Scatter. A directional shape keeps the facing it was aimed with
+  wherever it lands, scattered or moved.
+- **Scatter.** A hit lands on the aim. A miss scatters when its template's
+  Scatter allows it: Automatic for thrown objects and explosives, On Miss
+  for any other Attack, Never for none. The direction is 1D10 relative to
+  the attack's bearing (1–2 forward, 3 forward right, 4 right, 5 back
+  right, 6–7 back, 8 back left, 9 left, 10 forward left), never screen
+  north. The direction die is the GM's: a GM's own use rolls it in order,
+  and a player's use asks the connected GM. With no GM connected, the
+  landing waits in the review for the GM's direction, typed in by hand.
+  The distance is (1 + Degrees of Failure)D10 metres, ×2 beyond the
+  weapon's maximum (Long and Extreme) and ×4 only beyond Extreme (three
+  times the maximum). It's halved for a throw made with WFM, whether the
+  Test names WFM or a Skill is tested with it. A throw never lands
+  behind the thrower or beyond its revised reach, whether it hit,
+  scattered or was corrected by hand. An impossible throw (too heavy) is
+  refused before anything is rolled or released. The card notes the limit,
+  and the raw roll is kept. All of these are native dice on the same card.
+- **Review.** When anything scattered, the dialog becomes Review Impact.
+  For each landing it shows the roll, any limit and the final recipients,
+  read from the Scene as it is now. Move Impact corrects a landing, on the
+  canvas or by metres toward a bearing. Restore Roll puts it back. Neither
+  rerolls nor spends again. Confirm Impact finishes the use and freezes
+  who was caught. Closing the review never confirms it: the rolled use is
+  kept, and opening the Action again resumes the same review.
+- **Kept until published.** Once rolled, a use is kept before anything is
+  written, and its charges and rounds are spent at once, so another use
+  during the review draws on what is left. A spend is computed from the
+  charges, rounds and Magazine as they were when Roll was pressed, before
+  any die, and written only over that state: a use or a reload while the
+  dice rolled is a conflict, never charged against. It names its use in
+  the resource's spend
+  ledger in the same write. A retry finds that name and spends nothing;
+  another use's matching value never counts. Two uses on one client
+  write one at a time. When two clients read the same state, the use that
+  wrote last keeps the spend. A refused write never counts as spent. If
+  the spend conflicts, publication waits: Finish tries again, or the user
+  adjusts the resource and chooses Adjusted by Hand, and the card says so.
+  The spends are checked again just before the card is posted, on every
+  attempt: one another client displaced after the recipients were frozen
+  stops publication the same way, keeping what was already delivered or
+  placed. Once the card exists, nothing is checked or charged again.
+  The kept use belongs to the user who rolled
+  it, with its dice and recipients; only that user resumes it, and the
+  shared Actor holds just a reference. A rolled use stays in the open
+  dialog even if its first save fails; Finish saves it again with the
+  same dice, never fresh ones. It is then published in recorded
+  steps: the frozen recipients, the Effects, the Regions, the card and
+  the GMs' companion. If a step fails, the dialog shows Unfinished Use,
+  and Finish does only what's left. A step that wrote before its record
+  was saved is found by its execution, so nothing is rolled, spent,
+  delivered or placed twice, even after a reload. Effects reach the
+  recorded token on its own Scene; a token that is gone is left to
+  resolve by hand.
+- **What stays.** Each confirmed area becomes a Region on the Scene (Blast
+  and Kill together), linked to the use, its Test, its hit and its part.
+  Regions stay until deleted, and their visibility follows the roll mode:
+  a blind roll shows them to the GM only. The card's Areas section freezes
+  the aim, the Scatter, any correction, and each recipient's zone,
+  distance and amount (Kill doubles the rolled total, never Pierce). Later
+  token moves or Region deletions don't change it. Damage is never
+  applied automatically.
+- **Hidden tokens.** A public card never names a hidden token, whether an
+  area caught it or a Test targeted it: not in its rows, firing order,
+  areas, deliveries or stored data. A Test aimed at one keeps its roll,
+  but not where the hit fell on that target (called label, location or
+  anatomy). A card posted on a retry also leaves out a token hidden since
+  the recipients were frozen. What it leaves out goes to the GMs on a
+  whispered companion card.
+- **What the card keeps.** Every Action card stores a versioned resolution
+  snapshot: each Test and hit in order, with its roll, TN, location,
+  round, damage and embedding rules. It also keeps the recipients by
+  token (same-named tokens stay apart), the final areas, their facing and
+  their Regions, pending deliveries with their recipient, duration and
+  anchor, and each response as authored. A later phase can confirm a hit,
+  such as a Supercombine on exactly that Test and hit, from the snapshot
+  alone, even after the source Item is edited or deleted, and only for
+  that Test's own target or someone its own area caught. A Called Shot
+  keeps its location on the target's anatomy. The snapshot also keeps
+  what the use chose for itself: its damage type and its changed rules.
+- **By hand.** Without a Scene measured in metres, or without an aim, the
+  roll proceeds and the card says to adjudicate the area. When only some
+  areas have an aim, the rest land and the card names those left to the
+  table. Without permission to create Regions, the card records the area
+  and the Scene doesn't. A mortar's own Scatter pool isn't modelled: adjudicate it.
+- **Spread.** +10 to hit; +1D10 at Close, another at Point Blank; −1D10
+  and half Pierce at Long, −2D10 and no Pierce at Extreme. A Cone under
+  Spread defaults to a 1 m half-width per 20 m. A chemical sprayer deals
+  no damage beyond its maximum. At Point Blank, check Pierce Through
+  before including others.
+
+`src/module/execution/area.ts`, `scatter.ts` and `area-use.ts` are the pure
+geometry, Scatter and landing model. `src/module/sheets/actors/area-placement.ts`
+is the Scene side: preview, candidates and Regions.
 
 ---
 

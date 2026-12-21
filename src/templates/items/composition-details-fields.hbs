@@ -182,6 +182,7 @@
           <th scope="col">{{localize "DOS100.foundation.bodyLocations.type"}}</th>
           <th scope="col">{{localize "DOS100.foundation.bodyLocations.placement"}}</th>
           <th scope="col">{{localize "DOS100.foundation.bodyLocations.order"}}</th>
+          <th scope="col">{{localize "DOS100.foundation.bodyLocations.hit"}}</th>
           <th scope="col">
             <button type="button" class="icon-button" data-action="addBodyLocation" aria-label="{{localize "DOS100.foundation.bodyLocations.add"}}"><i class="fa-solid fa-plus" inert></i></button>
             {{#if foundation.bodyLocationsSupplied}}
@@ -200,6 +201,7 @@
               <td>{{localize (concat "DOS100.damageResistance.categories." this.type)}}</td>
               <td>{{localize (concat "DOS100.foundation.bodyLocations.placements." this.placement)}}</td>
               <td>{{this.order}}</td>
+              <td>{{this.hit}}</td>
               <td>
                 <button type="button" class="icon-button" data-action="editBodyLocation" data-identifier="{{this.key}}" aria-label="{{localize "DOS100.foundation.bodyLocations.edit" name=this.label}}"><i class="fa-solid fa-pen-to-square" inert></i></button>
                 <button type="button" class="icon-button" data-action="deleteBodyLocation" data-identifier="{{this.key}}" aria-label="{{localize "DOS100.foundation.bodyLocations.delete" name=this.label}}"><i class="fa-solid fa-trash" inert></i></button>
@@ -207,12 +209,12 @@
             </tr>
           {{else}}
             <tr>
-              <td colspan="5" class="dense-table-empty-state">{{localize "DOS100.foundation.bodyLocations.empty"}}</td>
+              <td colspan="6" class="dense-table-empty-state">{{localize "DOS100.foundation.bodyLocations.empty"}}</td>
             </tr>
           {{/each}}
         {{else}}
           <tr>
-            <td colspan="5" class="dense-table-empty-state">{{localize "DOS100.foundation.notSupplied"}}</td>
+            <td colspan="6" class="dense-table-empty-state">{{localize "DOS100.foundation.notSupplied"}}</td>
           </tr>
         {{/if}}
       </tbody>

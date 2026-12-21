@@ -1,0 +1,58 @@
+<form data-test-option-dialog>
+  <div class="dos100-form-group">
+    <label for="{{dialogId}}-type">{{localize "DOS100.action.tests.type"}}</label>
+    <select name="testType" id="{{dialogId}}-type">
+      <option value="characteristic"{{#unless skill}} selected{{/unless}}>{{localize "DOS100.action.tests.characteristic"}}</option>
+      <option value="skill"{{#if skill}} selected{{/if}}>{{localize "DOS100.action.tests.skill"}}</option>
+    </select>
+  </div>
+
+  <div data-test-section="characteristic">
+    <div class="dos100-form-group">
+      <label for="{{dialogId}}-characteristic">{{localize "DOS100.action.tests.characteristic"}}</label>
+      <select name="characteristic" id="{{dialogId}}-characteristic">
+        {{#each characteristics}}
+          <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{localize this.labelKey}}</option>
+        {{/each}}
+      </select>
+    </div>
+  </div>
+
+  <div data-test-section="skill">
+    <p class="dos100-hint">{{localize "DOS100.action.tests.dropSkill"}}</p>
+    <div class="dos100-form-group">
+      <label for="{{dialogId}}-skill-name">{{localize "DOS100.action.tests.skillName"}}</label>
+      <input type="text" name="skillName" id="{{dialogId}}-skill-name" value="{{skillName}}" />
+    </div>
+    <div class="dos100-form-group">
+      <label for="{{dialogId}}-identifier">{{localize "DOS100.action.tests.identifier"}}</label>
+      <input type="text" name="identifier" id="{{dialogId}}-identifier" value="{{identifier}}" />
+    </div>
+    <fieldset class="dos100-form-group">
+      <legend>{{localize "DOS100.action.tests.allowed"}}</legend>
+      <div class="dos100-characteristic-checkbox-grid">
+        {{#each characteristics}}
+          <label><input type="checkbox" name="allowed" value="{{this.value}}"{{#if this.checked}} checked{{/if}} /> {{localize this.abbrKey}}</label>
+        {{/each}}
+      </div>
+    </fieldset>
+  </div>
+
+  <div class="dos100-form-group">
+    <label for="{{dialogId}}-bonus">{{localize "DOS100.action.tests.bonus"}}</label>
+    <input type="text" name="bonus" id="{{dialogId}}-bonus" value="{{bonus}}" placeholder="0" />
+  </div>
+  <div class="dos100-form-group">
+    <label for="{{dialogId}}-success">{{localize "DOS100.action.tests.criticalSuccess"}}</label>
+    <input type="number" name="success" id="{{dialogId}}-success" value="{{success}}" min="1" max="100" step="1" />
+  </div>
+  <div class="dos100-form-group">
+    <label for="{{dialogId}}-failure">{{localize "DOS100.action.tests.criticalFailure"}}</label>
+    <input type="number" name="failure" id="{{dialogId}}-failure" value="{{failure}}" min="1" max="100" step="1" />
+  </div>
+
+  <footer>
+    <button type="button" data-action="saveTestOption">{{localize "DOS100.dialog.save"}}</button>
+    <button type="button" data-action="cancelDialog">{{localize "DOS100.dialog.cancel"}}</button>
+  </footer>
+</form>

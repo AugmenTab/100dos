@@ -1,0 +1,362 @@
+import type { ActionResponse, DeliveryDuration, EffectDelivery, EffectiveEvasion } from "../items/action-authoring.js";
+import {
+  type EmbeddedConsequence,
+  type EmbeddedLocation,
+  type EmbeddingRules,
+  type SupercombineCardRow,
+  type SupercombineEvent,
+  supercombineCardRows,
+} from "../embedded-objects.js";
+import type { AttackExecution } from "./attack-execution.js";
+import type { Zone } from "./area.js";
+import type { FinalArea } from "./area-use.js";
+import type { DeliverySource, PendingDelivery } from "./deliveries.js";
+
+// ── What a use resolved, kept for what comes next (19.5–19.6 review) ────
+//
+// A card's rendered text and flat Rolls can't say which token, round,
+// landing or pending trigger belonged to a hit once Items are edited or
+// the world reloads. Every Action card therefore carries this versioned
+// snapshot: the ordered Tests and their hits, each hit's round identity
+// and embedding rules, every recipient by token (so two tokens of one name
+// stay apart), every final area, what waits on a later event, and the
+// response restrictions in force. It is frozen at publication and never
+// reads its source again, so it outlives the source's deletion.
+//
+// A public card carries only the audience-safe part (no hidden token);
+// the GMs' companion carries the whole. Pure.
+
+export const RESOLUTION_VERSION = 2;
+
+// A recipient by its token (the key), with its Actor and name as resolved.
+export type RecipientRef = { tokenUuid: string; actorUuid: string | null; name: string };
+
+export type ResolvedLocation =
+  | { kind: "resolved"; key: string; label: string; anatomy: string | null }
+  | { kind: "reversed"; digits: string }
+  // `key` and `anatomy` when the target's anatomy names the called label.
+  | { kind: "called"; label: string; key: string | null; anatomy: string | null }
+  | { kind: "choose" };
+
+export type ResolvedHit = {
+  hit: number;
+  round: { position: number | null; name: string | null; key: string | null; standard: boolean };
+  damage: { total: number; dice: number[]; base: number; pierce: number; types: string[]; specialDamage: number } | null;
+  embedding: EmbeddingRules | null;
+};
+
+export type ResolvedTest = {
+  test: number;
+  outcome: "success" | "failure";
+  critical: boolean;
+  hit: boolean;
+  degrees: number;
+  roll: number;
+  tn: number;
+  // The Test's target (a token UUID), or null for none.
+  target: string | null;
+  location: ResolvedLocation | null;
+  hits: ResolvedHit[];
+};
+
+export type ResolvedArea = {
+  test: number;
+  hit: number;
+  part: number;
+  aim: { x: number; y: number };
+  final: { x: number; y: number };
+  // The placed shape's facing (degrees), or null when nothing was placed.
+  direction: number | null;
+  scatter: { face: number; metres: number; dice: number[] } | null;
+  moved: boolean;
+  recipients: { target: string; zone: Zone; amount: number | null }[];
+  // The Regions it left on the Scene.
+  regions: string[];
+};
+
+// A delivery waiting on a later event, with everything needed to apply it
+// once that event is confirmed: who receives it, its duration override
+// and anchor, and where it came from (the Action, the Magazine, or a
+// fired round).
+export type ResolvedPending = {
+  deliveryId: string;
+  effect: { uuid: string; name: string };
+  reason: PendingDelivery["reason"];
+  trigger: string;
+  round: number | null;
+  responseId: string | null;
+  recipient: EffectDelivery["recipient"];
+  duration: DeliveryDuration;
+  origin: DeliverySource["origin"];
+  source: string;
+};
+
+// The responses in force, as authored at the time: Evasion's effective
+// rule and each named response's own Tests (their options, bonuses and
+// critical bands), so they read the same after the Action changes.
+export type ResolvedResponses = {
+  evasion: EffectiveEvasion;
+  named: ActionResponse[];
+};
+
+// What one use chose for itself (19.4 §4, 19.5 §§1, 5): the damage type it
+// dealt when several were allowed, and the on/off Special Rules it changed
+// (Nonlethal for an unarmed strike, say). Later resolution reads these, not
+// the Action, which never changes.
+export type UseChoices = { damageType: string | null; rules: { id: string; change: "enable" | "disable" }[] };
+export const NO_CHOICES: UseChoices = { damageType: null, rules: [] };
+
+export type ResolutionSnapshot = {
+  version: typeof RESOLUTION_VERSION;
+  execution: string;
+  // Publication order across executions (consequences ingest in it).
+  order: number;
+  kind: "attack" | "other";
+  source: { actorUuid: string; itemUuid: string; actionId: string; itemName: string; actionName: string; actionType: string };
+  shooter: RecipientRef | null;
+  // A list, not a map keyed by UUID: flag keys can't hold dots.
+  recipients: RecipientRef[];
+  tests: ResolvedTest[];
+  areas: ResolvedArea[];
+  pending: ResolvedPending[];
+  responses: ResolvedResponses;
+  use: UseChoices;
+};
+
+export type ResolutionInput = {
+  use?: UseChoices;
+  execution: string;
+  order: number;
+  kind: ResolutionSnapshot["kind"];
+  source: ResolutionSnapshot["source"];
+  shooter: RecipientRef | null;
+  // Token id → its reference, for every token this use touched.
+  refs: ReadonlyMap<string, RecipientRef>;
+  pending: readonly PendingDelivery[];
+  responses: ResolvedResponses;
+};
+
+// A recorded recipient, found again: the token its UUID names (on the
+// Scene it was on, never a same-id token elsewhere) and that token's Actor,
+// only while it is still the Actor recorded (a synthetic Actor's UUID runs
+// through its token). "gone" otherwise; never someone guessed.
+export function recordedRecipient<A extends { uuid: string; name?: string | null }>(
+  ref: RecipientRef | undefined,
+  lookup: (tokenUuid: string) => { name?: string | null; actor?: A | null } | null,
+): { actor: A; name: string } | "gone" {
+  const token = ref ? lookup(ref.tokenUuid) : null;
+  const actor = token?.actor ?? null;
+  if (!ref || !token || !actor || (ref.actorUuid !== null && actor.uuid !== ref.actorUuid)) return "gone";
+  return { actor, name: token.name ?? actor.name ?? ref.name };
+}
+
+const recipientsOf = (refs: ReadonlyMap<string, RecipientRef>, ids: Iterable<string | null>): RecipientRef[] => {
+  const out = new Map<string, RecipientRef>();
+  for (const id of ids) {
+    const ref = id ? refs.get(id) : undefined;
+    if (ref && !out.has(ref.tokenUuid)) out.set(ref.tokenUuid, ref);
+  }
+  return [...out.values()];
+};
+
+const recipientIn = (snapshot: ResolutionSnapshot, uuid: string) => snapshot.recipients.find((r) => r.tokenUuid === uuid) ?? null;
+
+const uuidOf = (refs: ReadonlyMap<string, RecipientRef>, id: string | null) => (id ? (refs.get(id)?.tokenUuid ?? null) : null);
+
+// An Attack's snapshot. `round(test, hit)` gives a planned child's round
+// key and embedding rules (both 0-based); `anatomy(tokenId)` the anatomy
+// source Item a resolved location belongs to; `regions(test, hit, part)`
+// the Regions an area left.
+export function attackResolution(
+  input: ResolutionInput,
+  execution: AttackExecution,
+  round: (test: number, hit: number) => { key: string | null; embedding: EmbeddingRules | null },
+  areas: readonly FinalArea[] | null,
+  anatomy: (tokenId: string | null) => string | null,
+  regions: (test: number, hit: number, part: number) => string[] = () => [],
+): ResolutionSnapshot {
+  const { refs } = input;
+  const tests: ResolvedTest[] = execution.rows.map((row, i) => {
+    const r = row.result;
+    const id = row.target?.id ?? null;
+    let location: ResolvedLocation | null = null;
+    if (r.hit) {
+      if (r.location?.kind === "choose") location = { kind: "choose" };
+      else if (r.location?.kind === "called" && row.calledLocation) {
+        const key = row.calledKey ?? null;
+        location = { kind: "called", label: row.calledLocation, key, anatomy: key ? anatomy(id) : null };
+      }
+      else if (row.hitLocation?.kind === "resolved") location = { kind: "resolved", key: row.hitLocation.key, label: row.hitLocation.label, anatomy: anatomy(id) };
+      else if (r.location?.kind === "reversed") location = { kind: "reversed", digits: r.location.digits };
+    }
+    return {
+      test: row.index + 1,
+      outcome: r.outcome,
+      critical: r.critical,
+      hit: r.hit,
+      degrees: r.degrees,
+      roll: r.roll,
+      tn: row.tn,
+      target: uuidOf(refs, id),
+      location,
+      hits: row.hits.map((h, j) => {
+        const planned = round(i, j);
+        return {
+          hit: j + 1,
+          round: { position: h.round.position, name: h.round.name, key: planned.key, standard: h.round.standard },
+          damage: h.damage ? { total: h.damage.total, dice: [...h.damage.dice], base: h.damage.base, pierce: h.damage.pierce, types: [...h.types], specialDamage: h.specialDamage } : null,
+          embedding: planned.embedding,
+        };
+      }),
+    };
+  });
+  const resolvedAreas: ResolvedArea[] = (areas ?? []).map((a) => ({
+    test: a.landing.test,
+    hit: a.landing.hit,
+    part: a.landing.part ?? 1,
+    aim: a.landing.aim,
+    final: a.landing.final,
+    direction: a.placement?.direction ?? null,
+    scatter: a.landing.scatter ? { face: a.landing.scatter.face, metres: a.landing.scatter.metres, dice: [...a.landing.scatter.dice] } : null,
+    moved: a.landing.moved,
+    recipients: a.recipients.flatMap((c) => {
+      const uuid = uuidOf(refs, c.id);
+      return uuid ? [{ target: uuid, zone: c.zone, amount: c.amount }] : [];
+    }),
+    regions: regions(a.landing.test, a.landing.hit, a.landing.part ?? 1),
+  }));
+  const touched = [...execution.rows.map((r) => r.target?.id ?? null), ...(areas ?? []).flatMap((a) => a.recipients.map((c) => c.id))];
+  return {
+    version: RESOLUTION_VERSION,
+    execution: input.execution,
+    order: input.order,
+    kind: input.kind,
+    source: input.source,
+    shooter: input.shooter,
+    recipients: recipientsOf(refs, touched),
+    tests,
+    areas: resolvedAreas,
+    pending: pendingOf(input.pending),
+    responses: input.responses,
+    use: input.use ?? NO_CHOICES,
+  };
+}
+
+function pendingOf(pending: readonly PendingDelivery[]): ResolvedPending[] {
+  return pending.map(({ delivery, reason }) => ({
+    deliveryId: delivery.id,
+    effect: { uuid: delivery.effect.uuid, name: delivery.effect.name },
+    reason,
+    trigger: delivery.trigger,
+    round: delivery.round,
+    responseId: delivery.responseId,
+    recipient: delivery.recipient,
+    duration: { ...delivery.duration },
+    origin: delivery.origin,
+    source: delivery.source,
+  }));
+}
+
+// A Healing or Other use's snapshot: its one Test (if any) and recipients.
+export function otherResolution(
+  input: ResolutionInput,
+  test: { outcome: "success" | "failure"; critical: boolean; degrees: number; roll: number; tn: number } | null,
+  targets: readonly string[],
+): ResolutionSnapshot {
+  const { refs } = input;
+  return {
+    version: RESOLUTION_VERSION,
+    execution: input.execution,
+    order: input.order,
+    kind: input.kind,
+    source: input.source,
+    shooter: input.shooter,
+    recipients: recipientsOf(refs, targets),
+    tests: test ? [{ test: 1, ...test, hit: test.outcome === "success", target: targets.length === 1 ? uuidOf(refs, targets[0]!) : null, location: null, hits: [] }] : [],
+    areas: [],
+    pending: pendingOf(input.pending),
+    responses: input.responses,
+    use: input.use ?? NO_CHOICES,
+  };
+}
+
+// ── Audience ─────────────────────────────────────────────────────────────
+
+// The snapshot a public card may carry: no hidden token (by token UUID)
+// anywhere in it. A Test whose target is hidden keeps its roll, without
+// the target or where the hit fell on it (a called label, a location key
+// and its anatomy Item all describe the target); only raw digits stay.
+export function audienceResolution(snapshot: ResolutionSnapshot, hidden: ReadonlySet<string>): ResolutionSnapshot {
+  if (hidden.size === 0) return snapshot;
+  const isHidden = (uuid: string | null) => !!uuid && hidden.has(uuid);
+  return {
+    ...snapshot,
+    recipients: snapshot.recipients.filter((r) => !hidden.has(r.tokenUuid)),
+    tests: snapshot.tests.map((t) => (isHidden(t.target) ? { ...t, target: null, location: t.location?.kind === "reversed" ? t.location : null } : t)),
+    areas: snapshot.areas.map((a) => ({ ...a, recipients: a.recipients.filter((r) => !hidden.has(r.target)) })),
+  };
+}
+
+// ── What a confirmed hit means for its recipient ────────────────────────
+
+// The facts later resolution established for one hit on one recipient.
+export type ConfirmedHit = {
+  test: number;
+  hit: number;
+  recipient: string;
+  status: "confirmed" | "provisional";
+  hitConfirmed: boolean;
+  shieldIntercepted: boolean | null;
+  woundDamage: number | null;
+  messageId: string | null;
+};
+
+// Whether this Test's hit actually reached the recipient: its target, or
+// someone its own final area caught. Anyone else in the execution isn't.
+function reached(snapshot: ResolutionSnapshot, test: ResolvedTest, hit: number, recipient: string): boolean {
+  if (!recipientIn(snapshot, recipient)) return false;
+  if (test.target === recipient) return true;
+  return snapshot.areas.some((a) => a.test === test.test && a.hit === hit && a.recipients.some((r) => r.target === recipient));
+}
+
+// The embedded-object consequence of a confirmed hit, from the snapshot
+// alone (its source may be gone): the exact Test and hit, its round, its
+// embedding rules, its location on the recipient's anatomy, and who fired.
+export function hitConsequence(snapshot: ResolutionSnapshot, confirmed: ConfirmedHit): EmbeddedConsequence | null {
+  const test = snapshot.tests.find((t) => t.test === confirmed.test);
+  const hit = test?.hits.find((h) => h.hit === confirmed.hit);
+  if (!test || !hit || !hit.embedding || !reached(snapshot, test, hit.hit, confirmed.recipient)) return null;
+  // A resolved or called location on the recipient's own anatomy; an area
+  // recipient other than the Test's target has none of its own.
+  const at = test.location;
+  const onTarget = test.target === confirmed.recipient;
+  const location: EmbeddedLocation | null = onTarget && (at?.kind === "resolved" || at?.kind === "called") && at.key && at.anatomy
+    ? { sourceItemId: at.anatomy, locationId: at.key, label: at.label }
+    : null;
+  return {
+    provenance: { executionId: snapshot.execution, testIndex: test.test, hitIndex: hit.hit, roundId: hit.round.key, messageId: confirmed.messageId },
+    order: snapshot.order,
+    status: confirmed.status,
+    hit: confirmed.hitConfirmed,
+    rules: hit.embedding,
+    quantity: 1,
+    shieldIntercepted: confirmed.shieldIntercepted,
+    woundDamage: confirmed.woundDamage,
+    damage: hit.damage ? String(hit.damage.base) : "",
+    location,
+    source: { instance: snapshot.source.itemUuid, itemUuid: snapshot.source.itemUuid, label: snapshot.source.itemName },
+    shooter: snapshot.shooter ? { actorUuid: snapshot.shooter.actorUuid, tokenUuid: snapshot.shooter.tokenUuid, label: snapshot.shooter.name } : null,
+  };
+}
+
+// A confirmed Supercombine shown on the card's exact Test and hit, beside
+// (never merged into) that hit's own damage.
+export type SupercombineProjection = SupercombineCardRow & { recipient: RecipientRef | null; hitDamage: number | null; round: string | null };
+
+export function supercombineProjection(snapshot: ResolutionSnapshot, recipient: string, events: Record<string, SupercombineEvent>): SupercombineProjection[] {
+  return supercombineCardRows(events, snapshot.execution).flatMap((row) => {
+    const hit = snapshot.tests.find((t) => t.test === row.testIndex)?.hits.find((h) => h.hit === row.hitIndex);
+    if (!hit) return [];
+    return [{ ...row, recipient: recipientIn(snapshot, recipient), hitDamage: hit.damage?.total ?? null, round: hit.round.name }];
+  });
+}

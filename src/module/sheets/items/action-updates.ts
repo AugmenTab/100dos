@@ -15,9 +15,17 @@ import {
   type ActivationType,
   type FiringModes,
   type FiringTypeId,
-  type OpposedTestOption,
   type WeaponRange,
 } from "../../items/action.js";
+import {
+  SCATTER_MODES,
+  TEMPLATE_SHAPES,
+  templateUses,
+  type FailureHandling,
+  type ScatterMode,
+  type TemplateDefinition,
+  type TemplateShape,
+} from "../../items/action-authoring.js";
 import { summarizeOverrides } from "../../items/overrides.js";
 
 export type ActionUpdateOptions = {
@@ -40,7 +48,9 @@ export function buildActionUpdates(
   const base = `system.actions.items.${actionId}`;
   const updates: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(formData)) {
-    if (RANGE_FORM_KEYS.includes(key)) continue;
+    // The range, template and failure handling are written whole (below,
+    // and by the editor through templateFromForm and onFailureFromForm).
+    if (RANGE_FORM_KEYS.includes(key) || key.startsWith("template.") || key.startsWith("onFailure.")) continue;
     updates[`${base}.${key}`] = value;
   }
   if (COST_HIDDEN_TYPES.has(formData["activation.type"] as ActivationType)) {
@@ -144,33 +154,42 @@ export function outcomeRows(outcomes: ActionOutcome[] | undefined, localize: (ke
   };
 }
 
-export function buildOpposedTestRows(
-  options: OpposedTestOption[],
-  localize: (key: string) => string,
-): { index: number; label: string }[] {
-  return options.map((opt, index) => {
-    if (opt.type === "characteristic") {
-      const name = localize(`DOS100.characteristic.${opt.characteristic}.full`);
-      return { index, label: `${localize("DOS100.action.opposedTest.characteristicPrefix")}: ${name}` };
-    }
-    const charAbbrs = opt.characteristics.map(id => id.toUpperCase()).join(", ");
-    return { index, label: `${localize("DOS100.action.opposedTest.skillPrefix")}: ${opt.name} (${charAbbrs})` };
-  });
+// ── Measured template and failure handling ──────────────────────────────
+
+// What a newly chosen explicit shape starts with, so choosing it doesn't
+// leave a field it needs empty.
+const TEMPLATE_SEEDS = { size: "5", angle: "90", width: "1" } as const;
+
+// The template as the form leaves it, written whole: the stored (or
+// effective) definition with the form's fields over it. A shape change
+// seeds the fields the new shape needs.
+export function templateFromForm(prior: TemplateDefinition, formData: Record<string, unknown>): TemplateDefinition | null {
+  if (!Object.keys(formData).some((key) => key.startsWith("template."))) return null;
+  const text = (key: keyof TemplateDefinition): string => {
+    const value = formData[`template.${key}`];
+    return typeof value === "string" ? value.trim() : String(prior[key]);
+  };
+  const shape = (TEMPLATE_SHAPES as string[]).includes(text("shape")) ? (text("shape") as TemplateShape) : prior.shape;
+  const next: TemplateDefinition = {
+    shape,
+    size: text("size"),
+    angle: text("angle"),
+    width: text("width"),
+    origin: text("origin") === "user" ? "user" : "selectedPoint",
+    count: text("count") || "1",
+    scatter: (SCATTER_MODES as string[]).includes(text("scatter")) ? (text("scatter") as ScatterMode) : prior.scatter,
+  };
+  if (shape !== prior.shape) {
+    const uses = templateUses(shape);
+    // Automatic's sector angle is optional: it starts as full rings.
+    for (const key of ["size", "angle", "width"] as const) if (uses[key] && next[key] === "" && !(shape === "automatic" && key === "angle")) next[key] = TEMPLATE_SEEDS[key];
+  }
+  return next;
 }
 
-export function deleteOpposedTestOption(options: OpposedTestOption[], index: number): OpposedTestOption[] {
-  const result = [...options];
-  result.splice(index, 1);
-  return result;
-}
-
-export function reorderOpposedTestOptions(
-  options: OpposedTestOption[],
-  fromIndex: number,
-  toIndex: number,
-): OpposedTestOption[] {
-  const result = [...options];
-  const [moved] = result.splice(fromIndex, 1);
-  result.splice(toIndex, 0, moved);
-  return result;
+export function onFailureFromForm(prior: FailureHandling, formData: Record<string, unknown>): FailureHandling | null {
+  const consume = formData["onFailure.consume"];
+  const roll = formData["onFailure.roll"];
+  if (consume === undefined && roll === undefined) return null;
+  return { consume: typeof consume === "boolean" ? consume : prior.consume, roll: typeof roll === "boolean" ? roll : prior.roll };
 }

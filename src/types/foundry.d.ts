@@ -34,6 +34,12 @@ declare class Roll {
   readonly _evaluated: boolean;
   evaluate(options?: Record<string, unknown>): Promise<this>;
   toJSON(): Record<string, unknown>;
+  // The evaluated dice terms, each with its results in order.
+  readonly dice: { results: { result: number }[] }[];
+  // Whether a formula parses as a Roll (no evaluation).
+  static validate(formula: string): boolean;
+  // A Roll rebuilt from its toJSON() data, as evaluated elsewhere.
+  static fromData(data: object): Roll;
 }
 
 interface ClientSettings {
@@ -223,6 +229,9 @@ declare class Actor {
   readonly sheet: { render(force?: boolean): unknown } | null;
   update(data: Record<string, unknown>, options?: { render?: boolean }): Promise<unknown>;
   toggleStatusEffect(statusId: string, options?: { active?: boolean; overlay?: boolean }): Promise<unknown>;
+  getFlag(scope: string, key: string): unknown;
+  setFlag(scope: string, key: string, value: unknown): Promise<this>;
+  unsetFlag(scope: string, key: string): Promise<this>;
   toObject(): Record<string, unknown>;
   updateSource(changes: Record<string, unknown>, options?: { recursive?: boolean }): object;
   protected _preCreate(data: Record<string, unknown>, options: object, user: unknown): Promise<boolean | void>;
@@ -362,6 +371,7 @@ declare const Hooks: {
 declare namespace foundry {
   namespace utils {
     function randomID(length?: number): string;
+    function deepClone<T>(original: T): T;
     function escapeHTML(value: unknown): string;
     function hasProperty(object: object, key: string): boolean;
     function setProperty(object: object, key: string, value: unknown): boolean;
@@ -453,6 +463,7 @@ declare namespace foundry {
     // _prepareDetectionModes last (Foundry 14, client/documents/token.mjs).
     class TokenDocument {
       readonly id: string | null;
+      readonly name: string | null;
       // The base Actor's id (for an unlinked Token, its synthetic Actor's
       // source).
       readonly actorId: string | null;

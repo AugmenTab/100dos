@@ -12,6 +12,7 @@ import {
 import type { DamageDie, DamageType } from "../items/damage.js";
 import type { MagazineData } from "../items/magazine.js";
 import type { AttackOverrides } from "../items/overrides.js";
+import { type EffectDelivery, effectiveDeliveries } from "../items/action-authoring.js";
 import { type AmmunitionStorage, isDiscreteStorage, sequenceTotals } from "../items/storage.js";
 import type { WeaponAmmunition } from "../items/weapon-ammunition.js";
 import type { PreparedAttack } from "./attacks.js";
@@ -101,7 +102,14 @@ export type AmmunitionVariant = {
   range: ProjectedRange;
   specialRules: EffectiveSpecialRule[];
   identity: AttackIdentity;
+  deliveries: ProjectedDelivery[];
 };
+
+// An Effect a fired round delivers, with where it comes from: the Action,
+// the installed Magazine (every round fired from it), or the round's own
+// definition (only that round: a Tracer's Traced). Loading delivers
+// nothing; execution delivers per fired round at the trigger (19.5).
+export type ProjectedDelivery = EffectDelivery & { origin: "action" | "magazine" | "round"; source: string };
 
 export type AttackProjection = {
   feedsAmmunition: boolean;
@@ -113,6 +121,8 @@ export type AttackProjection = {
   firingModes: ProjectedFiringMode[];
   specialRules: EffectiveSpecialRule[];
   identity: AttackIdentity;
+  // The next round's deliveries (the Action's alone when nothing is fired).
+  deliveries: ProjectedDelivery[];
   // Every distinct definition loaded in discrete storage, in firing order
   // of first appearance; empty otherwise.
   variants: AmmunitionVariant[];
@@ -128,7 +138,7 @@ type WeaponSystem = {
   attackProperties?: string[];
 };
 
-type Layer = { source: string; overrides: AttackOverrides };
+type Layer = { source: string; origin: "magazine" | "round"; overrides: AttackOverrides };
 
 type Context = { scope: FormulaScope; labels: DerivationLabels; reach: Resolved };
 
@@ -252,8 +262,8 @@ function supplyOf(weapon: WeaponSystem, collection: ActorCollection): Supplied {
 
 function layersFor(magazine: Supplied["magazine"], round: AmmunitionSnapshot | null): Layer[] {
   return [
-    ...(magazine ? [{ source: magazine.name, overrides: magazine.system.attackOverrides ?? {} }] : []),
-    ...(round ? [{ source: round.name, overrides: round.attackOverrides ?? {} }] : []),
+    ...(magazine ? [{ source: magazine.name, origin: "magazine" as const, overrides: magazine.system.attackOverrides ?? {} }] : []),
+    ...(round ? [{ source: round.name, origin: "round" as const, overrides: round.attackOverrides ?? {} }] : []),
   ];
 }
 
@@ -301,6 +311,10 @@ export function projectAttack(attack: PreparedAttack, action: ActionData, collec
         weapon: weaponIdentity,
         fired: round ? { materials: round.materials ?? [], attackProperties: round.attackProperties ?? [] } : null,
       }),
+      deliveries: [
+        ...effectiveDeliveries(action).map((delivery): ProjectedDelivery => ({ ...delivery, origin: "action", source })),
+        ...layers.flatMap((layer) => (layer.overrides.effects ?? []).map((delivery): ProjectedDelivery => ({ ...delivery, origin: layer.origin, source: layer.source }))),
+      ],
     };
   };
   const current = project(supplied.round);
@@ -337,6 +351,7 @@ export function projectAttack(attack: PreparedAttack, action: ActionData, collec
     firingModes: projectFiringModes(action, context),
     specialRules: current.specialRules,
     identity: current.identity,
+    deliveries: current.deliveries,
     variants,
   };
 }

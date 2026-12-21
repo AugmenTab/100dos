@@ -65,7 +65,8 @@ test("the GM prepares a Trait, an attack Ability and an Effect for the session",
       type: "meleeAttack",
       activation: { type: "full" },
       uses: { per: "encounter", value: 1 },
-      attack: { characteristic: "str", bonus: "10" },
+      // The Attack's initiating Test, as edited.
+      tests: [{ basis: { type: "characteristic", characteristic: "str" }, bonus: "10" }],
       // The dice count is a formula, stored as a string.
       damage: { dice: { count: "2", die: "d10" }, base: "5", pierce: "2" },
     });

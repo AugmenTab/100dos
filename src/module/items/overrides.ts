@@ -1,5 +1,6 @@
 import { DAMAGE_DICE, DAMAGE_TYPE_TAGS, type DamageDie, type DamageType, isDamageDie, isDamageType } from "./damage.js";
 import { type ActionSpecialRules, SPECIAL_RULES, type SpecialRuleId, type SpecialRuleOverride, authoredSpecialRuleText, specialRulesErrors } from "./special-rules.js";
+import { type EffectDelivery, deliveriesErrors } from "./action-authoring.js";
 
 // Typed Overrides: contributions to a property that some other source
 // (Ammunition, a Magazine, a probabilistic Action outcome, later an Item
@@ -40,6 +41,10 @@ export type DamageOverrides = {
 export type AttackOverrides = DamageOverrides & {
   toHit?: NumericOverride;
   range?: OptimalRangeOverrides;
+  // Effects delivered by each round fired with these overrides (a Tracer's
+  // Traced), on that round's own hit or trigger: never by loading, and
+  // never by an adjacent round of another definition (Phase 19.4).
+  effects?: EffectDelivery[];
 };
 
 // Which targets a consumer may override: probabilistic outcomes resolve
@@ -110,7 +115,7 @@ function objectErrors(value: unknown, path: string, allowed: readonly string[]):
 
 export function damageOverridesErrors(value: unknown, path: string, scope: OverrideScope = "damage"): string[] {
   if (value === undefined || value === null) return [];
-  const allowed = ["dice", "baseDamage", "pierce", "specialDamage", "damageTypes", "specialRules", ...(scope === "attack" ? ["toHit", "range"] : [])];
+  const allowed = ["dice", "baseDamage", "pierce", "specialDamage", "damageTypes", "specialRules", ...(scope === "attack" ? ["toHit", "range", "effects"] : [])];
   const shape = objectErrors(value, path, allowed);
   if (shape.length > 0) return shape;
   const overrides = value as Record<string, unknown>;
@@ -140,6 +145,7 @@ export function damageOverridesErrors(value: unknown, path: string, scope: Overr
     }
   }
   errors.push(...specialRulesErrors(overrides["specialRules"], `${path}.specialRules`));
+  errors.push(...deliveriesErrors(overrides["effects"], `${path}.effects`));
   return errors;
 }
 
@@ -172,6 +178,8 @@ export type OverrideEditorInput = {
   die?: DamageDie | null;
   damageTypes?: DamageType[] | null;
   specialRules?: ActionSpecialRules;
+  // Attack scope only.
+  effects?: EffectDelivery[];
 };
 
 // Builds the override structure an editor's inputs describe, keeping only
@@ -202,6 +210,7 @@ export function overridesFromEditor(input: OverrideEditorInput, scope: OverrideS
   if (input.die) result.dice = { ...result.dice, die: input.die };
   if (input.damageTypes && input.damageTypes.length > 0) result.damageTypes = [...input.damageTypes];
   if (input.specialRules && Object.keys(input.specialRules).length > 0) result.specialRules = { ...input.specialRules };
+  if (scope === "attack" && input.effects && input.effects.length > 0) result.effects = input.effects.map((effect) => ({ ...effect }));
   return result;
 }
 
@@ -242,5 +251,6 @@ export function summarizeOverrides(overrides: AttackOverrides | null | undefined
   for (const [id, override] of Object.entries(overrides.specialRules ?? {}) as [SpecialRuleId, SpecialRuleOverride][]) {
     lines.push(authoredSpecialRuleText((key, data) => fill(localize(key), data), localize(SPECIAL_RULES[id]?.name ?? id), override));
   }
+  for (const effect of overrides.effects ?? []) lines.push(fill(localize("DOS100.overrides.delivers"), { name: effect.effect.name }));
   return lines;
 }

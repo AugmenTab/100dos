@@ -5,6 +5,7 @@ import {
   bodyLocationFields,
   bodyLocationsField,
   orderedBodyLocations,
+  resolveHitLocation,
   sortLocationsForDisplay,
 } from "./body-location.js";
 import { FakeElementField, FakeSchemaField, fake, installFakeFoundryFields } from "../test-support/fake-fields.js";
@@ -76,6 +77,34 @@ describe("orderedBodyLocations", () => {
   });
 });
 
+describe("resolveHitLocation", () => {
+  const at = (type: BodyLocation["type"], label: string, from: number, to: number) => ({ type, label, placement: "none" as const, order: 0, hit: { from, to } });
+  // Two body plans, each with its own ranges.
+  const biped = { head: at("head", "Head", 1, 10), arms: at("arm", "Arms", 11, 30), legs: at("leg", "Legs", 31, 60), torso: at("torso", "Torso", 61, 100) };
+  const centaur = { head: at("head", "Head", 1, 5), upper: at("torso", "Upper Torso", 6, 40), lower: at("torso", "Lower Torso", 41, 70), legs: at("leg", "Legs", 71, 100) };
+
+  it("reads the reversed number against the target's own anatomy, keeping leading zeros", () => {
+    // Roll 48 reverses to 84; roll 70 to "07", which is 7.
+    expect([resolveHitLocation(biped, "84"), resolveHitLocation(centaur, "84")]).toEqual([
+      { kind: "resolved", key: "torso", label: "Torso" },
+      { kind: "resolved", key: "legs", label: "Legs" },
+    ]);
+    expect([resolveHitLocation(biped, "07"), resolveHitLocation(centaur, "07")]).toEqual([
+      { kind: "resolved", key: "head", label: "Head" },
+      { kind: "resolved", key: "upper", label: "Upper Torso" },
+    ]);
+    // "00" is 100.
+    expect(resolveHitLocation(centaur, "00")).toMatchObject({ key: "legs" });
+  });
+
+  it("leaves missing, uncovered or ambiguous anatomy to a manual choice, never a guessed table", () => {
+    expect(resolveHitLocation({ ...biped, head: { ...biped.head, hit: null } }, "84")).toEqual({ kind: "manual", reason: "noRanges" });
+    expect(resolveHitLocation(null, "84")).toEqual({ kind: "manual", reason: "noRanges" });
+    expect(resolveHitLocation({ head: at("head", "Head", 1, 10) }, "84")).toEqual({ kind: "manual", reason: "uncovered" });
+    expect(resolveHitLocation({ ...biped, extra: at("tail", "Tail", 80, 90) }, "84")).toEqual({ kind: "manual", reason: "ambiguous" });
+  });
+});
+
 describe("bodyLocationFields", () => {
   it("holds only the anatomical fields", () => {
     expect(Object.keys(bodyLocationFields())).toEqual(["type", "label", "placement", "order"]);
@@ -90,9 +119,12 @@ describe("bodyLocationFields", () => {
 });
 
 describe("bodyLocationsField", () => {
-  it("is a keyed collection of anatomical locations only", () => {
+  it("is a keyed collection of anatomical locations, each with an optional hit range", () => {
     const field = fake<FakeElementField>(bodyLocationsField({ nullable: false }));
-    expect(Object.keys(fake<FakeSchemaField>(field.element).fields)).toEqual(["type", "label", "placement", "order"]);
+    const fields = fake<FakeSchemaField>(field.element).fields as Record<string, FakeSchemaField>;
+    expect(Object.keys(fields)).toEqual(["type", "label", "placement", "order", "hit"]);
+    // Absent until authored: nothing new is stored or exported.
+    expect(fields.hit!.options).toMatchObject({ required: false, nullable: true, initial: undefined });
   });
 
   it("a required collection starts empty and is not nullable", () => {

@@ -24,6 +24,8 @@
   </nav>
 
   <div class="dos100-action-tab-panels">
+    {{!-- ── Description: the identifier, then the text, Effect Notes and
+          Footnotes as views of their own. --}}
     <section
       class="tab{{#if tabs.primary.description.active}} active{{/if}}"
       data-group="primary"
@@ -36,9 +38,97 @@
         <label for="{{sheetId}}-identifier">{{localize "DOS100.item.identifier"}}</label>
         <input type="text" id="{{sheetId}}-identifier" name="identifier" value="{{action.identifier}}" />
       </div>
-      <prose-mirror name="description" value="{{action.description}}"></prose-mirror>
+
+      <nav class="tabs dos100-item-tabs" data-group="views" role="tablist" aria-label="{{localize 'DOS100.item.actionSheet.views'}}">
+        {{#each tabs.views}}
+          <button
+            type="button"
+            class="dos100-item-tab-control {{cssClass}}"
+            data-action="tab"
+            data-group="views"
+            data-tab="{{id}}"
+            role="tab"
+            id="{{../sheetId}}-views-tab-{{id}}"
+            aria-selected="{{active}}"
+            aria-controls="{{../sheetId}}-views-panel-{{id}}"
+            tabindex="{{#if active}}0{{else}}-1{{/if}}"
+          >{{localize label}}</button>
+        {{/each}}
+      </nav>
+
+      <section class="tab{{#if tabs.views.text.active}} active{{/if}}" data-group="views" data-tab="text" role="tabpanel" id="{{sheetId}}-views-panel-text" aria-labelledby="{{sheetId}}-views-tab-text">
+        <prose-mirror name="description" value="{{action.description}}"></prose-mirror>
+      </section>
+
+      <section class="tab{{#if tabs.views.effectNotes.active}} active{{/if}}" data-group="views" data-tab="effectNotes" role="tabpanel" id="{{sheetId}}-views-panel-effectNotes" aria-labelledby="{{sheetId}}-views-tab-effectNotes">
+        <div class="dense-table-wrap">
+          <table class="dense-table">
+            <thead>
+              <tr>
+                <th scope="col" class="dense-table-flexible">{{localize "DOS100.item.effectNotes.label"}}</th>
+                <th scope="col">
+                  <button type="button" class="icon-button" data-action="addActionEffectNote" aria-label="{{localize 'DOS100.item.effectNotes.add'}}">
+                    <i class="fa-solid fa-plus" inert></i>
+                  </button>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {{#each action.notes.effectNotes}}
+                <tr>
+                  <td class="dense-table-flexible">
+                    <input type="text" name="notes.effectNotes.{{@index}}" value="{{this}}" aria-label="{{localize 'DOS100.item.effectNotes.label'}}" />
+                  </td>
+                  <td>
+                    <button type="button" class="icon-button" data-action="deleteActionEffectNote" data-identifier="{{@index}}" aria-label="{{localize 'DOS100.item.effectNotes.delete'}}"><i class="fa-solid fa-trash" inert></i></button>
+                  </td>
+                </tr>
+              {{else}}
+                <tr>
+                  <td colspan="2" class="dense-table-empty-state">{{localize "DOS100.item.effectNotes.empty"}}</td>
+                </tr>
+              {{/each}}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="tab{{#if tabs.views.footnotes.active}} active{{/if}}" data-group="views" data-tab="footnotes" role="tabpanel" id="{{sheetId}}-views-panel-footnotes" aria-labelledby="{{sheetId}}-views-tab-footnotes">
+        <div class="dense-table-wrap">
+          <table class="dense-table">
+            <thead>
+              <tr>
+                <th scope="col" class="dense-table-flexible">{{localize "DOS100.item.footnotes.label"}}</th>
+                <th scope="col">
+                  <button type="button" class="icon-button" data-action="addActionFootnote" aria-label="{{localize 'DOS100.item.footnotes.add'}}">
+                    <i class="fa-solid fa-plus" inert></i>
+                  </button>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {{#each action.notes.footnotes}}
+                <tr>
+                  <td class="dense-table-flexible">
+                    <input type="text" name="notes.footnotes.{{@index}}" value="{{this}}" aria-label="{{localize 'DOS100.item.footnotes.label'}}" />
+                  </td>
+                  <td>
+                    <button type="button" class="icon-button" data-action="deleteActionFootnote" data-identifier="{{@index}}" aria-label="{{localize 'DOS100.item.footnotes.delete'}}"><i class="fa-solid fa-trash" inert></i></button>
+                  </td>
+                </tr>
+              {{else}}
+                <tr>
+                  <td colspan="2" class="dense-table-empty-state">{{localize "DOS100.item.footnotes.empty"}}</td>
+                </tr>
+              {{/each}}
+            </tbody>
+          </table>
+        </div>
+      </section>
     </section>
 
+    {{!-- ── Usage: activation, duration, the Item's and the Action's own
+          resources, and what a failed initiating Test does. --}}
     <section
       class="tab{{#if tabs.primary.usage.active}} active{{/if}}"
       data-group="primary"
@@ -50,7 +140,7 @@
       <div class="dos100-form-group">
         <label for="{{sheetId}}-activation-type">{{localize "DOS100.action.activation.cost"}}</label>
         <div>
-          <input type="number" id="{{sheetId}}-activation-cost" name="activation.cost" value="{{action.activation.cost}}" min="1" step="1" />
+          <input type="number" id="{{sheetId}}-activation-cost" name="activation.cost" value="{{action.activation.cost}}" min="1" step="1" aria-label="{{localize "DOS100.action.activation.cost"}}" />
           <select id="{{sheetId}}-activation-type" name="activation.type">
             {{#each activationTypes}}
               <option value="{{value}}" {{#if selected}}selected{{/if}}>{{localize label}}</option>
@@ -59,8 +149,367 @@
         </div>
       </div>
 
+      <div class="dos100-form-group">
+        <label for="{{sheetId}}-duration-type">{{localize "DOS100.action.duration.label"}}</label>
+        <div>
+          <input type="text" id="{{sheetId}}-duration-value" name="duration.value" value="{{action.duration.value}}" aria-label="{{localize "DOS100.action.duration.label"}}" />
+          <select id="{{sheetId}}-duration-type" name="duration.type">
+            {{#each durationTypes}}
+              <option value="{{value}}" {{#if selected}}selected{{/if}}>{{localize label}}</option>
+            {{/each}}
+          </select>
+        </div>
+      </div>
+
+      <div class="dos100-form-group">
+        <label></label>
+        <div>
+          <label>
+            <input type="checkbox" name="concentration" {{#if action.concentration}}checked{{/if}} />
+            {{localize "DOS100.action.concentration"}}
+          </label>
+          <label>
+            <input type="checkbox" name="dismissible" {{#if action.dismissible}}checked{{/if}} />
+            {{localize "DOS100.action.dismissible"}}
+          </label>
+        </div>
+      </div>
+
       <hr />
 
+      <h4 class="pc-section-heading">{{localize "DOS100.action.uses.item"}}</h4>
+      <div class="dos100-form-group">
+        <label for="{{sheetId}}-item-cost-formula">{{localize "DOS100.action.uses.chargeCost"}}</label>
+        <div>
+          <input type="text" id="{{sheetId}}-item-cost-formula" name="uses.itemCost.formula" value="{{action.uses.itemCost.formula}}" />
+          <label>
+            <input type="checkbox" name="uses.itemCost.perAttack" {{#if action.uses.itemCost.perAttack}}checked{{/if}} />
+            {{localize "DOS100.action.uses.perAttack"}}
+          </label>
+        </div>
+      </div>
+
+      <h4 class="pc-section-heading">{{localize "DOS100.action.uses.action"}}</h4>
+      <div class="dos100-form-group">
+        <label for="{{sheetId}}-uses-per">{{localize "DOS100.action.uses.limitedUses"}}</label>
+        <div>
+          <input type="number" name="uses.value" value="{{action.uses.value}}" min="0" step="1" class="dos100-uses-value" aria-label="{{localize "DOS100.action.uses.limitedUses"}}" />
+          <span class="dos100-uses-max" aria-hidden="true">/ {{action.uses.max}}</span>
+          <select id="{{sheetId}}-uses-per" name="uses.per">
+            {{#each usagePeriods}}
+              <option value="{{value}}" {{#if selected}}selected{{/if}}>{{localize label}}</option>
+            {{/each}}
+          </select>
+        </div>
+      </div>
+      <div class="dos100-form-group">
+        <label for="{{sheetId}}-max-uses-formula">{{localize "DOS100.action.uses.maximumUses"}}</label>
+        <input type="text" id="{{sheetId}}-max-uses-formula" name="uses.formula" value="{{action.uses.formula}}" />
+      </div>
+      <div class="dos100-form-group">
+        <label for="{{sheetId}}-action-cost-formula">{{localize "DOS100.action.uses.chargeCost"}}</label>
+        <div>
+          <input type="text" id="{{sheetId}}-action-cost-formula" name="uses.actionCost.formula" value="{{action.uses.actionCost.formula}}" />
+          <label>
+            <input type="checkbox" name="uses.actionCost.perAttack" {{#if action.uses.actionCost.perAttack}}checked{{/if}} />
+            {{localize "DOS100.action.uses.perAttack"}}
+          </label>
+        </div>
+      </div>
+
+      {{#if authoring.onFailure.shown}}
+        <hr />
+        <h4 class="pc-section-heading">{{localize "DOS100.action.onFailure.label"}}</h4>
+        <div class="dos100-form-group" data-on-failure>
+          <label></label>
+          <div>
+            <label>
+              <input type="checkbox" name="onFailure.consume" {{#if authoring.onFailure.consume}}checked{{/if}} />
+              {{localize "DOS100.action.onFailure.consume"}}
+            </label>
+            {{#if authoring.onFailure.rollShown}}
+              <label>
+                <input type="checkbox" name="onFailure.roll" {{#if authoring.onFailure.roll}}checked{{/if}} />
+                {{localize authoring.onFailure.rollLabelKey}}
+              </label>
+            {{/if}}
+          </div>
+        </div>
+      {{/if}}
+    </section>
+
+    {{!-- ── Action: its type, payload, initiating Tests and the Attack. --}}
+    <section
+      class="tab{{#if tabs.primary.action.active}} active{{/if}}"
+      data-group="primary"
+      data-tab="action"
+      role="tabpanel"
+      id="{{sheetId}}-primary-panel-action"
+      aria-labelledby="{{sheetId}}-primary-tab-action"
+    >
+      <div class="dos100-form-group">
+        <label for="{{sheetId}}-action-type">{{localize "DOS100.action.type.label"}}</label>
+        <select id="{{sheetId}}-action-type" name="type">
+          {{#each actionTypes}}
+            <option value="{{value}}" {{#if selected}}selected{{/if}}>{{localize label}}</option>
+          {{/each}}
+        </select>
+      </div>
+      {{#if authoring.showDealsDamage}}
+        <div class="dos100-form-group">
+          <label></label>
+          <div>
+            <label>
+              <input type="checkbox" name="dealsDamage" {{#if authoring.payload}}checked{{/if}} />
+              {{localize "DOS100.action.dealsDamage"}}
+            </label>
+          </div>
+        </div>
+      {{/if}}
+
+      <div class="dense-table-wrap" data-initiating-tests>
+        <table class="dense-table">
+          <thead>
+            <tr>
+              <th scope="col" class="dense-table-flexible">{{localize "DOS100.action.tests.label"}}</th>
+              <th scope="col">{{localize "DOS100.action.tests.characteristics"}}</th>
+              <th scope="col">{{localize "DOS100.action.tests.bonus"}}</th>
+              <th scope="col">{{localize "DOS100.action.tests.critical"}}</th>
+              <th scope="col">
+                <button type="button" class="icon-button" data-action="addTest" aria-label="{{localize "DOS100.action.tests.add"}}"><i class="fa-solid fa-plus" inert></i></button>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {{#each authoring.tests}}
+              <tr data-test-id="{{this.id}}">
+                <td class="dense-table-flexible"><strong>{{this.name}}</strong>{{#if this.detail}} <span class="dos100-hint">{{this.detail}}</span>{{/if}}</td>
+                <td>{{this.allowed}}</td>
+                <td>{{this.bonus}}</td>
+                <td>{{this.critical}}</td>
+                <td>
+                  {{#unless this.first}}
+                    <button type="button" class="icon-button" data-action="moveTestUp" data-test-id="{{this.id}}" aria-label="{{localize "DOS100.action.tests.moveUp" name=this.name}}"><i class="fa-solid fa-arrow-up" inert></i></button>
+                  {{/unless}}
+                  <button type="button" class="icon-button" data-action="editTest" data-test-id="{{this.id}}" aria-label="{{localize "DOS100.action.tests.edit" name=this.name}}"><i class="fa-solid fa-pen-to-square" inert></i></button>
+                  <button type="button" class="icon-button" data-action="removeTest" data-test-id="{{this.id}}" aria-label="{{localize "DOS100.action.tests.remove" name=this.name}}"><i class="fa-solid fa-trash" inert></i></button>
+                </td>
+              </tr>
+            {{else}}
+              <tr><td colspan="5" class="dense-table-empty-state">{{localize "DOS100.action.tests.empty"}}</td></tr>
+            {{/each}}
+          </tbody>
+        </table>
+      </div>
+      {{#if authoring.testsAlternatives}}
+        <p class="dos100-hint" data-tests-alternatives>{{localize "DOS100.action.tests.alternatives"}}</p>
+      {{/if}}
+
+      {{#if authoring.attack}}
+        <fieldset class="dos100-attack-section">
+          <hr />
+          <h4 class="pc-section-heading">{{localize "DOS100.action.attack.label"}}</h4>
+
+          <div class="dos100-form-group">
+            <label for="{{sheetId}}-attack-held">{{localize "DOS100.action.attack.held.label"}}</label>
+            <select id="{{sheetId}}-attack-held" name="attack.held">
+              {{#each heldTypes}}
+                <option value="{{value}}" {{#if selected}}selected{{/if}}>{{localize label}}</option>
+              {{/each}}
+            </select>
+          </div>
+
+          {{!-- What this attack is made of: inherited (attack-identity.ts)
+                until the Action authors its own. --}}
+          {{#each identitySummaries}}
+            {{> "systems/100dos/templates/items/shell/identity-editor.hbs" editor=this sheetId=../sheetId}}
+          {{/each}}
+
+          {{!-- Firing Modes: ranged Attacks only. Each row is one variant of
+                the firing union; only its own parameter is shown. --}}
+          {{#if authoring.firing}}
+            <div class="dense-table-wrap dos100-firing-modes" data-firing-modes>
+              <table class="dense-table">
+                <thead>
+                  <tr>
+                    <th scope="col" class="dense-table-flexible">{{localize "DOS100.action.firing.label"}}</th>
+                    <th scope="col">{{localize "DOS100.action.firing.parameter"}}</th>
+                    <th scope="col">{{localize "DOS100.action.firing.charge"}}</th>
+                    <th scope="col">
+                      <button type="button" class="icon-button" data-action="addFiringMode" aria-label="{{localize "DOS100.action.firing.add"}}">
+                        <i class="fa-solid fa-plus" inert></i>
+                      </button>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {{#each firingModes}}
+                    <tr data-firing-mode="{{this.id}}">
+                      <td class="dense-table-flexible">
+                        <select data-firing-type aria-label="{{localize "DOS100.action.firing.type"}}">
+                          {{#each this.typeOptions}}
+                            <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{localize this.labelKey}}</option>
+                          {{/each}}
+                        </select>
+                      </td>
+                      <td>
+                        {{#if this.parameterLabelKey}}
+                          <input type="text" data-firing-parameter value="{{this.parameter}}" aria-label="{{localize this.parameterLabelKey}}" placeholder="{{localize this.parameterLabelKey}}" />
+                        {{else}}
+                          <span aria-hidden="true">—</span>
+                        {{/if}}
+                      </td>
+                      <td>
+                        <span class="dos100-inline">
+                          <input type="checkbox" data-firing-charged {{#if this.charged}}checked{{/if}} aria-label="{{localize "DOS100.action.firing.requiresCharge"}}" />
+                          {{#if this.charged}}
+                            <input type="text" data-firing-charge value="{{this.charge}}" aria-label="{{localize "DOS100.action.firing.charge"}}" />
+                          {{/if}}
+                        </span>
+                      </td>
+                      <td>
+                        <button type="button" class="icon-button" data-action="deleteFiringMode" data-identifier="{{this.id}}" aria-label="{{localize "DOS100.action.firing.delete"}}"><i class="fa-solid fa-trash" inert></i></button>
+                      </td>
+                    </tr>
+                  {{else}}
+                    <tr>
+                      <td colspan="4" class="dense-table-empty-state">{{localize "DOS100.action.firing.empty"}}</td>
+                    </tr>
+                  {{/each}}
+                </tbody>
+              </table>
+            </div>
+          {{/if}}
+        </fieldset>
+      {{/if}}
+    </section>
+
+    {{!-- ── Damage (Healing for Healing): only with a payload. --}}
+    {{#if authoring.payload}}
+      <section
+        class="tab{{#if tabs.primary.damage.active}} active{{/if}}"
+        data-group="primary"
+        data-tab="damage"
+        role="tabpanel"
+        id="{{sheetId}}-primary-panel-damage"
+        aria-labelledby="{{sheetId}}-primary-tab-damage"
+      >
+        <div class="dos100-form-group">
+          <label for="{{sheetId}}-damage-dice-count">{{localize authoring.labels.dice}}</label>
+          <div>
+            <input type="text" id="{{sheetId}}-damage-dice-count" name="damage.dice.count" value="{{damageData.dice.count}}" />
+            <select name="damage.dice.die" aria-label="{{localize "DOS100.overrides.target.die"}}">
+              {{#each diceTypes}}
+                <option value="{{value}}" {{#if selected}}selected{{/if}}>{{localize label}}</option>
+              {{/each}}
+            </select>
+          </div>
+        </div>
+
+        <div class="dos100-form-group">
+          <label for="{{sheetId}}-damage-base">{{localize authoring.labels.base}}</label>
+          <input type="text" id="{{sheetId}}-damage-base" name="damage.base" value="{{damageData.base}}" />
+        </div>
+
+        {{#unless authoring.healing}}
+          <div class="dos100-form-group">
+            <label for="{{sheetId}}-damage-pierce">{{localize "DOS100.action.damage.pierce"}}</label>
+            <input type="text" id="{{sheetId}}-damage-pierce" name="damage.pierce" value="{{damageData.pierce}}" />
+          </div>
+
+          <div class="dos100-form-group">
+            <label>{{localize "DOS100.action.damage.types.label"}}</label>
+            <button type="button" data-action="editDamageTypes">{{damageTypeLabel}}</button>
+          </div>
+
+          <div class="dos100-form-group">
+            <label for="{{sheetId}}-damage-special-bonus">{{localize "DOS100.action.damage.specialDamageBonus"}}</label>
+            <input type="text" id="{{sheetId}}-damage-special-bonus" name="damage.specialDamageBonus" value="{{damageData.specialDamageBonus}}" />
+          </div>
+
+          <div class="dos100-special-rules-section">
+            <h4 class="pc-section-heading">
+              {{localize "DOS100.action.specialRules.label"}}
+              <button
+                type="button"
+                class="icon-button"
+                data-action="editSpecialRules"
+                aria-label="{{localize 'DOS100.action.specialRules.edit'}}"
+              ><i class="fa-solid fa-pen-to-square" inert></i></button>
+            </h4>
+
+            {{#if specialRulePills.length}}
+              <ul class="dos100-pills">
+                {{#each specialRulePills}}
+                  {{> "systems/100dos/templates/shared/pill.hbs" label=label variant=variant tooltip=tooltip}}
+                {{/each}}
+              </ul>
+            {{/if}}
+          </div>
+        {{/unless}}
+
+        {{!-- Probabilistic outcomes: Attacks only. Mutually exclusive
+              alternatives to the ordinary outcome, which keeps whatever
+              probability remains. --}}
+        {{#if authoring.attack}}
+          <div class="dos100-outcomes-section" data-outcomes>
+            <div class="dense-table-wrap">
+              <table class="dense-table">
+                <thead>
+                  <tr>
+                    <th scope="col" class="dense-table-flexible">{{localize "DOS100.action.outcomes.label"}}</th>
+                    <th scope="col">{{localize "DOS100.action.outcomes.probability"}}</th>
+                    <th scope="col">{{localize "DOS100.action.outcomes.overrides"}}</th>
+                    <th scope="col">
+                      <button type="button" class="icon-button" data-action="addOutcome" aria-label="{{localize "DOS100.action.outcomes.add"}}">
+                        <i class="fa-solid fa-plus" inert></i>
+                      </button>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr class="dos100-outcome-ordinary">
+                    <td class="dense-table-flexible">{{localize "DOS100.action.outcomes.ordinary"}}</td>
+                    <td data-ordinary-probability>{{outcomes.ordinary}}%</td>
+                    <td class="dos100-hint">{{localize "DOS100.action.outcomes.remaining"}}</td>
+                    <td></td>
+                  </tr>
+                  {{#each outcomes.rows}}
+                    <tr data-outcome="{{this.id}}">
+                      <td class="dense-table-flexible">
+                        <input type="text" data-outcome-label value="{{this.label}}" aria-label="{{localize "DOS100.action.outcomes.outcomeLabel"}}" />
+                      </td>
+                      <td>
+                        <input type="number" data-outcome-probability value="{{this.probability}}" min="0" max="100" step="any" aria-label="{{localize "DOS100.action.outcomes.probability"}}" />
+                      </td>
+                      <td class="dense-table-flexible">
+                        {{#if this.summary.length}}
+                          <ul class="dos100-pills">{{#each this.summary}}{{> "systems/100dos/templates/shared/pill.hbs" label=this}}{{/each}}</ul>
+                        {{else}}—{{/if}}
+                      </td>
+                      <td>
+                        <button type="button" class="icon-button" data-action="editOutcome" data-identifier="{{this.id}}" aria-label="{{localize "DOS100.action.outcomes.edit"}}"><i class="fa-solid fa-pen-to-square" inert></i></button>
+                        <button type="button" class="icon-button" data-action="deleteOutcome" data-identifier="{{this.id}}" aria-label="{{localize "DOS100.action.outcomes.delete"}}"><i class="fa-solid fa-trash" inert></i></button>
+                      </td>
+                    </tr>
+                  {{/each}}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        {{/if}}
+      </section>
+    {{/if}}
+
+    {{!-- ── Targeting: who and where, then the measured template. --}}
+    <section
+      class="tab{{#if tabs.primary.targeting.active}} active{{/if}}"
+      data-group="primary"
+      data-tab="targeting"
+      role="tabpanel"
+      id="{{sheetId}}-primary-panel-targeting"
+      aria-labelledby="{{sheetId}}-primary-tab-targeting"
+    >
       <div class="dos100-form-group">
         <label for="{{sheetId}}-target">{{localize "DOS100.action.target"}}</label>
         <input type="text" id="{{sheetId}}-target" name="target" value="{{action.target}}" />
@@ -102,477 +551,178 @@
         <input type="text" id="{{sheetId}}-area" name="area" value="{{action.area}}" />
       </div>
 
-      <div class="dos100-form-group">
-        <label for="{{sheetId}}-duration-type">{{localize "DOS100.action.duration.label"}}</label>
-        <div>
-          <input type="text" id="{{sheetId}}-duration-value" name="duration.value" value="{{action.duration.value}}" />
-          <select id="{{sheetId}}-duration-type" name="duration.type">
-            {{#each durationTypes}}
-              <option value="{{value}}" {{#if selected}}selected{{/if}}>{{localize label}}</option>
-            {{/each}}
-          </select>
-        </div>
-      </div>
-
-      <div class="dos100-form-group">
-        <label></label>
-        <div>
-          <label>
-            <input type="checkbox" name="concentration" {{#if action.concentration}}checked{{/if}} />
-            {{localize "DOS100.action.concentration"}}
-          </label>
-          <label>
-            <input type="checkbox" name="dismissible" {{#if action.dismissible}}checked{{/if}} />
-            {{localize "DOS100.action.dismissible"}}
-          </label>
-        </div>
-      </div>
-
       <hr />
-
-      <div class="dos100-item-notes">
-        <div class="dense-table-wrap">
-          <table class="dense-table">
-            <thead>
-              <tr>
-                <th scope="col" class="dense-table-flexible">{{localize "DOS100.item.effectNotes.label"}}</th>
-                <th scope="col">
-                  <button type="button" class="icon-button" data-action="addActionEffectNote" aria-label="{{localize 'DOS100.item.effectNotes.add'}}">
-                    <i class="fa-solid fa-plus" inert></i>
-                  </button>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {{#each action.notes.effectNotes}}
-                <tr>
-                  <td class="dense-table-flexible">
-                    <input type="text" name="notes.effectNotes.{{@index}}" value="{{this}}" />
-                  </td>
-                  <td>
-                    <button type="button" class="icon-button" data-action="deleteActionEffectNote" data-identifier="{{@index}}" aria-label="{{localize 'DOS100.item.effectNotes.delete'}}"><i class="fa-solid fa-trash" inert></i></button>
-                  </td>
-                </tr>
-              {{else}}
-                <tr>
-                  <td colspan="2" class="dense-table-empty-state">{{localize "DOS100.item.effectNotes.empty"}}</td>
-                </tr>
-              {{/each}}
-            </tbody>
-          </table>
-        </div>
-
-        <div class="dense-table-wrap">
-          <table class="dense-table">
-            <thead>
-              <tr>
-                <th scope="col" class="dense-table-flexible">{{localize "DOS100.item.footnotes.label"}}</th>
-                <th scope="col">
-                  <button type="button" class="icon-button" data-action="addActionFootnote" aria-label="{{localize 'DOS100.item.footnotes.add'}}">
-                    <i class="fa-solid fa-plus" inert></i>
-                  </button>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {{#each action.notes.footnotes}}
-                <tr>
-                  <td class="dense-table-flexible">
-                    <input type="text" name="notes.footnotes.{{@index}}" value="{{this}}" />
-                  </td>
-                  <td>
-                    <button type="button" class="icon-button" data-action="deleteActionFootnote" data-identifier="{{@index}}" aria-label="{{localize 'DOS100.item.footnotes.delete'}}"><i class="fa-solid fa-trash" inert></i></button>
-                  </td>
-                </tr>
-              {{else}}
-                <tr>
-                  <td colspan="2" class="dense-table-empty-state">{{localize "DOS100.item.footnotes.empty"}}</td>
-                </tr>
-              {{/each}}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <hr />
-
-      <h4 class="pc-section-heading">{{localize "DOS100.action.uses.item"}}</h4>
+      <h4 class="pc-section-heading">{{localize "DOS100.action.template.label"}}</h4>
       <div class="dos100-form-group">
-        <label for="{{sheetId}}-item-cost-formula">{{localize "DOS100.action.uses.chargeCost"}}</label>
-        <div>
-          <input type="text" id="{{sheetId}}-item-cost-formula" name="uses.itemCost.formula" value="{{action.uses.itemCost.formula}}" />
-          <label>
-            <input type="checkbox" name="uses.itemCost.perAttack" {{#if action.uses.itemCost.perAttack}}checked{{/if}} />
-            {{localize "DOS100.action.uses.perAttack"}}
-          </label>
-        </div>
-      </div>
-
-      <h4 class="pc-section-heading">{{localize "DOS100.action.uses.action"}}</h4>
-      <div class="dos100-form-group">
-        <label for="{{sheetId}}-action-cost-formula">{{localize "DOS100.action.uses.chargeCost"}}</label>
-        <div>
-          <input type="text" id="{{sheetId}}-action-cost-formula" name="uses.actionCost.formula" value="{{action.uses.actionCost.formula}}" />
-          <label>
-            <input type="checkbox" name="uses.actionCost.perAttack" {{#if action.uses.actionCost.perAttack}}checked{{/if}} />
-            {{localize "DOS100.action.uses.perAttack"}}
-          </label>
-        </div>
-      </div>
-      <div class="dos100-form-group">
-        <label for="{{sheetId}}-uses-per">{{localize "DOS100.action.uses.limitedUses"}}</label>
-        <div>
-          <input type="number" name="uses.value" value="{{action.uses.value}}" min="0" step="1" class="dos100-uses-value" />
-          <span class="dos100-uses-max" aria-hidden="true">/ {{action.uses.max}}</span>
-          <select id="{{sheetId}}-uses-per" name="uses.per">
-            {{#each usagePeriods}}
-              <option value="{{value}}" {{#if selected}}selected{{/if}}>{{localize label}}</option>
-            {{/each}}
-          </select>
-        </div>
-      </div>
-      <div class="dos100-form-group">
-        <label for="{{sheetId}}-max-uses-formula">{{localize "DOS100.action.uses.maximumUses"}}</label>
-        <input type="text" id="{{sheetId}}-max-uses-formula" name="uses.formula" value="{{action.uses.formula}}" />
-      </div>
-    </section>
-
-    <section
-      class="tab{{#if tabs.primary.action.active}} active{{/if}}"
-      data-group="primary"
-      data-tab="action"
-      role="tabpanel"
-      id="{{sheetId}}-primary-panel-action"
-      aria-labelledby="{{sheetId}}-primary-tab-action"
-    >
-      <div class="dos100-form-group">
-        <label for="{{sheetId}}-action-type">{{localize "DOS100.action.type.label"}}</label>
-        <select id="{{sheetId}}-action-type" name="type">
-          {{#each actionTypes}}
-            <option value="{{value}}" {{#if selected}}selected{{/if}}>{{localize label}}</option>
+        <label for="{{sheetId}}-template-shape">{{localize "DOS100.action.template.shape"}}</label>
+        <select id="{{sheetId}}-template-shape" name="template.shape">
+          {{#each authoring.template.shapes}}
+            <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{localize this.labelKey}}</option>
           {{/each}}
         </select>
       </div>
-
-      <fieldset class="dos100-attack-section">
-        <hr />
-
-        <h4 class="pc-section-heading">{{localize "DOS100.action.attack.label"}}</h4>
-
-        <div class="dos100-form-group">
-          <label for="{{sheetId}}-attack-held">{{localize "DOS100.action.attack.held.label"}}</label>
-          <select id="{{sheetId}}-attack-held" name="attack.held">
-            {{#each heldTypes}}
-              <option value="{{value}}" {{#if selected}}selected{{/if}}>{{localize label}}</option>
-            {{/each}}
-          </select>
-        </div>
-
-        <div class="dos100-form-group">
-          <label for="{{sheetId}}-attack-characteristic">{{localize "DOS100.action.attack.characteristic"}}</label>
-          <select id="{{sheetId}}-attack-characteristic" name="attack.characteristic">
-            {{#each characteristicTypes}}
-              <option value="{{value}}" {{#if selected}}selected{{/if}}>{{localize label}}</option>
-            {{/each}}
-          </select>
-        </div>
-
-        <div class="dos100-form-group">
-          <label for="{{sheetId}}-attack-bonus">{{localize "DOS100.action.attack.bonus"}}</label>
-          <input type="text" id="{{sheetId}}-attack-bonus" name="attack.bonus" value="{{attackData.bonus}}" />
-        </div>
-
-        <div class="dos100-form-group">
-          <label for="{{sheetId}}-attack-critical-success">{{localize "DOS100.action.attack.critical.success"}}</label>
-          <div class="dos100-slider-group">
-            <span class="dos100-slider-bound">1</span>
-            <input type="range" id="{{sheetId}}-attack-critical-success" name="attack.critical.success"
-                   value="{{attackData.critical.success}}" min="1" max="10" step="1"
-                   class="dos100-slider dos100-slider--fill-left" />
-            <span class="dos100-slider-bound">10</span>
-            <output class="dos100-slider-value">{{attackData.critical.success}}</output>
-          </div>
-        </div>
-
-        <div class="dos100-form-group">
-          <label for="{{sheetId}}-attack-critical-failure">{{localize "DOS100.action.attack.critical.failure"}}</label>
-          <div class="dos100-slider-group">
-            <span class="dos100-slider-bound">90</span>
-            <input type="range" id="{{sheetId}}-attack-critical-failure" name="attack.critical.failure"
-                   value="{{attackData.critical.failure}}" min="90" max="100" step="1"
-                   class="dos100-slider dos100-slider--fill-right" />
-            <span class="dos100-slider-bound">100</span>
-            <output class="dos100-slider-value">{{attackData.critical.failure}}</output>
-          </div>
-        </div>
-
-        {{!-- What this attack is made of: inherited (attack-identity.ts)
-              until the Action authors its own. --}}
-        {{#each identitySummaries}}
-          {{> "systems/100dos/templates/items/shell/identity-editor.hbs" editor=this sheetId=../sheetId}}
-        {{/each}}
-
-        {{!-- Firing Modes: ranged Attacks only. Each row is one variant of
-              the firing union; only its own parameter is shown. --}}
-        <div class="dense-table-wrap dos100-firing-modes" data-firing-modes>
-          <table class="dense-table">
-            <thead>
-              <tr>
-                <th scope="col" class="dense-table-flexible">{{localize "DOS100.action.firing.label"}}</th>
-                <th scope="col">{{localize "DOS100.action.firing.parameter"}}</th>
-                <th scope="col">{{localize "DOS100.action.firing.charge"}}</th>
-                <th scope="col">
-                  <button type="button" class="icon-button" data-action="addFiringMode" aria-label="{{localize "DOS100.action.firing.add"}}">
-                    <i class="fa-solid fa-plus" inert></i>
-                  </button>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {{#each firingModes}}
-                <tr data-firing-mode="{{this.id}}">
-                  <td class="dense-table-flexible">
-                    <select data-firing-type aria-label="{{localize "DOS100.action.firing.type"}}">
-                      {{#each this.typeOptions}}
-                        <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{localize this.labelKey}}</option>
-                      {{/each}}
-                    </select>
-                  </td>
-                  <td>
-                    {{#if this.parameterLabelKey}}
-                      <input type="text" data-firing-parameter value="{{this.parameter}}" aria-label="{{localize this.parameterLabelKey}}" placeholder="{{localize this.parameterLabelKey}}" />
-                    {{else}}
-                      <span aria-hidden="true">—</span>
-                    {{/if}}
-                  </td>
-                  <td>
-                    <span class="dos100-inline">
-                      <input type="checkbox" data-firing-charged {{#if this.charged}}checked{{/if}} aria-label="{{localize "DOS100.action.firing.requiresCharge"}}" />
-                      {{#if this.charged}}
-                        <input type="text" data-firing-charge value="{{this.charge}}" aria-label="{{localize "DOS100.action.firing.charge"}}" />
-                      {{/if}}
-                    </span>
-                  </td>
-                  <td>
-                    <button type="button" class="icon-button" data-action="deleteFiringMode" data-identifier="{{this.id}}" aria-label="{{localize "DOS100.action.firing.delete"}}"><i class="fa-solid fa-trash" inert></i></button>
-                  </td>
-                </tr>
-              {{else}}
-                <tr>
-                  <td colspan="4" class="dense-table-empty-state">{{localize "DOS100.action.firing.empty"}}</td>
-                </tr>
-              {{/each}}
-            </tbody>
-          </table>
-        </div>
-      </fieldset>
-
-      <hr />
-
-      <h4 class="pc-section-heading"
-          data-damage-label="{{localize "DOS100.action.damage.label"}}"
-          data-healing-label="{{localize "DOS100.action.damage.healingLabel"}}">
-        {{localize "DOS100.action.damage.label"}}
-      </h4>
-
-      <div class="dos100-form-group">
-        <label for="{{sheetId}}-damage-dice-count"
-               data-damage-label="{{localize "DOS100.action.damage.dice.label"}}"
-               data-healing-label="{{localize "DOS100.action.damage.dice.healingLabel"}}">
-          {{localize "DOS100.action.damage.dice.label"}}
-        </label>
-        <div>
-          <input type="text" id="{{sheetId}}-damage-dice-count" name="damage.dice.count" value="{{damageData.dice.count}}" />
-          <select name="damage.dice.die">
-            {{#each diceTypes}}
-              <option value="{{value}}" {{#if selected}}selected{{/if}}>{{localize label}}</option>
-            {{/each}}
-          </select>
-        </div>
-      </div>
-
-      <div class="dos100-form-group">
-        <label for="{{sheetId}}-damage-base"
-               data-damage-label="{{localize "DOS100.action.damage.base"}}"
-               data-healing-label="{{localize "DOS100.action.damage.healingBase"}}">
-          {{localize "DOS100.action.damage.base"}}
-        </label>
-        <input type="text" id="{{sheetId}}-damage-base" name="damage.base" value="{{damageData.base}}" />
-      </div>
-
-      <div class="dos100-form-group dos100-pierce-row">
-        <label for="{{sheetId}}-damage-pierce">{{localize "DOS100.action.damage.pierce"}}</label>
-        <input type="text" id="{{sheetId}}-damage-pierce" name="damage.pierce" value="{{damageData.pierce}}" />
-      </div>
-
-      <div class="dos100-form-group dos100-damage-type-row">
-        <label>{{localize "DOS100.action.damage.types.label"}}</label>
-        <button type="button" data-action="editDamageTypes">{{damageTypeLabel}}</button>
-      </div>
-
-      <div class="dos100-form-group">
-        <label for="{{sheetId}}-damage-special-bonus">{{localize "DOS100.action.damage.specialDamageBonus"}}</label>
-        <input type="text" id="{{sheetId}}-damage-special-bonus" name="damage.specialDamageBonus" value="{{damageData.specialDamageBonus}}" />
-      </div>
-
-      <div class="dos100-special-rules-section">
-        <hr />
-
-        <h4 class="pc-section-heading">
-          {{localize "DOS100.action.specialRules.label"}}
-          <button
-            type="button"
-            class="icon-button"
-            data-action="editSpecialRules"
-            aria-label="{{localize 'DOS100.action.specialRules.edit'}}"
-          ><i class="fa-solid fa-pen-to-square" inert></i></button>
-        </h4>
-
-        {{#if specialRulePills.length}}
-          <ul class="dos100-pills">
-            {{#each specialRulePills}}
-              {{> "systems/100dos/templates/shared/pill.hbs" label=label variant=variant tooltip=tooltip}}
-            {{/each}}
-          </ul>
-        {{/if}}
-      </div>
-
-      {{!-- Probabilistic outcomes: Attacks only. Mutually exclusive
-            alternatives to the ordinary outcome, which keeps whatever
-            probability remains. --}}
-      <div class="dos100-outcomes-section" data-outcomes>
-        <hr />
-        <div class="dense-table-wrap">
-          <table class="dense-table">
-            <thead>
-              <tr>
-                <th scope="col" class="dense-table-flexible">{{localize "DOS100.action.outcomes.label"}}</th>
-                <th scope="col">{{localize "DOS100.action.outcomes.probability"}}</th>
-                <th scope="col">{{localize "DOS100.action.outcomes.overrides"}}</th>
-                <th scope="col">
-                  <button type="button" class="icon-button" data-action="addOutcome" aria-label="{{localize "DOS100.action.outcomes.add"}}">
-                    <i class="fa-solid fa-plus" inert></i>
-                  </button>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr class="dos100-outcome-ordinary">
-                <td class="dense-table-flexible">{{localize "DOS100.action.outcomes.ordinary"}}</td>
-                <td data-ordinary-probability>{{outcomes.ordinary}}%</td>
-                <td>—</td>
-                <td></td>
-              </tr>
-              {{#each outcomes.rows}}
-                <tr data-outcome="{{this.id}}">
-                  <td class="dense-table-flexible">
-                    <input type="text" data-outcome-label value="{{this.label}}" aria-label="{{localize "DOS100.action.outcomes.outcomeLabel"}}" />
-                  </td>
-                  <td>
-                    <input type="number" data-outcome-probability value="{{this.probability}}" min="0" max="100" step="any" aria-label="{{localize "DOS100.action.outcomes.probability"}}" />
-                  </td>
-                  <td class="dense-table-flexible">
-                    {{#if this.summary.length}}
-                      <ul class="dos100-pills">{{#each this.summary}}{{> "systems/100dos/templates/shared/pill.hbs" label=this}}{{/each}}</ul>
-                    {{else}}—{{/if}}
-                  </td>
-                  <td>
-                    <button type="button" class="icon-button" data-action="editOutcome" data-identifier="{{this.id}}" aria-label="{{localize "DOS100.action.outcomes.edit"}}"><i class="fa-solid fa-pen-to-square" inert></i></button>
-                    <button type="button" class="icon-button" data-action="deleteOutcome" data-identifier="{{this.id}}" aria-label="{{localize "DOS100.action.outcomes.delete"}}"><i class="fa-solid fa-trash" inert></i></button>
-                  </td>
-                </tr>
-              {{/each}}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <div class="dos100-opposed-tests-section">
-        <hr />
-
-        <h4 class="pc-section-heading">
-          {{localize "DOS100.action.opposedTest.label"}}
-          <button
-            type="button"
-            class="icon-button"
-            data-action="addOpposedTest"
-            aria-label="{{localize 'DOS100.action.opposedTest.add'}}"
-          ><i class="fa-solid fa-plus" inert></i></button>
-        </h4>
-
-        <table class="dense-table">
-          <tbody class="dos100-opposed-tests-body">
-            {{#if opposedTestRows.length}}
-              {{#each opposedTestRows}}
-                <tr data-index="{{index}}" draggable="true">
-                  <td><i class="fa-solid fa-grip-lines"></i></td>
-                  <td class="dense-table-flexible">{{label}}</td>
-                  <td>
-                    <button type="button" class="icon-button" data-action="editOpposedTest" data-index="{{index}}"
-                      aria-label="{{localize 'DOS100.action.opposedTest.edit'}}">
-                      <i class="fa-solid fa-pen-to-square" inert></i>
-                    </button>
-                    <button type="button" class="icon-button" data-action="deleteOpposedTest" data-index="{{index}}"
-                      aria-label="{{localize 'DOS100.action.opposedTest.delete'}}">
-                      <i class="fa-solid fa-trash" inert></i>
-                    </button>
-                  </td>
-                </tr>
-              {{/each}}
-            {{else}}
-              <tr><td colspan="3" class="dense-table-empty-state">{{localize "DOS100.action.opposedTest.empty"}}</td></tr>
-            {{/if}}
-          </tbody>
-        </table>
-
-        <div data-drop-zone="targetFailureEffect">
-          <p class="eyebrow-label pc-section-heading-value">
-            <span>{{localize "DOS100.action.opposedTest.targetFailureEffect.label"}}</span>
-            {{#if canCreateEffect}}
-              <button
-                type="button"
-                class="icon-button"
-                data-action="createOpposedTestEffect"
-                aria-label="{{localize 'DOS100.action.opposedTest.targetFailureEffect.create'}}"
-              ><i class="fa-solid fa-plus" inert></i></button>
-            {{/if}}
-          </p>
-          {{#if targetFailureEffect}}
-            <table class="dense-table">
-              <tbody>
-                <tr>
-                  <td class="dense-table-flexible">
-                    <span class="dense-table-name-inner">
-                      <img class="dense-table-item-img" src="{{targetFailureEffect.img}}" alt="">
-                      {{targetFailureEffect.name}}
-                    </span>
-                  </td>
-                  <td>
-                    <button type="button" class="icon-button" data-action="editOpposedTestEffect"
-                      aria-label="{{localize 'DOS100.action.opposedTest.targetFailureEffect.edit'}}">
-                      <i class="fa-solid fa-pen-to-square" inert></i>
-                    </button>
-                    <button type="button" class="icon-button" data-action="deleteOpposedTestEffect"
-                      aria-label="{{localize 'DOS100.action.opposedTest.targetFailureEffect.delete'}}">
-                      <i class="fa-solid fa-trash" inert></i>
-                    </button>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+      {{#if authoring.template.automatic}}
+        <div class="dos100-form-group" data-template-radii>
+          <span>{{localize "DOS100.action.template.radii"}}</span>
+          {{#if authoring.template.radii.length}}
+            <div><ul class="dos100-pills">{{#each authoring.template.radii}}{{> "systems/100dos/templates/shared/pill.hbs" label=this}}{{/each}}</ul></div>
           {{else}}
-            <table class="dense-table">
-              <tbody>
-                <tr>
-                  <td class="dense-table-empty-state">{{localize "DOS100.action.opposedTest.targetFailureEffect.empty"}}</td>
-                </tr>
-              </tbody>
-            </table>
+            <span class="dos100-hint">{{localize "DOS100.action.template.noRadii"}}</span>
           {{/if}}
         </div>
-
-      </div>
+        <div class="dos100-form-group">
+          <label for="{{sheetId}}-template-sector">{{localize "DOS100.action.template.sector"}}</label>
+          <div>
+            <input type="text" id="{{sheetId}}-template-sector" name="template.angle" value="{{authoring.template.angle}}" placeholder="360" />
+            <span>{{localize "DOS100.action.template.degrees"}}</span>
+          </div>
+        </div>
+        <p class="dos100-hint">{{localize "DOS100.action.template.automaticHint"}}</p>
+      {{/if}}
+      {{#if authoring.template.placement}}
+        {{#if authoring.template.uses.size}}
+          <div class="dos100-form-group">
+            <label for="{{sheetId}}-template-size">{{localize authoring.template.sizeLabelKey}}</label>
+            <div>
+              <input type="text" id="{{sheetId}}-template-size" name="template.size" value="{{authoring.template.size}}" />
+              <span>{{localize "DOS100.action.template.meters"}}</span>
+            </div>
+          </div>
+        {{/if}}
+        {{#if authoring.template.uses.angle}}
+          <div class="dos100-form-group">
+            <label for="{{sheetId}}-template-angle">{{localize "DOS100.action.template.angle"}}</label>
+            <div>
+              <input type="text" id="{{sheetId}}-template-angle" name="template.angle" value="{{authoring.template.angle}}" />
+              <span>{{localize "DOS100.action.template.degrees"}}</span>
+            </div>
+          </div>
+        {{/if}}
+        {{#if authoring.template.uses.width}}
+          <div class="dos100-form-group">
+            <label for="{{sheetId}}-template-width">{{localize "DOS100.action.template.width"}}</label>
+            <div>
+              <input type="text" id="{{sheetId}}-template-width" name="template.width" value="{{authoring.template.width}}" />
+              <span>{{localize "DOS100.action.template.meters"}}</span>
+            </div>
+          </div>
+        {{/if}}
+        <div class="dos100-form-group">
+          <label for="{{sheetId}}-template-origin">{{localize "DOS100.action.template.origin"}}</label>
+          <select id="{{sheetId}}-template-origin" name="template.origin">
+            {{#each authoring.template.origins}}
+              <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{localize this.labelKey}}</option>
+            {{/each}}
+          </select>
+        </div>
+        <div class="dos100-form-group">
+          <label for="{{sheetId}}-template-count">{{localize "DOS100.action.template.count"}}</label>
+          <input type="text" id="{{sheetId}}-template-count" name="template.count" value="{{authoring.template.count}}" />
+        </div>
+      {{/if}}
+      {{#if authoring.template.scatterShown}}
+        <div class="dos100-form-group">
+          <label for="{{sheetId}}-template-scatter">{{localize "DOS100.action.template.scatter"}}</label>
+          <select id="{{sheetId}}-template-scatter" name="template.scatter">
+            {{#each authoring.template.scatters}}
+              <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{localize this.labelKey}}</option>
+            {{/each}}
+          </select>
+        </div>
+      {{/if}}
     </section>
 
+    {{!-- ── Effects: responses first, then the Effects delivered. --}}
+    <section
+      class="tab{{#if tabs.primary.effects.active}} active{{/if}}"
+      data-group="primary"
+      data-tab="effects"
+      role="tabpanel"
+      id="{{sheetId}}-primary-panel-effects"
+      aria-labelledby="{{sheetId}}-primary-tab-effects"
+    >
+      <div class="dense-table-wrap" data-responses>
+        <table class="dense-table">
+          <thead>
+            <tr>
+              <th scope="col" class="dense-table-flexible">{{localize "DOS100.action.responses.label"}}</th>
+              <th scope="col">{{localize "DOS100.action.responses.resolution"}}</th>
+              <th scope="col" class="dense-table-flexible">{{localize "DOS100.action.responses.options"}}</th>
+              <th scope="col">
+                <button type="button" class="icon-button" data-action="addResponse" aria-label="{{localize "DOS100.action.responses.add"}}"><i class="fa-solid fa-plus" inert></i></button>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {{#if authoring.evasion}}
+              <tr data-evasion>
+                <td class="dense-table-flexible"><strong>{{localize "DOS100.action.evasion.name"}}</strong> <span class="dos100-hint">{{localize authoring.evasion.stateKey}}</span></td>
+                <td>{{localize "DOS100.action.evasion.skill"}}</td>
+                <td class="dense-table-flexible">{{authoring.evasion.allowed}}{{#if authoring.evasion.bonus}} ({{authoring.evasion.bonus}}){{/if}}</td>
+                <td>
+                  {{#if authoring.evasion.editable}}
+                    <button type="button" class="icon-button" data-action="editEvasion" aria-label="{{localize "DOS100.action.evasion.edit"}}"><i class="fa-solid fa-pen-to-square" inert></i></button>
+                    <button type="button" class="icon-button" data-action="disableEvasion" aria-label="{{localize "DOS100.action.evasion.disable"}}"><i class="fa-solid fa-ban" inert></i></button>
+                  {{/if}}
+                  {{#if authoring.evasion.restorable}}
+                    <button type="button" class="icon-button" data-action="restoreEvasion" aria-label="{{localize "DOS100.action.evasion.restore"}}"><i class="fa-solid fa-rotate-left" inert></i></button>
+                  {{/if}}
+                </td>
+              </tr>
+            {{/if}}
+            {{#each authoring.responses}}
+              <tr data-response-id="{{this.id}}">
+                <td class="dense-table-flexible"><strong>{{this.name}}</strong> <span class="dos100-hint">{{localize "DOS100.action.responses.action"}}</span></td>
+                <td>{{localize this.resolutionKey}}</td>
+                <td class="dense-table-flexible">{{this.options}}</td>
+                <td>
+                  <button type="button" class="icon-button" data-action="editResponse" data-response-id="{{this.id}}" aria-label="{{localize "DOS100.action.responses.edit" name=this.name}}"><i class="fa-solid fa-pen-to-square" inert></i></button>
+                  <button type="button" class="icon-button" data-action="removeResponse" data-response-id="{{this.id}}" aria-label="{{localize "DOS100.action.responses.remove" name=this.name}}"><i class="fa-solid fa-trash" inert></i></button>
+                </td>
+              </tr>
+            {{else}}
+              {{#unless authoring.evasion}}
+                <tr><td colspan="4" class="dense-table-empty-state">{{localize "DOS100.action.responses.empty"}}</td></tr>
+              {{/unless}}
+            {{/each}}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="dense-table-wrap" data-drop-zone="delivery" data-deliveries>
+        <table class="dense-table">
+          <thead>
+            <tr>
+              <th scope="col" class="dense-table-flexible">{{localize "DOS100.delivery.label"}}</th>
+              <th scope="col">{{localize "DOS100.delivery.triggerLabel"}}</th>
+              <th scope="col">{{localize "DOS100.delivery.recipientLabel"}}</th>
+              <th scope="col">{{localize "DOS100.delivery.duration.label"}}</th>
+              <th scope="col">
+                <button type="button" class="icon-button" data-action="addDelivery" aria-label="{{localize "DOS100.delivery.add"}}"><i class="fa-solid fa-plus" inert></i></button>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {{#each authoring.deliveries}}
+              <tr data-delivery-id="{{this.id}}">
+                <td class="dense-table-flexible">
+                  <span class="dense-table-name-inner"><img class="dense-table-item-img" src="{{this.img}}" alt="" />{{this.name}}</span>
+                </td>
+                <td>{{localize this.triggerKey}}{{#if this.response}} <span class="dos100-hint">{{this.response}}</span>{{/if}}</td>
+                <td>{{localize this.recipientKey}}</td>
+                <td>{{this.duration}}{{#if this.durationDetail}} <span class="dos100-hint">{{this.durationDetail}}</span>{{/if}}</td>
+                <td>
+                  <button type="button" class="icon-button" data-action="editDelivery" data-delivery-id="{{this.id}}" aria-label="{{localize "DOS100.delivery.edit" name=this.name}}"><i class="fa-solid fa-pen-to-square" inert></i></button>
+                  <button type="button" class="icon-button" data-action="removeDelivery" data-delivery-id="{{this.id}}" aria-label="{{localize "DOS100.delivery.remove" name=this.name}}"><i class="fa-solid fa-trash" inert></i></button>
+                </td>
+              </tr>
+            {{else}}
+              <tr><td colspan="5" class="dense-table-empty-state">{{localize "DOS100.delivery.empty"}}</td></tr>
+            {{/each}}
+          </tbody>
+        </table>
+        <p class="dos100-hint">{{localize "DOS100.delivery.drop"}}</p>
+      </div>
+    </section>
   </div>
 </form>

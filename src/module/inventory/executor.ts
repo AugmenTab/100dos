@@ -3,6 +3,8 @@ import { SHIELD_COMMIT_QUERY, handleShieldCommitQuery } from "../energy-shield-c
 import { XP_OPERATION_QUERY, handleXpOperationQuery } from "../xp-operation-commit.js";
 import { SENSE_SELECTION_QUERY, handleSenseSelectionQuery } from "../sense-selection.js";
 import { LEDGER_QUERY, handleLedgerQuery } from "../ledger-commit.js";
+import { EMBEDDED_QUERY, handleEmbeddedQuery } from "../embedded-commit.js";
+import { SCATTER_DIRECTION_QUERY, handleScatterDirectionQuery } from "../execution/scatter-direction.js";
 import {
   type InventoryPlan,
   type OperationRecord,
@@ -90,6 +92,8 @@ export function registerInventoryExecutor(): void {
   CONFIG.queries[XP_OPERATION_QUERY] = handleXpOperationQuery;
   CONFIG.queries[LEDGER_QUERY] = handleLedgerQuery;
   CONFIG.queries[SENSE_SELECTION_QUERY] = handleSenseSelectionQuery;
+  CONFIG.queries[EMBEDDED_QUERY] = handleEmbeddedQuery;
+  CONFIG.queries[SCATTER_DIRECTION_QUERY] = handleScatterDirectionQuery;
 }
 
 // Runs a request on the executor: locally when this client is the

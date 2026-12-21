@@ -36,8 +36,6 @@
           <td class="dense-table-value" data-attack-pierce><span data-tooltip-html="{{contributionTooltipHtml this.pierce.title this.pierce.text this.pierce.rows}}">{{this.pierce.text}}</span></td>
           <td data-attack-range>{{#if this.range.rows.length}}<span data-tooltip-html="{{contributionTooltipHtml this.range.title this.range.text this.range.rows}}">{{this.range.text}}</span>{{else}}{{this.range.text}}{{/if}}</td>
           <td>
-            {{!-- TODO: not wired up yet: Attack execution (its dialog and
-                 rolls) is later work, like the Dashboard's Initiative. --}}
             <button type="button" class="icon-button" data-action="rollAttack" data-item-id="{{this.itemId}}" data-action-id="{{this.actionId}}"
               aria-label="{{localize "DOS100.combat.attack.rollName" name=this.name}}"><i class="fa-solid fa-dice-d10" inert></i></button>
           </td>

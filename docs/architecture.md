@@ -2512,6 +2512,61 @@ layout:
 - Names, treatments and injury lists wrap within their columns, so no
   table scrolls sideways at 560, 760 or 1000 pixels.
 
+### Embedded objects (Phase 19.3)
+
+Needles, Spikes, Arrows and Impaled Objects are Actor records
+(`system.embedded`, `embedded-objects.ts`), not Items. The field is
+absent until the Actor first holds a record (its first write stores the
+whole state), so a character without any exports exactly as before.
+There is one record per
+contribution, each with a stable id, its kind, an optional real Body
+Location (both keys, plus the label it had), the source weapon (a firing
+instance key, an Item UUID when known, and its label), the shooter's
+label and UUIDs when known, provenance (execution, Test, hit, round) when
+it came from an Attack, and notes. Labels are kept, so a deleted token, an
+unequipped weapon or a changed anatomy still reads; a location the
+current anatomy lacks shows its stored label, marked unavailable, and is
+never matched to another limb.
+
+**Needle groups** are per target and weapon instance: an owned Item's
+UUID includes its token for a synthetic Actor, so two tokens of one base
+Actor, or two identical weapons, are two groups. A manual record makes a
+fresh group (never merging two unknown sources) or joins one explicitly;
+a group's weapon label and threshold belong to the whole group.
+
+**Writes** go through the executor like ledger plans
+(`embedded-commit.ts`, query `dos100.commitEmbeddedObjects`): the
+requester must own the target Actor, the plan is applied to the state
+stored at its turn in the Actor's queue, an edit or removal names the
+record as it was shown (a change since is refused as stale), and one
+Actor update writes records, events and ingested keys together, read
+back. `game.dos100.embedded.submit` and `.ingest` are the API.
+
+**Ingestion** (`ingestConsequences`) is the one operation that crosses a
+threshold. It takes consequences in original attack, Test and hit order;
+each lodges at most once by its key (execution/Test/hit), so a retry is a
+no-op. A miss, a Needle intercepted by Energy Shields, or a Spike/Arrow
+with under 4 damage to Wounds lodges nothing (recorded as final). A
+provisional consequence, an unknown interception or unknown Wound damage
+stays pending and writes nothing. Spike replaces the generic Impaled
+Object; Arrow is its own rule. When a Needle brings its group to X, a
+Supercombine event (X D10, ignoring Armor, Blast 1) is recorded,
+attributed to that exact hit; X Needles are consumed oldest first, the
+excess carries forward, and a batch crossing more than once records each
+crossing. `supercombineCardRows` projects the events of one execution
+for the Attack card, by Test and hit. Manual entries never trigger: a
+group at or over its threshold by hand is a "Ready" concern for the GM.
+
+**Medical tab.** Embedded Objects follow Body Locations: Needle groups
+(count / X with pips, locations, Ready or how many more, expandable into
+contributions with edit and remove, and Clear Group), then Spikes,
+Arrows and Impaled Objects one by one with their trigger and rules text.
+Immediate Concerns list each ready group and each other kind present;
+each cue, and each Body Location's summary, opens and focuses its row.
+The Add/Edit dialog shows only the kind's inputs (count and threshold;
+Base Damage; a full damage formula Foundry's Roll must accept). Nothing
+rolls, moves, removes on a timer or changes Wounds.
+
 ---
 
 ## Chat: Item description cards
