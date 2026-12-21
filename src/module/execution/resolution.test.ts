@@ -5,7 +5,7 @@ import { DEFAULT_CRITICAL } from "./attack-resolution.js";
 import type { RowMath } from "./attack-math.js";
 import type { FinalArea, Landing } from "./area-use.js";
 import type { PendingDelivery } from "./deliveries.js";
-import { type RecipientRef, attackResolution, audienceResolution, hitConsequence, otherResolution, supercombineProjection } from "./resolution.js";
+import { type RecipientRef, attackResolution, audienceResolution, hitConsequence, otherResolution, recordedRecipient, supercombineProjection } from "./resolution.js";
 
 const scripted = (d100: number[]): Dice => ({ d100: async () => d100.shift()!, damage: async (count) => Array.from({ length: count }, () => 5) });
 const math = (target: number): RowMath => ({ contributions: [{ label: "WFR", value: target }], ordinary: target, target, calledPenalty: 0, blocked: null, damage: "full", automatic: false });
@@ -115,6 +115,22 @@ describe("an Attack's resolution snapshot", () => {
     expect(card.pending).toEqual([
       { deliveryId: "d1", effect: { uuid: "Item.bleed", name: "Bleeding" }, reason: "hit", trigger: "hit", round: 2, responseId: null, recipient: "target", duration: { choice: "turn", amount: "1", expiration: "endOfTurn", anchor: "user" }, origin: "round", source: "Needle" },
     ]);
+  });
+
+  it("finds a recorded recipient by its own token on its own Scene, and says when it is gone", () => {
+    // Two Scenes each hold a token "t1"; the use recorded Scene a's.
+    const ref: RecipientRef = { tokenUuid: "Scene.a.Token.t1", actorUuid: "Scene.a.Token.t1.Actor.grunt", name: "Grunt" };
+    const synthetic = { uuid: "Scene.a.Token.t1.Actor.grunt", name: "Grunt" };
+    const tokens: Record<string, { name: string; actor: { uuid: string; name: string } | null }> = {
+      "Scene.a.Token.t1": { name: "Grunt A", actor: synthetic },
+      "Scene.b.Token.t1": { name: "Bystander", actor: { uuid: "Scene.b.Token.t1.Actor.civ", name: "Civilian" } },
+    };
+    const lookup = (uuid: string) => tokens[uuid] ?? null;
+    expect(recordedRecipient(ref, lookup)).toEqual({ actor: synthetic, name: "Grunt A" });
+    // Its Actor replaced, or its token deleted: gone, never the other Scene's t1.
+    expect(recordedRecipient(ref, (uuid) => (uuid === ref.tokenUuid ? { name: "Grunt A", actor: { uuid: "Actor.other" } } : lookup(uuid)))).toBe("gone");
+    expect(recordedRecipient(ref, (uuid) => (uuid === ref.tokenUuid ? null : lookup(uuid)))).toBe("gone");
+    expect(recordedRecipient(undefined, lookup)).toBe("gone");
   });
 
   it("gives a Healing or Other use its execution id and recipients too", () => {

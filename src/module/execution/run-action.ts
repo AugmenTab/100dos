@@ -13,7 +13,7 @@ import type { Application, DeliverySource, PendingDelivery } from "./deliveries.
 import { overrideDuration, reapplication } from "./effect-application.js";
 import { type PoolState, chargesSpent, spendFrom } from "./spending.js";
 import type { UseSource } from "./use-context.js";
-import { live, poolStates } from "./use-context.js";
+import { poolStates } from "./use-context.js";
 
 type TokenDocument = foundry.documents.TokenDocument;
 
@@ -147,14 +147,17 @@ export async function writeSpend(source: UseSource, spend: Spend): Promise<void>
 
 // ── Delivered Effects ───────────────────────────────────────────────────
 
-type Recipient = { actor: Actor; name: string } | null;
+// A target token's recipient, resolved by the caller from the token the
+// use recorded (on its own Scene, wherever the canvas is now): its Actor,
+// or "gone" when that token or its Actor is no longer what was recorded.
+export type TargetRecipient = { actor: Actor; name: string } | "gone";
 
-function recipientFor(source: UseSource, recipient: Application["recipient"], speakerToken: TokenDocument | null): Recipient {
+type Recipient = { actor: Actor; name: string } | "gone" | null;
+
+function recipientFor(source: UseSource, recipient: Application["recipient"], speakerToken: TokenDocument | null, target: (tokenId: string) => TargetRecipient): Recipient {
   if (recipient === "user") return { actor: source.actor, name: speakerToken?.name ?? source.actor.name ?? "" };
   if (recipient === null) return null;
-  const token = live.canvas?.scene?.tokens.get(recipient);
-  const actor = token?.actor ?? null;
-  return actor ? { actor, name: token?.name ?? actor.name ?? "" } : null;
+  return target(recipient);
 }
 
 function triggerText(delivery: DeliverySource): string {
@@ -163,14 +166,25 @@ function triggerText(delivery: DeliverySource): string {
 
 // Applies what is known now; reports the rest. A failure is shown, never
 // reported as applied.
-export async function applyDeliveries(source: UseSource, applications: readonly Application[], pending: readonly PendingDelivery[], speakerToken: TokenDocument | null): Promise<DeliveryLine[]> {
+export async function applyDeliveries(
+  source: UseSource,
+  applications: readonly Application[],
+  pending: readonly PendingDelivery[],
+  speakerToken: TokenDocument | null,
+  target: (tokenId: string) => TargetRecipient,
+): Promise<DeliveryLine[]> {
   const lines: DeliveryLine[] = [];
   const state = (key: DeliveryLine["state"]) => game.i18n.localize(`${P}.${key}`);
   for (const application of applications) {
     const { delivery } = application;
-    const recipient = recipientFor(source, application.recipient, speakerToken);
-    const detail = `${triggerText(delivery)}${recipient ? ` · ${recipient.name}` : ""}`;
+    const recipient = recipientFor(source, application.recipient, speakerToken, target);
     const to = application.recipient;
+    if (recipient === "gone") {
+      // Never someone else with the same token id: said, and left manual.
+      lines.push({ name: delivery.effect.name, detail: `${triggerText(delivery)} · ${game.i18n.localize(`${P}.recipientGone`)}`, state: "manual", stateLabel: state("manual"), recipient: to });
+      continue;
+    }
+    const detail = `${triggerText(delivery)}${recipient ? ` · ${recipient.name}` : ""}`;
     if (!recipient) {
       lines.push({ name: delivery.effect.name, detail, state: "manual", stateLabel: state("manual"), recipient: to });
       continue;

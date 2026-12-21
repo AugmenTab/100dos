@@ -127,6 +127,20 @@ export type ResolutionInput = {
   responses: ResolvedResponses;
 };
 
+// A recorded recipient, found again: the token its UUID names (on the
+// Scene it was on, never a same-id token elsewhere) and that token's Actor,
+// only while it is still the Actor recorded (a synthetic Actor's UUID runs
+// through its token). "gone" otherwise; never someone guessed.
+export function recordedRecipient<A extends { uuid: string; name?: string | null }>(
+  ref: RecipientRef | undefined,
+  lookup: (tokenUuid: string) => { name?: string | null; actor?: A | null } | null,
+): { actor: A; name: string } | "gone" {
+  const token = ref ? lookup(ref.tokenUuid) : null;
+  const actor = token?.actor ?? null;
+  if (!ref || !token || !actor || (ref.actorUuid !== null && actor.uuid !== ref.actorUuid)) return "gone";
+  return { actor, name: token.name ?? actor.name ?? ref.name };
+}
+
 const recipientsOf = (refs: ReadonlyMap<string, RecipientRef>, ids: Iterable<string | null>): RecipientRef[] => {
   const out = new Map<string, RecipientRef>();
   for (const id of ids) {

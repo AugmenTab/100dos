@@ -8,7 +8,7 @@ import type { AttackExecution } from "../../execution/attack-execution.js";
 import { type DeliverySource, type PendingDelivery, type TestEvent, immediateDeliveries } from "../../execution/deliveries.js";
 import type { EmbeddingRules } from "../../embedded-objects.js";
 import { type PendingStep, type StepOutcome, type StepRun, type StepResults, runSteps } from "../../execution/pending-use.js";
-import { type RecipientRef, type ResolutionInput, type ResolutionSnapshot, attackResolution, audienceResolution, otherResolution } from "../../execution/resolution.js";
+import { type RecipientRef, type ResolutionInput, type ResolutionSnapshot, attackResolution, audienceResolution, otherResolution, recordedRecipient } from "../../execution/resolution.js";
 import { type Spend, applyDeliveries, postActionCard, postWithheldCard, writeItemSpend, writeMagazineSpend } from "../../execution/run-action.js";
 import type { UseSource } from "../../execution/use-context.js";
 import { type SceneCandidate, canCreateRegions, candidates as sceneCandidates, createRegions, sceneFrame } from "./area-placement.js";
@@ -176,7 +176,10 @@ function steps(record: PendingUse, source: UseSource, speaker: ItemCardSpeaker):
       const events = record.attack ? attackEvents(record.attack.reach, record.attack.areaHits, frozen.areas) : record.other!.events;
       const recipients = record.attack ? [...new Set(events.flatMap((e) => e.targets))] : record.other!.targets.length ? record.other!.targets : [null];
       const { apply, pending } = immediateDeliveries(record.sources, events, recipients);
-      return { lines: await applyDeliveries(source, apply, pending, speaker.token), pending: [...pending] };
+      // Each target by the token the use recorded, on its own Scene.
+      const refs = refsOf(record, frozen.named);
+      const target = (id: string) => recordedRecipient(refs.get(id), (uuid) => fromUuidSync<{ name?: string | null; actor?: Actor | null }>(uuid));
+      return { lines: await applyDeliveries(source, apply, pending, speaker.token, target), pending: [...pending] };
     }),
     run("regions", async (): Promise<Placed> => {
       const frozen = record.steps.freeze as Frozen;
