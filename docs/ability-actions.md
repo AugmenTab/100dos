@@ -138,7 +138,10 @@ Every path first refuses a use its resources can't cover.
   its contributions. Nothing is written until you roll.
 - **Targets.** Tokens you target on the Scene fill the rows, and their
   measured distance in metres fills in when the Scene measures in metres.
-  Targeting is optional. A typed distance is shown as manual. An unknown
+  Targeting is optional. A typed distance is shown as manual. A Test aimed
+  at an area takes its range from the aim, whatever its target. A changed
+  target keeps that range, and a distance typed over it is kept as a
+  correction until the aim changes. An unknown
   distance never grants Close or Point Blank. Assign a range of Tests, or
   all of them, to one target with Assign Tests, or pick per row. Each
   target switch costs −10, cumulatively.
@@ -156,7 +159,11 @@ Every path first refuses a use its resources can't cover.
   check after each Test. A failed check stops the sequence there, and
   later Tests roll and spend nothing.
 - **Overrides.** Damage (`2d10+3`, a flat number, or a deliberate `0`) and
-  Pierce apply to this use only, and are never saved to the Action.
+  Pierce apply to this use only, and are never saved to the Action. When
+  the damage allows several types, the use deals one: the type chosen, or
+  the first allowed. An on/off Special Rule (Nonlethal for an unarmed
+  strike, say) can be enabled or disabled for this use. The card and its
+  snapshot record both. The next use starts from the authored values.
 - **Roll.** The dialog first checks the plan against the Actor as it is
   now. If anything changed, it shows the new plan and waits. It then rolls
   native dice once and spends only what was performed: rounds fired (even
@@ -237,10 +244,18 @@ to the same dialog. There is still only one roller and one card.
 - **Kept until published.** Once rolled, a use is kept before anything is
   written, and its charges and rounds are spent at once, so another use
   during the review draws on what is left. A spend is written only over
-  the state the roll found: if something else changed it first, the card
-  says to adjust it by hand. The kept use belongs to the user who rolled
+  the state the roll found, and names its use in the resource's spend
+  ledger in the same write. A retry finds that name and spends nothing;
+  another use's matching value never counts. Two uses on one client
+  write one at a time. When two clients read the same state, the use that
+  wrote last keeps the spend. A refused write never counts as spent. If
+  the spend conflicts, publication waits: Finish tries again, or the user
+  adjusts the resource and chooses Adjusted by Hand, and the card says so.
+  The kept use belongs to the user who rolled
   it, with its dice and recipients; only that user resumes it, and the
-  shared Actor holds just a reference. It is then published in recorded
+  shared Actor holds just a reference. A rolled use stays in the open
+  dialog even if its first save fails; Finish saves it again with the
+  same dice, never fresh ones. It is then published in recorded
   steps: the frozen recipients, the Effects, the Regions, the card and
   the GMs' companion. If a step fails, the dialog shows Unfinished Use,
   and Finish does only what's left. A step that wrote before its record
@@ -258,8 +273,11 @@ to the same dialog. There is still only one roller and one card.
   applied automatically.
 - **Hidden tokens.** A public card never names a hidden token, whether an
   area caught it or a Test targeted it: not in its rows, firing order,
-  areas, deliveries or stored data. A Test aimed at one keeps its roll.
-  What it leaves out goes to the GMs on a whispered companion card.
+  areas, deliveries or stored data. A Test aimed at one keeps its roll,
+  but not where the hit fell on that target (called label, location or
+  anatomy). A card posted on a retry also leaves out a token hidden since
+  the recipients were frozen. What it leaves out goes to the GMs on a
+  whispered companion card.
 - **What the card keeps.** Every Action card stores a versioned resolution
   snapshot: each Test and hit in order, with its roll, TN, location,
   round, damage and embedding rules. It also keeps the recipients by
@@ -269,7 +287,8 @@ to the same dialog. There is still only one roller and one card.
   such as a Supercombine on exactly that Test and hit, from the snapshot
   alone, even after the source Item is edited or deleted, and only for
   that Test's own target or someone its own area caught. A Called Shot
-  keeps its location on the target's anatomy.
+  keeps its location on the target's anatomy. The snapshot also keeps
+  what the use chose for itself: its damage type and its changed rules.
 - **By hand.** Without a Scene measured in metres, or without an aim, the
   roll proceeds and the card says to adjudicate the area. When only some
   areas have an aim, the rest land and the card names those left to the

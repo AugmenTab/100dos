@@ -55,6 +55,10 @@ describe("an Attack's resolution snapshot", () => {
     ]);
     expect(snapshot.tests[1]!.hits[0]).toEqual({ hit: 1, round: { position: 2, name: "Needle", key: "needleRound", standard: true }, damage: { total: 14, dice: [5, 5], base: 4, pierce: 2, types: [], specialDamage: 0 }, embedding: needles });
     expect(snapshot.responses.named.map((r) => r.id)).toEqual(["courage"]);
+    // What the use chose for itself is kept; nothing chosen reads as none.
+    expect(snapshot.use).toEqual({ damageType: null, rules: [] });
+    const chosen = { damageType: "slashing", rules: [{ id: "nonlethal", change: "enable" as const }] };
+    expect(attackResolution({ ...input("exec1b"), use: chosen }, await volley(), () => ({ key: null, embedding: null }), null, () => null).use).toEqual(chosen);
     // It survives the trip through a message flag.
     expect(JSON.parse(JSON.stringify(snapshot))).toEqual(snapshot);
   });
@@ -69,6 +73,15 @@ describe("an Attack's resolution snapshot", () => {
     expect(JSON.stringify(safe)).not.toContain("spy");
     expect(safe.areas[0]!.recipients.map((r) => r.target)).toEqual(["Scene.s.Token.t1"]);
     expect(audienceResolution(full, new Set())).toBe(full);
+    // A hidden target's Test keeps its roll, but not where the hit fell on
+    // it: no location key, label or anatomy Item.
+    const withLocation = attackResolution(input("exec2b"), await volley(), () => ({ key: null, embedding: null }), null, () => "spyRace");
+    const hiddenTarget = audienceResolution(withLocation, new Set(["Scene.s.Token.t1"]));
+    expect(hiddenTarget.tests.map((t) => [t.roll, t.target, t.location])).toEqual([
+      [21, null, null],
+      [48, "Scene.s.Token.t2", { kind: "resolved", key: "torso", label: "Torso", anatomy: "spyRace" }],
+    ]);
+    expect(JSON.stringify(hiddenTarget.tests[0])).not.toMatch(/head|Head|spyRace|t1/);
   });
 
   it("projects a confirmed Supercombine onto the exact Test and hit, its damage separate, from the snapshot alone", async () => {

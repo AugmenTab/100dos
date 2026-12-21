@@ -99,6 +99,13 @@ export type ResolvedResponses = {
   named: ActionResponse[];
 };
 
+// What one use chose for itself (19.4 §4, 19.5 §§1, 5): the damage type it
+// dealt when several were allowed, and the on/off Special Rules it changed
+// (Nonlethal for an unarmed strike, say). Later resolution reads these, not
+// the Action, which never changes.
+export type UseChoices = { damageType: string | null; rules: { id: string; change: "enable" | "disable" }[] };
+export const NO_CHOICES: UseChoices = { damageType: null, rules: [] };
+
 export type ResolutionSnapshot = {
   version: typeof RESOLUTION_VERSION;
   execution: string;
@@ -113,9 +120,11 @@ export type ResolutionSnapshot = {
   areas: ResolvedArea[];
   pending: ResolvedPending[];
   responses: ResolvedResponses;
+  use: UseChoices;
 };
 
 export type ResolutionInput = {
+  use?: UseChoices;
   execution: string;
   order: number;
   kind: ResolutionSnapshot["kind"];
@@ -229,6 +238,7 @@ export function attackResolution(
     areas: resolvedAreas,
     pending: pendingOf(input.pending),
     responses: input.responses,
+    use: input.use ?? NO_CHOICES,
   };
 }
 
@@ -266,6 +276,7 @@ export function otherResolution(
     areas: [],
     pending: pendingOf(input.pending),
     responses: input.responses,
+    use: input.use ?? NO_CHOICES,
   };
 }
 
@@ -273,14 +284,15 @@ export function otherResolution(
 
 // The snapshot a public card may carry: no hidden token (by token UUID)
 // anywhere in it. A Test whose target is hidden keeps its roll, without
-// the target.
+// the target or where the hit fell on it (a called label, a location key
+// and its anatomy Item all describe the target); only raw digits stay.
 export function audienceResolution(snapshot: ResolutionSnapshot, hidden: ReadonlySet<string>): ResolutionSnapshot {
   if (hidden.size === 0) return snapshot;
-  const keep = (uuid: string | null) => (uuid && hidden.has(uuid) ? null : uuid);
+  const isHidden = (uuid: string | null) => !!uuid && hidden.has(uuid);
   return {
     ...snapshot,
     recipients: snapshot.recipients.filter((r) => !hidden.has(r.tokenUuid)),
-    tests: snapshot.tests.map((t) => ({ ...t, target: keep(t.target) })),
+    tests: snapshot.tests.map((t) => (isHidden(t.target) ? { ...t, target: null, location: t.location?.kind === "reversed" ? t.location : null } : t)),
     areas: snapshot.areas.map((a) => ({ ...a, recipients: a.recipients.filter((r) => !hidden.has(r.target)) })),
   };
 }

@@ -155,11 +155,26 @@ export function audienceSplit(areas: readonly FinalArea[] | null, deliveries: re
   };
 }
 
+// The tokens (by id) a public card leaves out when it is posted: those
+// hidden when the use froze its recipients, and any the use names that is
+// hidden now (a retry after a failed post may come after a token was
+// hidden). Who was caught never changes; only who may be named does. Only
+// a public card withholds anyone.
+export function publicHidden(mode: string, frozen: readonly string[], refs: ReadonlyMap<string, { tokenUuid: string }>, hiddenNow: (tokenUuid: string) => boolean): Set<string> {
+  if (mode !== "public") return new Set();
+  return new Set([...frozen, ...[...refs].filter(([, ref]) => hiddenNow(ref.tokenUuid)).map(([id]) => id)]);
+}
+
 // An execution as a public card may show it: a Test whose target is
-// hidden keeps its roll, without naming (or measuring to) the target.
+// hidden keeps its roll, without naming (or measuring to) the target, or
+// placing the hit on its anatomy (a called label or a resolved location
+// can name it).
 export function withoutTargets(execution: AttackExecution, hidden: ReadonlySet<string>): AttackExecution {
   if (hidden.size === 0) return execution;
-  return { ...execution, rows: execution.rows.map((r) => (r.target?.id && hidden.has(r.target.id) ? { ...r, target: null, distance: null, manualDistance: false } : r)) };
+  return {
+    ...execution,
+    rows: execution.rows.map((r) => (r.target?.id && hidden.has(r.target.id) ? { ...r, target: null, distance: null, manualDistance: false, calledLocation: null, calledKey: null, hitLocation: null } : r)),
+  };
 }
 
 // The GMs' companion to a public card: only the withheld recipients, their

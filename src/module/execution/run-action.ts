@@ -11,7 +11,7 @@ import { consumeRounds, isDiscreteStorage, pruneSnapshots } from "../items/stora
 import type { Dice } from "./attack-execution.js";
 import type { Application, DeliverySource, PendingDelivery } from "./deliveries.js";
 import { overrideDuration, reapplication } from "./effect-application.js";
-import { type AppliedMark, alreadyApplied, applicationKey, markApplied, spendState } from "./pending-use.js";
+import { type SpendLedger, alreadyApplied, applicationKey, ledgerOf, markApplied, nextLedger, paidAt, spendCheck, spendHolds } from "./pending-use.js";
 import { type PoolState, chargesSpent, spendFrom } from "./spending.js";
 import type { UseSource } from "./use-context.js";
 import { poolStates } from "./use-context.js";
@@ -138,30 +138,73 @@ export function releasable(source: UseSource): boolean {
 
 // The Item's own spend (charges, release) and the Magazine's rounds, as
 // separate writes: a retry after one succeeded redoes only the other. Each
-// is written only over the state the roll found; one already written is
-// left alone, and one changed since (another use, a reload) is never
-// overwritten: "conflict", for the card to say.
-export type SpendWrite = "written" | "conflict";
+// is written only over the state the roll found, with the resource's spend
+// ledger (pending-use.ts) naming this execution in the same update. A
+// replay finds its name and writes nothing; one changed since (another
+// use, a reload) is never overwritten: "conflict", which stops
+// publication until it is retried or adjusted by hand. A refused update,
+// or one whose ledger didn't persist, is a failure, never paid.
+export type SpendWrite = { state: "written"; rev: number | null } | "conflict";
 
-async function writeOver(doc: { update(data: object): Promise<unknown> } & object, update: Record<string, unknown>, before: Record<string, unknown>): Promise<SpendWrite> {
-  const keys = Object.keys(update);
-  if (keys.length === 0) return "written";
-  const state = spendState(stored(doc, keys), before, update);
-  if (state === "conflict") return "conflict";
-  if (state === "before") await doc.update(update);
-  return "written";
+type Writable = { uuid?: string; update(data: object): Promise<unknown> } & object;
+
+const ledgerPath = () => `flags.${game.system.id}.spend`;
+
+const liveLedger = (doc: object): SpendLedger => ledgerOf(foundry.utils.getProperty((doc as { _source?: object })._source ?? doc, ledgerPath()));
+
+// One write at a time per document in this client: two uses here never
+// read the same state.
+const writing = new Map<string, Promise<unknown>>();
+
+async function serially<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const prior = writing.get(key) ?? Promise.resolve();
+  const next = prior.catch(() => undefined).then(fn);
+  writing.set(key, next);
+  try {
+    return await next;
+  } finally {
+    if (writing.get(key) === next) writing.delete(key);
+  }
 }
 
-export async function writeItemSpend(source: UseSource, spend: Spend): Promise<SpendWrite> {
-  return writeOver(source.item, spend.item, spend.itemBefore);
+export async function writeOver(doc: Writable, update: Record<string, unknown>, before: Record<string, unknown>, execution: string): Promise<SpendWrite> {
+  if (Object.keys(update).length === 0) return { state: "written", rev: null };
+  return serially(doc.uuid ?? "", async () => {
+    const ledger = liveLedger(doc);
+    const check = spendCheck(stored(doc, Object.keys(before)), before, ledger, execution);
+    if (check === "paid") return { state: "written", rev: paidAt(ledger, execution) };
+    if (check === "conflict") return "conflict";
+    const next = nextLedger(ledger, execution);
+    const result = await doc.update({ ...update, [ledgerPath()]: next });
+    if (!result) throw new Error("The spend was refused");
+    const rev = paidAt(liveLedger(doc), execution);
+    if (rev === null) throw new Error("The spend wasn't kept");
+    return { state: "written", rev };
+  });
 }
 
-export async function writeMagazineSpend(source: UseSource, spend: Spend): Promise<SpendWrite> {
-  if (!spend.magazine) return "written";
-  // The Magazine that was fired from, by identity: gone is a conflict.
-  const magazine = source.actor.items.get(spend.magazine.id);
+export async function writeItemSpend(source: UseSource, spend: Spend, execution: string): Promise<SpendWrite> {
+  return writeOver(source.item, spend.item, spend.itemBefore, execution);
+}
+
+// The Magazine that was fired from, by identity.
+export const spentMagazine = (source: UseSource, spend: Spend): Item | null => (spend.magazine ? (source.actor.items.get(spend.magazine.id) ?? null) : null);
+
+export async function writeMagazineSpend(source: UseSource, spend: Spend, execution: string): Promise<SpendWrite> {
+  if (!spend.magazine) return { state: "written", rev: null };
+  const magazine = spentMagazine(source, spend);
+  // Gone: nothing to spend from, a conflict.
   if (!magazine) return "conflict";
-  return writeOver(magazine, spend.magazine.update, spend.magazine.before);
+  return writeOver(magazine, spend.magazine.update, spend.magazine.before, execution);
+}
+
+// Whether a written spend still holds: a use on another client that read
+// the same state and wrote after it took its place.
+export function spendStillHolds(doc: object | null, execution: string, write: unknown): boolean {
+  const w = write as SpendWrite | undefined;
+  if (!w || w === "conflict" || w.rev === null) return true;
+  if (!doc) return false;
+  return spendHolds(liveLedger(doc), execution, w.rev);
 }
 
 // ── Delivered Effects ───────────────────────────────────────────────────
@@ -220,7 +263,7 @@ export async function applyDeliveries(
       const duration = overrideDuration(data.duration, delivery.duration);
       const key = `${source.item.uuid}.${source.actionId}.${delivery.id}`;
       const sys = game.system.id;
-      type Delivered = { key?: string; applied?: AppliedMark };
+      type Delivered = { key?: string; applied?: unknown };
       const marked = (i: Item) => i.getFlag(sys, "delivered") as Delivered | undefined;
       const ours = recipient.actor.items.filter((i) => marked(i)?.key === key);
       // Written already by this execution (an attempt whose record wasn't
@@ -238,9 +281,12 @@ export async function applyDeliveries(
         delete (created as { _id?: string })._id;
         created.system = { ...created.system, active: true, duration };
         created.flags = { ...(created.flags ?? {}), [sys]: { ...(created.flags?.[sys] ?? {}), delivered: flag } };
-        await recipient.actor.createEmbeddedDocuments("Item", [created]);
+        // A creation refused (by a hook or the server) applied nothing.
+        const made = await recipient.actor.createEmbeddedDocuments("Item", [created]);
+        if (!Array.isArray(made) || made.length === 0) throw new Error("The Effect wasn't created");
       } else {
-        await existing.update({ "system.active": true, "system.duration": plan.duration, [`flags.${sys}.delivered.applied`]: markApplied(marked(existing)?.applied, execution, applied) });
+        const updated = await existing.update({ "system.active": true, "system.duration": plan.duration, [`flags.${sys}.delivered.applied`]: markApplied(marked(existing)?.applied, execution, applied) });
+        if (!updated || !alreadyApplied(marked(existing)?.applied, execution, applied)) throw new Error("The Effect wasn't extended");
       }
       lines.push({ name: delivery.effect.name, detail, state: "applied", stateLabel: state("applied"), recipient: to });
     } catch (error) {

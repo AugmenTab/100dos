@@ -1,4 +1,4 @@
-import { type ActionCardMeta, type OtherPayload, type OtherTestResult, attackCardView, audienceSplit, cardAreas, otherCardView, withheldCardView, withoutTargets } from "../../chat/action-card-view.js";
+import { type ActionCardMeta, type OtherPayload, type OtherTestResult, attackCardView, audienceSplit, cardAreas, otherCardView, publicHidden, withheldCardView, withoutTargets } from "../../chat/action-card-view.js";
 import type { ItemCardSpeaker } from "../../chat/item-card.js";
 import type { TestMessageMode } from "../../chat/test-card.js";
 import { gameText } from "../../derivation/foundry-adapter.js";
@@ -7,9 +7,9 @@ import { type Aim, type FinalArea, type HitPlan, type Landing, type Projectile, 
 import type { AttackExecution } from "../../execution/attack-execution.js";
 import { type DeliverySource, type PendingDelivery, type TestEvent, immediateDeliveries } from "../../execution/deliveries.js";
 import type { EmbeddingRules } from "../../embedded-objects.js";
-import { type PendingStep, type StepOutcome, type StepRun, type StepResults, runSteps } from "../../execution/pending-use.js";
+import { type PendingStep, type StepOutcome, type StepRun, type StepResults, runSteps, sameValue } from "../../execution/pending-use.js";
 import { type RecipientRef, type ResolutionInput, type ResolutionSnapshot, attackResolution, audienceResolution, otherResolution, recordedRecipient } from "../../execution/resolution.js";
-import { type Spend, applyDeliveries, postActionCard, postWithheldCard, writeItemSpend, writeMagazineSpend } from "../../execution/run-action.js";
+import { type Spend, applyDeliveries, postActionCard, postWithheldCard, spendStillHolds, spentMagazine, writeItemSpend, writeMagazineSpend } from "../../execution/run-action.js";
 import type { UseSource } from "../../execution/use-context.js";
 import { type SceneCandidate, canCreateRegions, candidates as sceneCandidates, createRegions, sceneFrame } from "./area-placement.js";
 import type { DeliveryLine } from "../../chat/action-card-view.js";
@@ -87,6 +87,9 @@ export type PendingUse = {
   attack: RecordedAttack | null;
   other: RecordedOther | null;
   steps: StepResults;
+  // A conflicting spend the user has adjusted by hand: publication goes on,
+  // and the card says so.
+  spendResolved?: true;
 };
 
 // `named`: only the tokens the final areas caught. `hidden`: every token
@@ -121,11 +124,21 @@ export async function savePendingUse(actor: Actor, record: PendingUse): Promise<
   if (!user) throw new Error("No user to keep the use");
   // A copy: the stored data never shares an object with the live record.
   // A refused update resolves without the document: that is a failed save.
-  const saved = await user.setFlag(game.system.id, `${FLAG}.${record.id}`, foundry.utils.deepClone(record));
-  if (!saved) throw new Error("The use wasn't kept");
+  const data = foundry.utils.deepClone(record);
+  const saved = await user.setFlag(game.system.id, `${FLAG}.${record.id}`, data);
+  // A refused update resolves without the document; so does one that
+  // changed nothing (the record already stored as it is), which is kept.
+  const stored = () => (user.getFlag(game.system.id, FLAG) as Record<string, unknown> | undefined)?.[record.id];
+  if (!saved && !sameValue(JSON.parse(JSON.stringify(stored() ?? null)), JSON.parse(JSON.stringify(data)))) throw new Error("The use wasn't kept");
+  // The Actor's reference is reconciled apart: the use is kept on its
+  // user either way, and the next save writes a reference that's missing.
   if (!pendingUseRefs(actor).some((r) => r.id === record.id)) {
     const ref: PendingUseRef = { version: 1, id: record.id, user: record.user, itemId: record.itemId, actionId: record.actionId };
-    await actor.setFlag(game.system.id, `${FLAG}.${record.id}`, ref);
+    try {
+      await actor.setFlag(game.system.id, `${FLAG}.${record.id}`, ref);
+    } catch (error) {
+      console.error("100DOS | Couldn't reference a kept use on its Actor", error);
+    }
   }
 }
 
@@ -161,7 +174,8 @@ function publication(record: PendingUse) {
   // A public card never names a hidden token, whether an area caught it or
   // the use targeted it: rows, firing order, recipients, Effect lines and
   // snapshot alike. The GMs' companion names what was left out.
-  const hidden = new Set(record.mode === "public" ? (frozen.hidden ?? named.filter((c) => c.hidden).map((c) => c.id)) : []);
+  // Hidden at freeze, or hidden now (a retried post).
+  const hidden = publicHidden(record.mode, frozen.hidden ?? named.filter((c) => c.hidden).map((c) => c.id), refs, (uuid) => !!fromUuidSync<{ hidden?: boolean }>(uuid)?.hidden);
   const split = audienceSplit(frozen.areas, delivered.lines, hidden);
   const input: ResolutionInput = { ...record.resolution, refs, pending: delivered.pending };
   const meta = { ...record.meta, deliveries: split.deliveries };
@@ -221,8 +235,8 @@ function postedCard(execution: string, withheld: boolean): string | undefined {
 function steps(record: PendingUse, source: UseSource, speaker: ItemCardSpeaker): StepRun<PendingUse>[] {
   const run = (name: PendingStep, fn: () => Promise<unknown>, reconcile?: () => Promise<unknown>): StepRun<PendingUse> => ({ name, run: fn, ...(reconcile ? { reconcile } : {}) });
   return [
-    run("item", () => writeItemSpend(source, record.spend)),
-    run("magazine", () => writeMagazineSpend(source, record.spend)),
+    run("item", () => writeItemSpend(source, record.spend, record.id)),
+    run("magazine", () => writeMagazineSpend(source, record.spend, record.id)),
     // Who is caught is read now, from the Scene as it is, and frozen.
     run("freeze", async (): Promise<Frozen> => {
       const area = record.attack?.area;
@@ -291,16 +305,53 @@ function steps(record: PendingUse, source: UseSource, speaker: ItemCardSpeaker):
 // Spends what the roll performed at once, before any review: the charges
 // and rounds are reserved, so another use meanwhile draws on what is left
 // and a resumed use never writes over it.
+// The record is kept first: nothing is written for a use that isn't.
 export async function reserveUse(record: PendingUse, source: UseSource, speaker: ItemCardSpeaker): Promise<StepOutcome> {
+  try {
+    await savePendingUse(source.actor, record);
+  } catch (error) {
+    return { done: false, failed: "keep", error };
+  }
   const spend = steps(record, source, speaker).filter((s) => s.name === "item" || s.name === "magazine");
   return runSteps(record, spend, (r) => savePendingUse(source.actor, r));
 }
+
+const SPENDS = ["item", "magazine"] as const;
+
+// Before anything is published: a spend another client overwrote (it read
+// the same state and wrote after) is no longer this use's, and every
+// conflict is tried again, since the resource may be back as the roll
+// found it. One still in conflict stops publication until the user says
+// it was adjusted by hand.
+function settleSpends(record: PendingUse, source: UseSource): void {
+  if ("freeze" in record.steps || record.spendResolved) return;
+  const docs = { item: source.item as object, magazine: spentMagazine(source, record.spend) };
+  for (const name of SPENDS) {
+    if (!(name in record.steps)) continue;
+    if (record.steps[name] === "conflict" || !spendStillHolds(docs[name], record.id, record.steps[name])) delete record.steps[name];
+  }
+}
+
+const spendUnresolved = (record: PendingUse) => !record.spendResolved && SPENDS.some((s) => record.steps[s] === "conflict");
 
 // Publishes a confirmed use, performing only its unfinished steps; on
 // success its record is removed.
 export async function completeUse(record: PendingUse, source: UseSource, speaker: ItemCardSpeaker): Promise<StepOutcome> {
   const actor = source.actor;
-  const outcome = await runSteps(record, steps(record, source, speaker), (r) => savePendingUse(actor, r));
+  const save = (r: PendingUse) => savePendingUse(actor, r);
+  // Kept before any write (a first save that failed is retried here, with
+  // the same execution and dice).
+  try {
+    await save(record);
+  } catch (error) {
+    return { done: false, failed: "keep", error };
+  }
+  settleSpends(record, source);
+  const all = steps(record, source, speaker);
+  const spent = await runSteps(record, all.filter((s) => (SPENDS as readonly string[]).includes(s.name)), save);
+  if (!spent.done) return spent;
+  if (spendUnresolved(record)) return { done: false, failed: "spend", error: new Error("A spend conflicts") };
+  const outcome = await runSteps(record, all, save);
   if (outcome.done) {
     try {
       await clearPendingUse(actor, record.id);

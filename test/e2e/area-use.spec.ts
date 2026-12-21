@@ -101,6 +101,18 @@ test("a Launcher miss scatters 10 m right, is reviewed, moved and restored, and 
   const ids = await setup(page, fixtureLane);
   const dialog = page.locator(".dos100-action-use-window");
   try {
+    // Kestrel and Finch are targeted (the canvas is off: the user's target
+    // set is given directly), so the Test's target can change after aiming.
+    await page.evaluate(({ sceneId }) => {
+      const scene = game.scenes.get(sceneId)!;
+      const pick = (name: string) => {
+        const document = scene.tokens.getName(name)! as unknown as { actor: unknown };
+        return { document, actor: document.actor };
+      };
+      const user = game.user as unknown as { targets: unknown };
+      (window as unknown as { originalTargets?: unknown }).originalTargets = user.targets;
+      user.targets = new Set([pick("Kestrel"), pick("Finch")]);
+    }, { sceneId: ids.sceneId });
     await page.evaluate(({ actorId, itemId, actionId }) => {
       const item = game.actors.get(actorId)!.items.get(itemId) as unknown as { useAction(id: string): Promise<void> };
       void item.useAction(actionId);
@@ -115,7 +127,26 @@ test("a Launcher miss scatters 10 m right, is reviewed, moved and restored, and 
     // warning that Rook is friendly.
     await area.locator("input[name='aimRange']").fill("40");
     await area.locator("input[name='aimRange']").press("Tab");
-    await expect(dialog.locator("input[name='distance'][data-row='0']")).toHaveValue("40");
+    const range = dialog.locator("input[name='distance'][data-row='0']");
+    await expect(range).toHaveValue("40");
+    // The range stays the aim's when the target changes, singly or in
+    // bulk; a distance typed over it is a correction, kept until cleared.
+    await dialog.locator("select[name='target'][data-row='0']").selectOption({ label: "Finch" });
+    await expect(range).toHaveValue("40");
+    await range.fill("35");
+    await range.press("Tab");
+    await dialog.locator("select[name='target'][data-row='0']").selectOption({ label: "Kestrel" });
+    await expect(range).toHaveValue("35");
+    await range.fill("");
+    await range.press("Tab");
+    await expect(range).toHaveValue("40");
+    await dialog.locator("[data-assign]", { hasText: "Finch" }).click();
+    await expect(range).toHaveValue("40");
+    // Nonlethal, for this use only: on the card and in its snapshot.
+    await dialog.locator("details[data-use-payload] > summary").click();
+    await dialog.locator("select[name='useRule']").selectOption("nonlethal");
+    await dialog.locator("select[name='useRuleChange']").selectOption("enable");
+    await expect(dialog.locator("[data-use-choices]")).toHaveText("Nonlethal enabled for this use");
     await expect(area.locator("[data-use-area-count]")).toHaveText("Projected Area · 3");
     await expect(area.locator("[data-use-area-recipients] tr")).toHaveText([/Rook\s*Kill ×2\s*2.2 m/, /Vale\s*Kill ×2\s*2.8 m/, /Kestrel\s*Blast\s*6.4 m/]);
     await expect(area).toContainText("Friendly token in the area.");
@@ -123,11 +154,32 @@ test("a Launcher miss scatters 10 m right, is reviewed, moved and restored, and 
     // Miss by exactly 1 DoF; damage 6 + 8 + 10 = 24; Scatter face 4, 4 + 6.
     const tn = Number(await dialog.locator("[data-use-row='0'] [data-test-tooltip]").textContent());
     await fix(page, [[100, tn + 15], [10, 6], [10, 8], [10, 4], [10, 4], [10, 6]]);
+    // The use's first save is refused, and later its Actor's reference: the
+    // rolled use is held in the dialog (never fresh dice), saved again with
+    // the same execution and dice on Confirm, and the reference is
+    // reconciled apart. Their logged stops are provoked here on purpose.
+    await page.evaluate(() => {
+      Hooks.once("preUpdateUser", () => false);
+      Hooks.once("preUpdateActor", () => false);
+      const holder = window as unknown as { originalError?: typeof console.error };
+      holder.originalError = console.error;
+      console.error = (...args: unknown[]) => {
+        if (/^100DOS \| Couldn't (keep or reserve the use at keep|reference a kept use)/.test(String(args[0]))) return;
+        holder.originalError!(...args);
+      };
+    });
     await dialog.locator("[data-use-roll]").click();
 
-    // The review: rolled and spent, waiting only on the landing.
+    // The review: rolled, waiting only on the landing; nothing is kept yet.
     const landing = dialog.locator("[data-use-landing='0']");
     await expect(landing).toContainText("Missed · Scatter 4 · Right · 4 + 6 = 10 m");
+    await expect(dialog.locator("[data-use-notice]")).toContainText("couldn't be finished");
+    const kept = () =>
+      page.evaluate(({ actorId, systemId }) => {
+        const all = (game.user!.getFlag(systemId, "pendingUses") ?? {}) as Record<string, { actorUuid: string } | null>;
+        return Object.values(all).filter((r) => r?.actorUuid.endsWith(`Actor.${actorId}`)).length;
+      }, { actorId: ids.actorId, systemId: SYSTEM_ID });
+    expect(await kept()).toBe(0);
     await expect(landing.locator("[data-use-landing-recipients] tr")).toHaveText([/Finch\s*Kill ×2 · 1.4 m · 48/, /Kestrel\s*Blast · 6.4 m · 24/]);
     // Move it 5 m back toward the aim by hand, then restore the roll.
     await landing.locator("input[name='moveMetres']").fill("5");
@@ -139,12 +191,17 @@ test("a Launcher miss scatters 10 m right, is reviewed, moved and restored, and 
     await expect(landing).not.toContainText("Corrected by hand");
     await dialog.locator("[data-use-roll]").click();
     await expect(dialog).toHaveCount(0);
+    // Finished from the one roll: nothing left kept, and one card with its dice.
+    expect(await kept()).toBe(0);
 
     const result = await page.evaluate(({ actorId, sceneId, systemId }) => {
       const message = game.messages.contents.filter((m) => ((m.flags[systemId] as { actionCard?: { actorUuid: string } } | undefined)?.actionCard?.actorUuid ?? "").endsWith(`Actor.${actorId}`));
       const scene = game.scenes.get(sceneId)!;
       return {
-        cards: message.map((m) => ({ content: m.content, rolls: m.rolls.length, execution: (m.flags[systemId] as { actionCard: { execution?: string } }).actionCard.execution })),
+        cards: message.map((m) => {
+          const flag = (m.flags[systemId] as { actionCard: { execution?: string; resolution: { use: unknown } } }).actionCard;
+          return { content: m.content, rolls: m.rolls.length, execution: flag.execution, use: flag.resolution.use };
+        }),
         regions: scene.regions.contents.map((r) => ({ shapes: r.shapes.map((s) => [s.type, s.radius]), area: r.flags[systemId]?.["area"] })),
       };
     }, { actorId: ids.actorId, sceneId: ids.sceneId, systemId: SYSTEM_ID });
@@ -156,12 +213,18 @@ test("a Launcher miss scatters 10 m right, is reviewed, moved and restored, and 
     expect(card!.content).toMatch(/Kestrel<\/strong><span>Blast · 6.4 m · 24/);
     expect(card!.content).toMatch(/Finch<\/strong><span>Kill ×2 · 1.4 m · 48/);
     expect(card!.content).not.toContain("Corrected by hand");
+    expect(card!.content).toContain("Nonlethal enabled for this use");
+    expect(card!.use).toEqual({ damageType: null, rules: [{ id: "nonlethal", change: "enable" }] });
     // One Region, Blast and Kill together, linked to the same execution.
     expect(result.regions).toEqual([{ shapes: [["circle", 800], ["circle", 300]], area: expect.objectContaining({ execution: card!.execution, test: 1, hit: 1, zone: "radii", actionId: ACTION }) }]);
   } finally {
     await page.evaluate(async ({ sceneId }) => {
-      const holder = window as unknown as { originalUniform?: () => number };
+      const holder = window as unknown as { originalUniform?: () => number; originalError?: typeof console.error };
       if (holder.originalUniform) CONFIG.Dice.randomUniform = holder.originalUniform;
+      if (holder.originalError) console.error = holder.originalError;
+      // The user's own target set again.
+      const kept = (window as unknown as { originalTargets?: unknown }).originalTargets;
+      if (kept) (game.user as unknown as { targets: unknown }).targets = kept;
       await game.scenes.get(sceneId)?.delete();
     }, { sceneId: ids.sceneId });
   }
@@ -204,6 +267,11 @@ test("a closed review resumes, reads the Scene live, finishes a failed card once
       await finch.update({ hidden: true });
     }, { sceneId: ids.sceneId });
     await open();
+    // The next use starts from the authored rules: the last one's Nonlethal
+    // was for that use only.
+    await dialog.locator("details[data-use-payload] > summary").click();
+    await expect(dialog.locator("select[name='useRuleChange']")).toHaveValue("inherit");
+    await expect(dialog.locator("[data-use-choices]")).toHaveCount(0);
     const area = dialog.locator("[data-use-area]");
     await area.locator("input[name='aimRange']").fill("40");
     await area.locator("input[name='aimRange']").press("Tab");
@@ -272,11 +340,15 @@ test("a closed review resumes, reads the Scene live, finishes a failed card once
     expect(now.kept).toEqual([{ stage: "commit", steps: ["item", "magazine", "freeze", "deliveries", "regions"] }]);
 
     // This time the card is posted, but the checkpoint after it isn't kept.
-    await page.evaluate(() => {
-      Hooks.once("createChatMessage", () => {
+    // Only this Actor's card arms the refusal: other lanes post cards too.
+    await page.evaluate(({ actorId, systemId }) => {
+      const id = Hooks.on("createChatMessage", (message) => {
+        const flag = (message.flags[systemId] as { actionCard?: { actorUuid: string } } | undefined)?.actionCard;
+        if (!flag?.actorUuid.endsWith(`Actor.${actorId}`)) return;
+        Hooks.off("createChatMessage", id);
         Hooks.once("preUpdateUser", () => false);
       });
-    });
+    }, { actorId: ids.actorId, systemId: SYSTEM_ID });
     await dialog.locator("[data-use-roll]").click();
     await expect.poll(async () => (await state()).cards.length).toBe(1);
     await expect(dialog).toContainText("Unfinished Use");

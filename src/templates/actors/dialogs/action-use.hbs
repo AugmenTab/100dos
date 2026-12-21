@@ -66,6 +66,7 @@
     {{/each}}
     <footer>
       <span class="dos100-hint" data-use-summary></span>
+      {{#if view.spendHand}}<button type="button" data-spend-by-hand>{{view.spendHand}}</button>{{/if}}
       <button type="submit" data-use-roll>{{view.rollLabel}}</button>
     </footer>
   {{else}}
@@ -299,7 +300,7 @@
   {{/if}}
 
   {{#if view.payload}}
-    <details class="dos100-action-use-section">
+    <details class="dos100-action-use-section" data-use-payload{{#if payloadOpen}} open{{/if}}>
       <summary>{{view.payload.summary}}</summary>
       <div class="dos100-action-use-grid">
         <div class="dos100-form-group">
@@ -312,7 +313,25 @@
             <input type="number" id="{{dialogId}}-pierce" name="pierceOverride" min="0" step="1" value="{{state.attack.pierceOverride}}" placeholder="{{view.payload.pierce}}" />
           </div>
         {{/if}}
+        {{#if view.payload.types}}
+          <div class="dos100-form-group">
+            <label for="{{dialogId}}-type">{{localize "DOS100.action.damage.types.label"}}</label>
+            <select id="{{dialogId}}-type" name="damageType">{{selectOptions view.payload.types selected=view.payload.type}}</select>
+          </div>
+        {{/if}}
+        {{!-- Special Rules changed for this use only, one at a time. --}}
+        {{#if view.payload.rules}}
+          <div class="dos100-form-group">
+            <label for="{{dialogId}}-rule">{{localize "DOS100.actionUse.specialRule"}}</label>
+            <select id="{{dialogId}}-rule" name="useRule">{{selectOptions view.payload.rules selected=view.payload.rule}}</select>
+          </div>
+          <div class="dos100-form-group">
+            <label for="{{dialogId}}-rule-change">{{localize "DOS100.actionUse.forThisUse"}}</label>
+            <select id="{{dialogId}}-rule-change" name="useRuleChange">{{selectOptions view.payload.changes selected=view.payload.change}}</select>
+          </div>
+        {{/if}}
       </div>
+      {{#if view.payload.changed}}<p class="dos100-hint" data-use-choices>{{view.payload.changed}}</p>{{/if}}
     </details>
   {{/if}}
 

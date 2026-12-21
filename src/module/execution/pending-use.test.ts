@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type StepResults, type StepRun, alreadyApplied, applicationKey, markApplied, runSteps, sameValue, spendState, unfinishedSteps } from "./pending-use.js";
+import { APPLIED_KEPT, LEDGER_KEPT, type StepResults, type StepRun, alreadyApplied, applicationKey, ledgerOf, markApplied, nextLedger, paidAt, runSteps, sameValue, spendCheck, spendHolds, unfinishedSteps } from "./pending-use.js";
 
 type Record_ = { id: string; steps: StepResults };
 
@@ -62,14 +62,29 @@ describe("runSteps", () => {
     const resumed: Record_ = JSON.parse(JSON.stringify(record));
     expect(await runSteps(resumed, all, h.save)).toEqual({ done: true });
     expect(h.runs).toEqual(["item", "magazine", "card"]);
-    // And a write is only ever made over the state the roll found.
+    // And a write is only ever made over the state the roll found; a
+    // matching value alone is never this use's payment, only its ledger is.
     const before = { "system.storage.value": 5 };
-    const after = { "system.storage.value": 4 };
-    expect([5, 4, 2].map((value) => spendState({ "system.storage.value": value }, before, after))).toEqual(["before", "after", "conflict"]);
+    const empty = ledgerOf(undefined);
+    expect([5, 4, 2].map((value) => spendCheck({ "system.storage.value": value }, before, empty, "exec"))).toEqual(["write", "conflict", "conflict"]);
+    const paid = nextLedger(empty, "exec");
+    expect([spendCheck({ "system.storage.value": 4 }, before, paid, "exec"), spendCheck({ "system.storage.value": 4 }, before, paid, "other")]).toEqual(["paid", "conflict"]);
     // Discrete storage compares by value, key order aside.
     const sequence = { "system.storage": { sequence: [{ round: "a", quantity: 3 }], snapshots: {} } };
-    expect(spendState({ "system.storage": { snapshots: {}, sequence: [{ quantity: 3, round: "a" }] } }, sequence, { "system.storage": { sequence: [], snapshots: {} } })).toBe("before");
+    expect(spendCheck({ "system.storage": { snapshots: {}, sequence: [{ quantity: 3, round: "a" }] } }, sequence, empty, "exec")).toBe("write");
     expect(sameValue([1, 2], { 0: 1, 1: 2 })).toBe(false);
+  });
+
+  it("keeps a spend ledger that names who wrote each revision", () => {
+    let ledger = ledgerOf(null);
+    for (let i = 0; i < LEDGER_KEPT + 5; i++) ledger = nextLedger(ledger, `e${i}`);
+    expect(ledger.rev).toBe(LEDGER_KEPT + 5);
+    expect(ledger.recent).toHaveLength(LEDGER_KEPT);
+    // A long-settled spend (older than any kept revision) still holds.
+    expect([paidAt(ledger, "e0"), spendHolds(ledger, "e0", 1), spendHolds(ledger, "e6", 7), paidAt(ledger, `e${LEDGER_KEPT + 4}`)]).toEqual([null, true, true, LEDGER_KEPT + 5]);
+    // Two writes of the same revision: only the last named holds.
+    const raced = { rev: 1, recent: [{ rev: 1, execution: "B" }] };
+    expect([spendHolds(raced, "A", 1), spendHolds(raced, "B", 1)]).toEqual([false, true]);
   });
 
   it("finds a card, Region or Extend written before a failed checkpoint, from a fresh record after reload", async () => {
@@ -105,7 +120,17 @@ describe("runSteps", () => {
     const key = applicationKey(app);
     const mark = markApplied(markApplied(null, "old", key), "exec", key);
     expect([alreadyApplied(mark, "exec", key), alreadyApplied(mark, "other", key), alreadyApplied(mark, "exec", applicationKey({ ...app, recipient: "t2" }))]).toEqual([true, false, false]);
-    expect(markApplied(mark, "exec", "x").keys).toEqual([key, "x"]);
+    expect(markApplied(mark, "exec", "x").at(-1)).toEqual({ execution: "exec", keys: [key, "x"] });
+    // A applies, B applies the same Effect, A resumes: A's mark survives B,
+    // so A extends nothing a second time.
+    const interleaved = markApplied(markApplied(null, "A", "a"), "B", "a");
+    expect([alreadyApplied(interleaved, "A", "a"), alreadyApplied(interleaved, "B", "a"), alreadyApplied(interleaved, "C", "a")]).toEqual([true, true, false]);
+    // An Effect marked before this change (one entry) still reads.
+    expect(alreadyApplied({ execution: "A", keys: ["a"] }, "A", "a")).toBe(true);
+    // Only the latest executions are kept.
+    let many: unknown = null;
+    for (let i = 0; i < APPLIED_KEPT + 3; i++) many = markApplied(many, `e${i}`, "a");
+    expect([alreadyApplied(many, "e0", "a"), alreadyApplied(many, `e${APPLIED_KEPT + 2}`, "a")]).toEqual([false, true]);
   });
 
   it("keeps a completed step in memory when only its save failed", async () => {

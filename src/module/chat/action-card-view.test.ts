@@ -3,7 +3,7 @@ import type { FinalArea, Landing } from "../execution/area-use.js";
 import type { DerivationText } from "../derivation/labels.js";
 import { type Dice, type PlannedAttack, executeAttacks } from "../execution/attack-execution.js";
 import { DEFAULT_CRITICAL } from "../execution/attack-resolution.js";
-import { type ActionCardMeta, type DeliveryLine, attackCardView, audienceSplit, withheldCardView, withoutTargets } from "./action-card-view.js";
+import { type ActionCardMeta, type DeliveryLine, attackCardView, audienceSplit, publicHidden, withheldCardView, withoutTargets } from "./action-card-view.js";
 
 const landing = (test: number) => ({ test, hit: 1, succeeded: true, area: { kind: "radii", blast: 6, kill: 2, sector: null }, damage: 20 }) as unknown as Landing;
 const area = (test: number, ids: string[]): FinalArea => ({
@@ -41,6 +41,19 @@ describe("audienceSplit", () => {
     expect(withoutTargets(execution, new Set())).toBe(execution);
     // The GMs' companion names the withheld Test.
     expect(withheldCardView(meta, [], [], text, ["Test 2 · Sniper"]).notes).toEqual(["Test 2 · Sniper"]);
+    // A called location on the hidden target is left off too.
+    const called = { ...execution, rows: execution.rows.map((r) => ({ ...r, calledLocation: "Left Wing", calledKey: "wing" })) };
+    const shown = withoutTargets(called, new Set(["sniper"])).rows;
+    expect(shown.map((r) => [r.calledLocation, r.calledKey ?? null])).toEqual([["Left Wing", "wing"], [null, null]]);
+  });
+
+  it("withholds from a retried public card every token hidden at freeze or hidden since, and nothing from a private one", () => {
+    const refs = new Map([["grunt", { tokenUuid: "S.T.grunt" }], ["sniper", { tokenUuid: "S.T.sniper" }]]);
+    // Visible at freeze, hidden before the retried post: withheld now.
+    expect([...publicHidden("public", [], refs, (uuid) => uuid === "S.T.sniper")]).toEqual(["sniper"]);
+    // Hidden at freeze, revealed before the retry: still withheld.
+    expect([...publicHidden("public", ["sniper"], refs, () => false)]).toEqual(["sniper"]);
+    expect([...publicHidden("gm", ["sniper"], refs, () => true)]).toEqual([]);
   });
 
   it("withholds nothing from an audience that may see everything", () => {

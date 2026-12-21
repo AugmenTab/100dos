@@ -13,6 +13,7 @@ import { effectiveTests, type TestOption } from "../items/action-authoring.js";
 import { definitionKeyer } from "../items/ammunition-snapshot.js";
 import type { MagazineData } from "../items/magazine.js";
 import { isDiscreteStorage } from "../items/storage.js";
+import { SPECIAL_RULES, type SpecialRuleId } from "../items/special-rules.js";
 import type { WeaponData } from "../items/weapon.js";
 import { weaponTrainingFor } from "../weapon-training.js";
 import type { OutcomeOp, OutcomePatch, RoundDamage, RoundOutcome } from "./attack-execution.js";
@@ -145,6 +146,22 @@ export function capacityPools(source: UseSource): FiringCapacity["pools"] {
   return [entry("item", pools.item, source.action.uses.itemCost), entry("action", pools.action, source.action.uses.actionCost)];
 }
 
+// Special Rules changed for one use only (19.5 §§1, 5): an on/off rule
+// enabled or disabled for this execution, never written to the Action.
+export type RuleChanges = Readonly<Partial<Record<SpecialRuleId, "enable" | "disable">>>;
+
+// The on/off rules a use may change.
+export const USE_RULES = (Object.keys(SPECIAL_RULES) as SpecialRuleId[]).filter((id) => !SPECIAL_RULES[id].hasValue);
+
+export function adjustRules(rules: readonly EffectiveSpecialRule[], changes: RuleChanges, label: string): EffectiveSpecialRule[] {
+  const out = rules.filter((r) => changes[r.id] !== "disable");
+  for (const id of USE_RULES) {
+    if (changes[id] !== "enable" || out.some((r) => r.id === id && !r.unresolved)) continue;
+    out.push({ id, nameKey: SPECIAL_RULES[id].name, hasValue: false, value: null, unresolved: false, steps: [{ source: label, operation: "enable", operand: null }], problems: [] });
+  }
+  return out;
+}
+
 function rule(rules: readonly EffectiveSpecialRule[], id: string): EffectiveSpecialRule | undefined {
   return rules.find((r) => r.id === id && !r.unresolved);
 }
@@ -177,7 +194,7 @@ function roundFrom(position: number | null, name: string | null, standard: boole
 
 // The next `count` rounds in firing order, each as the attack would be
 // with it (Magazine and round overrides), and its To Hit change.
-function upcomingRounds(source: UseSource, attack: ProjectedAttack, count: number): UseRound[] {
+function upcomingRounds(source: UseSource, attack: ProjectedAttack, count: number, adjust: (rules: readonly EffectiveSpecialRule[]) => EffectiveSpecialRule[] = (r) => [...r]): UseRound[] {
   const weapon = source.item.system as WeaponData;
   const magazineId = weapon.ammunition && weapon.ammunition.type !== "none" ? weapon.ammunition.magazineId : null;
   const magazine = magazineId ? source.actor.items.get(magazineId) : undefined;
@@ -187,7 +204,7 @@ function upcomingRounds(source: UseSource, attack: ProjectedAttack, count: numbe
   if (!storage || !isDiscreteStorage(storage)) {
     // A Battery or Tank fires its own homogeneous supply.
     const delta = (value(projection.test) ?? baseline) - baseline;
-    return Array.from({ length: count }, (_, i) => roundFrom(i + 1, null, true, delta, projection.damage, projection.specialRules));
+    return Array.from({ length: count }, (_, i) => roundFrom(i + 1, null, true, delta, projection.damage, adjust(projection.specialRules)));
   }
   const keyOf = definitionKeyer();
   const variants = new Map(projection.variants.map((v) => [v.key, v]));
@@ -200,7 +217,7 @@ function upcomingRounds(source: UseSource, attack: ProjectedAttack, count: numbe
     const variant = variants.get(keyOf(snapshot));
     for (let i = 0; i < run.quantity && rounds.length < count; i++) {
       const delta = (value(variant?.test) ?? baseline) - baseline;
-      rounds.push(roundFrom(rounds.length + 1, snapshot.name, variant?.key === standard, delta, variant?.damage ?? projection.damage, variant?.specialRules ?? projection.specialRules, variant?.key ?? null));
+      rounds.push(roundFrom(rounds.length + 1, snapshot.name, variant?.key === standard, delta, variant?.damage ?? projection.damage, adjust(variant?.specialRules ?? projection.specialRules), variant?.key ?? null));
     }
     if (rounds.length >= count) break;
   }
@@ -292,7 +309,7 @@ export function attackInputs(
   attack: ProjectedAttack,
   // `base`: the option resolved through the 19.2 resolver for the chosen
   // Characteristic and Education (execution/test-choice.ts).
-  choice: { testId: string | null; hands: 1 | 2; braced: boolean; dual: boolean; arms: string[]; maxRounds: number; base?: TestBase | null },
+  choice: { testId: string | null; hands: 1 | 2; braced: boolean; dual: boolean; arms: string[]; maxRounds: number; base?: TestBase | null; rules?: RuleChanges; rulesLabel?: string },
   labels: DerivationLabels,
   text: { wield: WieldText; training: string; locations: string[] },
   targets: UseTarget[],
@@ -311,7 +328,9 @@ export function attackInputs(
     : attackTestFor(option, source.action, { id: source.item.id!, weapon: isWeapon }, derivation.collection, derivation.characteristics, derivation.tests, labels, null, prepared);
   const stage = derivation.characteristics;
   const strength = { value: derivation.tests.characteristicTests.str.value, modifier: stage.characteristics.str.mod.value ?? 0, mythic: stage.mythic.str?.value ?? 0 };
-  const rules = attack.projection.specialRules;
+  // The effective rules for this use, with its own changes.
+  const adjust = (list: readonly EffectiveSpecialRule[]) => adjustRules(list, choice.rules ?? {}, choice.rulesLabel ?? "");
+  const rules = adjust(attack.projection.specialRules);
 
   // Wielding: a Weapon held by the Actor's current arms. Natural Attacks
   // need no grip.
@@ -342,7 +361,7 @@ export function attackInputs(
   const firing: FiringOption[] = attack.projection.firingModes.map((mode) => ({ id: mode.id, type: mode.type, label: game.i18n.localize(mode.labelKey) + (mode.parameter?.value != null ? ` (${mode.parameter.value})` : ""), parameter: mode.parameter?.value ?? null }));
   const available = roundsAvailable(source, attack);
   const fires = available !== null;
-  const rounds = fires ? upcomingRounds(source, attack, Math.min(available, choice.maxRounds)) : [];
+  const rounds = fires ? upcomingRounds(source, attack, Math.min(available, choice.maxRounds), adjust) : [];
   const attackRound = roundFrom(null, null, true, 0, attack.projection.damage, rules);
   const outcomes: RoundOutcome[] = (source.action.outcomes ?? []).map((outcome) => ({ id: outcome.id, label: outcome.label, probability: outcome.probability, patch: outcomePatch(outcome.overrides, stage.scope) }));
   const wfmMod = stage.characteristics.wfm.mod.value ?? 0;

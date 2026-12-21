@@ -89,6 +89,10 @@ export type AttackUseState = {
   // Per-use damage overrides; blank keeps the authored values.
   damageOverride: string;
   pierceOverride: string;
+  // The damage type chosen for this use (null: the first allowed), and
+  // the on/off Special Rules changed for it. Never written to the Action.
+  damageType: string | null;
+  rules: Partial<Record<string, "enable" | "disable">>;
 };
 
 export type UseRowView = {
@@ -259,9 +263,16 @@ export function attackUseModel(input: AttackUseInput, state: AttackUseState, tex
 // Applies per-use overrides to a round's damage: a dice formula "NdM±K"
 // (M a damage die's faces) or a flat amount, and a Pierce value. A blank
 // override keeps the authored value; an invalid one is null (refused).
-export function overriddenDamage(damage: RoundDamage | null, formula: string, pierce: string): RoundDamage | null | "invalid" {
+// When the damage allows several types, one is chosen per use (`type`, or
+// the first allowed): the hit deals that one. A round that doesn't allow
+// the chosen type keeps its own.
+export function overriddenDamage(damage: RoundDamage | null, formula: string, pierce: string, type: string | null = null): RoundDamage | null | "invalid" {
   if (!damage) return damage;
   let next = damage;
+  if (damage.types.length > 1) {
+    const chosen = damage.types.find((t) => t === type) ?? damage.types[0]!;
+    next = { ...next, types: [chosen] };
+  }
   const f = formula.trim().toLowerCase().replace(/\s+/g, "");
   if (f !== "") {
     const dice = /^(\d{1,2})d(5|10)([+-]\d+)?$/.exec(f);
