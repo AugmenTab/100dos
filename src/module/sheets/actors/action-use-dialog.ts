@@ -2,7 +2,7 @@ import { type ActionCardMeta, areaShapeText, cardAreas, contributionRows, toolti
 import { evaluateFormula } from "../../derivation/formula.js";
 import { effectiveTemplate } from "../../items/action-authoring.js";
 import { type Area, type Point, coverage, distance, offset } from "../../execution/area.js";
-import { type Aim, type AreaPlan, type AreaSlot, type Landing, type PlannedChild, type Projectile, areaSlots, finalAreas, landing, moveLanding, needsLanding, placementFor, plannedArea, projectileArea, restoreLanding, slotKey, templateCount } from "../../execution/area-use.js";
+import { type Aim, type AreaPlan, type AreaSlot, type Landing, type PlannedChild, type Projectile, areaSlots, finalAreas, landing, moveLanding, needsLanding, placementFor, plannedArea, projectileArea, restoreLanding, slotKey, templateCount, wfmScatter } from "../../execution/area-use.js";
 import { scatterDice } from "../../execution/scatter.js";
 import { type SceneCandidate, type SceneFrame, canCreateRegions, canPreview, candidates as sceneCandidates, pickAim, sceneFrame, shooterPoint, shooterToken } from "./area-placement.js";
 import type { ItemCardSpeaker } from "../../chat/item-card.js";
@@ -1302,7 +1302,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     // Areas (19.6): every projectile actually released, in firing order.
     // A hit lands on the aim; a miss that scatters rolls its own direction
     // and distance with native dice, attached to the same card.
-    this.#wfm = inputs.option.basis.type === "characteristic" && inputs.option.basis.characteristic === "wfm";
+    this.#wfm = wfmScatter(inputs.option, chosen.test);
     const notes: string[] = [];
     const projectiles: Projectile[] = [];
     // Each released child with an area places the template's count of

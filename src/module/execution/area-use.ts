@@ -1,4 +1,5 @@
-import type { TemplateDefinition, TemplateOrigin } from "../items/action-authoring.js";
+import type { TemplateDefinition, TemplateOrigin, TestOption } from "../items/action-authoring.js";
+import type { ActionTest } from "./test-choice.js";
 import { templateGeometry } from "../items/action-authoring.js";
 import { type Area, type Candidate, type Caught, type Placement, type Point, bearing, coverage, distance, offset, resolveArea, zoneDamage } from "./area.js";
 import { type ScatterBand, type ScatterMode, type ScatterResult, clampThrow, scatter, scatterBand, scatterDistance, scatters } from "./scatter.js";
@@ -196,6 +197,14 @@ export function finalAreas(landings: readonly Landing[], plan: { origin: Templat
     const caught = coverage(l.area, placement, candidates, { includeSelf }).sort((a, b) => a.distance - b.distance);
     return { landing: l, placement, recipients: caught.map((c) => ({ ...c, amount: l.damage === null ? null : zoneDamage(l.damage, c.zone) })) };
   });
+}
+
+// Whether a use's Scatter halves for Willpower-for-Mythic: the
+// Characteristic the Test is actually made with, through the 19.2
+// resolver, whether the option names it or a Skill is tested with it.
+export function wfmScatter(option: TestOption, test: Pick<ActionTest, "characteristic"> | null): boolean {
+  const used = test?.characteristic ?? (option.basis.type === "characteristic" ? option.basis.characteristic : null);
+  return used === "wfm";
 }
 
 // The aim from a manual entry (no canvas): metres ahead along a bearing

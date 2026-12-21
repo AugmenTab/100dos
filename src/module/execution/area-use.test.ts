@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TemplateDefinition } from "../items/action-authoring.js";
-import { type AreaPlan, type PlannedChild, type Projectile, areaSlots, finalAreas, landing, manualAim, moveLanding, needsLanding, placementFor, plannedArea, projectileArea, restoreLanding, templateCount } from "./area-use.js";
+import { type AreaPlan, type PlannedChild, type Projectile, areaSlots, finalAreas, landing, manualAim, moveLanding, needsLanding, placementFor, plannedArea, projectileArea, restoreLanding, templateCount, wfmScatter } from "./area-use.js";
 import { cardAreas } from "../chat/action-card-view.js";
 import type { DerivationText } from "../derivation/labels.js";
 
@@ -161,6 +161,17 @@ describe("an Action use's areas", () => {
     expect([far(30), far(30.01), far(60), far(61), far(90), far(90.01), far(25, true)]).toEqual([10, 20, 20, 20, 20, 40, 5]);
     // The review's case: 250 m against a 100 m maximum is within Extreme.
     expect(landing(projectile(), { point: { x: 250, y: 0 }, direction: 0 }, shooter, { face: 1, dice: [4, 6] }, { maximum: 100, wfm: false, reach: null }).scatter!.band).toBe("beyondMaximum");
+  });
+
+  it("halves Scatter for a throw made with WFM, whether the option names it or a Skill is tested with it", () => {
+    const direct = { id: "a", basis: { type: "characteristic" as const, characteristic: "wfm" as const }, bonus: "", critical: { success: 1, failure: 100 } };
+    const skill = { id: "b", basis: { type: "skill" as const, name: "Throwing", identifier: "throwing", characteristics: ["str" as const, "wfm" as const] }, bonus: "", critical: { success: 1, failure: 100 } };
+    // The 19.2 resolver chose WFM for the Skill; with STR it doesn't halve.
+    const flags = [wfmScatter(direct, { characteristic: "wfm" }), wfmScatter(skill, { characteristic: "wfm" }), wfmScatter(skill, { characteristic: "str" }), wfmScatter(direct, null)];
+    expect(flags).toEqual([true, true, false, true]);
+    // The same direction and 4 + 6 distance dice: 5 m for both, before limits.
+    const metres = (wfm: boolean) => landing(projectile(), aim, shooter, { face: 4, dice: [4, 6] }, { maximum: 100, wfm, reach: null }).scatter!.metres;
+    expect([metres(flags[0]!), metres(flags[1]!), metres(flags[2]!)]).toEqual([5, 5, 10]);
   });
 
   it("doubles a throw only beyond its revised range, never ×4, then halves for WFM before holding it to reach", () => {
