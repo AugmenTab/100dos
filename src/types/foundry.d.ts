@@ -34,8 +34,12 @@ declare class Roll {
   readonly _evaluated: boolean;
   evaluate(options?: Record<string, unknown>): Promise<this>;
   toJSON(): Record<string, unknown>;
+  // The evaluated dice terms, each with its results in order.
+  readonly dice: { results: { result: number }[] }[];
   // Whether a formula parses as a Roll (no evaluation).
   static validate(formula: string): boolean;
+  // A Roll rebuilt from its toJSON() data, as evaluated elsewhere.
+  static fromData(data: object): Roll;
 }
 
 interface ClientSettings {

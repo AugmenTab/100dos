@@ -17,10 +17,21 @@
     {{!-- The landing review (19.6): rolled, spent and waiting only on the
          scattered landings' confirmation. --}}
     <p class="dos100-hint" data-use-review>{{view.hint}}</p>
+    {{#if view.directionHint}}<p class="dos100-hint" data-use-no-gm>{{view.directionHint}}</p>{{/if}}
     {{#each view.landings}}
       <section class="dos100-action-use-section" data-use-landing="{{this.index}}">
         <h3 class="pc-section-heading">{{this.title}}</h3>
         {{#each this.lines}}<p class="dos100-hint">{{this}}</p>{{/each}}
+        {{#if this.awaiting}}
+          {{!-- No GM connected: the GM's direction die, given at the table. --}}
+          <div class="dos100-form-group">
+            <label for="{{../dialogId}}-direction{{this.index}}">{{this.directionLabel}}</label>
+            <select id="{{../dialogId}}-direction{{this.index}}" name="direction" data-landing="{{this.index}}">
+              <option value="">—</option>
+              {{selectOptions this.directionOptions}}
+            </select>
+          </div>
+        {{/if}}
         {{#if this.recipients.length}}
           <div class="dense-table-wrap">
             <table class="dense-table" data-use-landing-recipients>

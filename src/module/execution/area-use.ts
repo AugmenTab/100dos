@@ -54,7 +54,8 @@ export type Projectile = {
   area: Area | null;
 };
 
-export type ScatterRoll = { face: number; dice: number[] };
+// `face` is the GM's direction die: null while no GM has given it.
+export type ScatterRoll = { face: number | null; dice: number[] };
 
 export type Landing = {
   test: number;
@@ -72,6 +73,9 @@ export type Landing = {
   // a hit, a Scatter or a correction alike; `limited` says what moved it.
   limit: { origin: Point; forward: number; reach: number } | null;
   limited: "rear" | "reach" | null;
+  // A scatter waiting on the GM's direction: its distance dice, already
+  // rolled. It holds the aim until the direction is given.
+  awaiting?: number[] | null;
 };
 
 // A point held to a throw's limit.
@@ -103,6 +107,10 @@ export function landing(
   if (!roll || !shooter) {
     const held = within(limit, aim.point);
     return { ...base, scatter: null, final: held.point, limited: held.limited };
+  }
+  if (roll.face === null) {
+    const held = within(limit, aim.point);
+    return { ...base, scatter: null, final: held.point, limited: held.limited, awaiting: roll.dice };
   }
   const thrown = options.reach !== null;
   const band = scatterBand(distance(shooter, aim.point), thrown ? options.reach : options.maximum, { thrown });

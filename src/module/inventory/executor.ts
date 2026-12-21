@@ -4,6 +4,7 @@ import { XP_OPERATION_QUERY, handleXpOperationQuery } from "../xp-operation-comm
 import { SENSE_SELECTION_QUERY, handleSenseSelectionQuery } from "../sense-selection.js";
 import { LEDGER_QUERY, handleLedgerQuery } from "../ledger-commit.js";
 import { EMBEDDED_QUERY, handleEmbeddedQuery } from "../embedded-commit.js";
+import { SCATTER_DIRECTION_QUERY, handleScatterDirectionQuery } from "../execution/scatter-direction.js";
 import {
   type InventoryPlan,
   type OperationRecord,
@@ -92,6 +93,7 @@ export function registerInventoryExecutor(): void {
   CONFIG.queries[LEDGER_QUERY] = handleLedgerQuery;
   CONFIG.queries[SENSE_SELECTION_QUERY] = handleSenseSelectionQuery;
   CONFIG.queries[EMBEDDED_QUERY] = handleEmbeddedQuery;
+  CONFIG.queries[SCATTER_DIRECTION_QUERY] = handleScatterDirectionQuery;
 }
 
 // Runs a request on the executor: locally when this client is the

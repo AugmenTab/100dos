@@ -20,6 +20,7 @@ import { type DeliverySource, type TestEvent, attackEvent, immediateDeliveries }
 import { type ActionLength, affordTests } from "../../execution/firing-plan.js";
 import { otherPlan, otherTest, payloadDamage, payloadFormula } from "../../execution/other-use.js";
 import { applyDeliveries, cardMeta, nativeDice, postActionCard, postWithheldCard, releasable, spendFor, writeSpend } from "../../execution/run-action.js";
+import { scatterDirections } from "../../execution/scatter-direction.js";
 import { type Grip, GRIPS, GRIP_TO_HIT, type ThrowResult, throwDistance } from "../../execution/thrown.js";
 import { type AttackInputs, type UseSource, attackInputs, capacityPools, deliverySources, projectedAttack, speakerToken, useSource, userTargets } from "../../execution/use-context.js";
 import type { WeaponData } from "../../items/weapon.js";
@@ -101,7 +102,14 @@ type AreaContext = {
 
 // A rolled use waiting on its scattered landings (19.6). Its dice, spend
 // and Effects are done; only the card and the Scene's areas remain.
-type Review = { landings: Landing[]; finish: (landings: Landing[]) => Promise<void> };
+// `direct` lands a scatter that waited on the GM's direction; `directed`
+// records that a direction was given by hand.
+type Review = {
+  landings: Landing[];
+  finish: (landings: Landing[], directed: boolean) => Promise<void>;
+  direct: (index: number, face: number) => Landing;
+  directed: boolean;
+};
 
 // The Action Use dialog (Phase 19.5): one fresh draft per use of an owned
 // Action, from every entry point (Combat, Inventory, Features, Effects,
@@ -609,6 +617,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       base: { text: "", tip: "", label: "" },
       notice: this.#notice,
       hint: game.i18n.localize(`${P}.area.reviewHint`),
+      directionHint: review.landings.some((l) => l.awaiting) ? game.i18n.localize(`${P}.area.noGmDirection`) : null,
       landings: review.landings.map((l, i) => {
         const draft = this.#moves.get(i) ?? { metres: "", bearing: "" };
         return {
@@ -618,6 +627,9 @@ export class ActionUseDialog extends PromptDialog<boolean> {
           recipients: cards[i]?.recipients ?? [],
           empty: cards[i]?.empty ?? null,
           scattered: !!l.scatter,
+          awaiting: !!l.awaiting,
+          directionLabel: game.i18n.localize(`${P}.area.gmDirectionDie`),
+          directionOptions: Array.from({ length: 10 }, (_, f) => ({ value: String(f + 1), label: String(f + 1) })),
           moved: l.moved,
           canPick: !!context?.frame && canPreview(),
           metres: draft.metres,
@@ -885,6 +897,17 @@ export class ActionUseDialog extends PromptDialog<boolean> {
         this.#rangeToAim(this.#context());
         break;
       }
+      case "direction": {
+        // The GM's direction, given at the table with no GM connected.
+        const i = Number(el.dataset.landing);
+        const face = Number(el.value);
+        const review = this.#review;
+        if (!review || !review.landings[i]?.awaiting || !Number.isInteger(face) || face < 1 || face > 10) return;
+        review.landings[i] = review.direct(i, face);
+        review.directed = true;
+        this.#notice = null;
+        break;
+      }
       case "moveMetres":
       case "moveBearing": {
         const i = Number(el.dataset.landing);
@@ -1014,10 +1037,16 @@ export class ActionUseDialog extends PromptDialog<boolean> {
   async #confirmReview(): Promise<void> {
     const review = this.#review;
     if (!review) return;
+    // Nothing lands until the GM has given every direction.
+    if (review.landings.some((l) => l.awaiting)) {
+      this.#notice = game.i18n.localize(`${P}.area.awaitingDirection`);
+      if (this.rendered) await this.render();
+      return;
+    }
     this.#finishing ??= (async () => {
       this.#committing = true;
       try {
-        await review.finish(review.landings);
+        await review.finish(review.landings, review.directed);
       } catch (error) {
         console.error("100DOS | Action use failed", error);
         ui.notifications?.error(game.i18n.localize(`${P}.failed`));
@@ -1181,37 +1210,52 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       return "posted";
     }
     const maximum = inputs.input.bands.type === "optimal" ? inputs.input.bands.max : null;
+    // The direction die is the GM's: a GM rolls it here, in order; a
+    // player's use asks the connected GM for every direction at once.
+    // With no GM, each scattered landing waits for the GM's direction.
+    const gmHere = !!game.user?.isGM;
+    const scattering = areaContext.shooter ? placed.filter((x) => x.need.scatters).length : 0;
+    const remote = !gmHere && scattering > 0 ? await scatterDirections(source.actor, scattering) : null;
+    if (remote) dice.rolls.push(...remote.rolls);
+    if (this.#cancelled) return "stopped";
+    let next = 0;
     const landings: Landing[] = [];
+    const redo: ((face: number) => Landing)[] = [];
     for (const { p, need } of placed) {
       let roll = null;
       if (need.scatters && areaContext.shooter) {
-        const [face] = await dice.damage(1, 10);
+        const face = gmHere ? ((await dice.damage(1, 10))[0] ?? 1) : (remote?.faces[next++] ?? null);
         const distanceDice = await dice.damage(scatterDice(p.degreesOfFailure), 10);
-        roll = { face: face ?? 1, dice: distanceDice };
+        roll = { face, dice: distanceDice };
       }
       const reach = isThrown ? this.#throwRange(source, inputs, p.degreesOfFailure) : null;
-      landings.push(landing(p, aim, areaContext.shooter, roll, { maximum, wfm: this.#wfm, reach }));
+      const options = { maximum, wfm: this.#wfm, reach };
+      const made = landing(p, aim, areaContext.shooter, roll, options);
+      landings.push(made);
+      redo.push((face) => landing(p, aim, areaContext.shooter, { face, dice: made.awaiting ?? [] }, options));
     }
-    if (landings.some((l) => l.scatter) && !game.user?.isGM) notes.push(game.i18n.localize("DOS100.actionCard.area.gmDirection"));
-    const finish = async (final: Landing[]) => {
+    if (remote && scattering > 0) notes.push(game.i18n.localize("DOS100.actionCard.area.gmDirection"));
+    const finish = async (final: Landing[], directed: boolean) => {
       // Who is caught is read at confirmation, from the Scene as it is.
       const live = ActionUseDialog.#live(areaContext);
       const areas = finalAreas(final, { origin: areaContext.origin }, areaContext.shooter, live.candidates);
       const frame = areaContext.frame!;
       const extra = [...notes];
+      if (directed) extra.push(game.i18n.localize("DOS100.actionCard.area.gmDirectionManual"));
       if (areas.some((a) => a.placement)) {
         if (canCreateRegions()) await createRegions(frame, areas, { name: source.action.name, mode, link: { execution: execution_, actorUuid: source.actor.uuid, itemUuid: source.item.uuid, actionId: source.actionId } });
         else extra.push(game.i18n.localize("DOS100.actionCard.area.noRegions"));
       }
       await post(areas, extra, areaHits, live.candidates);
     };
-    if (!landings.some((l) => l.scatter)) {
-      await finish(landings);
+    if (!landings.some((l) => l.scatter || l.awaiting)) {
+      await finish(landings, false);
       return "posted";
     }
-    // A scattered landing waits for the player's confirmation.
+    // A scattered landing waits for the player's confirmation, and one
+    // without a direction for the GM's.
     this.#reviewContext = areaContext;
-    this.#review = { landings, finish };
+    this.#review = { landings, finish, direct: (i, face) => redo[i]!(face), directed: false };
     return "review";
   }
 

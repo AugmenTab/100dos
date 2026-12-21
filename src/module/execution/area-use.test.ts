@@ -55,6 +55,17 @@ describe("an Action use's areas", () => {
     expect(area!.recipients.map((r) => [r.id, r.zone])).toEqual([["self", "kill"]]);
   });
 
+  it("holds a player's miss on the aim until the GM gives the direction, then lands it from the same distance dice", () => {
+    // No GM connected: the distance dice are rolled, the direction isn't.
+    const waiting = landing(projectile(), aim, shooter, { face: null, dice: [4, 6] }, { maximum: 100, wfm: false, reach: null });
+    expect([waiting.scatter, waiting.final, waiting.awaiting]).toEqual([null, aim.point, [4, 6]]);
+    // Nobody is caught at the aim as if it had landed there by a roll: the
+    // review blocks confirmation until the direction arrives.
+    const directed = landing(projectile(), aim, shooter, { face: 4, dice: waiting.awaiting! }, { maximum: 100, wfm: false, reach: null });
+    expect([directed.scatter?.face, directed.scatter?.metres, directed.awaiting]).toEqual([4, 10, undefined]);
+    expect(directed.final.y).toBeCloseTo(10, 9);
+  });
+
   it("moves a landing by hand and restores the rolled one without rolling again", () => {
     const rolled = landing(projectile(), aim, shooter, { face: 4, dice: [4, 6] }, { maximum: 100, wfm: false, reach: null });
     const moved = moveLanding(rolled, { x: 41, y: 2 });
