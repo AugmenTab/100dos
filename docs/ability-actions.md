@@ -202,32 +202,59 @@ to the same dialog. There is still only one roller and one card.
   shape, boundary included. Its size never widens the area. A token in
   both Kill and Blast is listed once, in Kill.
 - **Rounds.** Each round fired brings its own Blast and Kill after its
-  Magazine and round overrides, so a mixed load places mixed areas. Each
-  projectile released is its own area and its own Scatter, even from one
-  aim.
+  Magazine and round overrides, so a mixed load places mixed areas. The
+  dialog plans from every child that could fire, so a standard first round
+  never hides a later explosive one. A template with a count places that
+  many areas per payload. Each area can reuse the shared aim or take its
+  own. Each projectile released is its own area and its own Scatter.
 - **Scatter.** A hit lands on the aim. A miss scatters when its template's
   Scatter allows it: Automatic for thrown objects and explosives, On Miss
   for any other Attack, Never for none. The direction is 1D10 relative to
   the attack's bearing (1–2 forward, 3 forward right, 4 right, 5 back
   right, 6–7 back, 8 back left, 9 left, 10 forward left), never screen
-  north. The distance is (1 + Degrees of Failure)D10 metres, doubled
-  beyond the weapon's maximum, ×4 beyond twice it, and halved for a WFM
-  throw. A throw never lands behind the thrower or beyond its revised
-  reach. The card notes the limit, and the raw roll is kept. All of these
-  are native dice on the same card.
+  north. The direction die is the GM's: a GM's own use rolls it in order,
+  and a player's use asks the connected GM. With no GM connected, the
+  landing waits in the review for the GM's direction, typed in by hand.
+  The distance is (1 + Degrees of Failure)D10 metres, ×2 beyond the
+  weapon's maximum (Long and Extreme) and ×4 only beyond Extreme (three
+  times the maximum). It's halved for a WFM throw. A throw never lands
+  behind the thrower or beyond its revised reach, whether it hit,
+  scattered or was corrected by hand. An impossible throw (too heavy) is
+  refused before anything is rolled or released. The card notes the limit,
+  and the raw roll is kept. All of these are native dice on the same card.
 - **Review.** When anything scattered, the dialog becomes Review Impact.
-  For each landing it shows the roll, any limit and the final recipients.
-  Move Impact corrects a landing, on the canvas or by metres toward a
-  bearing. Restore Roll puts it back. Neither rerolls nor spends again.
-  Confirm Impact finishes the use. The dice are already rolled, so closing
-  the review also confirms; there is no free reroll.
+  For each landing it shows the roll, any limit and the final recipients,
+  read from the Scene as it is now. Move Impact corrects a landing, on the
+  canvas or by metres toward a bearing. Restore Roll puts it back. Neither
+  rerolls nor spends again. Confirm Impact finishes the use and freezes
+  who was caught. Closing the review never confirms it: the rolled use is
+  kept on the Actor, and opening the Action again resumes the same review.
+- **Kept until published.** Once rolled, a use is kept on the Actor before
+  anything is written. It is then published in recorded steps: the
+  Item's charges, the Magazine's rounds, the frozen recipients, the
+  Effects, the Regions, the card and the GMs' companion. If a step fails,
+  the dialog shows Unfinished Use, and Finish does only what's left.
+  Nothing is rolled, spent, delivered or placed twice, even after a
+  reload.
 - **What stays.** Each confirmed area becomes a Region on the Scene (Blast
-  and Kill together), linked to the use, its Test and its hit. Regions stay
-  until deleted, and their visibility follows the roll mode: a blind roll
-  shows them to the GM only. The card's Areas section freezes the aim, the
-  Scatter, any correction, and each recipient's zone, distance and amount
-  (Kill doubles the rolled total, never Pierce). Later token moves or
-  Region deletions don't change it. Damage is never applied automatically.
+  and Kill together), linked to the use, its Test, its hit and its part.
+  Regions stay until deleted, and their visibility follows the roll mode:
+  a blind roll shows them to the GM only. The card's Areas section freezes
+  the aim, the Scatter, any correction, and each recipient's zone,
+  distance and amount (Kill doubles the rolled total, never Pierce). Later
+  token moves or Region deletions don't change it. Damage is never
+  applied automatically.
+- **Hidden tokens.** A public card never names a hidden token, not in its
+  areas, its deliveries or its stored data. What it leaves out goes to the
+  GMs on a whispered companion card.
+- **What the card keeps.** Every Action card stores a versioned resolution
+  snapshot: each Test and hit in order, with its roll, TN, location,
+  round, damage and embedding rules. It also keeps the recipients by
+  token (same-named tokens stay apart), the final areas and their
+  Regions, pending deliveries, and the response restrictions in force. A
+  later phase can confirm a hit, such as a Supercombine on exactly that
+  Test and hit, from the snapshot alone, even after the source Item is
+  edited or deleted.
 - **By hand.** Without a Scene measured in metres, or without an aim, the
   roll proceeds and the card says to adjudicate the area. Without
   permission to create Regions, the card records the area and the Scene
