@@ -1,4 +1,4 @@
-import { type ActionCardMeta, type OtherPayload, type OtherTestResult, attackCardView, audienceSplit, cardAreas, otherCardView, withheldCardView } from "../../chat/action-card-view.js";
+import { type ActionCardMeta, type OtherPayload, type OtherTestResult, attackCardView, audienceSplit, cardAreas, otherCardView, withheldCardView, withoutTargets } from "../../chat/action-card-view.js";
 import type { ItemCardSpeaker } from "../../chat/item-card.js";
 import type { TestMessageMode } from "../../chat/test-card.js";
 import { gameText } from "../../derivation/foundry-adapter.js";
@@ -16,13 +16,19 @@ import type { DeliveryLine } from "../../chat/action-card-view.js";
 
 // ── A rolled use, kept until it is published (19.6 review) ──────────────
 //
-// Everything a use needs once its dice are rolled, as plain data on the
-// user's Actor (`flags.<system>.pendingUses.<execution>`), saved before
-// the first write. Publication runs as steps (pending-use.ts): each
-// result is recorded as it completes, so a failure or a reload resumes
-// with only the unfinished steps. A use waiting on its landing review is
-// kept the same way; closing the review never confirms it. The record is
-// removed once the card is posted.
+// Everything a use needs once its dice are rolled, as plain data, saved
+// before the first write. Publication runs as steps (pending-use.ts):
+// each result is recorded as it completes, so a failure or a reload
+// resumes with only the unfinished steps. A use waiting on its landing
+// review is kept the same way; closing the review never confirms it. The
+// record is removed once the card is posted.
+//
+// The record is the user's own: it lives on the User who rolled it
+// (`flags.<system>.pendingUses.<execution>`), holding private dice and
+// hidden recipients, and only that user resumes it. The acting Actor,
+// which other owners share, keeps a reference without either: which
+// execution, whose, and which Action. A record keeps only the tokens the
+// use reached, never the rest of the Scene.
 
 export type LandingPlan = { projectile: Projectile; aim: Aim; options: { maximum: number | null; wfm: boolean; reach: number | null } };
 
@@ -53,7 +59,7 @@ export type RecordedAttack = {
 };
 
 export type RecordedOther = {
-  card: { test: OtherTestResult | null; payload: OtherPayload | null; recipients: { name: string; img: string | null; distance: number | null; state: string | null }[]; self: boolean };
+  card: { test: OtherTestResult | null; payload: OtherPayload | null; recipients: { id?: string; name: string; img: string | null; distance: number | null; state: string | null }[]; self: boolean };
   test: { outcome: "success" | "failure"; critical: boolean; degrees: number; roll: number; tn: number } | null;
   events: TestEvent[];
   targets: string[];
@@ -62,6 +68,9 @@ export type RecordedOther = {
 export type PendingUse = {
   version: 1;
   id: string;
+  // Who rolled it (the only one who resumes it), and on which Actor.
+  user: string;
+  actorUuid: string;
   itemId: string;
   actionId: string;
   // "review": waiting on its landings' confirmation; "commit": publishing.
@@ -80,24 +89,46 @@ export type PendingUse = {
   steps: StepResults;
 };
 
-type Frozen = { areas: FinalArea[] | null; named: SceneCandidate[]; notes: string[] };
+// `named`: only the tokens the final areas caught. `hidden`: every token
+// the use names (its direct targets and the caught) that is hidden now.
+type Frozen = { areas: FinalArea[] | null; named: SceneCandidate[]; hidden: string[]; notes: string[] };
 type Delivered = { lines: DeliveryLine[]; pending: PendingDelivery[] };
 type Placed = { ids: [string, string[]][]; refused: boolean };
 
 const FLAG = "pendingUses";
 
-// The Actor's unfinished use of this Action, if any.
+// The Actor's reference to a kept use: no dice, no recipients.
+export type PendingUseRef = { version: 1; id: string; user: string; itemId: string; actionId: string };
+
+type FlagHolder = { getFlag(scope: string, key: string): unknown; setFlag(scope: string, key: string, value: unknown): Promise<unknown>; unsetFlag(scope: string, key: string): Promise<unknown> };
+
+const me = () => game.user as unknown as (FlagHolder & { id: string }) | undefined;
+
+// This user's unfinished use of this Action on this Actor, if any.
 export function pendingUseFor(actor: Actor, itemId: string, actionId: string): PendingUse | null {
-  const all = (actor.getFlag(game.system.id, FLAG) as Record<string, PendingUse> | undefined) ?? {};
-  return Object.values(all).find((r) => r?.version === 1 && r.itemId === itemId && r.actionId === actionId) ?? null;
+  const all = (me()?.getFlag(game.system.id, FLAG) as Record<string, PendingUse> | undefined) ?? {};
+  return Object.values(all).find((r) => r?.version === 1 && r.actorUuid === actor.uuid && r.itemId === itemId && r.actionId === actionId) ?? null;
+}
+
+// The Actor's references to kept uses, by anyone.
+export function pendingUseRefs(actor: Actor): PendingUseRef[] {
+  const all = (actor.getFlag(game.system.id, FLAG) as Record<string, PendingUseRef | null> | undefined) ?? {};
+  return Object.values(all).filter((r): r is PendingUseRef => r?.version === 1);
 }
 
 export async function savePendingUse(actor: Actor, record: PendingUse): Promise<void> {
-  // A copy: the Actor's data never shares an object with the live record.
-  await actor.setFlag(game.system.id, `${FLAG}.${record.id}`, foundry.utils.deepClone(record));
+  const user = me();
+  if (!user) throw new Error("No user to keep the use");
+  // A copy: the stored data never shares an object with the live record.
+  await user.setFlag(game.system.id, `${FLAG}.${record.id}`, foundry.utils.deepClone(record));
+  if (!pendingUseRefs(actor).some((r) => r.id === record.id)) {
+    const ref: PendingUseRef = { version: 1, id: record.id, user: record.user, itemId: record.itemId, actionId: record.actionId };
+    await actor.setFlag(game.system.id, `${FLAG}.${record.id}`, ref);
+  }
 }
 
 async function clearPendingUse(actor: Actor, id: string): Promise<void> {
+  await me()?.unsetFlag(game.system.id, `${FLAG}.${id}`);
   await actor.unsetFlag(game.system.id, `${FLAG}.${id}`);
 }
 
@@ -124,14 +155,19 @@ function publication(record: PendingUse) {
   const regions = new Map(placed.ids);
   const named = frozen.named;
   const names = new Map(named.map((c) => [c.id, c.name]));
-  // A public card never names a hidden token; the GMs get the rest.
-  const hidden = record.mode === "public" ? named.filter((c) => c.hidden) : [];
-  const split = audienceSplit(frozen.areas, delivered.lines, new Set(hidden.map((c) => c.id)));
-  const input: ResolutionInput = { ...record.resolution, refs: refsOf(record, named), pending: delivered.pending };
+  const refs = refsOf(record, named);
+  // A public card never names a hidden token, whether an area caught it or
+  // the use targeted it: rows, firing order, recipients, Effect lines and
+  // snapshot alike. The GMs' companion names what was left out.
+  const hidden = new Set(record.mode === "public" ? (frozen.hidden ?? named.filter((c) => c.hidden).map((c) => c.id)) : []);
+  const split = audienceSplit(frozen.areas, delivered.lines, hidden);
+  const input: ResolutionInput = { ...record.resolution, refs, pending: delivered.pending };
   const meta = { ...record.meta, deliveries: split.deliveries };
   const notes = [...record.notes, ...frozen.notes, ...(placed.refused ? [game.i18n.localize("DOS100.actionCard.area.noRegions")] : [])];
   let view;
   let snapshot: ResolutionSnapshot;
+  // The direct targets withheld from the public card, for the GMs.
+  let withheldTargets: string[] = [];
   const attack = record.attack;
   const wfm = !!attack?.area?.wfm;
   if (attack) {
@@ -144,14 +180,20 @@ function publication(record: PendingUse) {
       (t, h, p) => regions.get(`${t}.${h}.${p}`) ?? [],
     );
     const withAreas = { ...meta, notes: [...meta.notes, ...notes], areas: frozen.areas ? cardAreas(split.areas, names, wfm, text) : [] };
-    view = attackCardView(withAreas, attack.execution, attack.planned, text);
+    view = attackCardView(withAreas, withoutTargets(attack.execution, hidden), attack.planned, text);
+    withheldTargets = attack.execution.rows.filter((r) => r.target?.id && hidden.has(r.target.id)).map((r) => game.i18n.format("DOS100.actionCard.withheldTarget", { test: String(r.index + 1), name: r.target!.name }));
   } else {
     const other = record.other!;
     snapshot = otherResolution(input, other.test, other.targets);
-    view = otherCardView({ ...meta, notes: [...meta.notes, ...notes] }, other.card, text);
+    const card = { ...other.card, recipients: other.card.recipients.filter((r) => !r.id || !hidden.has(r.id)) };
+    view = otherCardView({ ...meta, notes: [...meta.notes, ...notes] }, card, text);
+    withheldTargets = other.card.recipients.filter((r) => r.id && hidden.has(r.id)).map((r) => r.name);
   }
-  const withheld = split.withheld ? withheldCardView(meta, cardAreas(split.withheld.areas, names, wfm, text), split.withheld.deliveries, text) : null;
-  return { view, snapshot, public: audienceResolution(snapshot, new Set(hidden.map((c) => c.tokenUuid))), withheld };
+  const withheld = split.withheld || withheldTargets.length
+    ? withheldCardView(meta, cardAreas(split.withheld?.areas ?? [], names, wfm, text), split.withheld?.deliveries ?? [], text, withheldTargets)
+    : null;
+  const hiddenUuids = new Set([...hidden].flatMap((id) => (refs.get(id) ? [refs.get(id)!.tokenUuid] : [])));
+  return { view, snapshot, public: audienceResolution(snapshot, hiddenUuids), withheld };
 }
 
 function steps(record: PendingUse, source: UseSource, speaker: ItemCardSpeaker): StepRun<PendingUse>[] {
@@ -162,13 +204,21 @@ function steps(record: PendingUse, source: UseSource, speaker: ItemCardSpeaker):
     // Who is caught is read now, from the Scene as it is, and frozen.
     run("freeze", async (): Promise<Frozen> => {
       const area = record.attack?.area;
-      if (!area) return { areas: null, named: [], notes: [] };
-      const frame = sceneFrame(area.sceneId);
-      const named = frame ? sceneCandidates(frame, area.shooterToken) : [];
-      if (!area.landings) return { areas: null, named, notes: [] };
-      if (!frame) return { areas: null, named, notes: [game.i18n.localize("DOS100.actionCard.area.manual")] };
-      const notes = area.directed ? [game.i18n.localize("DOS100.actionCard.area.gmDirectionManual")] : [];
-      return { areas: finalAreas(area.landings, { origin: area.origin }, area.shooter, named), named, notes };
+      const frame = area ? sceneFrame(area.sceneId) : null;
+      let areas: FinalArea[] | null = null;
+      const notes: string[] = [];
+      if (area?.landings && !frame) notes.push(game.i18n.localize("DOS100.actionCard.area.manual"));
+      if (area?.landings && frame) {
+        if (area.directed) notes.push(game.i18n.localize("DOS100.actionCard.area.gmDirectionManual"));
+        areas = finalAreas(area.landings, { origin: area.origin }, area.shooter, sceneCandidates(frame, area.shooterToken));
+      }
+      // Only who was caught is kept; the rest of the Scene never is.
+      const caught = new Set((areas ?? []).flatMap((a) => a.recipients.map((r) => r.id)));
+      const named = area && frame ? sceneCandidates(frame, area.shooterToken).filter((c) => caught.has(c.id)) : [];
+      // Every token the use names, hidden now: a public card leaves it out.
+      const hiddenTarget = (uuid: string) => !!fromUuidSync<{ hidden?: boolean }>(uuid)?.hidden;
+      const hidden = [...new Set([...record.targets.filter((t) => hiddenTarget(t.tokenUuid)).map((t) => t.id), ...named.filter((c) => c.hidden).map((c) => c.id)])];
+      return { areas, named, hidden, notes };
     }),
     // Deliveries apply once every hit's recipients are final.
     run("deliveries", async (): Promise<Delivered> => {

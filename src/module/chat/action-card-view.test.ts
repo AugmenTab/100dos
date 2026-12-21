@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { FinalArea, Landing } from "../execution/area-use.js";
-import { type DeliveryLine, audienceSplit } from "./action-card-view.js";
+import type { DerivationText } from "../derivation/labels.js";
+import { type Dice, type PlannedAttack, executeAttacks } from "../execution/attack-execution.js";
+import { DEFAULT_CRITICAL } from "../execution/attack-resolution.js";
+import { type ActionCardMeta, type DeliveryLine, attackCardView, audienceSplit, withheldCardView, withoutTargets } from "./action-card-view.js";
 
 const landing = (test: number) => ({ test, hit: 1, succeeded: true, area: { kind: "radii", blast: 6, kill: 2, sector: null }, damage: 20 }) as unknown as Landing;
 const area = (test: number, ids: string[]): FinalArea => ({
@@ -19,6 +22,25 @@ describe("audienceSplit", () => {
     expect(split.withheld).toEqual({ areas: [{ ...areas[0], recipients: [areas[0]!.recipients[1]] }], deliveries: [line("sniper")] });
     // The public card's JSON never mentions the hidden token.
     expect(JSON.stringify({ areas: split.areas, deliveries: split.deliveries })).not.toContain("sniper");
+  });
+
+  it("keeps a directly targeted hidden token out of a public card's rows and firing order", async () => {
+    // A GM fires twice: at the Grunt, then at the hidden Sniper.
+    const math = { contributions: [{ label: "WFR", value: 60 }], ordinary: 60, target: 60, calledPenalty: 0, blocked: null, damage: "full" as const, automatic: false };
+    const round = { position: 1, name: "FMJ", standard: true, damage: { count: 1, die: "d10" as const, base: 4, pierce: 2, specialDamage: 0, types: [] }, homing: false, diceMinimum: null, outcomes: [] };
+    const shot = (index: number, id: string, name: string): PlannedAttack => ({ index, group: 0, target: { id, name, img: null }, distance: 30, manualDistance: false, calledLocation: null, math, rounds: [round] });
+    const dice: Dice = { d100: async () => 20, damage: async (count) => Array.from({ length: count }, () => 5) };
+    const execution = await executeAttacks([shot(0, "grunt", "Grunt"), shot(1, "sniper", "Sniper")], { critical: DEFAULT_CRITICAL, characteristicModifier: 4, rollOnMiss: true, earlyHalves: 0, drop: null }, dice);
+    const text = { localize: (k: string) => k, format: (k: string, d?: Record<string, string>) => `${k}(${Object.values(d ?? {}).join("|")})`, number: (n: number) => String(n) } as DerivationText;
+    const meta: ActionCardMeta = { source: "Rifle", actionName: "Fire", typeLabel: "Ranged", testLabel: null, modeLabel: null, timeLabel: "Half", rangeLabel: null, standard: null, resources: [], deliveries: [], effectNotes: [], footnotes: [], details: [], notes: [] };
+    const view = attackCardView(meta, withoutTargets(execution, new Set(["sniper"])), 2, text);
+    // Both rolls stand; the Sniper is never named or measured.
+    expect(view.groups.flatMap((g) => g.rows)).toHaveLength(2);
+    expect(JSON.stringify(view)).not.toContain("Sniper");
+    expect(JSON.stringify(attackCardView(meta, execution, 2, text))).toContain("Sniper");
+    expect(withoutTargets(execution, new Set())).toBe(execution);
+    // The GMs' companion names the withheld Test.
+    expect(withheldCardView(meta, [], [], text, ["Test 2 · Sniper"]).notes).toEqual(["Test 2 · Sniper"]);
   });
 
   it("withholds nothing from an audience that may see everything", () => {

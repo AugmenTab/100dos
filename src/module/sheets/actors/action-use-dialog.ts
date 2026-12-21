@@ -1389,6 +1389,8 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     return {
       version: 1 as const,
       id,
+      user: game.user?.id ?? "",
+      actorUuid: source.actor.uuid,
       itemId: this.#itemId,
       actionId: this.#actionId,
       mode: this.#state.mode,
@@ -1445,7 +1447,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
           ? { rolled: true, healing, formula: payloadFormula(plan.payload), original: overridden && authored ? payloadFormula(authored) : null, damage: payloadResult, shared: targets.length > 1 }
           : { rolled: false, healing }
         : null,
-      recipients: targets.map((t) => ({ name: t.name, img: t.img, distance: t.measured, state: null })),
+      recipients: targets.map((t) => ({ id: t.id, name: t.name, img: t.img, distance: t.measured, state: null })),
       self: /^\s*self\s*$/i.test(source.action.target),
     };
     return {

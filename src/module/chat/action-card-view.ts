@@ -155,9 +155,16 @@ export function audienceSplit(areas: readonly FinalArea[] | null, deliveries: re
   };
 }
 
-// The GMs' companion to a public card: only the withheld recipients and
-// their Effects, under the same title.
-export function withheldCardView(meta: ActionCardMeta, areas: CardArea[], deliveries: DeliveryLine[], text: DerivationText): ActionCardView {
+// An execution as a public card may show it: a Test whose target is
+// hidden keeps its roll, without naming (or measuring to) the target.
+export function withoutTargets(execution: AttackExecution, hidden: ReadonlySet<string>): AttackExecution {
+  if (hidden.size === 0) return execution;
+  return { ...execution, rows: execution.rows.map((r) => (r.target?.id && hidden.has(r.target.id) ? { ...r, target: null, distance: null, manualDistance: false } : r)) };
+}
+
+// The GMs' companion to a public card: only the withheld recipients, their
+// Effects and the Tests aimed at hidden targets, under the same title.
+export function withheldCardView(meta: ActionCardMeta, areas: CardArea[], deliveries: DeliveryLine[], text: DerivationText, targets: string[] = []): ActionCardView {
   return {
     kind: "attack",
     ...base({ ...meta, deliveries, resources: [], effectNotes: [], footnotes: [] }, text),
@@ -167,7 +174,7 @@ export function withheldCardView(meta: ActionCardMeta, areas: CardArea[], delive
     line: [],
     groups: [],
     specialMarker: false,
-    notes: [],
+    notes: targets,
     stop: null,
     test: null,
     payload: null,

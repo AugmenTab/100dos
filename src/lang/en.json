@@ -570,6 +570,7 @@
       "manual": "Manual",
       "failed": "Not applied · no permission",
       "notApplied": "Not Applied",
+      "withheldTarget": "Test {test} · {name}",
       "recipientGone": "The recipient's token is no longer on its Scene · resolve by hand",
       "awaiting": "Awaiting {name}",
       "unchanged": "{value} · unchanged",

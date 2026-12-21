@@ -251,7 +251,7 @@ declare const game: {
   };
   packs: { get(id: string): E2ECompendium | undefined };
   settings: { get(scope: string, key: string): unknown; set(scope: string, key: string, value: unknown): Promise<unknown> };
-  user?: { id: string; isGM: boolean; name: string };
+  user?: { id: string; isGM: boolean; name: string; getFlag(scope: string, key: string): unknown; unsetFlag(scope: string, key: string): Promise<unknown> };
   users: E2EUserDocument[];
   actors: {
     filter(fn: (actor: E2EActorDocument) => boolean): E2EActorDocument[];

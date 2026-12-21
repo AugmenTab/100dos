@@ -10,6 +10,7 @@ import { type Page } from "@playwright/test";
 import { SYSTEM_ID } from "./support/constants.js";
 import { expect, test } from "./support/diagnostics.js";
 import { resetFixtures } from "./support/fixtures.js";
+import { openPlayerClient } from "./support/second-client.js";
 
 const ACTION = "launchGrenade001";
 
@@ -171,8 +172,9 @@ test("a Launcher miss scatters 10 m right, is reviewed, moved and restored, and 
 // review leaves the area; a card that fails after its Region is finished
 // later with no second Region; and Finch, hidden, is only on the GMs'
 // companion card.
-test("a closed review resumes, reads the Scene live, finishes a failed card once, and keeps a hidden token off the public card", async ({ foundryPage: page, fixtureLane }) => {
+test("a closed review resumes, reads the Scene live, finishes a failed card once, and keeps a hidden token off the public card", async ({ foundryPage: page, fixtureLane, browser }) => {
   const ids = await setup(page, fixtureLane);
+  const player = await openPlayerClient(browser, fixtureLane);
   const dialog = page.locator(".dos100-action-use-window");
   const open = () =>
     page.evaluate(({ actorId, itemId, actionId }) => {
@@ -183,11 +185,17 @@ test("a closed review resumes, reads the Scene live, finishes a failed card once
     page.evaluate(({ actorId, sceneId, systemId }) => {
       type Flag = { execution: string; withheld?: true; resolution: { version: number; recipients: { name: string }[]; areas: { regions: string[] }[] } };
       const messages = game.messages.contents.filter((m) => ((m.flags[systemId] as { actionCard?: { actorUuid: string } } | undefined)?.actionCard?.actorUuid ?? "").endsWith(`Actor.${actorId}`));
-      const kept = (game.actors.get(actorId)!.getFlag(systemId, "pendingUses") ?? {}) as Record<string, { stage: string; steps: Record<string, unknown> }>;
+      // The record is the user's; the shared Actor holds only a reference.
+      type Kept = { actorUuid: string; stage: string; steps: Record<string, unknown> } | null;
+      const all = (game.user!.getFlag(systemId, "pendingUses") ?? {}) as Record<string, Kept>;
+      // Only this lane's Actor: lanes may share the GM.
+      const kept = Object.values(all).filter((r) => r?.actorUuid.endsWith(`Actor.${actorId}`));
+      const refs = (game.actors.get(actorId)!.getFlag(systemId, "pendingUses") ?? {}) as Record<string, Record<string, unknown> | null>;
       return {
         cards: messages.map((m) => ({ content: m.content, rolls: m.rolls.length, whisper: m.whisper.length, flag: (m.flags[systemId] as { actionCard: Flag }).actionCard })),
         regions: game.scenes.get(sceneId)!.regions.contents.map((r) => r.id),
-        kept: Object.values(kept).filter(Boolean).map((r) => ({ stage: r.stage, steps: Object.keys(r.steps) })),
+        kept: kept.map((r) => ({ stage: r!.stage, steps: Object.keys(r!.steps) })),
+        refs: Object.values(refs).filter((r) => !!r).map((r) => ({ keys: Object.keys(r!).sort(), user: r!["user"] === game.user!.id, json: JSON.stringify(r) })),
       };
     }, { actorId: ids.actorId, sceneId: ids.sceneId, systemId: SYSTEM_ID });
   try {
@@ -210,7 +218,28 @@ test("a closed review resumes, reads the Scene live, finishes a failed card once
     await dialog.locator("form").press("Escape");
     await expect(dialog).toHaveCount(0);
     let now = await state();
-    expect(now).toEqual({ cards: [], regions: [], kept: [{ stage: "review", steps: [] }] });
+    expect(now).toMatchObject({ cards: [], regions: [], kept: [{ stage: "review", steps: [] }] });
+    // The Actor's reference carries no dice and no recipients.
+    expect(now.refs).toHaveLength(1);
+    expect(now.refs[0]).toMatchObject({ keys: ["actionId", "id", "itemId", "user", "version"], user: true });
+    expect(now.refs[0]!.json).not.toMatch(/Finch|rolls|Kestrel/);
+
+    // A second owner of the Actor neither resumes the GM's use nor sees
+    // its dice or recipients: their Action opens fresh.
+    await page.evaluate(async ({ actorId, userId }) => { await game.actors.get(actorId)!.update({ ownership: { [userId]: 3 } }); }, { actorId: ids.actorId, userId: player.userId });
+    await player.reload();
+    const theirs = await player.page.evaluate(({ actorId, itemId, actionId, systemId }) => {
+      const item = game.actors.get(actorId)!.items.get(itemId) as unknown as { useAction(id: string): Promise<void> };
+      void item.useAction(actionId);
+      return { own: game.user!.getFlag(systemId, "pendingUses") ?? null, ref: JSON.stringify(game.actors.get(actorId)!.getFlag(systemId, "pendingUses")) };
+    }, { actorId: ids.actorId, itemId: ids.launcher, actionId: ACTION, systemId: SYSTEM_ID });
+    expect(theirs.own).toBeNull();
+    expect(theirs.ref).not.toMatch(/Finch|rolls/);
+    const playerDialog = player.page.locator(".dos100-action-use-window");
+    await expect(playerDialog.locator("input[name='aimRange']")).toHaveCount(1);
+    await expect(playerDialog).not.toContainText("Missed · Scatter");
+    await playerDialog.locator("form").press("Escape");
+    await expect(playerDialog).toHaveCount(0);
 
     // Reopening resumes the same landing (no fresh dice), and a token that
     // leaves the area meanwhile is no longer caught.
@@ -250,7 +279,7 @@ test("a closed review resumes, reads the Scene live, finishes a failed card once
     await expect(dialog).toHaveCount(0);
     now = await state();
     expect(now.regions).toHaveLength(1);
-    expect(now.kept).toEqual([]);
+    expect([now.kept, now.refs]).toEqual([[], []]);
     expect(now.cards).toHaveLength(2);
     const pub = now.cards.find((c) => !c.flag.withheld)!;
     const gm = now.cards.find((c) => c.flag.withheld)!;
@@ -271,7 +300,10 @@ test("a closed review resumes, reads the Scene live, finishes a failed card once
       if (holder.originalUniform) CONFIG.Dice.randomUniform = holder.originalUniform;
       if (holder.originalError) console.error = holder.originalError;
       await game.actors.get(actorId)?.unsetFlag(systemId, "pendingUses");
+      const all = (game.user?.getFlag(systemId, "pendingUses") ?? {}) as Record<string, { actorUuid: string } | null>;
+      for (const [id, r] of Object.entries(all)) if (r?.actorUuid.endsWith(`Actor.${actorId}`)) await game.user?.unsetFlag(systemId, `pendingUses.${id}`);
       await game.scenes.get(sceneId)?.delete();
     }, { sceneId: ids.sceneId, actorId: ids.actorId, systemId: SYSTEM_ID });
+    await player.close();
   }
 });
