@@ -1320,23 +1320,27 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const areaHits = new Set(projectiles.filter((p) => p.area).map((p) => `${p.test}.${p.hit}`));
     // Each area's own aim, or the shared one.
     const aimOf = (p: Projectile) => this.#aimFor(areaContext, slotKey(p.test, p.hit, p.part ?? 1));
-    if (!areaContext.frame || placed.some(({ p }) => !aimOf(p))) {
+    // Only an area without an aim is left to the table; the rest land.
+    const aimed = areaContext.frame ? placed.filter(({ p }) => aimOf(p)) : [];
+    if (aimed.length === 0) {
       if (placed.length) notes.push(game.i18n.localize(`DOS100.actionCard.area.${areaContext.frame ? "unplaced" : "manual"}`));
       return record(recordedArea(null, []), notes, areaHits);
     }
+    const unaimed = placed.filter(({ p }) => !aimOf(p)).map(({ p }) => `#${p.test}.${p.hit}${p.part ? `.${p.part}` : ""}`);
+    if (unaimed.length) notes.push(game.i18n.format("DOS100.actionCard.area.someUnplaced", { areas: unaimed.join(", ") }));
     const maximum = inputs.input.bands.type === "optimal" ? inputs.input.bands.max : null;
     // The direction die is the GM's: a GM rolls it here, in order; a
     // player's use asks the connected GM for every direction at once.
     // With no GM, each scattered landing waits for the GM's direction.
     const gmHere = !!game.user?.isGM;
-    const scattering = areaContext.shooter ? placed.filter((x) => x.need.scatters).length : 0;
+    const scattering = areaContext.shooter ? aimed.filter((x) => x.need.scatters).length : 0;
     const remote = !gmHere && scattering > 0 ? await scatterDirections(source.actor, scattering) : null;
     if (remote) dice.rolls.push(...remote.rolls);
     if (this.#cancelled) return "stopped";
     let next = 0;
     const landings: Landing[] = [];
     const plans: LandingPlan[] = [];
-    for (const { p, need } of placed) {
+    for (const { p, need } of aimed) {
       let roll = null;
       if (need.scatters && areaContext.shooter) {
         const face = gmHere ? ((await dice.damage(1, 10))[0] ?? 1) : (remote?.faces[next++] ?? null);

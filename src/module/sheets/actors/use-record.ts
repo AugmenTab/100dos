@@ -3,9 +3,9 @@ import type { ItemCardSpeaker } from "../../chat/item-card.js";
 import type { TestMessageMode } from "../../chat/test-card.js";
 import { gameText } from "../../derivation/foundry-adapter.js";
 import type { Point } from "../../execution/area.js";
-import { type Aim, type FinalArea, type Landing, type Projectile, finalAreas, landing } from "../../execution/area-use.js";
+import { type Aim, type FinalArea, type HitPlan, type Landing, type Projectile, attackEvents, finalAreas, landing } from "../../execution/area-use.js";
 import type { AttackExecution } from "../../execution/attack-execution.js";
-import { type DeliverySource, type PendingDelivery, type TestEvent, attackEvent, immediateDeliveries } from "../../execution/deliveries.js";
+import { type DeliverySource, type PendingDelivery, type TestEvent, immediateDeliveries } from "../../execution/deliveries.js";
 import type { EmbeddingRules } from "../../embedded-objects.js";
 import { type PendingStep, type StepOutcome, type StepRun, type StepResults, runSteps } from "../../execution/pending-use.js";
 import { type RecipientRef, type ResolutionInput, type ResolutionSnapshot, attackResolution, audienceResolution, otherResolution } from "../../execution/resolution.js";
@@ -39,8 +39,7 @@ export type RecordedArea = {
   directed: boolean;
 };
 
-// Who each hit reaches when it has no area: its Test's target.
-export type HitPlan = { test: number; outcome: TestEvent["outcome"]; critical: boolean; hits: { round: number | null; target: string | null }[] };
+export type { HitPlan };
 
 export type RecordedAttack = {
   execution: AttackExecution;
@@ -116,25 +115,6 @@ function refsOf(record: PendingUse, named: readonly SceneCandidate[]): Map<strin
   return refs;
 }
 
-function attackEvents(attack: RecordedAttack, areas: readonly FinalArea[] | null): TestEvent[] {
-  const covered = new Map<string, FinalArea[]>();
-  for (const a of areas ?? []) {
-    const key = `${a.landing.test}.${a.landing.hit}`;
-    covered.set(key, [...(covered.get(key) ?? []), a]);
-  }
-  const areaHits = new Set(attack.areaHits);
-  return attack.reach.map((t) =>
-    attackEvent(t.test, t.outcome, t.critical, t.hits.map((h, j) => {
-      const key = `${t.test}.${j + 1}`;
-      // A hit with an area reaches its final coverage; one whose coverage
-      // isn't known is left for manual resolution (null).
-      const placed = (covered.get(key) ?? []).filter((a) => a.placement);
-      const recipients = placed.length ? [...new Set(placed.flatMap((a) => a.recipients.map((r) => r.id)))] : areaHits.has(key) ? [null] : [h.target];
-      return { round: h.round, recipients };
-    })),
-  );
-}
-
 // The card, its snapshot and the GMs' companion, from the recorded steps.
 function publication(record: PendingUse) {
   const text = gameText();
@@ -193,7 +173,7 @@ function steps(record: PendingUse, source: UseSource, speaker: ItemCardSpeaker):
     // Deliveries apply once every hit's recipients are final.
     run("deliveries", async (): Promise<Delivered> => {
       const frozen = record.steps.freeze as Frozen;
-      const events = record.attack ? attackEvents(record.attack, frozen.areas) : record.other!.events;
+      const events = record.attack ? attackEvents(record.attack.reach, record.attack.areaHits, frozen.areas) : record.other!.events;
       const recipients = record.attack ? [...new Set(events.flatMap((e) => e.targets))] : record.other!.targets.length ? record.other!.targets : [null];
       const { apply, pending } = immediateDeliveries(record.sources, events, recipients);
       return { lines: await applyDeliveries(source, apply, pending, speaker.token), pending: [...pending] };

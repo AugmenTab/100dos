@@ -609,6 +609,7 @@
         "manual": "Placed by hand · no Scene measured in metres. Adjudicate the area.",
         "noRegions": "The areas weren't placed on the Scene: you can't create Regions.",
         "unplaced": "Aim not set · adjudicate the area by hand.",
+        "someUnplaced": "No aim for {areas} · adjudicate those areas by hand; the rest were placed.",
         "gmDirection": "Scatter direction rolled by the GM.",
         "gmDirectionManual": "No GM was connected · the Scatter direction was given by the GM at the table.",
         "shape": {

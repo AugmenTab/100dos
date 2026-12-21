@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TemplateDefinition } from "../items/action-authoring.js";
-import { type AreaPlan, type PlannedChild, type Projectile, areaSlots, finalAreas, landing, manualAim, moveLanding, needsLanding, placementFor, plannedArea, projectileArea, restoreLanding, templateCount, wfmScatter } from "./area-use.js";
+import { type AreaPlan, type PlannedChild, type Projectile, areaSlots, attackEvents, finalAreas, landing, manualAim, moveLanding, needsLanding, placementFor, plannedArea, projectileArea, restoreLanding, templateCount, wfmScatter } from "./area-use.js";
 import { cardAreas } from "../chat/action-card-view.js";
 import type { DerivationText } from "../derivation/labels.js";
 
@@ -237,6 +237,18 @@ describe("an Action use's areas", () => {
     // Automatic with no radius places nothing until a round supplies one.
     expect(projectileArea(plan(), { blast: null, kill: null })).toBeNull();
     expect(projectileArea(plan(), { blast: 6, kill: null })).toEqual({ kind: "radii", blast: 6, kill: null, sector: null });
+  });
+
+  it("places an aimed shot even when another has no aim, leaving only that one to the table", () => {
+    // Two Launcher shots; only the first was positioned. The first still
+    // lands and catches; the second has an area but no landing: manual.
+    const first = landing(projectile({ succeeded: true }), aim, shooter, null, { maximum: 100, wfm: false, reach: null });
+    const areas = finalAreas([first], { origin: "selectedPoint" }, shooter, tokens);
+    const reach = [1, 2].map((test) => ({ test, outcome: "success" as const, critical: false, hits: [{ round: test, target: "vale" }] }));
+    const events = attackEvents(reach, ["1.1", "2.1"], areas);
+    expect(events.map((e) => e.targets)).toEqual([["rook", "vale", "kestrel"], [null]]);
+    // Without an area, a hit reaches its Test's target.
+    expect(attackEvents(reach, [], null).map((e) => e.targets)).toEqual([["vale"], ["vale"]]);
   });
 
   it("rolls separate projectiles separately, even from one aim", () => {

@@ -1,5 +1,6 @@
 import type { TemplateDefinition, TemplateOrigin, TestOption } from "../items/action-authoring.js";
 import type { ActionTest } from "./test-choice.js";
+import { type TestEvent, attackEvent } from "./deliveries.js";
 import { templateGeometry } from "../items/action-authoring.js";
 import { type Area, type Candidate, type Caught, type Placement, type Point, bearing, coverage, distance, offset, resolveArea, zoneDamage } from "./area.js";
 import { type ScatterBand, type ScatterMode, type ScatterResult, clampThrow, scatter, scatterBand, scatterDistance, scatters } from "./scatter.js";
@@ -197,6 +198,30 @@ export function finalAreas(landings: readonly Landing[], plan: { origin: Templat
     const caught = coverage(l.area, placement, candidates, { includeSelf }).sort((a, b) => a.distance - b.distance);
     return { landing: l, placement, recipients: caught.map((c) => ({ ...c, amount: l.damage === null ? null : zoneDamage(l.damage, c.zone) })) };
   });
+}
+
+// Who each hit of an Attack reaches when it has no area: its Test's target.
+export type HitPlan = { test: number; outcome: TestEvent["outcome"]; critical: boolean; hits: { round: number | null; target: string | null }[] };
+
+// Each Test's event from what its hits reached. A hit with an area (its
+// "test.hit" in `areaHits`) reaches the final coverage of its placed
+// areas; one with none placed (no aim, no Scene) is left for manual
+// resolution (null). Any other hit reaches its Test's target.
+export function attackEvents(reach: readonly HitPlan[], areaHits: readonly string[], areas: readonly FinalArea[] | null): TestEvent[] {
+  const covered = new Map<string, FinalArea[]>();
+  for (const a of areas ?? []) {
+    const key = `${a.landing.test}.${a.landing.hit}`;
+    covered.set(key, [...(covered.get(key) ?? []), a]);
+  }
+  const withArea = new Set(areaHits);
+  return reach.map((t) =>
+    attackEvent(t.test, t.outcome, t.critical, t.hits.map((h, j) => {
+      const key = `${t.test}.${j + 1}`;
+      const placed = (covered.get(key) ?? []).filter((a) => a.placement);
+      const recipients = placed.length ? [...new Set(placed.flatMap((a) => a.recipients.map((r) => r.id)))] : withArea.has(key) ? [null] : [h.target];
+      return { round: h.round, recipients };
+    })),
+  );
 }
 
 // Whether a use's Scatter halves for Willpower-for-Mythic: the
