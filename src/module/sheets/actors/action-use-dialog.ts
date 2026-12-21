@@ -17,11 +17,11 @@ import type { RowText } from "../../execution/attack-math.js";
 import { damageResult, resolveAttackTest, DIE_FACES } from "../../execution/attack-resolution.js";
 import { type AttackUseModel, type AttackUseState, assignRange, attackUseModel, defaultRow, overriddenDamage, plannedAttacks, resizeRows } from "../../execution/attack-use-model.js";
 import { type DeliverySource, type TestEvent, immediateDeliveries } from "../../execution/deliveries.js";
-import type { ActionLength } from "../../execution/firing-plan.js";
+import { type ActionLength, affordTests } from "../../execution/firing-plan.js";
 import { otherPlan, otherTest, payloadDamage, payloadFormula } from "../../execution/other-use.js";
 import { applyDeliveries, cardMeta, nativeDice, postActionCard, releasable, spendFor, writeSpend } from "../../execution/run-action.js";
 import { type Grip, GRIPS, GRIP_TO_HIT, type ThrowResult, throwDistance } from "../../execution/thrown.js";
-import { type AttackInputs, type UseSource, attackInputs, deliverySources, projectedAttack, speakerToken, useSource, userTargets } from "../../execution/use-context.js";
+import { type AttackInputs, type UseSource, attackInputs, capacityPools, deliverySources, projectedAttack, speakerToken, useSource, userTargets } from "../../execution/use-context.js";
 import type { WeaponData } from "../../items/weapon.js";
 import { bindFocusTooltips } from "../../tooltip-focus.js";
 import { PromptDialog } from "../prompt-dialog.js";
@@ -372,15 +372,20 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const areaContext = this.#areaContext(source, computed);
     const fires = input.roundsAvailable !== null;
     const isThrown = source.action.type === "thrownAttack";
-    const problems = model.problems.filter((p) => p !== "missingTarget").map((p) => game.i18n.localize(`${P}.problem.${p}`));
+    // An empty plan with a known limit is named below, not as "reload".
+    const exhausted = model.limitedBy !== null && model.rows.length === 0;
+    const problems = model.problems.filter((p) => p !== "missingTarget" && !(exhausted && p === "noCapacity")).map((p) => game.i18n.localize(`${P}.problem.${p}`));
     const warnings: string[] = [];
     if (model.problems.includes("missingTarget")) problems.push(game.i18n.localize(`${P}.problem.missingTarget`));
     if (inputs.wield?.blocked) problems.push(game.i18n.localize(`${P}.problem.${inputs.wield.blocked}`));
     if (isThrown && !releasable(source)) problems.push(game.i18n.localize(`${P}.problem.noStock`));
     if (areaContext?.area === "invalid") problems.push(game.i18n.localize(`${P}.area.invalid`));
-    const plan = model.plan;
-    if (plan && plan.limitedBy && plan.tests.length > 0 && plan.tests.length < plan.requested)
-      warnings.push(game.i18n.format(`${P}.limited`, { from: String(plan.requested), to: String(plan.tests.length), by: game.i18n.localize(`${P}.limitedBy.${plan.limitedBy}`) }));
+    // A plan cut short (or emptied) by a pool or the rounds says which.
+    if (model.limitedBy && model.rows.length < model.requested) {
+      const by = game.i18n.localize(`${P}.limitedBy.${model.limitedBy}`);
+      if (model.rows.length > 0) warnings.push(game.i18n.format(`${P}.limited`, { from: String(model.requested), to: String(model.rows.length), by }));
+      else problems.push(game.i18n.format(`${P}.exhausted`, { by }));
+    }
     const noToken = model.rows.filter((r) => r.target === null).length;
     if (noToken > 0 && model.rows.length > 0) warnings.push(game.i18n.format(`${P}.noTokenRows`, { count: String(noToken) }));
     if (model.rows.some((r) => r.distance === null && r.target !== null)) warnings.push(game.i18n.localize(`${P}.unknownDistance`));
@@ -578,9 +583,18 @@ export class ActionUseDialog extends PromptDialog<boolean> {
 
   #wfm = false;
 
+  // The pool a Healing or Other use can't afford even once (per use or
+  // per Test, from what it holds now), or null.
+  #otherShortfall(source: UseSource): "item" | "action" | "charge" | "rounds" | null {
+    const allowed = affordTests(1, capacityPools(source));
+    return allowed.units < 1 ? (allowed.limitedBy ?? "action") : null;
+  }
+
   #otherSelection(source: UseSource): { option: TestOption | null; test: { value: number | null; contributions: { label: string; value: number }[] } | null } {
+    // An Action with Tests is always used through one of them; only an
+    // untested Action has no Test.
     const tests = effectiveTests(source.action);
-    const option = this.#state.testId === "" ? null : (tests.find((t) => t.id === this.#state.testId) ?? tests[0] ?? null);
+    const option = tests.find((t) => t.id === this.#state.testId) ?? tests[0] ?? null;
     const derivation = source.actor.derivation!;
     const test = option
       ? otherTest(option, derivation.characteristics, derivation.tests, this.#state.attack.situational, { bonus: game.i18n.localize(`${P}.math.bonus`), situational: game.i18n.localize(`${P}.math.situational`) })
@@ -600,6 +614,8 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const problems: string[] = [];
     if (option && test?.value === null) problems.push(game.i18n.localize(`${P}.problem.unresolved`));
     if (plan.payload === "invalid") problems.push(game.i18n.localize(`${P}.problem.invalidFormula`));
+    const short = this.#otherShortfall(source);
+    if (short) problems.push(game.i18n.format(`${P}.exhausted`, { by: game.i18n.localize(`${P}.limitedBy.${short}`) }));
     const base = test?.value ?? null;
     return {
       kind: "other",
@@ -610,7 +626,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       base: option
         ? { text: base === null ? "—" : String(base), tip: tooltip([testLabel(option), base === null ? "—" : String(base)], contributionRows(test?.contributions ?? [], text)), label: testLabel(option) }
         : { text: "—", tip: "", label: game.i18n.localize(`${P}.noTest`) },
-      testOptions: effectiveTests(source.action).length ? [{ value: "", label: game.i18n.localize(`${P}.noTest`) }, ...effectiveTests(source.action).map((t) => ({ value: t.id, label: testLabel(t) }))] : null,
+      testOptions: this.#testOptions(source, false),
       problems,
       warnings: [],
       rows: [],
@@ -1120,6 +1136,8 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const { option, test } = this.#otherSelection(source);
     if (this.#signature(null, test ?? { value: null }) !== shown) return "changed";
     if (option && test?.value == null) return "changed";
+    if (!option && effectiveTests(source.action).length > 0) return "changed";
+    if (this.#otherShortfall(source)) return "changed";
     const derivation = source.actor.derivation!;
     const authored = source.action.damage ? payloadDamage(source.action.damage, derivation.characteristics.scope) : null;
     const failure = effectiveOnFailure(source.action);
@@ -1139,7 +1157,9 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     if (this.#cancelled) return "stopped";
     this.#committing = true;
     const targets = userTargets(speakerToken(source.actor));
-    const spend = spendFor(source, { tests: result ? 1 : 0, succeeded: success ? 1 : 0 }, 0, false);
+    // One use happened, tested or not: an untested use is one performed,
+    // successful use, so a fixed cost is spent once.
+    const spend = spendFor(source, { tests: 1, succeeded: success ? 1 : 0 }, 0, false);
     const sources: DeliverySource[] = effectiveDeliveries(source.action).map((d) => ({ ...d, origin: "action", source: source.action.name, round: null }));
     const events: TestEvent[] = result ? [{ test: 1, outcome: result.outcome, critical: result.critical, targets: targets.length ? targets.map((t) => t.id) : [null], rounds: [] }] : [];
     const { apply, pending } = immediateDeliveries(sources, events, targets.map((t) => t.id));

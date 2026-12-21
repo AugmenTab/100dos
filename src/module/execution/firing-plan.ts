@@ -151,6 +151,13 @@ function afford(units: number, roundsPerUnit: number, capacity: FiringCapacity, 
   return { units: allowed, limitedBy };
 }
 
+// The same rule for anything that fires nothing (melee, a throw, a
+// Healing or Other use): how many of `requested` Tests the charge pools
+// afford, per execution and per Test, and which pool limited them.
+export function affordTests(requested: number, pools: FiringCapacity["pools"]): { units: number; limitedBy: FiringPlan["limitedBy"] } {
+  return afford(requested, 1, { rounds: null, pools }, false);
+}
+
 export function firingPlan(input: FiringInput, capacity: FiringCapacity): FiringPlan {
   const base = {
     type: input.type,

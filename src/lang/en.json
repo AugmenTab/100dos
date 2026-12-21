@@ -736,6 +736,7 @@
         "noStock": "Nothing left to throw."
       },
       "limited": "Reduced from {from} to {to} Tests · {by}.",
+      "exhausted": "Nothing can be used: not enough {by}.",
       "limitedBy": {
         "rounds": "rounds available",
         "item": "Item charges",

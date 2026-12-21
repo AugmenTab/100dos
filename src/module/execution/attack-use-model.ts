@@ -3,7 +3,7 @@ import type { FiringTypeId } from "../items/action.js";
 import type { PlannedAttack, PlannedRound, RoundDamage, RoundOutcome } from "./attack-execution.js";
 import { type AttackFamily, type RangeBands, type RowMath, type RowText, type TargetState, NO_TARGET_STATE, rowMath, switchCounts } from "./attack-math.js";
 import { calledShots } from "./attack-execution.js";
-import { type ActionLength, type FiringCapacity, type FiringPlan, firingPlan } from "./firing-plan.js";
+import { type ActionLength, type FiringCapacity, type FiringPlan, affordTests, firingPlan } from "./firing-plan.js";
 import { type MeleeCost, type MeleePlan, meleePlan } from "./melee-plan.js";
 
 // ── The Attack dialog's model (Phase 19.5) ──────────────────────────────
@@ -101,6 +101,10 @@ export type AttackUseModel = {
   mode: FiringOption | null;
   rows: UseRowView[];
   roundsFired: number;
+  // Tests the selection asked for, and the pool (or rounds) that cut the
+  // plan short, whatever the family.
+  requested: number;
+  limitedBy: FiringPlan["limitedBy"];
   problems: ("unresolved" | "noCapacity" | "invalidRate" | "requiresFull" | "invalidDistance" | "blocked" | "missingTarget" | "invalidCount" | "invalidCost")[];
   ready: boolean;
 };
@@ -137,10 +141,21 @@ export function attackUseModel(input: AttackUseInput, state: AttackUseState, tex
   let melee: MeleePlan | null = null;
   let firingBonus = 0;
   const fires = input.roundsAvailable !== null;
+  let requested = 0;
+  let limitedBy: AttackUseModel["limitedBy"] = null;
+  // Melee and a throw fire nothing, but their charges still cap the Tests
+  // exactly as a firing plan's do.
+  const capped = (wanted: { index: number; group: number; rounds: number }[]) => {
+    requested = wanted.length;
+    const allowed = affordTests(wanted.length, input.capacity);
+    if (allowed.units < wanted.length) limitedBy = allowed.limitedBy;
+    return wanted.slice(0, allowed.units);
+  };
   if (input.family === "melee" && input.melee) {
     melee = meleePlan({ perHalf: input.melee.perHalf, length: state.length, custom: state.custom, cost: input.melee.cost, slow: input.melee.slow });
     if (melee.refusal) problems.push(melee.refusal);
-    tests = melee.tests.map((t) => ({ index: t.index, group: t.group, rounds: 0 }));
+    tests = capped(melee.tests.map((t) => ({ index: t.index, group: t.group, rounds: 0 })));
+    if (tests.length === 0 && melee.tests.length > 0) problems.push("noCapacity");
   } else if (input.family === "ranged" && mode) {
     plan = firingPlan(
       { type: mode.type, parameter: mode.parameter, length: state.length, custom: state.custom, strengthModifier: input.drawback.strengthModifier, mythicStrength: input.drawback.mythicStrength, drawn: state.drawn },
@@ -148,10 +163,17 @@ export function attackUseModel(input: AttackUseInput, state: AttackUseState, tex
     );
     if (plan.refusal) problems.push(plan.refusal);
     firingBonus = plan.bonus;
+    requested = plan.requested;
+    limitedBy = plan.limitedBy;
     tests = plan.tests.map((t) => ({ index: t.index, group: t.group, rounds: fires ? t.rounds : 0 }));
   } else {
     // A thrown Attack, or a ranged one with no firing mode: one Test.
-    tests = [{ index: 0, group: 0, rounds: fires ? 1 : 0 }];
+    tests = capped([{ index: 0, group: 0, rounds: fires ? 1 : 0 }]);
+    if (fires && tests.length > 0 && (input.roundsAvailable ?? 0) < 1) {
+      tests = [];
+      limitedBy = "rounds";
+    }
+    if (tests.length === 0) problems.push("noCapacity");
   }
   if (input.base.value === null) problems.push("unresolved");
 
@@ -220,7 +242,7 @@ export function attackUseModel(input: AttackUseInput, state: AttackUseState, tex
   });
   if (tests.length === 0 && problems.length === 0) problems.push("noCapacity");
   const unique = [...new Set(problems)];
-  return { plan, melee, mode, rows, roundsFired: cursor, problems: unique, ready: unique.length === 0 && rows.length > 0 };
+  return { plan, melee, mode, rows, roundsFired: cursor, requested, limitedBy, problems: unique, ready: unique.length === 0 && rows.length > 0 };
 }
 
 // Applies per-use overrides to a round's damage: a dice formula "NdM±K"

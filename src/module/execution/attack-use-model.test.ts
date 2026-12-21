@@ -63,6 +63,21 @@ describe("attackUseModel", () => {
     expect(switches).toEqual([0, 0, -10, -10, -10, -20, -20, -20, -20]);
   });
 
+  it("caps melee and thrown Tests by their charge pools as a firing plan does, and refuses an empty pool", () => {
+    const melee = input({ family: "melee", firing: [], roundsAvailable: null, melee: { perHalf: 3, cost: { type: "attacks", attacks: 1 }, slow: false }, bands: { type: "reach", reach: 2, weaponReach: 2 } as AttackUseInput["bands"], targets: [] });
+    // Six Melee Attacks on a Full Action, but only four per-Test charges.
+    const four = attackUseModel({ ...melee, capacity: [{ id: "action", available: 4, perTest: 1, perExecution: 0 }] }, state({ modeId: null }), text);
+    expect([four.rows.length, four.requested, four.limitedBy, four.ready]).toEqual([4, 6, "action", true]);
+    // A fixed per-use cost with nothing left: no Test at all.
+    const none = attackUseModel({ ...melee, capacity: [{ id: "item", available: 0, perTest: 0, perExecution: 1 }] }, state({ modeId: null }), text);
+    expect([none.rows.length, none.limitedBy, none.ready, none.problems]).toEqual([0, "item", false, ["noCapacity"]]);
+    // A throw is one Test, refused the same way.
+    const thrown = input({ family: "thrown", firing: [], roundsAvailable: null, capacity: [{ id: "action", available: 0, perTest: 1, perExecution: 0 }] });
+    const refused = attackUseModel(thrown, state({ modeId: null }), text);
+    expect([refused.rows.length, refused.limitedBy, refused.ready]).toEqual([0, "action", false]);
+    expect(attackUseModel({ ...thrown, capacity: [{ id: "action", available: 1, perTest: 1, perExecution: 0 }] }, state({ modeId: null }), text).rows).toHaveLength(1);
+  });
+
   it("keeps Custom 5 in one group and Custom 1 as one Test", () => {
     expect(attackUseModel(input(), state({ length: "custom", custom: 5 }), text).rows.map((r) => r.group)).toEqual([0, 0, 0, 0, 0]);
     expect(attackUseModel(input(), state({ length: "custom", custom: 1 }), text).rows).toHaveLength(1);
