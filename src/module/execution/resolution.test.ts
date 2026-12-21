@@ -38,7 +38,7 @@ async function volley() {
 describe("an Attack's resolution snapshot", () => {
   it("keeps every Test, hit, round, location and recipient by token, so same-named tokens stay apart", async () => {
     const snapshot = attackResolution(input("exec1"), await volley(), (_t, _h) => ({ key: "needleRound", embedding: needles }), null, () => "race1");
-    expect(Object.keys(snapshot.recipients)).toEqual(["Scene.s.Token.t1", "Scene.s.Token.t2"]);
+    expect(snapshot.recipients.map((r) => [r.tokenUuid, r.name])).toEqual([["Scene.s.Token.t1", "Grunt"], ["Scene.s.Token.t2", "Grunt"]]);
     expect(snapshot.tests.map((t) => [t.test, t.target, t.location])).toEqual([
       [1, "Scene.s.Token.t1", { kind: "resolved", key: "head", label: "Head", anatomy: "race1" }],
       [2, "Scene.s.Token.t2", { kind: "resolved", key: "torso", label: "Torso", anatomy: "race1" }],
@@ -81,6 +81,6 @@ describe("an Attack's resolution snapshot", () => {
 
   it("gives a Healing or Other use its execution id and recipients too", () => {
     const snapshot = otherResolution({ ...input("exec4"), kind: "other" }, { outcome: "success", critical: false, degrees: 2, roll: 30, tn: 55 }, ["t1", "t2"]);
-    expect([snapshot.execution, Object.keys(snapshot.recipients), snapshot.tests[0]!.target]).toEqual(["exec4", ["Scene.s.Token.t1", "Scene.s.Token.t2"], null]);
+    expect([snapshot.execution, snapshot.recipients.map((r) => r.tokenUuid), snapshot.tests[0]!.target]).toEqual(["exec4", ["Scene.s.Token.t1", "Scene.s.Token.t2"], null]);
   });
 });

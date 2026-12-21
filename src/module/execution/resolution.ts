@@ -93,7 +93,8 @@ export type ResolutionSnapshot = {
   kind: "attack" | "other";
   source: { actorUuid: string; itemUuid: string; actionId: string; itemName: string; actionName: string; actionType: string };
   shooter: RecipientRef | null;
-  recipients: Record<string, RecipientRef>;
+  // A list, not a map keyed by UUID: flag keys can't hold dots.
+  recipients: RecipientRef[];
   tests: ResolvedTest[];
   areas: ResolvedArea[];
   pending: ResolvedPending[];
@@ -112,14 +113,16 @@ export type ResolutionInput = {
   responses: ResolvedResponses;
 };
 
-const recipientsOf = (refs: ReadonlyMap<string, RecipientRef>, ids: Iterable<string | null>): Record<string, RecipientRef> => {
-  const out: Record<string, RecipientRef> = {};
+const recipientsOf = (refs: ReadonlyMap<string, RecipientRef>, ids: Iterable<string | null>): RecipientRef[] => {
+  const out = new Map<string, RecipientRef>();
   for (const id of ids) {
     const ref = id ? refs.get(id) : undefined;
-    if (ref) out[ref.tokenUuid] = ref;
+    if (ref && !out.has(ref.tokenUuid)) out.set(ref.tokenUuid, ref);
   }
-  return out;
+  return [...out.values()];
 };
+
+const recipientIn = (snapshot: ResolutionSnapshot, uuid: string) => snapshot.recipients.find((r) => r.tokenUuid === uuid) ?? null;
 
 const uuidOf = (refs: ReadonlyMap<string, RecipientRef>, id: string | null) => (id ? (refs.get(id)?.tokenUuid ?? null) : null);
 
@@ -240,7 +243,7 @@ export function audienceResolution(snapshot: ResolutionSnapshot, hidden: Readonl
   const keep = (uuid: string | null) => (uuid && hidden.has(uuid) ? null : uuid);
   return {
     ...snapshot,
-    recipients: Object.fromEntries(Object.entries(snapshot.recipients).filter(([uuid]) => !hidden.has(uuid))),
+    recipients: snapshot.recipients.filter((r) => !hidden.has(r.tokenUuid)),
     tests: snapshot.tests.map((t) => ({ ...t, target: keep(t.target) })),
     areas: snapshot.areas.map((a) => ({ ...a, recipients: a.recipients.filter((r) => !hidden.has(r.target)) })),
   };
@@ -266,7 +269,7 @@ export type ConfirmedHit = {
 export function hitConsequence(snapshot: ResolutionSnapshot, confirmed: ConfirmedHit): EmbeddedConsequence | null {
   const test = snapshot.tests.find((t) => t.test === confirmed.test);
   const hit = test?.hits.find((h) => h.hit === confirmed.hit);
-  if (!test || !hit || !hit.embedding || !(confirmed.recipient in snapshot.recipients)) return null;
+  if (!test || !hit || !hit.embedding || !recipientIn(snapshot, confirmed.recipient)) return null;
   const location: EmbeddedLocation | null = test.location?.kind === "resolved" && test.location.anatomy
     ? { sourceItemId: test.location.anatomy, locationId: test.location.key, label: test.location.label }
     : null;
@@ -294,6 +297,6 @@ export function supercombineProjection(snapshot: ResolutionSnapshot, recipient: 
   return supercombineCardRows(events, snapshot.execution).flatMap((row) => {
     const hit = snapshot.tests.find((t) => t.test === row.testIndex)?.hits.find((h) => h.hit === row.hitIndex);
     if (!hit) return [];
-    return [{ ...row, recipient: snapshot.recipients[recipient] ?? null, hitDamage: hit.damage?.total ?? null, round: hit.round.name }];
+    return [{ ...row, recipient: recipientIn(snapshot, recipient), hitDamage: hit.damage?.total ?? null, round: hit.round.name }];
   });
 }
