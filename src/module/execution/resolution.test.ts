@@ -4,6 +4,7 @@ import { type Dice, type PlannedAttack, type PlannedRound, executeAttacks } from
 import { DEFAULT_CRITICAL } from "./attack-resolution.js";
 import type { RowMath } from "./attack-math.js";
 import type { FinalArea, Landing } from "./area-use.js";
+import type { PendingDelivery } from "./deliveries.js";
 import { type RecipientRef, attackResolution, audienceResolution, hitConsequence, otherResolution, supercombineProjection } from "./resolution.js";
 
 const scripted = (d100: number[]): Dice => ({ d100: async () => d100.shift()!, damage: async (count) => Array.from({ length: count }, () => 5) });
@@ -26,9 +27,18 @@ const input = (execution: string) => ({
   source: { actorUuid: "Actor.elite", itemUuid: "Actor.elite.Item.needler", actionId: "fire", itemName: "Type-33 Needler", actionName: "Fire", actionType: "rangedAttack" },
   shooter: { tokenUuid: "Scene.s.Token.elite", actorUuid: "Actor.elite", name: "Elite" },
   refs,
-  pending: [],
-  responses: { evasion: { state: "default" as const, characteristics: ["agi" as const], bonus: "" }, named: [{ id: "courage", name: "Courage", resolution: "resistance" as const }] },
+  pending: [] as PendingDelivery[],
+  responses: {
+    evasion: { state: "default" as const, characteristics: ["agi" as const], bonus: "" },
+    named: [{ id: "courage", name: "Courage", resolution: "resistance" as const, options: [{ id: "tou", basis: { type: "characteristic" as const, characteristic: "tou" as const }, bonus: "20", critical: { success: 5, failure: 96 } }] }],
+  },
 });
+// A Needle round's Effect, waiting on its hit: the target receives it for
+// one Turn anchored on the user.
+const pendingNeedle: PendingDelivery = {
+  reason: "hit",
+  delivery: { id: "d1", effect: { uuid: "Item.bleed", name: "Bleeding", img: "icons/bleed.svg" }, recipient: "target", trigger: "hit", responseId: null, duration: { choice: "turn", amount: "1", expiration: "endOfTurn", anchor: "user" }, origin: "round", source: "Needle", round: 2 },
+};
 
 async function volley() {
   // 21 → "12" Head on Grunt 1; 48 → "84" Torso on Grunt 2.
@@ -95,6 +105,16 @@ describe("an Attack's resolution snapshot", () => {
     expect(confirm(2, "Scene.s.Token.t2")?.location).toEqual({ sourceItemId: "race1", locationId: "torso", label: "Torso" });
     // The Spy was caught by Test 1's area (no location of its own), not Test 2's.
     expect([confirm(1, "Scene.s.Token.spy")?.location, confirm(2, "Scene.s.Token.spy")]).toEqual([null, null]);
+  });
+
+  it("keeps each response's authored Tests and each pending delivery's instructions, after the source is gone", async () => {
+    const snapshot = attackResolution({ ...input("exec6"), pending: [pendingNeedle] }, await volley(), () => ({ key: null, embedding: null }), null, () => null);
+    // Through a message flag: nothing is read from the (deleted) Action.
+    const card = JSON.parse(JSON.stringify(snapshot)) as typeof snapshot;
+    expect(card.responses.named[0]).toEqual({ id: "courage", name: "Courage", resolution: "resistance", options: [{ id: "tou", basis: { type: "characteristic", characteristic: "tou" }, bonus: "20", critical: { success: 5, failure: 96 } }] });
+    expect(card.pending).toEqual([
+      { deliveryId: "d1", effect: { uuid: "Item.bleed", name: "Bleeding" }, reason: "hit", trigger: "hit", round: 2, responseId: null, recipient: "target", duration: { choice: "turn", amount: "1", expiration: "endOfTurn", anchor: "user" }, origin: "round", source: "Needle" },
+    ]);
   });
 
   it("gives a Healing or Other use its execution id and recipients too", () => {

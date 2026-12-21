@@ -263,7 +263,8 @@ export function resolutionBase(source: UseSource, execution: string, kind: "atta
     kind,
     source: { actorUuid: source.actor.uuid, itemUuid: source.item.uuid, actionId: source.actionId, itemName: source.item.name ?? "", actionName: source.action.name, actionType: source.action.type },
     shooter,
-    responses: { evasion: effectiveEvasion(source.action), named: effectiveResponses(source.action, legacy).map((r) => ({ id: r.id, name: r.name, resolution: r.resolution })) },
+    // Copies: the snapshot never shares an object with the Action's data.
+    responses: { evasion: foundry.utils.deepClone(effectiveEvasion(source.action)), named: foundry.utils.deepClone(effectiveResponses(source.action, legacy)) },
   };
 }
 

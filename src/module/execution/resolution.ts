@@ -1,4 +1,4 @@
-import type { EffectiveEvasion, ResponseResolution } from "../items/action-authoring.js";
+import type { ActionResponse, DeliveryDuration, EffectDelivery, EffectiveEvasion } from "../items/action-authoring.js";
 import {
   type EmbeddedConsequence,
   type EmbeddedLocation,
@@ -10,7 +10,7 @@ import {
 import type { AttackExecution } from "./attack-execution.js";
 import type { Zone } from "./area.js";
 import type { FinalArea } from "./area-use.js";
-import type { PendingDelivery } from "./deliveries.js";
+import type { DeliverySource, PendingDelivery } from "./deliveries.js";
 
 // ── What a use resolved, kept for what comes next (19.5–19.6 review) ────
 //
@@ -74,6 +74,10 @@ export type ResolvedArea = {
   regions: string[];
 };
 
+// A delivery waiting on a later event, with everything needed to apply it
+// once that event is confirmed: who receives it, its duration override
+// and anchor, and where it came from (the Action, the Magazine, or a
+// fired round).
 export type ResolvedPending = {
   deliveryId: string;
   effect: { uuid: string; name: string };
@@ -81,11 +85,18 @@ export type ResolvedPending = {
   trigger: string;
   round: number | null;
   responseId: string | null;
+  recipient: EffectDelivery["recipient"];
+  duration: DeliveryDuration;
+  origin: DeliverySource["origin"];
+  source: string;
 };
 
+// The responses in force, as authored at the time: Evasion's effective
+// rule and each named response's own Tests (their options, bonuses and
+// critical bands), so they read the same after the Action changes.
 export type ResolvedResponses = {
   evasion: EffectiveEvasion;
-  named: { id: string; name: string; resolution: ResponseResolution }[];
+  named: ActionResponse[];
 };
 
 export type ResolutionSnapshot = {
@@ -215,6 +226,10 @@ function pendingOf(pending: readonly PendingDelivery[]): ResolvedPending[] {
     trigger: delivery.trigger,
     round: delivery.round,
     responseId: delivery.responseId,
+    recipient: delivery.recipient,
+    duration: { ...delivery.duration },
+    origin: delivery.origin,
+    source: delivery.source,
   }));
 }
 
