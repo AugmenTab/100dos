@@ -50,14 +50,29 @@ export type PlannedChild = { test: number; hit: number; area: Area | null | "inv
 // Every area a use may place, before rolling: the count of areas for each
 // planned child that has one, in firing order. The slot key names a
 // child's area ("test.hit" or, past the first of a count, "test.hit.part").
-export type AreaSlot = { key: string; test: number; hit: number; part: number };
+export type AreaSlot = { key: string; test: number; hit: number; part: number; area: Area };
 
 export const slotKey = (test: number, hit: number, part: number) => (part > 1 ? `${test}.${hit}.${part}` : `${test}.${hit}`);
 
 export function areaSlots(children: readonly PlannedChild[], count: number): AreaSlot[] {
-  return children
-    .filter((c) => c.area !== null && c.area !== "invalid")
-    .flatMap((c) => Array.from({ length: count }, (_, i) => ({ key: slotKey(c.test, c.hit, i + 1), test: c.test, hit: c.hit, part: i + 1 })));
+  return children.flatMap((c) =>
+    c.area === null || c.area === "invalid" ? [] : Array.from({ length: count }, (_, i) => ({ key: slotKey(c.test, c.hit, i + 1), test: c.test, hit: c.hit, part: i + 1, area: c.area as Area })),
+  );
+}
+
+// Where each Test's range comes from, for an aim at a point: the distance
+// to its first area's own aim, "shared" for the shared aim, or null when
+// the Test places no area (a standard round in a mixed sequence keeps its
+// target's range). A use that places no area at all (a thrown object that
+// only scatters) aims every Test at the shared point.
+export function testRanges(tests: number, slots: readonly AreaSlot[], own: ReadonlyMap<string, Aim>, shooter: Point | null): ("shared" | number | null)[] {
+  return Array.from({ length: tests }, (_, i) => {
+    if (slots.length === 0) return "shared";
+    const slot = slots.find((s) => s.test === i + 1);
+    if (!slot) return null;
+    const mine = own.get(slot.key);
+    return mine && shooter ? distance(shooter, mine.point) : "shared";
+  });
 }
 
 // The first area any planned child places (the preview's shape), "invalid"

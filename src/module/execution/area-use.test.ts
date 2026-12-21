@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TemplateDefinition } from "../items/action-authoring.js";
-import { type AreaPlan, type PlannedChild, type Projectile, areaSlots, attackEvents, finalAreas, landing, manualAim, moveLanding, needsLanding, placementFor, plannedArea, projectileArea, restoreLanding, templateCount, wfmScatter } from "./area-use.js";
+import { type AreaPlan, type PlannedChild, type Projectile, areaSlots, attackEvents, finalAreas, landing, manualAim, moveLanding, needsLanding, placementFor, plannedArea, projectileArea, restoreLanding, templateCount, testRanges, wfmScatter } from "./area-use.js";
 import { cardAreas } from "../chat/action-card-view.js";
 import type { DerivationText } from "../derivation/labels.js";
 
@@ -51,6 +51,23 @@ describe("what a use may place, from every planned child", () => {
     expect([templateCount(plan({ count: "0" })), templateCount(plan({ count: "1.5" })), templateCount(plan({ count: "@x" }))]).toEqual([null, null, null]);
     const two = areaSlots([...volley, { test: 2, hit: 1, area: frag }], 2);
     expect(two.map((s) => [s.key, s.part])).toEqual([["1.3", 1], ["1.3.2", 2], ["2.1", 1], ["2.1.2", 2]]);
+  });
+
+  it("ranges each Test to its own aim, keeps a Test without an area at its target, and re-shares", () => {
+    // Two launcher Tests, each with its area; shared aim at 20 m, Test 2's
+    // own at 150 m: Test 2's TN and Pierce use 150 m, as its Scatter does.
+    const two = areaSlots([{ test: 1, hit: 1, area: frag }, { test: 2, hit: 1, area: frag }], 1);
+    const own = new Map([["2.1", { point: { x: 150, y: 0 }, direction: 0 }]]);
+    expect(testRanges(2, two, own, shooter)).toEqual(["shared", 150]);
+    // Back to the shared aim.
+    expect(testRanges(2, two, new Map(), shooter)).toEqual(["shared", "shared"]);
+    // Standard then explosive: the standard Test keeps its target's range.
+    const mixed = areaSlots([{ test: 1, hit: 1, area: fmj }, { test: 2, hit: 1, area: frag }], 1);
+    expect(testRanges(2, mixed, own, shooter)).toEqual([null, 150]);
+    // A throw that only scatters places no area: every Test aims at the point.
+    expect(testRanges(2, [], new Map(), shooter)).toEqual(["shared", "shared"]);
+    // Each slot carries its own geometry, for its own preview.
+    expect(two[1]!.area).toEqual({ kind: "radii", blast: 6, kill: 2, sector: null });
   });
 
   it("lands each of a count's areas on its own aim, sharing the payload's one damage roll", () => {

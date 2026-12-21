@@ -2,7 +2,7 @@ import { type ActionCardMeta, areaShapeText, cardAreas, contributionRows, toolti
 import { evaluateFormula } from "../../derivation/formula.js";
 import { effectiveTemplate } from "../../items/action-authoring.js";
 import { type Area, type Point, coverage, distance, offset } from "../../execution/area.js";
-import { type Aim, type AreaPlan, type AreaSlot, type Landing, type PlannedChild, type Projectile, areaSlots, finalAreas, landing, moveLanding, needsLanding, placementFor, plannedArea, projectileArea, restoreLanding, slotKey, templateCount, wfmScatter } from "../../execution/area-use.js";
+import { type Aim, type AreaPlan, type AreaSlot, type Landing, type PlannedChild, type Projectile, areaSlots, finalAreas, landing, moveLanding, needsLanding, placementFor, plannedArea, projectileArea, restoreLanding, slotKey, templateCount, testRanges, wfmScatter } from "../../execution/area-use.js";
 import { scatterDice } from "../../execution/scatter.js";
 import { type SceneCandidate, type SceneFrame, canCreateRegions, canPreview, candidates as sceneCandidates, pickAim, sceneFrame, shooterPoint, shooterToken } from "./area-placement.js";
 import type { ItemCardSpeaker } from "../../chat/item-card.js";
@@ -148,6 +148,8 @@ export class ActionUseDialog extends PromptDialog<boolean> {
   #aimFacing = "";
   // Areas given their own aim, by slot key; the rest reuse the shared one.
   #slotAims = new Map<string, Aim>();
+  // The range an aim gave each Test's row (by index), to take it back.
+  #aimed = new Map<number, string>();
   #review: Review | null = null;
   #finishing: Promise<void> | null = null;
   #moves = new Map<number, { metres: string; bearing: string }>();
@@ -991,27 +993,47 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     return source && computed ? this.#areaContext(source, computed) : null;
   }
 
-  // An aim at a point gives every Test its range to that point; a shape
-  // anchored on the user keeps each target's own range.
+  // An aim at a point gives each Test with an area its range to its own
+  // aim, or else to the shared one; a Test without an area keeps its
+  // target's range, and a shape anchored on the user keeps every target's.
+  // A range an aim gave a row is taken back when the aim no longer applies.
   #rangeToAim(context: AreaContext | null): void {
     if (!context || context.origin === "user") return;
+    const source = this.#source;
+    const count = source ? (this.#attack(source)?.model.rows.length ?? 0) : 0;
     const aim = this.#currentAim(context);
-    const range = aim && context.shooter ? String(tenth(distance(context.shooter, aim.point))) : this.#aimRange.trim();
-    if (range === "") return;
-    this.#state.attack.rows = this.#state.attack.rows.map((r) => ({ ...r, distance: range }));
+    const shared = aim && context.shooter ? String(tenth(distance(context.shooter, aim.point))) : this.#aimRange.trim();
+    const plan = testRanges(Math.max(count, this.#state.attack.rows.length), context.slots, this.#slotAims, context.shooter);
+    const rows = this.#state.attack.rows;
+    const last = rows[rows.length - 1] ?? defaultRow(userTargets(source ? speakerToken(source.actor) : null));
+    this.#state.attack.rows = plan.map((from, i) => {
+      const row = rows[i] ?? { ...last, modifier: 0, distance: "" };
+      const range = from === null ? "" : from === "shared" ? shared : String(tenth(from));
+      if (range === "") {
+        // Unaimed now: a range the aim gave goes back to the target's.
+        const given = this.#aimed.get(i);
+        this.#aimed.delete(i);
+        return given !== undefined && row.distance === given ? { ...row, distance: "" } : row;
+      }
+      this.#aimed.set(i, range);
+      return { ...row, distance: range };
+    });
   }
 
   // Aims the shared point, or one area's own (`slot`).
   async #place(slot: string | null = null): Promise<void> {
     const context = this.#context();
     if (!context?.frame || !context.shooter || !canPreview()) return;
-    const area = context.area === "invalid" ? null : context.area;
+    // An area's own aim previews that area's own shape.
+    const own = slot ? context.slots.find((s) => s.key === slot) : undefined;
+    const area = own ? own.area : context.area === "invalid" ? null : context.area;
     const start = slot ? this.#aimFor(context, slot) : this.#currentAim(context);
     const focus = slot ? `[data-place-slot='${slot}']` : "[data-place]";
     const result = await this.#pick(context, area, start ? { point: start.point, direction: start.direction ?? 0 } : null);
     if (!result) return this.#rerender(focus);
     if (slot) {
       this.#slotAims.set(slot, { point: result.point, direction: result.direction });
+      this.#rangeToAim(context);
       return this.#rerender(focus);
     }
     this.#aim = { point: result.point, direction: result.direction };
@@ -1078,6 +1100,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       else if (area.dataset.placeSlot !== undefined) void this.#place(area.dataset.placeSlot);
       else if (area.dataset.shareSlot !== undefined) {
         this.#slotAims.delete(area.dataset.shareSlot);
+        this.#rangeToAim(this.#context());
         this.#rerender(`[data-place-slot='${area.dataset.shareSlot}']`);
       }
       else if (area.dataset.move !== undefined) void this.#moveLanding(Number(area.dataset.move));
