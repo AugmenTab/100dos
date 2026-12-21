@@ -193,7 +193,8 @@ test("Body Locations render arbitrary non-humanoid anatomy in display order with
   const rows = details.locator(".dos100-body-locations tbody tr[data-body-location-id]");
   await expect(rows).toHaveCount(7);
   await expect(rows.locator("td:first-child")).toHaveText(["Left Head", "Right Head", "Front Torso", "Rear Torso", "Left Wing", "Right Wing", "Tail"]);
-  await expect(rows.nth(4).locator("td")).toHaveText(["Left Wing", "Wing", "Left", "0", ""]);
+  // No hit range authored: the Hit column shows a dash.
+  await expect(rows.nth(4).locator("td")).toHaveText(["Left Wing", "Wing", "Left", "0", "—", ""]);
   await expect(rows.nth(0).locator('button[data-action="editBodyLocation"]')).toHaveAttribute("data-identifier", "head1");
   await expect(rows.nth(0).locator('button[data-action="deleteBodyLocation"]')).toHaveAttribute("aria-label", "Delete Left Head");
   await expect(details.locator('button[data-action="removeBodyLocations"]')).toBeVisible();
