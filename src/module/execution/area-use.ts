@@ -239,7 +239,7 @@ export function attackEvents(reach: readonly HitPlan[], areaHits: readonly strin
   );
 }
 
-// Whether a use's Scatter halves for Willpower-for-Mythic: the
+// Whether a use's Scatter halves for Warfare Melee (WFM): the
 // Characteristic the Test is actually made with, through the 19.2
 // resolver, whether the option names it or a Skill is tested with it.
 export function wfmScatter(option: TestOption, test: Pick<ActionTest, "characteristic"> | null): boolean {
