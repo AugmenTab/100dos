@@ -547,6 +547,7 @@
       "tally": "{hits}/{total} hit",
       "summary": "{hits} Hits · {misses} Misses",
       "sharedSummary": "1 Test · {hits} Hits",
+      "withheld": "GM only: hidden tokens left off the public card.",
       "fallbackNote": "† A Called Shot missed; the ordinary hit stands at its reversed location.",
       "criticalNote": "Critical Success · choose a body location. Only another Critical Success can oppose it.",
       "titleMany": "{name} × {count}",

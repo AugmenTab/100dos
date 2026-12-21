@@ -35,7 +35,9 @@ export type CardTarget = { name: string; img: string | null; distance: string | 
 
 export type ResourceLine = { label: string; text: string; tip: string | null };
 
-export type DeliveryLine = { name: string; detail: string; state: "applied" | "pending" | "manual" | "failed" | "notApplied"; stateLabel: string };
+// `recipient`: the token id it went to ("user", or null when unknown), so
+// a public card can leave out a hidden recipient's line.
+export type DeliveryLine = { name: string; detail: string; state: "applied" | "pending" | "manual" | "failed" | "notApplied"; stateLabel: string; recipient?: string | null };
 
 // What the caller knows about the use, besides the rolls.
 export type ActionCardMeta = {
@@ -125,6 +127,54 @@ export function cardAreas(areas: readonly FinalArea[], names: ReadonlyMap<string
       empty: l.area && recipients.length === 0 ? text.localize(`${P}.area.nobody`) : null,
     };
   });
+}
+
+// What a card's audience may see (19.6 review). A public card never names
+// a hidden token: its areas and Effect lines leave hidden recipients out,
+// and what was left out goes to the GMs alone. `secret` is empty for an
+// audience that may see everything.
+export type AudienceSplit = {
+  areas: FinalArea[];
+  deliveries: DeliveryLine[];
+  // Only what was withheld; null when nothing was.
+  withheld: { areas: FinalArea[]; deliveries: DeliveryLine[] } | null;
+};
+
+export function audienceSplit(areas: readonly FinalArea[] | null, deliveries: readonly DeliveryLine[], secret: ReadonlySet<string>): AudienceSplit {
+  const all = areas ?? [];
+  const hidden = (id: string | null | undefined) => !!id && secret.has(id);
+  const withheldAreas = all
+    .filter((a) => a.recipients.some((r) => hidden(r.id)))
+    .map((a) => ({ ...a, recipients: a.recipients.filter((r) => hidden(r.id)) }));
+  const withheldLines = deliveries.filter((d) => hidden(d.recipient));
+  return {
+    areas: all.map((a) => ({ ...a, recipients: a.recipients.filter((r) => !hidden(r.id)) })),
+    deliveries: deliveries.filter((d) => !hidden(d.recipient)),
+    withheld: withheldAreas.length || withheldLines.length ? { areas: withheldAreas, deliveries: withheldLines } : null,
+  };
+}
+
+// The GMs' companion to a public card: only the withheld recipients and
+// their Effects, under the same title.
+export function withheldCardView(meta: ActionCardMeta, areas: CardArea[], deliveries: DeliveryLine[], text: DerivationText): ActionCardView {
+  return {
+    kind: "attack",
+    ...base({ ...meta, deliveries, resources: [], effectNotes: [], footnotes: [] }, text),
+    title: meta.actionName,
+    mode: null,
+    summary: text.localize(`${P}.withheld`),
+    line: [],
+    groups: [],
+    specialMarker: false,
+    notes: [],
+    stop: null,
+    test: null,
+    payload: null,
+    recipients: [],
+    manualRecipient: false,
+    areas: areas.map((a) => ({ ...a, empty: null })),
+    details: [],
+  };
 }
 
 export type AttackCardChild = { hit: number; round: string; location: string; damage: Inspect | null; note: string | null };

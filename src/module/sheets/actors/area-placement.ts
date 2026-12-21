@@ -71,7 +71,7 @@ function centre(frame: SceneFrame, token: TokenDoc): Point {
 // Every token an area could catch, by its centre in metres, and whether
 // it shares the shooter's disposition. A hidden token is only a candidate
 // for a GM (it is never revealed to a player).
-export function candidates(frame: SceneFrame, shooterTokenId: string | null): (Candidate & { name: string; friendly: boolean })[] {
+export function candidates(frame: SceneFrame, shooterTokenId: string | null): (Candidate & { name: string; friendly: boolean; hidden: boolean })[] {
   const gm = !!env.game.user?.isGM;
   const shooter = shooterTokenId ? frame.scene.tokens.get(shooterTokenId) : undefined;
   return Array.from(frame.scene.tokens)
@@ -82,6 +82,8 @@ export function candidates(frame: SceneFrame, shooterTokenId: string | null): (C
       center: centre(frame, t),
       self: t.id === shooterTokenId,
       friendly: !!shooter && t.id !== shooterTokenId && t.disposition === shooter.disposition,
+      // Caught, it's named only where the audience may see it.
+      hidden: !!t.hidden,
     }));
 }
 

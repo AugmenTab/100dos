@@ -1,4 +1,4 @@
-import { type ActionCardMeta, areaShapeText, attackCardView, cardAreas, contributionRows, otherCardView, tooltip } from "../../chat/action-card-view.js";
+import { type ActionCardMeta, areaShapeText, attackCardView, audienceSplit, cardAreas, contributionRows, otherCardView, tooltip, withheldCardView } from "../../chat/action-card-view.js";
 import { evaluateFormula } from "../../derivation/formula.js";
 import { effectiveTemplate } from "../../items/action-authoring.js";
 import { type Area, type Candidate, type Point, coverage, distance, offset } from "../../execution/area.js";
@@ -19,7 +19,7 @@ import { type AttackUseModel, type AttackUseState, assignRange, attackUseModel, 
 import { type DeliverySource, type TestEvent, attackEvent, immediateDeliveries } from "../../execution/deliveries.js";
 import { type ActionLength, affordTests } from "../../execution/firing-plan.js";
 import { otherPlan, otherTest, payloadDamage, payloadFormula } from "../../execution/other-use.js";
-import { applyDeliveries, cardMeta, nativeDice, postActionCard, releasable, spendFor, writeSpend } from "../../execution/run-action.js";
+import { applyDeliveries, cardMeta, nativeDice, postActionCard, postWithheldCard, releasable, spendFor, writeSpend } from "../../execution/run-action.js";
 import { type Grip, GRIPS, GRIP_TO_HIT, type ThrowResult, throwDistance } from "../../execution/thrown.js";
 import { type AttackInputs, type UseSource, attackInputs, capacityPools, deliverySources, projectedAttack, speakerToken, useSource, userTargets } from "../../execution/use-context.js";
 import type { WeaponData } from "../../items/weapon.js";
@@ -86,7 +86,7 @@ const tenth = (value: number) => Math.round(value * 10) / 10;
 // What an Attack's area needs now (19.6): the Scene's frame (null when it
 // doesn't measure in metres), the shooter's centre, every token an area
 // could catch, and the geometry of the first projectile to be fired.
-type AreaCandidate = Candidate & { name: string; friendly: boolean };
+type AreaCandidate = Candidate & { name: string; friendly: boolean; hidden: boolean };
 type AreaContext = {
   frame: SceneFrame | null;
   shooter: Point | null;
@@ -1144,11 +1144,16 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const execution_ = foundry.utils.randomID();
     // Deliveries apply once every hit's recipients are final, then the card.
     const post = async (areas: FinalArea[] | null, notes: string[], areaHits: ReadonlySet<string> = new Set(), named: readonly AreaCandidate[] = areaContext?.candidates ?? []) => {
-      const meta = metaFor(await deliver(areas, areaHits));
+      const lines = await deliver(areas, areaHits);
       const names = new Map(named.map((c) => [c.id, c.name]));
-      const withAreas = { ...meta, notes: [...meta.notes, ...notes], areas: areas ? cardAreas(areas, names, this.#wfm, gameText()) : [] };
+      // A public card never names a hidden token; the GMs get the rest.
+      const secret = new Set(mode === "public" ? named.filter((c) => c.hidden).map((c) => c.id) : []);
+      const split = audienceSplit(areas, lines, secret);
+      const meta = metaFor(split.deliveries);
+      const withAreas = { ...meta, notes: [...meta.notes, ...notes], areas: areas ? cardAreas(split.areas, names, this.#wfm, gameText()) : [] };
       const view = attackCardView(withAreas, execution, planned.length, gameText());
       await postActionCard(view, dice.rolls, this.#speaker, mode, source, execution_);
+      if (split.withheld) await postWithheldCard(withheldCardView(meta, cardAreas(split.withheld.areas, names, this.#wfm, gameText()), split.withheld.deliveries, gameText()), this.#speaker, source, execution_);
     };
     if (!areaContext) {
       await post(null, []);

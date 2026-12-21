@@ -154,12 +154,13 @@ export async function applyDeliveries(source: UseSource, applications: readonly 
     const { delivery } = application;
     const recipient = recipientFor(source, application.recipient, speakerToken);
     const detail = `${triggerText(delivery)}${recipient ? ` · ${recipient.name}` : ""}`;
+    const to = application.recipient;
     if (!recipient) {
-      lines.push({ name: delivery.effect.name, detail, state: "manual", stateLabel: state("manual") });
+      lines.push({ name: delivery.effect.name, detail, state: "manual", stateLabel: state("manual"), recipient: to });
       continue;
     }
     if (!recipient.actor.isOwner) {
-      lines.push({ name: delivery.effect.name, detail, state: "failed", stateLabel: state("failed") });
+      lines.push({ name: delivery.effect.name, detail, state: "failed", stateLabel: state("failed"), recipient: to });
       continue;
     }
     try {
@@ -181,10 +182,10 @@ export async function applyDeliveries(source: UseSource, applications: readonly 
       } else {
         await existing.update({ "system.active": true, "system.duration": plan.duration });
       }
-      lines.push({ name: delivery.effect.name, detail, state: "applied", stateLabel: state("applied") });
+      lines.push({ name: delivery.effect.name, detail, state: "applied", stateLabel: state("applied"), recipient: to });
     } catch (error) {
       console.error("100DOS | Effect delivery failed", error);
-      lines.push({ name: delivery.effect.name, detail, state: "failed", stateLabel: state("failed") });
+      lines.push({ name: delivery.effect.name, detail, state: "failed", stateLabel: state("failed"), recipient: to });
     }
   }
   for (const { delivery, reason } of pending) {
@@ -195,8 +196,21 @@ export async function applyDeliveries(source: UseSource, applications: readonly 
 
 // ── The message ─────────────────────────────────────────────────────────
 
-// `execution` links the card to the Regions its areas left (19.6).
-export type ActionCardFlag = { version: 1; actorUuid: string; itemUuid: string; actionId: string; execution?: string };
+// `execution` links the card to the Regions its areas left (19.6);
+// `withheld` marks the GMs' companion to a public card.
+export type ActionCardFlag = { version: 1; actorUuid: string; itemUuid: string; actionId: string; execution?: string; withheld?: true };
+
+// The GMs' companion to a public card that left hidden recipients out:
+// whispered, without dice (the public card carries them).
+export async function postWithheldCard(view: ActionCardView, speaker: ItemCardSpeaker, source: UseSource, execution?: string): Promise<ChatMessage | null> {
+  const html = await foundry.applications.handlebars.renderTemplate(ACTION_CARD_TEMPLATE, view);
+  const flag: ActionCardFlag = { version: 1, actorUuid: source.actor.uuid, itemUuid: source.item.uuid, actionId: source.actionId, withheld: true, ...(execution ? { execution } : {}) };
+  const message = await ChatMessage.implementation.create(
+    { author: game.user?.id, speaker: itemCardSpeaker(speaker), content: inertInlineRolls(html), flags: { [game.system.id]: { actionCard: flag } } },
+    { messageMode: "gm", chatBubble: false },
+  );
+  return message ?? null;
+}
 
 export async function postActionCard(view: ActionCardView, rolls: Roll[], speaker: ItemCardSpeaker, mode: TestMessageMode, source: UseSource, execution?: string): Promise<ChatMessage | null> {
   const html = await foundry.applications.handlebars.renderTemplate(ACTION_CARD_TEMPLATE, view);
