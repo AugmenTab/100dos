@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { applyDeliveries, spendStillHolds, writeOver } from "./run-action.js";
+import { applyDeliveries, spendBasis, spendFor, spendStillHolds, writeOver } from "./run-action.js";
 import type { Application, DeliverySource } from "./deliveries.js";
 import type { UseSource } from "./use-context.js";
 
@@ -72,6 +72,50 @@ describe("spending a resource", () => {
     expect(await writeOver(mag, { "system.storage.value": 4 }, { "system.storage.value": 5 }, "A")).toBe("conflict");
     // A gone Magazine doesn't hold; a spend with nothing to write always does.
     expect([spendStillHolds(null, "A", a), spendStillHolds(null, "A", { state: "written", rev: null })]).toEqual([false, true]);
+  });
+
+  // A use's source, with an Action charge pool and a Magazine, whose
+  // prepared and stored values move together as a write would move them.
+  function use(rounds: number, charges: number) {
+    const system = { storage: { type: "cell", value: rounds } };
+    const mag = Object.assign(doc({ system }), { id: "mag", type: "magazine", name: "Cell", system: structuredClone(system) });
+    const itemSystem = { actions: { uses: { per: "unlimited", value: 0 }, items: { act: { uses: { value: charges } } } }, ammunition: { type: "cell", magazineId: "mag" } };
+    const item = Object.assign(doc({ system: itemSystem }), { name: "Lance", system: structuredClone(itemSystem) });
+    const items = new Map<string, unknown>([["mag", mag]]);
+    const action = { type: "rangedAttack", uses: { per: "day", value: charges, itemCost: { value: 0, perAttack: false }, actionCost: { value: 1, perAttack: false } } };
+    const source = { actionId: "act", action, item, actor: { items: { get: (id: string) => items.get(id) } } } as unknown as UseSource;
+    return { source, mag, item, items, action };
+  }
+
+  it("spends from what a use was validated against, so a use spent while another's dice rolled is a conflict", async () => {
+    const { source, mag, items } = use(1, 4);
+    // Both validated against the last round, before their dice.
+    const basisA = spendBasis(source);
+    const basisB = spendBasis(source);
+    const a = spendFor(basisA, { tests: 1, succeeded: 1 }, 1, false);
+    expect(await writeOver(mag, a.magazine!.update, a.magazine!.before, "A")).toEqual({ state: "written", rev: 1 });
+    mag.system.storage.value = 0;
+    // Meanwhile a reload puts another Magazine in the Weapon.
+    items.set("mag2", { id: "mag2", type: "magazine", name: "Fresh", system: { storage: { type: "cell", value: 10 } } });
+    (source.item.system as { ammunition: { magazineId: string } }).ammunition.magazineId = "mag2";
+    // B's roll comes back late: its round is the one A already fired, from
+    // the Magazine it was validated against.
+    const b = spendFor(basisB, { tests: 1, succeeded: 1 }, 1, false);
+    expect(b.magazine).toMatchObject({ id: "mag", before: { "system.storage.value": 1 }, update: { "system.storage.value": 0 } });
+    expect(await writeOver(mag, b.magazine!.update, b.magazine!.before, "B")).toBe("conflict");
+    expect(mag.updates).toBe(1);
+  });
+
+  it("does the same for a charge spent while another use rolled", async () => {
+    const { source, item, action } = use(0, 4);
+    const basis = spendBasis(source);
+    // Another use spends a charge before this one's dice come back.
+    setProperty(item._source, "system.actions.items.act.uses.value", 3);
+    action.uses.value = 3;
+    const spend = spendFor(basis, { tests: 1, succeeded: 1 }, 0, false);
+    expect([spend.item, spend.itemBefore]).toEqual([{ "system.actions.items.act.uses.value": 3 }, { "system.actions.items.act.uses.value": 4 }]);
+    expect(await writeOver(item, spend.item, spend.itemBefore, "B")).toBe("conflict");
+    expect(item.updates).toBe(0);
   });
 
   it("never counts a refused or unkept update as paid", async () => {

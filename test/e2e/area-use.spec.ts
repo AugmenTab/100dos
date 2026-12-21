@@ -262,10 +262,12 @@ test("a closed review resumes, reads the Scene live, finishes a failed card once
       };
     }, { actorId: ids.actorId, sceneId: ids.sceneId, systemId: SYSTEM_ID });
   try {
-    await page.evaluate(async ({ sceneId }) => {
+    // Each launch costs one of the Action's charges: a spend to displace.
+    await page.evaluate(async ({ sceneId, actorId, itemId, action }) => {
       const finch = game.scenes.get(sceneId)!.tokens.getName("Finch")!;
       await finch.update({ hidden: true });
-    }, { sceneId: ids.sceneId });
+      await game.actors.get(actorId)!.items.get(itemId)!.update({ [`system.actions.items.${action}.uses.actionCost.value`]: 1 });
+    }, { sceneId: ids.sceneId, actorId: ids.actorId, itemId: ids.launcher, action: ACTION });
     await open();
     // The next use starts from the authored rules: the last one's Nonlethal
     // was for that use only.
@@ -339,6 +341,29 @@ test("a closed review resumes, reads the Scene live, finishes a failed card once
     expect(now.regions).toHaveLength(1);
     expect(now.kept).toEqual([{ stage: "commit", steps: ["item", "magazine", "freeze", "deliveries", "regions"] }]);
 
+    // Another client's use read the same charges and wrote after this one:
+    // its name takes this use's revision. Finish rechecks before the card
+    // and stops on the conflict, with nothing posted and nothing charged
+    // twice; the frozen recipients and the Region stay.
+    const charges = () =>
+      page.evaluate(({ actorId, itemId, action }) => {
+        const system = game.actors.get(actorId)!.items.get(itemId)!.system as unknown as { actions: { items: Record<string, { uses: { value: number } }> } };
+        return system.actions.items[action]!.uses.value;
+      }, { actorId: ids.actorId, itemId: ids.launcher, action: ACTION });
+    expect(await charges()).toBe(2);
+    await page.evaluate(async ({ actorId, itemId, systemId }) => {
+      const item = game.actors.get(actorId)!.items.get(itemId)!;
+      const ledger = item.getFlag(systemId, "spend") as { rev: number; recent: { rev: number; execution: string }[] };
+      await item.update({ [`flags.${systemId}.spend`]: { rev: ledger.rev, recent: ledger.recent.map((e) => (e.rev === ledger.rev ? { ...e, execution: "another-use" } : e)) } });
+    }, { actorId: ids.actorId, itemId: ids.launcher, systemId: SYSTEM_ID });
+    await dialog.locator("[data-use-roll]").click();
+    await expect(dialog.locator("[data-spend-by-hand]")).toBeVisible();
+    now = await state();
+    expect(now.cards).toEqual([]);
+    expect(now.regions).toHaveLength(1);
+    expect(now.kept).toEqual([{ stage: "commit", steps: ["item", "magazine", "freeze", "deliveries", "regions"] }]);
+    expect(await charges()).toBe(2);
+
     // This time the card is posted, but the checkpoint after it isn't kept.
     // Only this Actor's card arms the refusal: other lanes post cards too.
     await page.evaluate(({ actorId, systemId }) => {
@@ -349,7 +374,8 @@ test("a closed review resumes, reads the Scene live, finishes a failed card once
         Hooks.once("preUpdateUser", () => false);
       });
     }, { actorId: ids.actorId, systemId: SYSTEM_ID });
-    await dialog.locator("[data-use-roll]").click();
+    // The rounds were adjusted by hand: the use goes on, charging nothing.
+    await dialog.locator("[data-spend-by-hand]").click();
     await expect.poll(async () => (await state()).cards.length).toBe(1);
     await expect(dialog).toContainText("Unfinished Use");
     await page.evaluate(() => {
@@ -357,6 +383,7 @@ test("a closed review resumes, reads the Scene live, finishes a failed card once
       if (holder.originalError) console.error = holder.originalError;
     });
     expect((await state()).kept).toEqual([{ stage: "commit", steps: ["item", "magazine", "freeze", "deliveries", "regions"] }]);
+    expect(await charges()).toBe(2);
 
     // Reopened from what was kept, Finish finds that card: no second one,
     // and no second Region; the GMs' companion is posted once.

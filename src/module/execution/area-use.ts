@@ -75,6 +75,27 @@ export function testRanges(tests: number, slots: readonly AreaSlot[], own: Reado
   });
 }
 
+// Each row's distance against the range its aim gives now (`ranges`, ""
+// for a row without one), with `given` holding the range the aim last gave
+// each row (updated here). A row's distance follows its own aim when that
+// aim's range changes; while it doesn't, the row stays as it is, so a
+// distance typed over it (a correction) survives another row's or the
+// shared aim moving. Cleared, it takes the aim's range again; unaimed, a
+// range the aim gave goes back to the target's ("").
+export function aimedDistances<R extends { distance: string }>(rows: readonly R[], ranges: readonly string[], given: Map<number, string>): R[] {
+  return rows.map((row, i) => {
+    const range = ranges[i] ?? "";
+    const was = given.get(i);
+    if (range === "") {
+      given.delete(i);
+      return was !== undefined && row.distance === was ? { ...row, distance: "" } : row;
+    }
+    if (was === range && row.distance !== "") return row;
+    given.set(i, range);
+    return { ...row, distance: range };
+  });
+}
+
 // The first area any planned child places (the preview's shape), "invalid"
 // when any child's can't resolve, or null when none places one.
 export function plannedArea(children: readonly PlannedChild[]): Area | null | "invalid" {

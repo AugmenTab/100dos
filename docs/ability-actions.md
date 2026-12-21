@@ -141,7 +141,8 @@ Every path first refuses a use its resources can't cover.
   Targeting is optional. A typed distance is shown as manual. A Test aimed
   at an area takes its range from the aim, whatever its target. A changed
   target keeps that range, and a distance typed over it is kept as a
-  correction until the aim changes. An unknown
+  correction until that Test's own aim moves; aiming another Test, or the
+  shared point a separately aimed Test doesn't use, leaves it. An unknown
   distance never grants Close or Point Blank. Assign a range of Tests, or
   all of them, to one target with Assign Tests, or pick per row. Each
   target switch costs −10, cumulatively.
@@ -243,14 +244,21 @@ to the same dialog. There is still only one roller and one card.
   kept, and opening the Action again resumes the same review.
 - **Kept until published.** Once rolled, a use is kept before anything is
   written, and its charges and rounds are spent at once, so another use
-  during the review draws on what is left. A spend is written only over
-  the state the roll found, and names its use in the resource's spend
+  during the review draws on what is left. A spend is computed from the
+  charges, rounds and Magazine as they were when Roll was pressed, before
+  any die, and written only over that state: a use or a reload while the
+  dice rolled is a conflict, never charged against. It names its use in
+  the resource's spend
   ledger in the same write. A retry finds that name and spends nothing;
   another use's matching value never counts. Two uses on one client
   write one at a time. When two clients read the same state, the use that
   wrote last keeps the spend. A refused write never counts as spent. If
   the spend conflicts, publication waits: Finish tries again, or the user
   adjusts the resource and chooses Adjusted by Hand, and the card says so.
+  The spends are checked again just before the card is posted, on every
+  attempt: one another client displaced after the recipients were frozen
+  stops publication the same way, keeping what was already delivered or
+  placed. Once the card exists, nothing is checked or charged again.
   The kept use belongs to the user who rolled
   it, with its dice and recipients; only that user resumes it, and the
   shared Actor holds just a reference. A rolled use stays in the open

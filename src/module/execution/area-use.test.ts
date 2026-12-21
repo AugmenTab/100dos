@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TemplateDefinition } from "../items/action-authoring.js";
-import { type AreaPlan, type PlannedChild, type Projectile, areaSlots, attackEvents, finalAreas, landing, manualAim, moveLanding, needsLanding, placementFor, plannedArea, projectileArea, restoreLanding, templateCount, testRanges, wfmScatter } from "./area-use.js";
+import { type AreaPlan, type PlannedChild, type Projectile, aimedDistances, areaSlots, attackEvents, finalAreas, landing, manualAim, moveLanding, needsLanding, placementFor, plannedArea, projectileArea, restoreLanding, templateCount, testRanges, wfmScatter } from "./area-use.js";
 import { cardAreas } from "../chat/action-card-view.js";
 import type { DerivationText } from "../derivation/labels.js";
 
@@ -68,6 +68,30 @@ describe("what a use may place, from every planned child", () => {
     expect(testRanges(2, [], new Map(), shooter)).toEqual(["shared", "shared"]);
     // Each slot carries its own geometry, for its own preview.
     expect(two[1]!.area).toEqual({ kind: "radii", blast: 6, kill: 2, sector: null });
+  });
+
+  it("keeps a corrected distance until that Test's own aim moves", () => {
+    const given = new Map<number, string>();
+    const d = (rows: { distance: string }[]) => rows.map((r) => r.distance);
+    // Test 1 aimed at 40 m (its own), Test 2 at the shared 20 m.
+    let rows = aimedDistances([{ distance: "" }, { distance: "" }], ["40", "20"], given);
+    expect(d(rows)).toEqual(["40", "20"]);
+    // Test 1 corrected to 55 m; Test 2's aim (the shared one) moves to 70 m.
+    rows = aimedDistances([{ distance: "55" }, rows[1]!], ["40", "70"], given);
+    expect(d(rows)).toEqual(["55", "70"]);
+    // Test 2 aimed on its own and back: Test 1 untouched throughout.
+    rows = aimedDistances(rows, ["40", "90"], given);
+    rows = aimedDistances(rows, ["40", "70"], given);
+    expect(d(rows)).toEqual(["55", "70"]);
+    // Test 1's own aim moves: its correction gives way.
+    rows = aimedDistances(rows, ["60", "70"], given);
+    expect(d(rows)).toEqual(["60", "70"]);
+    // Cleared, it takes the aim's range again; unaimed, it goes back to its
+    // target's, and a correction made unaimed stays.
+    rows = aimedDistances([{ distance: "" }, { distance: "35" }], ["60", ""], given);
+    expect(d(rows)).toEqual(["60", "35"]);
+    rows = aimedDistances(rows, ["", ""], given);
+    expect(d(rows)).toEqual(["", "35"]);
   });
 
   it("lands each of a count's areas on its own aim, sharing the payload's one damage roll", () => {

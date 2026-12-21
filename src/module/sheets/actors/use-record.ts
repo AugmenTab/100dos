@@ -318,13 +318,16 @@ export async function reserveUse(record: PendingUse, source: UseSource, speaker:
 
 const SPENDS = ["item", "magazine"] as const;
 
-// Before anything is published: a spend another client overwrote (it read
-// the same state and wrote after) is no longer this use's, and every
-// conflict is tried again, since the resource may be back as the roll
-// found it. One still in conflict stops publication until the user says
-// it was adjusted by hand.
+// Before the public card is posted, on every attempt: a spend another
+// client overwrote (it read the same state and wrote after) is no longer
+// this use's, and every conflict is tried again, since the resource may be
+// back as the roll found it. One still in conflict stops publication until
+// the user says it was adjusted by hand. Frozen recipients and what was
+// already delivered or placed stay as they are. Once the card exists (its
+// checkpoint alone may have failed) the use was published: nothing is
+// rechecked or charged again.
 function settleSpends(record: PendingUse, source: UseSource): void {
-  if ("freeze" in record.steps || record.spendResolved) return;
+  if (record.spendResolved || "card" in record.steps || postedCard(record.id, false) !== undefined) return;
   const docs = { item: source.item as object, magazine: spentMagazine(source, record.spend) };
   for (const name of SPENDS) {
     if (!(name in record.steps)) continue;
@@ -333,6 +336,8 @@ function settleSpends(record: PendingUse, source: UseSource): void {
 }
 
 const spendUnresolved = (record: PendingUse) => !record.spendResolved && SPENDS.some((s) => record.steps[s] === "conflict");
+
+const PUBLIC_POSTS: readonly PendingStep[] = ["card", "withheld"];
 
 // Publishes a confirmed use, performing only its unfinished steps; on
 // success its record is removed.
@@ -346,11 +351,23 @@ export async function completeUse(record: PendingUse, source: UseSource, speaker
   } catch (error) {
     return { done: false, failed: "keep", error };
   }
-  settleSpends(record, source);
   const all = steps(record, source, speaker);
-  const spent = await runSteps(record, all.filter((s) => (SPENDS as readonly string[]).includes(s.name)), save);
-  if (!spent.done) return spent;
-  if (spendUnresolved(record)) return { done: false, failed: "spend", error: new Error("A spend conflicts") };
+  const spendSteps = all.filter((s) => (SPENDS as readonly string[]).includes(s.name));
+  const settled = async (): Promise<StepOutcome> => {
+    settleSpends(record, source);
+    const spent = await runSteps(record, spendSteps, save);
+    if (!spent.done) return spent;
+    if (spendUnresolved(record)) return { done: false, failed: "spend", error: new Error("A spend conflicts") };
+    return { done: true };
+  };
+  const first = await settled();
+  if (!first.done) return first;
+  // Everything up to the public post, then the spends once more just
+  // before it: a write displaced meanwhile is caught here, not published.
+  const prepared = await runSteps(record, all.filter((s) => !PUBLIC_POSTS.includes(s.name)), save);
+  if (!prepared.done) return prepared;
+  const again = await settled();
+  if (!again.done) return again;
   const outcome = await runSteps(record, all, save);
   if (outcome.done) {
     try {

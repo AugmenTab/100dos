@@ -2,7 +2,7 @@ import { type ActionCardMeta, areaShapeText, cardAreas, contributionRows, toolti
 import { evaluateFormula } from "../../derivation/formula.js";
 import { effectiveTemplate } from "../../items/action-authoring.js";
 import { type Area, type Point, coverage, distance, offset } from "../../execution/area.js";
-import { type Aim, type AreaPlan, type AreaSlot, type Landing, type PlannedChild, type Projectile, areaSlots, finalAreas, landing, moveLanding, needsLanding, placementFor, plannedArea, projectileArea, restoreLanding, slotKey, templateCount, testRanges, wfmScatter } from "../../execution/area-use.js";
+import { type Aim, type AreaPlan, type AreaSlot, type Landing, type PlannedChild, type Projectile, aimedDistances, areaSlots, finalAreas, landing, moveLanding, needsLanding, placementFor, plannedArea, projectileArea, restoreLanding, slotKey, templateCount, testRanges, wfmScatter } from "../../execution/area-use.js";
 import { scatterDice } from "../../execution/scatter.js";
 import { type SceneCandidate, type SceneFrame, canCreateRegions, canPreview, candidates as sceneCandidates, pickAim, sceneFrame, shooterPoint, shooterToken } from "./area-placement.js";
 import type { ItemCardSpeaker } from "../../chat/item-card.js";
@@ -19,7 +19,7 @@ import { type AttackUseModel, type AttackUseState, assignRange, attackUseModel, 
 import type { DeliverySource, TestEvent } from "../../execution/deliveries.js";
 import { type ActionLength, affordTests } from "../../execution/firing-plan.js";
 import { otherPlan, otherTest, payloadDamage, payloadFormula } from "../../execution/other-use.js";
-import { type Spend, cardMeta, nativeDice, releasable, resolutionBase, spendFor } from "../../execution/run-action.js";
+import { type Spend, cardMeta, nativeDice, releasable, resolutionBase, spendBasis, spendFor } from "../../execution/run-action.js";
 import type { RecipientRef } from "../../execution/resolution.js";
 import { type HitPlan, type LandingPlan, type PendingUse, type RecordedArea, type RecordedOther, completeUse, directedLanding, pendingUseFor, reserveUse, savePendingUse } from "./use-record.js";
 import { scatterDirections } from "../../execution/scatter-direction.js";
@@ -1038,7 +1038,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
         }
         if (el.name === "aimRange") this.#aimRange = el.value;
         else this.#aimFacing = el.value;
-        this.#rangeToAim(this.#context(), true);
+        this.#rangeToAim(this.#context());
         break;
       }
       case "direction": {
@@ -1084,8 +1084,9 @@ export class ActionUseDialog extends PromptDialog<boolean> {
   // Run after every draft edit (a target, mode or count change clears or
   // adds rows), so a Test's TN and Pierce always follow where its
   // projectile goes. A distance typed over an aim's range is a correction,
-  // kept until the aim itself changes (`force`).
-  #rangeToAim(context: AreaContext | null, force = false): void {
+  // kept until that row's own aimed range changes: moving another Test's
+  // aim, or the shared one a separately aimed Test doesn't use, leaves it.
+  #rangeToAim(context: AreaContext | null): void {
     if (!context || context.origin === "user") return;
     const source = this.#source;
     const count = source ? (this.#attack(source)?.model.rows.length ?? 0) : 0;
@@ -1094,20 +1095,9 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const plan = testRanges(Math.max(count, this.#state.attack.rows.length), context.slots, this.#slotAims, context.shooter);
     const rows = this.#state.attack.rows;
     const last = rows[rows.length - 1] ?? defaultRow(userTargets(source ? speakerToken(source.actor) : null));
-    this.#state.attack.rows = plan.map((from, i) => {
-      const row = rows[i] ?? { ...last, modifier: 0, distance: "" };
-      const range = from === null ? "" : from === "shared" ? shared : String(tenth(from));
-      if (range === "") {
-        // Unaimed now: a range the aim gave goes back to the target's.
-        const given = this.#aimed.get(i);
-        this.#aimed.delete(i);
-        return given !== undefined && row.distance === given ? { ...row, distance: "" } : row;
-      }
-      const given = this.#aimed.get(i);
-      if (!force && given !== undefined && row.distance !== "" && row.distance !== given) return row;
-      this.#aimed.set(i, range);
-      return { ...row, distance: range };
-    });
+    const drafted = plan.map((_, i) => rows[i] ?? { ...last, modifier: 0, distance: "" });
+    const ranges = plan.map((from) => (from === null ? "" : from === "shared" ? shared : String(tenth(from))));
+    this.#state.attack.rows = aimedDistances(drafted, ranges, this.#aimed);
   }
 
   // Aims the shared point, or one area's own (`slot`).
@@ -1123,13 +1113,13 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     if (!result) return this.#rerender(focus);
     if (slot) {
       this.#slotAims.set(slot, { point: result.point, direction: result.direction });
-      this.#rangeToAim(context, true);
+      this.#rangeToAim(context);
       return this.#rerender(focus);
     }
     this.#aim = { point: result.point, direction: result.direction };
     this.#aimRange = "";
     this.#aimFacing = "";
-    this.#rangeToAim(context, true);
+    this.#rangeToAim(context);
     this.#rerender("[data-place]");
   }
 
@@ -1194,7 +1184,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       else if (area.dataset.placeSlot !== undefined) void this.#place(area.dataset.placeSlot);
       else if (area.dataset.shareSlot !== undefined) {
         this.#slotAims.delete(area.dataset.shareSlot);
-        this.#rangeToAim(this.#context(), true);
+        this.#rangeToAim(this.#context());
         this.#rerender(`[data-place-slot='${area.dataset.shareSlot}']`);
       }
       else if (area.dataset.move !== undefined) void this.#moveLanding(Number(area.dataset.move));
@@ -1384,6 +1374,9 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const heavyCheck = w && (w.drop || (w.effective === "heavy" && !this.#state.braced));
     const strength = inputs.strength.value ?? 0;
     const drop = heavyCheck ? { target: strength - (w.drop?.mitigated ?? 0), penalty: w.drop?.penalty ?? 0, mitigation: (w.drop?.penalty ?? 0) - (w.drop?.mitigated ?? 0) } : null;
+    // The resources as validated, before the first die: what is spent is
+    // written over this, never over what changed while the dice rolled.
+    const basis = spendBasis(source);
     const execution = await executeAttacks(
       planned,
       { critical: inputs.option.critical, characteristicModifier: inputs.characteristicModifier, rollOnMiss: effectiveOnFailure(source.action).roll, earlyHalves: model.plan?.draw?.early ?? 0, drop },
@@ -1393,7 +1386,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
 
     // What was actually performed: Tests, hits, rounds, release.
     const performed = { tests: execution.rows.length, succeeded: execution.rows.filter((r) => r.result.hit).length };
-    const spend = spendFor(source, performed, execution.roundsFired, isThrown && execution.rows.length > 0);
+    const spend = spendFor(basis, performed, execution.roundsFired, isThrown && execution.rows.length > 0);
     const fired = model.rows.slice(0, execution.rows.length).flatMap((r) => r.rounds).filter((r) => r.position !== null);
     const attack = projectedAttack(source)!;
     const sources: DeliverySource[] = deliverySources(attack, fired);
@@ -1549,6 +1542,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const plan = otherPlan(authored, { formula: this.#state.attack.damageOverride, pierce: this.#state.attack.pierceOverride }, failure);
     if (plan.payload === "invalid") return "changed";
     const dice = nativeDice();
+    const basis = spendBasis(source);
     const result = option && test?.value != null
       ? resolveAttackTest(await dice.d100("test"), { ordinary: test.value, target: test.value, called: false }, option.critical, resolved?.base?.characteristicModifier ?? null)
       : null;
@@ -1563,7 +1557,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const targets = userTargets(speakerToken(source.actor));
     // One use happened, tested or not: an untested use is one performed,
     // successful use, so a fixed cost is spent once.
-    const spend = spendFor(source, { tests: 1, succeeded: success ? 1 : 0 }, 0, false);
+    const spend = spendFor(basis, { tests: 1, succeeded: success ? 1 : 0 }, 0, false);
     const sources: DeliverySource[] = effectiveDeliveries(source.action).map((d) => ({ ...d, origin: "action", source: source.action.name, round: null }));
     const ids = targets.map((t) => t.id);
     const events: TestEvent[] = result ? [{ test: 1, outcome: result.outcome, critical: result.critical, targets: ids.length ? ids : [null], rounds: [] }] : [];

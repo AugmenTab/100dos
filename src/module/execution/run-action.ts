@@ -76,14 +76,53 @@ const poolLine = (label: string, pool: PoolState, amount: number, rule: string):
   return { label, text, tip: `<div class="dos100-tooltip"><div class="dos100-tooltip-header"><span class="dos100-tooltip-header-label">${rule}</span></div></div>` };
 };
 
-// The writes for what was performed: charges (per use or per Test under
-// the failure policy), rounds fired, and a thrown object's release.
-export function spendFor(source: UseSource, performed: { tests: number; succeeded: number }, fired: number, released: boolean): Spend {
-  const consume = effectiveOnFailure(source.action).consume;
-  const pools = poolStates(source);
+// The resources a use draws on, as they were when it was validated: taken
+// before the first die, so a spend is computed and written over what the
+// roll was allowed against, never over what another use (or a reload) left
+// while the dice were rolling. A change since enters the spend's conflict.
+export type SpendBasis = {
+  consume: boolean;
+  costs: { item: { value: number; perAttack: boolean }; action: { value: number; perAttack: boolean } };
+  actionId: string;
+  pools: { item: PoolState; action: PoolState };
+  item: { name: string; stacking: { type: string; quantity: number } | null; stored: Record<string, unknown> };
+  magazine: { id: string; label: string; storage: MagazineData["storage"]; stored: Record<string, unknown> } | null;
+};
+
+const itemSpendKeys = (actionId: string) => ["system.stacking.quantity", "system.actions.uses.value", `system.actions.items.${actionId}.uses.value`, "system.carried", "system.equipped"];
+
+export function spendBasis(source: UseSource): SpendBasis {
   const uses = source.action.uses;
-  const itemCost = chargesSpent({ amount: uses.itemCost.value, perAttack: uses.itemCost.perAttack }, performed, consume);
-  const actionCost = chargesSpent({ amount: uses.actionCost.value, perAttack: uses.actionCost.perAttack }, performed, consume);
+  const system = source.item.system as { stacking?: { type: string; quantity: number }; ammunition?: { type: string; magazineId?: string | null } };
+  const ammunition = system.ammunition;
+  const magazineId = ammunition && ammunition.type !== "none" ? (ammunition.magazineId ?? null) : null;
+  const mag = magazineId ? source.actor.items.get(magazineId) : undefined;
+  return {
+    consume: effectiveOnFailure(source.action).consume,
+    costs: { item: { value: uses.itemCost.value, perAttack: uses.itemCost.perAttack }, action: { value: uses.actionCost.value, perAttack: uses.actionCost.perAttack } },
+    actionId: source.actionId,
+    pools: poolStates(source),
+    item: { name: source.item.name ?? "", stacking: system.stacking ? { ...system.stacking } : null, stored: stored(source.item, itemSpendKeys(source.actionId)) },
+    magazine: mag && mag.type === "magazine"
+      ? {
+          id: mag.id!,
+          label: (mag.system as { nickname?: string }).nickname || mag.name || "",
+          storage: foundry.utils.deepClone((mag.system as MagazineData).storage),
+          stored: stored(mag, ["system.storage", "system.storage.value"]),
+        }
+      : null,
+  };
+}
+
+const pick = (from: Record<string, unknown>, keys: readonly string[]) => Object.fromEntries(keys.map((k) => [k, from[k]]));
+
+// The writes for what was performed: charges (per use or per Test under
+// the failure policy), rounds fired, and a thrown object's release, from
+// the basis the use was validated against.
+export function spendFor(basis: SpendBasis, performed: { tests: number; succeeded: number }, fired: number, released: boolean): Spend {
+  const { consume, pools, costs } = basis;
+  const itemCost = chargesSpent({ amount: costs.item.value, perAttack: costs.item.perAttack }, performed, consume);
+  const actionCost = chargesSpent({ amount: costs.action.value, perAttack: costs.action.perAttack }, performed, consume);
   const item: Record<string, unknown> = {};
   const lines: ResourceLine[] = [];
   const rule = game.i18n.localize(`${P}.${consume ? "spendAlways" : "spendOnSuccess"}`);
@@ -92,41 +131,39 @@ export function spendFor(source: UseSource, performed: { tests: number; succeede
     item[pools.item.kind === "quantity" ? "system.stacking.quantity" : "system.actions.uses.value"] = after;
   }
   const itemLine = poolLine(game.i18n.localize(`${P}.itemCharges`), pools.item, itemCost, rule);
-  if (itemLine && (uses.itemCost.value > 0)) lines.push(itemLine);
-  if (actionCost > 0 && pools.action.kind !== "unlimited") item[`system.actions.items.${source.actionId}.uses.value`] = Math.max(0, pools.action.value - actionCost);
+  if (itemLine && costs.item.value > 0) lines.push(itemLine);
+  if (actionCost > 0 && pools.action.kind !== "unlimited") item[`system.actions.items.${basis.actionId}.uses.value`] = Math.max(0, pools.action.value - actionCost);
   const actionLine = poolLine(game.i18n.localize(`${P}.actionCharges`), pools.action, actionCost, rule);
-  if (actionLine && uses.actionCost.value > 0) lines.push(actionLine);
+  if (actionLine && costs.action.value > 0) lines.push(actionLine);
 
   let magazine: Spend["magazine"] = null;
-  const ammunition = (source.item.system as { ammunition?: { type: string; magazineId?: string | null } }).ammunition;
-  const magazineId = ammunition && ammunition.type !== "none" ? (ammunition.magazineId ?? null) : null;
-  const mag = magazineId ? source.actor.items.get(magazineId) : undefined;
-  if (fired > 0 && mag && mag.type === "magazine") {
-    const storage = (mag.system as MagazineData).storage;
+  const mag = basis.magazine;
+  if (fired > 0 && mag) {
+    const storage = mag.storage;
     if (isDiscreteStorage(storage)) {
       const before = storage.sequence.reduce((sum, run) => sum + run.quantity, 0);
       const next = pruneSnapshots(consumeRounds(storage, fired));
-      magazine = { id: mag.id!, update: { "system.storage": next }, before: stored(mag, ["system.storage"]) };
-      lines.push({ label: (mag.system as { nickname?: string }).nickname || mag.name || "", text: `${before} → ${before - Math.min(fired, before)}`, tip: null });
+      magazine = { id: mag.id, update: { "system.storage": next }, before: pick(mag.stored, ["system.storage"]) };
+      lines.push({ label: mag.label, text: `${before} → ${before - Math.min(fired, before)}`, tip: null });
     } else {
       const before = storage.value;
-      magazine = { id: mag.id!, update: { "system.storage.value": Math.max(0, before - fired) }, before: stored(mag, ["system.storage.value"]) };
-      lines.push({ label: (mag.system as { nickname?: string }).nickname || mag.name || "", text: `${before} → ${Math.max(0, before - fired)}`, tip: null });
+      magazine = { id: mag.id, update: { "system.storage.value": Math.max(0, before - fired) }, before: pick(mag.stored, ["system.storage.value"]) };
+      lines.push({ label: mag.label, text: `${before} → ${Math.max(0, before - fired)}`, tip: null });
     }
   }
   if (released) {
-    const system = source.item.system as { stacking?: { type: string; quantity: number }; carried?: boolean };
-    if (system.stacking?.type === "stack") {
-      item["system.stacking.quantity"] = Math.max(0, system.stacking.quantity - 1);
-      lines.push({ label: source.item.name ?? "", text: `${system.stacking.quantity} → ${Math.max(0, system.stacking.quantity - 1)}`, tip: null });
+    const stacking = basis.item.stacking;
+    if (stacking?.type === "stack") {
+      item["system.stacking.quantity"] = Math.max(0, stacking.quantity - 1);
+      lines.push({ label: basis.item.name, text: `${stacking.quantity} → ${Math.max(0, stacking.quantity - 1)}`, tip: null });
     } else {
       // An individual object leaves carried inventory, keeping its identity.
       item["system.carried"] = false;
       item["system.equipped"] = false;
-      lines.push({ label: source.item.name ?? "", text: game.i18n.localize(`${P}.released`), tip: null });
+      lines.push({ label: basis.item.name, text: game.i18n.localize(`${P}.released`), tip: null });
     }
   }
-  return { item, itemBefore: stored(source.item, Object.keys(item)), magazine, lines };
+  return { item, itemBefore: pick(basis.item.stored, Object.keys(item)), magazine, lines };
 }
 
 // Whether a thrown object can be released now.
