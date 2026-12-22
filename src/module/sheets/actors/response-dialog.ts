@@ -52,7 +52,7 @@ export function responder(ref: RecipientRef, quiet = false): { token: { uuid: st
   return live;
 }
 
-const optionLabel = (option: TestOption): string =>
+export const optionLabel = (option: TestOption): string =>
   option.basis.type === "characteristic"
     ? option.basis.characteristic.toUpperCase()
     : `${option.basis.name} (${option.basis.characteristics.map((c) => c.toUpperCase()).join("/") || "—"})`;
@@ -387,10 +387,15 @@ export async function postResponseCard(flag: ResponseCardFlag, rolls: Roll[], li
   const text = gameText();
   const view = { ...responseCardView(flag, attackModifier, game.i18n.localize(`DOS100.test.mode.${mode}`), text), deliveries };
   const html = await foundry.applications.handlebars.renderTemplate(RESPONSE_CARD_TEMPLATE, view);
+  return postDefenderMessage(html, rolls, live, mode, { responseCard: flag });
+}
+
+// A responder's own message, as their token or Actor, with its Rolls.
+export async function postDefenderMessage(html: string, rolls: Roll[], live: { token: { uuid: string } | null; actor: Actor }, mode: TestMessageMode, flags: object): Promise<ChatMessage> {
   const token = live.token ? (fromUuidSync(live.token.uuid) as foundry.documents.TokenDocument | null) : null;
   const speaker = ChatMessage.implementation.getSpeaker(token ? { token } : { actor: live.actor });
   const message = await ChatMessage.implementation.create(
-    { author: game.user?.id, speaker, content: html, rolls, flags: { [game.system.id]: { responseCard: flag } } },
+    { author: game.user?.id, speaker, content: html, rolls, flags: { [game.system.id]: flags } },
     { messageMode: mode, chatBubble: false },
   );
   if (!message) throw new Error("The response card wasn't created");

@@ -57,7 +57,7 @@ function warn(key: string, data?: Record<string, string>): void {
 
 // Who can take damage here now: the recorded token's Actor, owned by this
 // user, a character with prepared defenses.
-function recipient(ref: RecipientRef, quiet = false): { token: { uuid: string; hidden?: boolean } | null; actor: Actor } | null {
+export function recipient(ref: RecipientRef, quiet = false): { token: { uuid: string; hidden?: boolean } | null; actor: Actor } | null {
   const live = liveRecipient(ref);
   if (!live) {
     if (!quiet) warn("gone");
@@ -76,7 +76,7 @@ function recipient(ref: RecipientRef, quiet = false): { token: { uuid: string; h
 
 // ── Writes, each checked ────────────────────────────────────────────────
 
-function writeShields(actor: Actor, edits: DamageWrites["shields"]): Promise<ShieldWrite> {
+export function writeShields(actor: Actor, edits: DamageWrites["shields"]): Promise<ShieldWrite> {
   const primary = (actor.toObject().system as { energyShields: { primarySourceId: string | null } }).energyShields.primarySourceId;
   return manageEnergyShields(actor, { shownPrimary: primary, primary: null, edits: edits.map((s) => ({ itemId: s.itemId, field: "integrity" as const, from: s.from, to: s.to })) });
 }

@@ -1,0 +1,81 @@
+{{!-- Apply Damage for a non-Attack use
+     (sheets/actors/apply-payload-damage-dialog.ts, Phase 19.9): one
+     recipient's share of its one damage roll, Direct or at a chosen
+     location, from their current defenses, written on one click. Shares the
+     Attack form's styles. --}}
+<form class="dos100-foundation-form dos100-test-dialog dos100-action-use dos100-response" data-payload-damage autocomplete="off" novalidate>
+  <div class="dos100-test-target">
+    <div>
+      <span class="eyebrow-label">{{view.assumption}}</span>
+      <strong data-damage-context>{{view.context}}</strong>
+      <span class="dos100-hint" data-damage-rolled>{{view.rolled}}</span>
+    </div>
+  </div>
+
+  {{#if view.recipients}}
+    <div class="dos100-form-group">
+      <label for="{{dialogId}}-recipient">{{localize "DOS100.payloadDamage.recipient"}}</label>
+      <select id="{{dialogId}}-recipient" name="recipient"{{#if busy}} disabled{{/if}}>{{#each view.recipients}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}</select>
+    </div>
+  {{/if}}
+
+  {{#if view.pools.length}}
+    <div class="dos100-response-scenarios" role="status" aria-live="polite" data-damage-pools>
+      {{#each view.pools}}
+        <div data-damage-pool="{{@index}}">
+          <strong>{{this.label}}</strong>
+          {{#if this.none}}
+            <span>{{localize "DOS100.payloadDamage.none"}}</span>
+          {{else}}
+            <span>{{this.before}} → {{this.after}}{{#if this.max}}<small> / {{this.max}}</small>{{/if}}</span>
+            <small>{{this.change}}</small>
+          {{/if}}
+        </div>
+      {{/each}}
+    </div>
+  {{/if}}
+
+  <div class="dos100-form-group">
+    <label for="{{dialogId}}-include">{{view.include.label}}</label>
+    <input type="checkbox" id="{{dialogId}}-include" name="include"{{#if view.include.checked}} checked{{/if}}{{#if busy}} disabled{{/if}} />
+  </div>
+
+  <div class="dos100-form-group">
+    <label id="{{dialogId}}-mode">{{localize "DOS100.payloadDamage.mode.label"}}</label>
+    <div class="dos100-button-row" role="group" aria-labelledby="{{dialogId}}-mode">
+      {{#each view.modes}}<button type="button" class="mode-toggle" data-damage-mode="{{this.value}}" aria-pressed="{{this.pressed}}"{{#if ../busy}} disabled{{/if}}>{{this.label}}</button>{{/each}}
+    </div>
+  </div>
+  <p class="dos100-hint" data-damage-mode-hint>{{view.modeHint}}</p>
+
+  <div class="dos100-action-use-grid">
+    <div class="dos100-form-group">
+      <label for="{{dialogId}}-damage">{{localize "DOS100.actionCard.damage"}}</label>
+      <input type="number" id="{{dialogId}}-damage" name="damage" min="0" step="1" required value="{{view.damage.value}}" aria-invalid="{{view.damage.invalid}}"{{#if busy}} disabled{{/if}} />
+    </div>
+    {{#if view.location}}
+      <div class="dos100-form-group">
+        <label for="{{dialogId}}-location">{{localize "DOS100.payloadDamage.bodyLocation"}}</label>
+        <select id="{{dialogId}}-location" name="location"{{#if busy}} disabled{{/if}}>{{#each view.location.options}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}</select>
+      </div>
+      <div class="dos100-form-group">
+        <label for="{{dialogId}}-pierce">{{localize "DOS100.damage.columns.pierce"}}</label>
+        <input type="number" id="{{dialogId}}-pierce" name="pierce" min="0" step="1" required value="{{view.location.pierce.value}}" aria-invalid="{{view.location.pierce.invalid}}"{{#if busy}} disabled{{/if}} />
+      </div>
+    {{/if}}
+    <button type="button" data-damage-reset{{#unless view.canReset}} disabled{{else}}{{#if busy}} disabled{{/if}}{{/unless}}>{{localize "DOS100.payloadDamage.reset"}}</button>
+  </div>
+
+  {{#if view.lines.length}}
+    <details class="dos100-action-use-section" open data-damage-breakdown>
+      <summary>{{localize "DOS100.payloadDamage.breakdown"}}</summary>
+      <div data-damage-calc>{{#each view.lines}}<div><span>{{this.[0]}}</span><b>{{this.[1]}}</b></div>{{/each}}</div>
+    </details>
+  {{/if}}
+  {{#each view.notices}}<p class="dos100-hint" role="status" data-response-notice>{{this}}</p>{{/each}}
+
+  <footer>
+    <button type="button" data-action="cancelDialog">{{localize "DOS100.test.cancel"}}</button>
+    <button type="submit" data-damage-apply{{#unless view.canApply}} disabled{{else}}{{#if busy}} disabled{{/if}}{{/unless}}>{{localize "DOS100.damage.apply"}}</button>
+  </footer>
+</form>

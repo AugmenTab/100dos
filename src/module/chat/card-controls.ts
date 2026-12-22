@@ -6,10 +6,15 @@ import { type RecipientRef, type ResolutionSnapshot, supercombineProjection } fr
 import { legalMethods } from "../execution/responses.js";
 import type { ActionCardFlag } from "../execution/run-action.js";
 import { rolledHealing } from "../execution/apply-healing.js";
+import { type NamedResponseFlag, namedMethods } from "../execution/named-response.js";
+import { rolledDamage } from "../execution/payload-damage.js";
+import { recipientKey } from "../execution/recipients.js";
 import { ApplyDamageDialog, attackCardShown } from "../sheets/actors/apply-damage-dialog.js";
 import { ApplyHealingDialog } from "../sheets/actors/apply-healing-dialog.js";
+import { ApplyPayloadDamageDialog } from "../sheets/actors/apply-payload-damage-dialog.js";
 import { selfRecipient } from "../sheets/actors/chat-recipients.js";
 import { liveRecipient, methodLabel } from "../sheets/actors/defender.js";
+import { NamedResponseDialog } from "../sheets/actors/named-response-dialog.js";
 import { type Message, ResponseDialog, chatMessages } from "../sheets/actors/response-dialog.js";
 import type { ResponseCardFlag } from "./response-card-view.js";
 
@@ -84,18 +89,86 @@ function publicRecipients(execution: string): Set<string> | null {
   return flag ? new Set(flag.resolution.recipients.map((r) => r.tokenUuid)) : null;
 }
 
+// A heading on the GMs' companion for a recipient the public card leaves
+// out, above the Details.
+function withheldHeading(card: HTMLElement, ref: RecipientRef): HTMLElement {
+  const heading = document.createElement("div");
+  heading.className = "dos100-action-card-target";
+  heading.dataset.cardHidden = ref.tokenUuid;
+  const name = document.createElement("strong");
+  name.textContent = ref.name;
+  heading.append(name);
+  const anchor = card.querySelector(".dos100-action-card-details");
+  if (anchor) anchor.before(heading);
+  else card.querySelector(":scope > div")?.append(heading);
+  return heading;
+}
+
 // ── A Healing or Other card's controls (Phase 19.9) ─────────────────────
 //
-// Apply Healing, once, above the Details, when the card's snapshot holds a
-// healing roll: the recipients listed on it only inform, so the click
-// resolves its own (chat-recipients.ts). Explicit Self is the acting Actor,
-// offered only to its owners.
+// Under each recipient the card shows, for its owners: one button per named
+// response in authored order, then Apply Damage when damage was rolled.
+// With nobody listed, one row whose click resolves who it is for
+// (chat-recipients.ts); explicit Self is the acting Actor, offered only to
+// its owners. The GMs' companion holds the recipients left off the public
+// card. Apply Healing is one button above the Details: the listed
+// recipients only inform, so its click always resolves its own.
 function addOtherControls(message: ChatMessage, html: HTMLElement, flag: ActionCardFlag): void {
-  const card = html.querySelector<HTMLElement>("[data-action-card='other']");
+  const card = html.querySelector<HTMLElement>("[data-action-card]");
   const details = card?.querySelector(":scope > div > .dos100-action-card-details");
+  if (!card || !details) return;
   const snapshot = flag.resolution;
-  if (!card || !details || flag.withheld || !rolledHealing(snapshot)) return;
-  if (snapshot.self && !owned(selfRecipient(snapshot))) return;
+  const self = snapshot.self ? selfRecipient(snapshot) : null;
+  if (self && !owned(self)) return;
+  if (flag.withheld) {
+    const shown = publicRecipients(flag.execution);
+    if (self || !namedControls(message, snapshot, null)) return;
+    for (const ref of snapshot.recipients) if (!shown?.has(ref.tokenUuid) && owned(ref)) withheldHeading(card, ref).after(namedControls(message, snapshot, ref)!);
+    return;
+  }
+  const rows = Array.from(card.querySelectorAll<HTMLElement>("[data-card-recipient]"));
+  if (self || snapshot.recipients.length === 0) {
+    const group = namedControls(message, snapshot, self);
+    const last = self ? null : rows.at(-1);
+    if (group && last) last.after(group);
+    else if (group) details.before(group);
+  } else {
+    // The card's rows, in the order the snapshot keeps its recipients.
+    snapshot.recipients.forEach((ref, i) => {
+      const row = rows[i];
+      if (!row || row.querySelector("strong")?.textContent !== ref.name || !owned(ref)) return;
+      const group = namedControls(message, snapshot, ref);
+      if (group) row.after(group);
+    });
+  }
+  if (rolledHealing(snapshot)) addHealingControl(message, snapshot, details);
+}
+
+// One recipient's row (null: whoever the click resolves to), or null when
+// the use allows no response and rolled no damage.
+function namedControls(message: ChatMessage, snapshot: ResolutionSnapshot, ref: RecipientRef | null): HTMLElement | null {
+  const group = document.createElement("div");
+  group.className = "dos100-action-card-controls";
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", ref ? game.i18n.format(`${P}.controls`, { name: ref.name }) : game.i18n.localize("DOS100.namedResponse.controls"));
+  group.dataset.cardControls = ref ? recipientKey(ref) : "";
+  const add = (label: string, open: () => Promise<boolean>) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      void open();
+    });
+    group.append(button);
+    return button;
+  };
+  for (const response of namedMethods(snapshot)) add(response.name, () => NamedResponseDialog.open(message, snapshot, ref, response.id)).dataset.respond = response.id;
+  if (rolledDamage(snapshot)) add(game.i18n.localize("DOS100.damage.apply"), () => ApplyPayloadDamageDialog.open({ messageId: (message as Message).id, snapshot, bound: ref, attempt: null })).dataset.applyDamage = "";
+  return group.childElementCount ? group : null;
+}
+
+function addHealingControl(message: ChatMessage, snapshot: ResolutionSnapshot, details: Element): void {
   const group = document.createElement("div");
   group.className = "dos100-action-card-controls";
   const button = document.createElement("button");
@@ -160,19 +233,9 @@ export function addCardControls(message: ChatMessage, html: HTMLElement): void {
   } else {
     // The GMs' companion: everyone the public card leaves out.
     const shown = publicRecipients(flag.execution);
-    const body = card.querySelector(":scope > div");
-    const anchor = card.querySelector(".dos100-action-card-details");
     for (const ref of snapshot.recipients) {
       if (shown?.has(ref.tokenUuid) || done.has(ref.tokenUuid) || !owned(ref)) continue;
-      const heading = document.createElement("div");
-      heading.className = "dos100-action-card-target";
-      heading.dataset.cardHidden = ref.tokenUuid;
-      const name = document.createElement("strong");
-      name.textContent = ref.name;
-      heading.append(name);
-      if (anchor) anchor.before(heading);
-      else body?.append(heading);
-      place(ref, heading);
+      place(ref, withheldHeading(card, ref));
     }
   }
 
@@ -203,6 +266,21 @@ export function addResponseControls(message: ChatMessage, html: HTMLElement): vo
   button.addEventListener("click", (event) => {
     event.preventDefault();
     void ApplyDamageDialog.open({ kind: "response", messageId: (message as Message).id, sourceId: flag.source.messageId, snapshot, ref: flag.defender, flag });
+  });
+}
+
+// A named response's own Apply Damage (19.9), for its responder's owners:
+// after that response, from what its message keeps, whatever became of the
+// card it answered.
+export function addNamedResponseControls(message: ChatMessage, html: HTMLElement): void {
+  const flag = ((message as Message).flags?.[game.system.id] as { namedResponse?: NamedResponseFlag } | undefined)?.namedResponse;
+  const actions = html.querySelector<HTMLElement>("[data-named-response] [data-response-actions]");
+  if (!flag || flag.version !== 1 || !actions || !owned(flag.responder) || !rolledDamage(flag.snapshot)) return;
+  const button = applyDamageButton(flag.responder);
+  actions.append(button);
+  button.addEventListener("click", (event) => {
+    event.preventDefault();
+    void ApplyPayloadDamageDialog.open({ messageId: (message as Message).id, snapshot: flag.snapshot, bound: flag.responder, attempt: flag.attempt });
   });
 }
 

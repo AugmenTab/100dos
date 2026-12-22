@@ -1,0 +1,58 @@
+{{!-- A named response's own message (chat/named-response-view.ts, Phase
+     19.9): one responder's Test against a Healing or Other use, beside its
+     native Rolls. Opposed, both Tests in aligned rows with what decided it
+     marked; Resistance alone. Apply Damage is added when it renders. --}}
+<details class="dos100-chat-card dos100-test-card dos100-action-card dos100-response-card" open data-test-card data-named-response>
+  <summary>
+    <span class="dos100-test-card-die" aria-hidden="true"><i class="fa-solid fa-person-running" inert></i></span>
+    <span>
+      <span class="eyebrow-label">{{eyebrow}}</span>
+      <strong>{{title}}</strong>
+    </span>
+    <i class="fa-solid fa-chevron-down" inert></i>
+  </summary>
+  <div>
+    <div class="dos100-action-card-facts">{{#each facts}}<span>{{this}}</span>{{/each}}</div>
+    <p class="dos100-action-card-line">{{#each line}}<span>{{this}}</span>{{/each}}</p>
+    <table class="dos100-test-card-table" data-compare>
+      <thead>
+        <tr>
+          <th scope="col">{{columns.actor}}</th><th scope="col">{{columns.tn}}</th><th scope="col">{{columns.roll}}</th><th scope="col">{{columns.degrees}}</th>{{#if columns.modifier}}<th scope="col">{{columns.modifier}}</th>{{/if}}
+        </tr>
+      </thead>
+      <tbody>
+        {{#each rows}}
+          <tr data-outcome="{{this.outcome}}">
+            <th scope="row">{{this.name}}</th>
+            <td>{{#if this.tn.tip}}<button type="button" class="dos100-test-card-inspect" data-test-tooltip data-tooltip-html="{{this.tn.tip}}" aria-label="{{this.tn.label}}">{{this.tn.text}}</button>{{else}}{{this.tn.text}}{{/if}}</td>
+            <td{{#if (eq this.decisive "roll")}} data-decisive{{/if}}>{{this.roll}}</td>
+            <td data-test-accent{{#if (eq this.decisive "degrees")}} data-decisive{{/if}}><button type="button" class="dos100-test-card-inspect" data-test-tooltip data-tooltip-html="{{this.degrees.tip}}" aria-label="{{this.degrees.label}}">{{this.degrees.text}}</button></td>
+            {{#if this.modifier}}<td{{#if (eq this.decisive "modifier")}} data-decisive{{/if}}>{{this.modifier}}</td>{{/if}}
+          </tr>
+        {{/each}}
+      </tbody>
+    </table>
+    {{#if rolloff}}
+      <details class="dos100-action-card-details" open data-response-rolloff>
+        <summary>{{rolloff.title}}</summary>
+        <table class="dos100-test-card-table" data-compare>
+          <thead><tr><th scope="col">{{rolloff.round}}</th>{{#each rolloff.names}}<th scope="col">{{this}}</th>{{/each}}</tr></thead>
+          <tbody>
+            {{#each rolloff.rounds}}
+              <tr><th scope="row">{{this.round}}</th>{{#each this.dice}}<td{{#if this.decisive}} data-decisive{{/if}}>{{this.text}}</td>{{/each}}</tr>
+            {{/each}}
+          </tbody>
+        </table>
+      </details>
+    {{/if}}
+    <p class="dos100-action-card-testname" data-response-result><strong>{{result}}</strong></p>
+    {{#if deliveries.length}}
+      <ul class="dos100-test-card-notes" aria-label="{{effects}}" data-card-deliveries>
+        {{#each deliveries}}
+          <li data-delivery-state="{{this.state}}"><strong>{{this.name}}</strong> · {{this.detail}} · <em>{{this.stateLabel}}</em></li>
+        {{/each}}
+      </ul>
+    {{/if}}
+    <div class="dos100-button-row" data-response-actions></div>
+  </div>
+</details>

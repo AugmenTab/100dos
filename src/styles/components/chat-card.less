@@ -247,6 +247,40 @@
     tbody tr:last-child td {
       border-bottom: none;
     }
+
+    /* A response's sides one above the other (19.9): names at the left,
+       every figure under its heading, and what decided it marked by weight
+       and underline as well as shade. */
+    &[data-compare] {
+      th,
+      th:nth-child(4),
+      td:nth-child(4) {
+        text-align: right;
+      }
+
+      td:nth-child(5) {
+        font-weight: 400;
+      }
+
+      th:first-child {
+        max-width: 7rem;
+        text-align: left;
+        overflow-wrap: anywhere;
+      }
+
+      tbody th {
+        font-size: var(--font-size-12, 0.75rem);
+        text-transform: none;
+        opacity: 1;
+      }
+
+      [data-decisive] {
+        font-weight: 700;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+        background: color-mix(in srgb, currentColor 10%, transparent);
+      }
+    }
   }
 
   .dos100-test-card-notes {
