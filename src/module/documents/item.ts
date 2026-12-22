@@ -1,6 +1,7 @@
 import { type GrantData } from "../items/grants.js";
 import { ABSTRACT_ITEM_TYPES, ACTIONS_ITEM_TYPES, COMPOSITION_ITEM_TYPES, QUANTITY_USES_ITEM_TYPES } from "../items/item-types.js";
-import { type Actions, type QuantityActionsPoolUses, type UsagePeriod, isSingleUsePool, shouldRecharge } from "../items/action.js";
+import type { FormulaScope } from "../derivation/formula.js";
+import { type Actions, type OrdinaryActionsPoolUses, type QuantityActionsPoolUses, type UsagePeriod, isSingleUsePool, shouldRecharge, usesMaximum } from "../items/action.js";
 import { ACTION_USE_REFUSALS, planActionUse } from "../items/action-use.js";
 import { needsResolution } from "../items/action-authoring.js";
 import type { Dos100Actor } from "./actor.js";
@@ -541,6 +542,12 @@ export class Dos100Item extends Item {
     });
   }
 
+  // What this Item's use formulas (maxima and charge costs) read: its
+  // prepared Actor's Characteristics, or nothing without one.
+  get usesScope(): FormulaScope | undefined {
+    return (this.parent as Dos100Actor | null)?.derivation?.characteristics.scope;
+  }
+
   // The tail of this Item's queue of Action uses (see useAction).
   #actionUses: Promise<void> = Promise.resolve();
 
@@ -570,7 +577,7 @@ export class Dos100Item extends Item {
     const system = this.system as { actions: Actions<QuantityActionsPoolUses>; stacking?: GearStacking };
     const derivation = (this.parent as Dos100Actor | null)?.derivation;
     const available = derivation ? derivation.collection.usable.has(this.id!) : true;
-    const plan = planActionUse(system.actions, actionId, this.type === "gear" ? (system.stacking ?? null) : null, available);
+    const plan = planActionUse(system.actions, actionId, this.type === "gear" ? (system.stacking ?? null) : null, available, this.usesScope);
     switch (plan.type) {
       case "ignored":
         return;
@@ -617,18 +624,17 @@ export class Dos100Item extends Item {
     const system = this.system as { actions: Actions<QuantityActionsPoolUses> };
 
     const updates: Record<string, number> = {};
+    // Up to each pool's maximum; one that doesn't resolve restores nothing.
+    const restore = (path: string, uses: OrdinaryActionsPoolUses) => {
+      if (!shouldRecharge(period, uses.per)) return;
+      const max = usesMaximum(uses, this.usesScope);
+      if (max !== null && uses.value < max) updates[path] = max;
+    };
 
     // A Single pool's resource is quantity, which nothing recharges.
     const sharedPool = system.actions.uses;
-    if (!isSingleUsePool(sharedPool) && shouldRecharge(period, sharedPool.per) && sharedPool.value < sharedPool.max) {
-      updates["system.actions.uses.value"] = sharedPool.max;
-    }
-
-    for (const [id, action] of Object.entries(system.actions.items)) {
-      if (shouldRecharge(period, action.uses.per) && action.uses.value < action.uses.max) {
-        updates[`system.actions.items.${id}.uses.value`] = action.uses.max;
-      }
-    }
+    if (!isSingleUsePool(sharedPool)) restore("system.actions.uses.value", sharedPool);
+    for (const [id, action] of Object.entries(system.actions.items)) restore(`system.actions.items.${id}.uses.value`, action.uses);
 
     return Object.keys(updates).length > 0 ? updates : null;
   }

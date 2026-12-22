@@ -58,7 +58,7 @@ import {
   EDUCATION_TRAININGS,
   createActorEducationFromDefinition,
 } from "../../education.js";
-import { type Actions } from "../../items/action.js";
+import { type Actions, usesMaximum } from "../../items/action.js";
 import { type EffectData, isMedicalEffect } from "../../items/effect.js";
 import { type MedicalContext, medicalContext } from "./medical-context.js";
 import { type WriteRefusal, planBodyWrite, planFieldWrite, planStateWrite } from "./medical-writes.js";
@@ -152,7 +152,7 @@ type ActiveStatusRow = { id: StatusId; label: string; img: string; sources: Acti
 type ItemActionsRow = {
   item: Dos100Item;
   use: RowUse | null;
-  uses: { value: number; max: number } | null;
+  uses: { value: number; max: number | null } | null;
 };
 
 // The Dashboard's independent, exclusive selectors, in display order.
@@ -1037,7 +1037,7 @@ export class PcActorSheet extends Dos100ActorSheet {
     const hasActions = Object.keys(actions.items).length > 0;
     const uses =
       hasActions && actions.uses.per !== "unlimited"
-        ? { value: actions.uses.value, max: actions.uses.max }
+        ? { value: actions.uses.value, max: usesMaximum(actions.uses, item.usesScope) }
         : null;
     return { item, use: rowUse(actions.items), uses };
   }

@@ -12,9 +12,9 @@ import type { Dice } from "./attack-execution.js";
 import type { Application, DeliverySource, PendingDelivery } from "./deliveries.js";
 import { overrideDuration, reapplication } from "./effect-application.js";
 import { type SpendLedger, alreadyApplied, applicationKey, ledgerOf, markApplied, nextLedger, paidAt, spendCheck, spendHolds } from "./pending-use.js";
-import { type PoolState, chargesSpent, spendFrom } from "./spending.js";
+import { type ChargeSpec, type PoolState, chargesSpent, spendFrom } from "./spending.js";
 import type { UseSource } from "./use-context.js";
-import { poolStates } from "./use-context.js";
+import { chargeCosts, poolStates } from "./use-context.js";
 
 type TokenDocument = foundry.documents.TokenDocument;
 
@@ -82,7 +82,7 @@ const poolLine = (label: string, pool: PoolState, amount: number, rule: string):
 // while the dice were rolling. A change since enters the spend's conflict.
 export type SpendBasis = {
   consume: boolean;
-  costs: { item: { value: number; perAttack: boolean }; action: { value: number; perAttack: boolean } };
+  costs: { item: ChargeSpec; action: ChargeSpec };
   actionId: string;
   pools: { item: PoolState; action: PoolState };
   item: { name: string; stacking: { type: string; quantity: number } | null; stored: Record<string, unknown> };
@@ -92,14 +92,13 @@ export type SpendBasis = {
 const itemSpendKeys = (actionId: string) => ["system.stacking.quantity", "system.actions.uses.value", `system.actions.items.${actionId}.uses.value`, "system.carried", "system.equipped"];
 
 export function spendBasis(source: UseSource): SpendBasis {
-  const uses = source.action.uses;
   const system = source.item.system as { stacking?: { type: string; quantity: number }; ammunition?: { type: string; magazineId?: string | null } };
   const ammunition = system.ammunition;
   const magazineId = ammunition && ammunition.type !== "none" ? (ammunition.magazineId ?? null) : null;
   const mag = magazineId ? source.actor.items.get(magazineId) : undefined;
   return {
     consume: effectiveOnFailure(source.action).consume,
-    costs: { item: { value: uses.itemCost.value, perAttack: uses.itemCost.perAttack }, action: { value: uses.actionCost.value, perAttack: uses.actionCost.perAttack } },
+    costs: chargeCosts(source),
     actionId: source.actionId,
     pools: poolStates(source),
     item: { name: source.item.name ?? "", stacking: system.stacking ? { ...system.stacking } : null, stored: stored(source.item, itemSpendKeys(source.actionId)) },
@@ -121,8 +120,8 @@ const pick = (from: Record<string, unknown>, keys: readonly string[]) => Object.
 // the basis the use was validated against.
 export function spendFor(basis: SpendBasis, performed: { tests: number; succeeded: number }, fired: number, released: boolean): Spend {
   const { consume, pools, costs } = basis;
-  const itemCost = chargesSpent({ amount: costs.item.value, perAttack: costs.item.perAttack }, performed, consume);
-  const actionCost = chargesSpent({ amount: costs.action.value, perAttack: costs.action.perAttack }, performed, consume);
+  const itemCost = chargesSpent(costs.item, performed, consume);
+  const actionCost = chargesSpent(costs.action, performed, consume);
   const item: Record<string, unknown> = {};
   const lines: ResourceLine[] = [];
   const rule = game.i18n.localize(`${P}.${consume ? "spendAlways" : "spendOnSuccess"}`);
@@ -131,10 +130,10 @@ export function spendFor(basis: SpendBasis, performed: { tests: number; succeede
     item[pools.item.kind === "quantity" ? "system.stacking.quantity" : "system.actions.uses.value"] = after;
   }
   const itemLine = poolLine(game.i18n.localize(`${P}.itemCharges`), pools.item, itemCost, rule);
-  if (itemLine && costs.item.value > 0) lines.push(itemLine);
+  if (itemLine && costs.item.amount > 0) lines.push(itemLine);
   if (actionCost > 0 && pools.action.kind !== "unlimited") item[`system.actions.items.${basis.actionId}.uses.value`] = Math.max(0, pools.action.value - actionCost);
   const actionLine = poolLine(game.i18n.localize(`${P}.actionCharges`), pools.action, actionCost, rule);
-  if (actionLine && costs.action.value > 0) lines.push(actionLine);
+  if (actionLine && costs.action.amount > 0) lines.push(actionLine);
 
   let magazine: Spend["magazine"] = null;
   const mag = basis.magazine;

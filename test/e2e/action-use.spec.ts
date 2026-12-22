@@ -215,12 +215,13 @@ test("Attacks and Healing are used through one dialog: plan, cancel, roll once, 
   // the one it uses. Its spend is refused, both when reserved and when
   // published (their logged stops provoked here on purpose), and the form
   // closed: reopened, the same roll finishes and spends its charge once,
-  // never in conflict with itself.
+  // never in conflict with itself. The cost is authored in its formula, as
+  // the Action editor writes it.
   const trait = await page.evaluate(async ({ actorId, kit, kitAction }) => {
     const actor = game.actors.get(actorId)!;
     const treat = (actor.items.get(kit)!.toObject().system as unknown as { actions: { items: Record<string, { uses: object }> } }).actions.items[kitAction]!;
     const passive = { id: "aura000000000001", name: "Aura", type: "other", activation: { type: "passive", cost: null } };
-    const [item] = await actor.createEmbeddedDocuments("Item", [{ name: "Field Medic", type: "trait", system: { active: true, actions: { items: { [passive.id]: passive, [kitAction]: { ...treat, uses: { ...treat.uses, value: 3 } } } } } }]);
+    const [item] = await actor.createEmbeddedDocuments("Item", [{ name: "Field Medic", type: "trait", system: { active: true, actions: { items: { [passive.id]: passive, [kitAction]: { ...treat, uses: { ...treat.uses, value: 3, actionCost: { value: 0, formula: "1", perAttack: false } } } } } } }]);
     return item!.id;
   }, { ...ids, kitAction: KIT_ACTION });
   const traitCharges = () => page.evaluate(({ actorId, trait, action }) => (game.actors.get(actorId)!.items.get(trait)!.system as unknown as { actions: { items: Record<string, { uses: { value: number } }> } }).actions.items[action]!.uses.value, { actorId, trait, action: KIT_ACTION });

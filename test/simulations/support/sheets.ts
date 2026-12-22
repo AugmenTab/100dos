@@ -13,7 +13,7 @@ async function enter(field: Locator, value: string): Promise<void> {
 export type ActionSpec = {
   name: string;
   activation?: string;
-  uses?: { per: string; value: string };
+  uses?: { per: string; value: string; max: string };
   type?: string;
   attack?: { characteristic: string; bonus: string };
   damage?: { dice: string; die: string; base: string; pierce: string };
@@ -61,6 +61,7 @@ export class ItemSheetView {
       if (spec.uses) {
         await editor.locator('select[name="uses.per"]').selectOption(spec.uses.per);
         await enter(editor.locator('input[name="uses.value"]'), spec.uses.value);
+        await enter(editor.locator('input[name="uses.formula"]'), spec.uses.max);
       }
     }
     if (spec.type) {

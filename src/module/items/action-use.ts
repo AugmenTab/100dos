@@ -1,4 +1,5 @@
 import { type ActionData, type Actions, type QuantityActionsPoolUses, isSingleUsePool, resolvedChargeCost } from "./action.js";
+import type { FormulaScope } from "../derivation/formula.js";
 import { type GearStacking, isExhausted } from "./gear-stacking.js";
 
 export type ActionUseRefusal = "invalidCost" | "exhausted" | "depleted" | "unavailable" | "separateFirst" | "unsupported";
@@ -17,10 +18,6 @@ export const ACTION_USE_REFUSALS: Record<ActionUseRefusal, string> = {
   separateFirst: "DOS100.gear.errors.separateFirst",
   unsupported: "DOS100.gear.errors.singleWithoutStack",
 };
-
-function validCost(cost: number): boolean {
-  return Number.isInteger(cost) && cost >= 0;
-}
 
 // What using one Action spends, decided before anything is written: every
 // applicable cost is checked against its resource first, and the result is
@@ -43,18 +40,21 @@ function validCost(cost: number): boolean {
 // (derivation `collection.usable`): false for an inactive Item, or a child
 // whose granting parent isn't active. An unavailable Action is refused
 // before anything is spent. An Item outside any prepared Actor passes true.
+// `scope` is that Actor's, for the costs' formulas. An unlimited pool has
+// no cost to pay, so one left on it (its field is hidden) isn't read.
 export function planActionUse(
   actions: Actions<QuantityActionsPoolUses>,
   actionId: string,
   stacking: GearStacking | null,
   available = true,
+  scope?: FormulaScope,
 ): ActionUsePlan {
   const action: ActionData | undefined = actions.items[actionId];
   if (!action || action.activation.type === "passive") return { type: "ignored" };
 
-  const itemCost = resolvedChargeCost(action.uses.itemCost);
-  const actionCost = resolvedChargeCost(action.uses.actionCost);
-  if (!validCost(itemCost) || !validCost(actionCost)) return { type: "refused", reason: "invalidCost" };
+  const itemCost = actions.uses.per === "unlimited" ? 0 : resolvedChargeCost(action.uses.itemCost, scope);
+  const actionCost = action.uses.per === "unlimited" ? 0 : resolvedChargeCost(action.uses.actionCost, scope);
+  if (itemCost === null || actionCost === null) return { type: "refused", reason: "invalidCost" };
   if (stacking !== null && isExhausted(stacking)) return { type: "refused", reason: "depleted" };
   if (!available) return { type: "refused", reason: "unavailable" };
 

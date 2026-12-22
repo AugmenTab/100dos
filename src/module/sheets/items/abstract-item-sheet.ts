@@ -225,6 +225,7 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
       typeTabsPartial: this._typeTabsPartial,
       grantSource,
       usagePeriods: sharedUsagePeriods(this._singleUseAvailable),
+      usesScope: item.usesScope,
       // A Single pool's available uses: the stack's quantity.
       singleUseAvailable: physical.quantity?.value ?? 0,
       childItems: grantRows("child") ?? childIds.flatMap(id => { const r = toRow(id); return r ? [r] : []; }),

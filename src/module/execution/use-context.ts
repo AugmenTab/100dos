@@ -8,7 +8,7 @@ import type { Resolved } from "../derivation/numeric-override.js";
 import type { EffectiveSpecialRule } from "../derivation/special-rule-evaluation.js";
 import { orderedBodyLocations } from "../body-location.js";
 import { locationState } from "../body-state.js";
-import { type ActionData, type QuantityActionsPoolUses, isSingleUsePool, resolvedChargeCost } from "../items/action.js";
+import { type ActionData, type ChargeCost, type QuantityActionsPoolUses, isSingleUsePool, resolvedChargeCost } from "../items/action.js";
 import { effectiveTests, type TestOption } from "../items/action-authoring.js";
 import { definitionKeyer } from "../items/ammunition-snapshot.js";
 import type { MagazineData } from "../items/magazine.js";
@@ -25,7 +25,7 @@ import type { AttackFamily, RangeBands, TargetState } from "./attack-math.js";
 import type { AttackUseInput, FiringOption, UseRound, UseTarget } from "./attack-use-model.js";
 import type { FiringCapacity } from "./firing-plan.js";
 import { type MeleeCost, meleeAttacksPerHalf } from "./melee-plan.js";
-import type { PoolState } from "./spending.js";
+import type { ChargeSpec, PoolState } from "./spending.js";
 import { type Arm, type WieldResult, wield } from "./wielding.js";
 
 // ── Live inputs for using an Action (Phase 19.5) ────────────────────────
@@ -137,13 +137,26 @@ export function poolStates(source: UseSource): { item: PoolState; action: PoolSt
   return { item, action };
 }
 
+// What the Action costs each pool, as authored for this Actor: what a plan
+// may afford and what the use then spends are read here alone. A cost that
+// doesn't resolve is one no pool can meet; an unlimited pool costs nothing.
+export function chargeCosts(source: UseSource): { item: ChargeSpec; action: ChargeSpec } {
+  const scope = source.actor.derivation?.characteristics.scope;
+  const { itemCost, actionCost } = source.action.uses;
+  const pools = poolStates(source);
+  const spec = (pool: PoolState, cost: ChargeCost): ChargeSpec => ({ amount: pool.kind === "unlimited" ? 0 : (resolvedChargeCost(cost, scope) ?? Infinity), perAttack: cost.perAttack });
+  return { item: spec(pools.item, itemCost), action: spec(pools.action, actionCost) };
+}
+
 export function capacityPools(source: UseSource): FiringCapacity["pools"] {
   const pools = poolStates(source);
-  const entry = (id: "item" | "action", pool: PoolState, cost: { value: number; formula: string; perAttack: boolean }) => {
-    const amount = resolvedChargeCost(cost);
-    return { id, available: pool.kind === "unlimited" ? null : pool.value, perTest: cost.perAttack ? amount : 0, perExecution: cost.perAttack ? 0 : amount };
+  const costs = chargeCosts(source);
+  const entry = (id: "item" | "action") => {
+    const pool = pools[id];
+    const { amount, perAttack } = costs[id];
+    return { id, available: pool.kind === "unlimited" ? null : pool.value, perTest: perAttack ? amount : 0, perExecution: perAttack ? 0 : amount };
   };
-  return [entry("item", pools.item, source.action.uses.itemCost), entry("action", pools.action, source.action.uses.actionCost)];
+  return [entry("item"), entry("action")];
 }
 
 // Special Rules changed for one use only (19.5 §§1, 5): an on/off rule

@@ -12,6 +12,7 @@ import {
   resolvedChargeCost,
   sharedUsagePeriods,
   shouldRecharge,
+  usesMaximum,
 } from "./action.js";
 import { ACTION_USE_REFUSALS, planActionUse } from "./action-use.js";
 import { breakpointCondition, breakpointsMaxUpdate } from "./breakpoints.js";
@@ -284,13 +285,23 @@ describe("Single-use resources", () => {
     expect(gearJointErrors({ stacking: individual, actions: { uses: { per: "day" } } })).toEqual([]);
   });
 
-  it("resolves a cost authored as a plain number, and otherwise keeps the stored value", () => {
-    expect(resolvedChargeCost(cost(0, "3"))).toBe(3);
-    expect(resolvedChargeCost(cost(0, " 1 "))).toBe(1);
-    expect(resolvedChargeCost(cost(2, ""))).toBe(2);
-    expect(resolvedChargeCost(cost(2, "@level"))).toBe(2);
-    expect(resolvedChargeCost(cost(0, "-1"))).toBe(-1);
+  it("resolves costs and maxima from their formulas in the Actor's scope, never falling back to the stored number", () => {
+    const scope = new Map([["str.mod", 5]]);
+    expect([cost(0, "3"), cost(0, " 1 "), cost(2, ""), cost(0, "@str.mod - 3")].map((c) => resolvedChargeCost(c, scope))).toEqual([3, 1, 2, 2]);
+    // Unknown, unavailable without an Actor, negative or fractional: refused.
+    expect([resolvedChargeCost(cost(2, "@level"), scope), resolvedChargeCost(cost(2, "@str.mod")), resolvedChargeCost(cost(0, "-1")), resolvedChargeCost(cost(0, "@str.mod / 2"), scope)]).toEqual([null, null, null, null]);
     expect(resolvedChargeCost(undefined)).toBe(0);
+
+    const max = (formula: string) => usesMaximum({ max: 4, formula }, scope);
+    expect([max(""), max("3"), max("@str.mod / 2"), max("@str.mod - 9"), max("@level"), max("2 +")]).toEqual([4, 3, 2, 0, null, null]);
+    expect(usesMaximum({ max: 4, formula: "@str.mod" })).toBeNull();
+  });
+
+  it("uses an Action by its cost's formula, and ignores one left on an unlimited pool", () => {
+    const scope = new Map([["str.mod", 5]]);
+    const rage = actions({ per: "day", value: 6, max: 0, formula: "6" }, act("rage", { itemCost: cost(0, "@str.mod"), actionCost: cost(0, "nonsense") }));
+    expect(planActionUse(rage, "rage", null, true, scope)).toEqual({ type: "use", updates: { "system.actions.uses.value": 1 } });
+    expect(planActionUse(rage, "rage", null)).toEqual({ type: "refused", reason: "invalidCost" });
   });
 
   it("consumes quantity with no other counter, exactly to zero", () => {

@@ -79,7 +79,7 @@ SIMULATION_SLOW_MO=500 npx playwright test --project=simulations --headed
 ## Consequences
 
 - Every common journey now has a script that runs on every test run, and every regression that breaks one fails with a player-level description.
-- Gaps between features surface as pending beats or as failing journeys. Writing the first three surfaced two gaps that no feature test catches: Links don't work on world Items (since fixed), and an Action's maximum uses can't be set.
+- Gaps between features surface as pending beats or as failing journeys. Writing the first three surfaced two gaps that no feature test catches: Links don't work on world Items, and an Action's maximum uses can't be set (both since fixed).
 - Journeys are coupled to the UI, by design. Renaming an accessible label or restructuring a dialog breaks every journey through it. The `sheets.ts` verbs keep that coupling in one place.
 - Journeys depend on features in order. A broken early beat, such as creating the PC, hides everything after it. That's acceptable, because a player who can't create a character can't do anything else either.
 - The harness itself had to grow: in-page globals for `game.items`, `getName` and `Combat`, a per-project viewport in the worker session, and lane-scoped cleanup by name.
@@ -92,11 +92,10 @@ Each journey lists its beats, with **(pending)** marking beats the system can't 
 
 **`gm-prepares-content.sim.ts`: the GM prepares content before a session.**
 1. Write a Trait with a Change raising Wounds, from the Items directory.
-2. Write an Ability with an XP cost, a summary, a once-per-encounter melee attack (activation, uses, attack Characteristic and bonus, damage dice, base and pierce) and a Change to all Characteristic Tests.
+2. Write an Ability with an XP cost, a summary, a once-per-encounter melee attack (activation, uses and their maximum, attack Characteristic and bonus, damage dice, base and pierce) and a Change to all Characteristic Tests.
 3. Link the Trait to the Ability so taking the Ability grants it.
 4. Write a three-round Effect with a Change.
 5. Reopen each Item and find it as written, on screen and in storage.
-6. **(pending)** Set the attack's maximum uses.
 
 **`player-builds-character.sim.ts`: a player builds a character from a blank Actor.**
 1. Create a PC from the Actors directory and fill in the basics.

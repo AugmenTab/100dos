@@ -517,8 +517,8 @@ Uses are tracked in two independent pools: the Item's **shared pool** (`system.a
 type ActionsPoolUses = {
   per: UsagePeriod;
   value: number;      // current remaining uses
-  max: number;        // maximum uses; ignored when per === "unlimited"
-  formula: string;    // intended source of max — not evaluated yet
+  max: number;        // the maximum when no formula is authored
+  formula: string;    // the maximum, evaluated for the owning Actor
 };
 
 type ActionUses = ActionsPoolUses & {
@@ -527,15 +527,20 @@ type ActionUses = ActionsPoolUses & {
 };
 
 type ChargeCost = {
-  value: number;
-  formula: string;     // not evaluated yet
-  perAttack: boolean;  // authored only; not applied yet
+  value: number;       // the cost when no formula is authored
+  formula: string;     // the cost, evaluated for the owning Actor
+  perAttack: boolean;  // once per initiating Test instead of once per use
 };
 ```
 
-Using an action spends `itemCost.value` from the shared pool and `actionCost.value` from the action's own pool, so one action can draw on either pool, both, or neither. A pool whose `per` is `unlimited` is never checked or decremented.
+Using an action spends its Item cost from the shared pool and its action cost from the action's own pool, so one action can draw on either pool, both, or neither. A pool whose `per` is `unlimited` is never checked or decremented, and a cost left on it isn't read.
 
-No formula is evaluated yet: `max` and the cost `value`s are the numbers actually used, and are set by hand.
+Formulas are plain arithmetic over the owning Actor's Characteristics (`derivation/formula.ts`), read when needed and never stored:
+
+- A **maximum** (`usesMaximum`) rounds down and is never below 0. One that doesn't resolve reads as a dash, and nothing recharges to it. The current `value` is edited by hand and isn't capped.
+- A **cost** (`resolvedChargeCost`) must be a whole number of at least 0. Anything else refuses the use, spending nothing.
+
+An Item no Actor owns resolves plain numbers only.
 
 ---
 
@@ -566,9 +571,9 @@ The cascade logic lives in `shouldRecharge()` in `src/module/items/action.ts` an
 
 **Encounter** replenishment fires on both the `combatStart` and `deleteCombat` Foundry hooks, restoring every combatant's Actions-bearing Items at the start of a fight and again when it ends. The handler is GM-only, so multiple connected clients don't issue the same update, and it applies one batched `updateEmbeddedDocuments` per Actor.
 
-**Daily** replenishment (and by cascade, all shorter periods) is intended to be triggered by the Dashboard's Rest button and by integration with the Foundry game clock. Neither is implemented yet: the Rest button is inert, and `rechargeActions(period)` / `rechargeUpdates(period)` on `Dos100Item` are the target call sites.
+**Daily** replenishment (and by cascade, all shorter periods) is triggered by the Dashboard's Rest, when its dialog's restore option is checked. Game-clock integration isn't implemented.
 
-**Minute/hour** replenishment is intended for game-clock-based triggers. Not yet implemented.
+**Minute/hour** replenishment on their own is intended for game-clock-based triggers. Not yet implemented.
 
 **Charges** are never automatically restored. They decrement on use and only recover through explicit Item updates (e.g. a module macro, a GM edit, or a future restock mechanic).
 
@@ -597,4 +602,4 @@ item.rechargeUpdates(period: UsagePeriod | "encounter"): Record<string, number> 
 
 All three are no-ops on Item types outside `ACTIONS_ITEM_TYPES`.
 
-The Dashboard's pinned quick-use buttons are currently the only UI path to `useAction`. They support single-Action Items only: the first action is used directly. An Effect's quick-use button toggles the Effect's `active` state instead.
+On the sheet, `useAction` is reached from the Dashboard's pinned quick-use buttons, the Use Actions control on Features, Effects and active-Effect rows, and the Combat tab. Choosing among several Actions isn't built: a row with more than one usable Action has its control disabled, saying so, and a quick-use button uses the first. Passive Actions are never used, so neither counts them. An Effect's quick-use button toggles the Effect's `active` state instead.

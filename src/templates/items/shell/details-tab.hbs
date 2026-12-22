@@ -51,7 +51,7 @@
               {{#if (eq this.uses.per "unlimited")}}
                 —
               {{else}}
-                {{this.uses.value}} / {{this.uses.max}}
+                {{this.uses.value}} / {{localizeNumber (usesMaximum this.uses ../usesScope)}}
               {{/if}}
             </td>
             <td>
@@ -82,7 +82,7 @@
       {{else unless (eq item.system.actions.uses.per "unlimited")}}
         <input type="number" name="system.actions.uses.value" value="{{item.system.actions.uses.value}}" class="dos100-uses-value" />
         <span aria-hidden="true">/</span>
-        <span class="dos100-uses-max">{{item.system.actions.uses.max}}</span>
+        <span class="dos100-uses-max">{{localizeNumber (usesMaximum item.system.actions.uses usesScope)}}</span>
       {{/if}}
       <select data-shared-uses-per aria-label="{{localize "DOS100.item.uses.period"}}">
         {{#each usagePeriods}}

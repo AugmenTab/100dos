@@ -89,18 +89,18 @@ test("unlimited uses shows only the period select, no value/max/formula fields",
   await expect(detailsPanel.locator('input[name="system.actions.uses.formula"]')).toHaveCount(0);
 });
 
-test("finite uses shows value, max, period select, and formula field", async ({ page }) => {
-  await page.setContent(
-    renderDetails({
-      system: { actions: { uses: { per: "encounter", value: 2, max: 3, formula: "@str / 2" } } },
-    }),
-  );
+test("finite uses shows value, the formula's maximum, period select, and formula field", async ({ page }) => {
+  const uses = (formula: string) => renderDetails({ system: { actions: { uses: { per: "encounter", value: 2, max: 0, formula } } } });
+  // A formula that doesn't resolve has no maximum, rather than a stale one.
+  await page.setContent(uses("@str / 2"));
+  await expect(page.locator(".dos100-uses-max")).toHaveText("—");
+  await page.setContent(uses("1 + 2"));
 
   const detailsPanel = page.locator('.tab[data-group="primary"][data-tab="details"].active');
   await expect(detailsPanel.locator('input[name="system.actions.uses.value"]')).toHaveValue("2");
   await expect(detailsPanel.locator(".dos100-uses-max")).toHaveText("3");
   await expect(detailsPanel.locator("select[data-shared-uses-per]")).toBeVisible();
-  await expect(detailsPanel.locator('input[name="system.actions.uses.formula"]')).toHaveValue("@str / 2");
+  await expect(detailsPanel.locator('input[name="system.actions.uses.formula"]')).toHaveValue("1 + 2");
 });
 
 test("Effect Notes table is present with Add button and empty state when empty", async ({

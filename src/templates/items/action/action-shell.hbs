@@ -194,7 +194,7 @@
         <label for="{{sheetId}}-uses-per">{{localize "DOS100.action.uses.limitedUses"}}</label>
         <div>
           <input type="number" name="uses.value" value="{{action.uses.value}}" min="0" step="1" class="dos100-uses-value" aria-label="{{localize "DOS100.action.uses.limitedUses"}}" />
-          <span class="dos100-uses-max" aria-hidden="true">/ {{action.uses.max}}</span>
+          <span class="dos100-uses-max" aria-hidden="true">/ {{localizeNumber (usesMaximum action.uses usesScope)}}</span>
           <select id="{{sheetId}}-uses-per" name="uses.per">
             {{#each usagePeriods}}
               <option value="{{value}}" {{#if selected}}selected{{/if}}>{{localize label}}</option>
