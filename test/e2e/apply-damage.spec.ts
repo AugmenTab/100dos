@@ -124,6 +124,80 @@ test("Apply Damage from the Attack and a response card: reviewed costs written o
     await playerForm.locator("[data-damage-apply]").click();
     await expect(playerForm).toHaveCount(0);
     await expect.poll(() => sableState(page, ids.sableId)).toEqual({ wounds: -5, temp: 0, shields: [0] });
+
+    // A surviving response whose #1 is a Needle that detonates (its Attack
+    // gone, as above), with a visible and a hidden character beside Sable.
+    // 40 → 22 (#1), → 18 (detonation 8 against DR 4), → −2 (#3): the form
+    // can't show #3's Special Damage beforehand; the response card shows
+    // the roll and the result after, without the hidden character's.
+    const execution = `e2eOrphan${ids.sableId}`;
+    const orphan = await page.evaluate(
+      async ({ responseId, sableId, sceneId, systemId, execution, lane }) => {
+        await game.actors.get(sableId)!.update({ "system.wounds.value": 40 });
+        const scene = game.scenes.get(sceneId)!;
+        for (const [name, y, hidden] of [["Visible Vera", 850, false], ["Hidden Hale", 1050, true]] as const) {
+          const items = game.actors.get(sableId)!.toObject() as unknown as { items: { type: string }[] };
+          const actor = (await Actor.create({ name, type: "pc", flags: { [systemId]: { e2eFixture: "bystander", e2eLane: lane } }, system: { wounds: { value: 3, temp: 0, upgrades: 0 } }, items: items.items.filter((i) => i.type === "race") } as unknown as Record<string, unknown>))!;
+          await scene.createEmbeddedDocuments("Token", [{ name, actorId: actor.id, x: 1950, y, width: 1, height: 1, hidden, actorLink: true }]);
+        }
+        const source = game.messages.get(responseId)!;
+        type Flag = { id: string; source: { execution: string }; rows: { test: number; lands: boolean }[]; snapshot: { execution: string; tests: { test: number; hits: { embedding: unknown }[] }[] } };
+        const flag = JSON.parse(JSON.stringify((source.flags[systemId] as unknown as { responseCard: Flag }).responseCard)) as Flag;
+        flag.id = execution;
+        flag.source.execution = flag.snapshot.execution = execution;
+        flag.rows.find((r) => r.test === 1)!.lands = true;
+        flag.snapshot.tests.find((t) => t.test === 1)!.hits[0]!.embedding = { needle: 1, spike: false, arrow: false, impaled: false };
+        const { ChatMessage } = globalThis as unknown as { ChatMessage: { create(data: object): Promise<{ id: string } | undefined> } };
+        return (await ChatMessage.create({ content: source.content, flags: { [systemId]: { responseCard: flag } } }))!.id;
+      },
+      { responseId: response.id, sableId: ids.sableId, sceneId: ids.sceneId, systemId: SYSTEM_ID, execution, lane: fixtureLane },
+    );
+    await press(page, page.locator(`#chat [data-message-id="${orphan}"] [data-response-actions] button[data-apply-damage]`));
+    await expect(form.locator("input[name='damageSelect']:checked")).toHaveCount(2);
+    await expect(form.locator("[data-damage-pool='1'] span")).toContainText("40 → 2");
+    await fixDice(page, [[10, 8]]);
+    await form.locator("[data-damage-apply]").click();
+    await expect(form).toHaveCount(0);
+    await expect.poll(() => sableState(page, ids.sableId)).toEqual({ wounds: -2, temp: 0, shields: [0] });
+    for (const client of [page, player.page]) {
+      const line = client.locator(`#chat [data-message-id="${orphan}"] [data-card-supercombine]`);
+      await expect(line).toHaveCount(1);
+      await expect(line).toContainText("8 = 8");
+      await expect(line).toContainText("Sable-127 #3.1 Torso 20");
+      await expect(line).toContainText("Visible Vera");
+      await expect(line).not.toContainText("Hidden Hale");
+    }
+    // The hidden character's: told to the GM, absent from what Sable's
+    // owner is sent.
+    await expect(page.locator("#notifications .notification.warning", { hasText: "Hidden Hale" })).toHaveCount(1);
+    const owned = await player.page.evaluate((sableId) => JSON.stringify(game.actors.get(sableId)!.toObject()), ids.sableId);
+    expect(owned).toContain("Visible Vera");
+    expect(owned).not.toContain("Hidden Hale");
+    // While an Attack card presents it, only that card does; once deleted,
+    // the response's takes over.
+    const orphanLine = page.locator(`#chat [data-message-id="${orphan}"] [data-card-supercombine]`);
+    const presented = await page.evaluate(
+      async ({ attack, orphan, systemId, execution }) => {
+        const flags = JSON.parse(JSON.stringify(attack.flags)) as Record<string, { actionCard: { execution: string; resolution: { execution: string } } }>;
+        flags[systemId]!.actionCard.execution = flags[systemId]!.actionCard.resolution.execution = execution;
+        const { ChatMessage } = globalThis as unknown as { ChatMessage: { create(data: object): Promise<{ id: string } | undefined> } };
+        // Whispered to this user: Foundry's chat popup throws if its message
+        // is deleted while it animates in, and only this client is waited for.
+        const id = (await ChatMessage.create({ content: attack.content, flags, whisper: [game.user!.id] }))!.id;
+        await (ui as unknown as { chat: { updateMessage(m: unknown): Promise<void> } }).chat.updateMessage(game.messages.get(orphan));
+        return id;
+      },
+      { attack: { content: attack.content, flags: attack.flags }, orphan, systemId: SYSTEM_ID, execution },
+    );
+    await expect(page.locator(`#chat [data-message-id="${presented}"] [data-card-supercombine]`)).toHaveCount(1);
+    await expect(orphanLine).toHaveCount(0);
+    await expect(page.locator("#chat-notifications .chat-log > :is(.spacer, [hidden])")).toHaveCount(0);
+    await page.evaluate((id) => game.messages.get(id)!.delete(), presented);
+    await expect(orphanLine).toHaveCount(1);
+    await page.evaluate(async (orphan) => {
+      ui.notifications?.clear();
+      await game.messages.get(orphan)!.delete();
+    }, orphan);
   } finally {
     await teardownAttack(page, ids.sceneId);
     await player.close();
