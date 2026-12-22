@@ -564,6 +564,33 @@
     overflow-wrap: anywhere;
   }
 
+  /* A Conditional with a Modifier: the whole row is its checkbox's label,
+     the value apart at the end. */
+  .dos100-test-notes label {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+
+    > span:not([data-note-value]) {
+      min-width: 0;
+    }
+
+    > [data-note-value] {
+      margin-left: auto;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    &:has(:checked) {
+      color: #f1c58d;
+    }
+
+    &:has(:disabled) {
+      cursor: default;
+    }
+  }
+
   .dos100-test-sequence {
     margin-top: 0.25rem;
     font-variant-numeric: tabular-nums;

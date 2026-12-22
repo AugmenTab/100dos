@@ -8,12 +8,14 @@ import type { ActorEducationSource } from "../education.js";
 import type { ActorSkillSource } from "../skill.js";
 import { PLAIN_TEXT, derivationLabels } from "../derivation/labels.js";
 import { preparePc } from "../derivation/prepare-pc.js";
+import { testCardView } from "../chat/test-card-view.js";
 import { active, blankPcSource, note } from "../derivation/test-items.js";
 import {
   changeDialogState,
   initialDialogState,
   testDialogModel,
 } from "./dialog-model.js";
+import { testSnapshot } from "./resolve.js";
 import type { TestActorView, TestEntry } from "./selection.js";
 
 const VALUES: Partial<Record<CharacteristicId, number>> = {
@@ -121,6 +123,7 @@ describe("the Test dialog", () => {
       applyMythic: true,
       count: "1",
       stackingPenalty: "0",
+      conditionals: [],
     });
     expect(model.target).toBe(53);
     expect(model.caption).toBe("DOS100.test.target");
@@ -164,7 +167,9 @@ describe("the Test dialog", () => {
     });
     const perModel = testDialogModel(view, entry, perception, PLAIN_TEXT);
     expect(perModel.target).toBe(59 + 20 + 5);
-    expect(perModel.notes).toEqual(["DOS100.test.note"]);
+    expect(perModel.notes).toMatchObject([
+      { source: "Eagle Eye", text: "+10 Visual.", value: null },
+    ]);
     const deception = changeDialogState(view, entry, perception, {
       route: "skill:deception",
     });
@@ -240,6 +245,140 @@ describe("the Test dialog", () => {
       testDialogModel(view, entry, { ...state, characteristic: "" }, PLAIN_TEXT)
         .invalid,
     ).toBe("selection");
+  });
+
+  // PER 50: "Visual" +10 on every PER Test and on every Characteristic
+  // Test (one row a key matches twice over is still one choice), "In dim
+  // light" −10, a zero, and a reminder.
+  describe("Conditionals", () => {
+    const eyes = active("eyes", "ability", {
+      name: "Eagle Eye",
+      notes: [
+        note("perTests", "Visual", { id: "visual", modifier: 10 }),
+        note("allCharacteristicTests", "In dim light", {
+          id: "dim",
+          modifier: -10,
+        }),
+        note("perTests", "Magnified", { id: "zero", modifier: 0 }),
+        note("perTests", "Check line of sight.", { id: "sight" }),
+      ],
+    });
+    const seer = active("race", "race", {
+      system: {
+        ...(race.system as Record<string, unknown>),
+        baseCharacteristics: Object.fromEntries(
+          CHARACTERISTIC_IDS.map((id) => [id, 50]),
+        ),
+      },
+    });
+    const actor: TestActorView = {
+      ...view,
+      derivation: preparePc({
+        items: [seer, eyes],
+        source: blankPcSource({ skills, educations }),
+      }),
+    };
+    const entry = { kind: "characteristic", id: "per" } as const;
+    const keys = {
+      visual: "eyes:visual",
+      dim: "eyes:dim",
+      zero: "eyes:zero",
+      sight: "eyes:sight",
+    };
+    const state = initialDialogState(actor, entry)!;
+    const choose = (...conditionals: string[]) =>
+      testDialogModel(actor, entry, { ...state, conditionals }, PLAIN_TEXT);
+
+    it("add nothing until chosen, then their value once per Test, and nothing again when unchosen", () => {
+      const outcome = (...chosen: string[]) => {
+        const [result] = testSnapshot(choose(...chosen).resolved!, [46])
+          .results;
+        return [result!.target, result!.outcome, result!.degrees];
+      };
+      expect(outcome()).toEqual([50, "success", 0]);
+      expect(outcome(keys.visual)).toEqual([60, "success", 1]);
+      expect(outcome(keys.dim)).toEqual([40, "failure", 0]);
+      expect(outcome(keys.visual, keys.dim)).toEqual([50, "success", 0]);
+      expect(outcome(keys.sight)).toEqual([50, "success", 0]);
+      const three = testDialogModel(
+        actor,
+        entry,
+        {
+          ...state,
+          count: "3",
+          stackingPenalty: "-10",
+          conditionals: [keys.visual],
+        },
+        PLAIN_TEXT,
+      );
+      expect(three.targets).toEqual([60, 50, 40]);
+      expect(choose()).toEqual(testDialogModel(actor, entry, state, PLAIN_TEXT));
+    });
+
+    it("name only their source in the breakdown, zero included, whatever the note says", () => {
+      const model = choose(keys.visual, keys.zero);
+      expect(model.resolved!.contributions.slice(1)).toEqual([
+        { label: "Eagle Eye", value: 10, key: keys.visual, itemId: "eyes" },
+        { label: "Eagle Eye", value: 0, key: keys.zero, itemId: "eyes" },
+      ]);
+      expect(model.tooltipHtml).not.toContain("Visual");
+      expect(model.tooltipHtml).toContain("+10");
+    });
+
+    it("stay apart from the Situational Modifier, and Mythic never offsets them", () => {
+      const agile = { kind: "characteristic", id: "agi" } as const;
+      const opened = initialDialogState(actor, agile)!;
+      const target = (situational: string) =>
+        testDialogModel(
+          actor,
+          agile,
+          { ...opened, situational, conditionals: [keys.dim] },
+          PLAIN_TEXT,
+        );
+      expect(target("").target).toBe(40);
+      // Mythic AGI 3 takes back the −10 of the modifier, not the note's.
+      expect(target("-10").target).toBe(40);
+    });
+
+    it("drop out when the Test changes and stay off when it changes back", () => {
+      const skillEntry = { kind: "skill", identifier: "investigation" } as const;
+      const per = changeDialogState(
+        actor,
+        skillEntry,
+        initialDialogState(actor, skillEntry)!,
+        { characteristic: "per" },
+      );
+      const chosen = changeDialogState(actor, skillEntry, per, {
+        conditionals: [keys.visual],
+      });
+      expect(chosen.conditionals).toEqual([keys.visual]);
+      const int = changeDialogState(actor, skillEntry, chosen, {
+        characteristic: "int",
+      });
+      expect(int.conditionals).toEqual([]);
+      expect(
+        changeDialogState(actor, skillEntry, int, { characteristic: "per" })
+          .conditionals,
+      ).toEqual([]);
+    });
+
+    it("are kept with what was rolled, and the card shows the value only where it applied", () => {
+      const snapshot = testSnapshot(choose(keys.visual).resolved!, [46]);
+      expect(snapshot.notes.map((n) => [n.key, n.modifier, n.selected])).toEqual(
+        [
+          [keys.dim, -10, false],
+          [keys.sight, null, false],
+          [keys.visual, 10, true],
+          [keys.zero, 0, false],
+        ],
+      );
+      expect(testCardView(snapshot, PLAIN_TEXT).notes).toEqual([
+        { source: "Eagle Eye", text: "In dim light", applied: null },
+        { source: "Eagle Eye", text: "Check line of sight.", applied: null },
+        { source: "Eagle Eye", text: "Visual +10", applied: keys.visual },
+        { source: "Eagle Eye", text: "Magnified", applied: null },
+      ]);
+    });
   });
 
   it("starts every opening fresh, the same state a quick roll resolves", () => {

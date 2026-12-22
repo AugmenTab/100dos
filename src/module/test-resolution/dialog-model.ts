@@ -11,6 +11,11 @@ import {
   parseModifiers,
 } from "./rules.js";
 import {
+  type NoteRow,
+  noteRows,
+  standingConditionals,
+} from "./conditionals.js";
+import {
   type ResolutionLabels,
   type ResolvedTest,
   type TestChoices,
@@ -52,6 +57,8 @@ export type TestDialogState = {
   applyMythic: boolean;
   count: string;
   stackingPenalty: string;
+  // The Conditionals chosen for this Test, by key; none on opening.
+  conditionals: string[];
 };
 
 // A fresh opening's state, or null when the entry can't be tested.
@@ -70,6 +77,7 @@ export function initialDialogState(
     applyMythic: true,
     count: "1",
     stackingPenalty: "0",
+    conditionals: [],
   };
 }
 
@@ -157,6 +165,16 @@ export function changeDialogState(
     )
   )
     next.education = "";
+  // A Conditional the Test no longer takes is dropped, and stays off when
+  // it applies again.
+  if (next.conditionals.length > 0) {
+    const chosen = stateSelection(view, entry, next);
+    const base = chosen ? prepareTestBase(view, chosen) : null;
+    next.conditionals = standingConditionals(
+      base?.notes ?? [],
+      next.conditionals,
+    );
+  }
   return next;
 }
 
@@ -181,7 +199,7 @@ export type TestDialogModel = {
   // The first target, or null while the form is invalid.
   target: number | null;
   tooltipHtml: string;
-  notes: string[];
+  notes: NoteRow[];
   targets: number[];
   rollLabel: string;
   // What's wrong, field by field ("selection" for a missing choice).
@@ -285,6 +303,7 @@ export function testDialogModel(
         applyMythic: parsed.applyMythic,
         count: parsed.count,
         stackingPenalty: parsed.stackingPenalty,
+        conditionals: state.conditionals,
       }
     : null;
   const resolved =
@@ -335,11 +354,7 @@ export function testDialogModel(
     basis: base ? basisText(base, text) : "",
     target: resolved ? resolved.sequence.firstTarget : null,
     tooltipHtml: resolved ? breakdownHtml(resolved, text, caption) : "",
-    notes: base
-      ? base.notes.map((note) =>
-          text.format(`${P}.note`, { source: note.source, text: note.text }),
-        )
-      : [],
+    notes: base ? noteRows(base.notes, state.conditionals) : [],
     targets: resolved ? resolved.sequence.targets : [],
     rollLabel:
       multiple && parsed.ok

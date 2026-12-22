@@ -8,7 +8,13 @@ import {
   classifyRoll,
   testSequence,
 } from "./rules.js";
-import type { TestBase, TestNote, TestSelection } from "./selection.js";
+import {
+  type TestNote,
+  conditionalContributions,
+  contributionTotal,
+  standingConditionals,
+} from "./conditionals.js";
+import type { TestBase, TestSelection } from "./selection.js";
 
 // ── A resolved Test and its snapshot ────────────────────────────────────
 //
@@ -24,6 +30,8 @@ export type TestChoices = {
   applyMythic: boolean;
   count: number;
   stackingPenalty: number;
+  // The Conditionals chosen for this Test, by key (conditionals.ts).
+  conditionals: readonly string[];
 };
 
 export type ResolutionLabels = {
@@ -39,8 +47,8 @@ export type ResolvedTest = {
   mythic: number;
   sequence: TestSequence;
   // The first target's ordered breakdown: the base, then Difficulty,
-  // Situational Modifier and Mythic mitigation when nonzero. Sums to the
-  // first target.
+  // Situational Modifier, each chosen Conditional (zero included) and
+  // Mythic mitigation when nonzero. Sums to the first target.
   contributions: Contribution[];
 };
 
@@ -53,7 +61,13 @@ export function resolveTest(
     DIFFICULTIES.find((entry) => entry.key === choices.difficulty)?.value ?? 0;
   // A hidden Apply Mythic contributes nothing.
   const mythic = choices.applyMythic && base.mythic !== null ? base.mythic : 0;
-  const sequence = testSequence(base.value, {
+  // A chosen Conditional is a Contribution of its own, not a Difficulty or
+  // Situational penalty Mythic could offset.
+  const conditionals = conditionalContributions(
+    base.notes,
+    choices.conditionals,
+  );
+  const sequence = testSequence(base.value + contributionTotal(conditionals), {
     difficulty,
     situational: choices.situational,
     mythic,
@@ -71,6 +85,7 @@ export function resolveTest(
       label: labels.situational,
       value: choices.situational,
     });
+  contributions.push(...conditionals);
   if (sequence.mitigation !== 0)
     contributions.push({
       label: labels.mythic(base.selection.characteristic),
@@ -130,7 +145,8 @@ export type TestSnapshot = {
   mythic: number;
   step: number;
   contributions: Contribution[];
-  notes: TestNote[];
+  // Every note that applied, and whether it was chosen.
+  notes: (TestNote & { selected: boolean })[];
   results: TestResult[];
 };
 
@@ -139,6 +155,7 @@ export function testSnapshot(
   rolls: readonly number[],
 ): TestSnapshot {
   const { base, choices } = resolved;
+  const chosen = new Set(standingConditionals(base.notes, choices.conditionals));
   return {
     version: 1,
     entry: base.selection.entry,
@@ -153,11 +170,11 @@ export function testSnapshot(
     situational: choices.situational,
     mythic: resolved.mythic,
     step: resolved.sequence.step,
-    contributions: resolved.contributions.map(({ label, value }) => ({
-      label,
-      value,
+    contributions: resolved.contributions.map((c) => ({ ...c })),
+    notes: base.notes.map((note) => ({
+      ...note,
+      selected: chosen.has(note.key),
     })),
-    notes: base.notes.map(({ source, text }) => ({ source, text })),
     results: testResults(resolved, rolls),
   };
 }

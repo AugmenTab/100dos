@@ -1,4 +1,5 @@
 import type { DerivationText } from "../derivation/labels.js";
+import { postedNoteText, signedModifier } from "../test-resolution/conditionals.js";
 import { formatRoll } from "../test-resolution/rules.js";
 import type { TestResult, TestSnapshot } from "../test-resolution/resolve.js";
 
@@ -59,7 +60,8 @@ export type TestCardView = {
     failures: string;
     rows: TestCardRow[];
   } | null;
-  notes: { source: string; text: string }[];
+  // `applied`: a chosen Conditional's identity (its Item and row).
+  notes: { source: string; text: string; applied: string | null }[];
   labels: {
     roll: string;
     target: string;
@@ -202,7 +204,15 @@ export function testCardView(
             })),
           }
         : null,
-    notes: snapshot.notes,
+    notes: snapshot.notes.map((note) => ({
+      source: note.source,
+      text: postedNoteText({
+        text: note.text,
+        value: note.modifier === null ? null : signedModifier(note.modifier),
+        selected: note.selected,
+      }),
+      applied: note.selected ? note.key : null,
+    })),
     labels: {
       roll: text.localize(`${P}.card.roll`),
       target: text.localize(`${P}.card.target`),

@@ -167,6 +167,7 @@ const choices = (overrides: Partial<TestChoices> = {}): TestChoices => ({
   applyMythic: true,
   count: 1,
   stackingPenalty: 0,
+  conditionals: [],
   ...overrides,
 });
 const labels = {
@@ -252,7 +253,9 @@ describe("switching Characteristic", () => {
       "Compass",
       "Spotter",
     ]);
-    expect(per.notes).toEqual([{ source: "Eagle Eye", text: "+10 Visual." }]);
+    expect(per.notes).toMatchObject([
+      { source: "Eagle Eye", text: "+10 Visual.", modifier: null },
+    ]);
     expect(per.contributions.reduce((sum, c) => sum + c.value, 0)).toBe(
       per.value,
     );

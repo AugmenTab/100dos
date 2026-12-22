@@ -4089,7 +4089,6 @@
         "hellish": "Hellish"
       },
       "situational": "Situational Modifier",
-      "note": "{source} · {text}",
       "applyMythic": "Apply Mythic {characteristic} ({rating})",
       "count": "Tests",
       "stackingPenalty": "Stacking Penalty",

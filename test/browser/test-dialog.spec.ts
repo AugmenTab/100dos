@@ -27,7 +27,14 @@ const race = active("race", "race", {
     bodyLocations: { head: {} },
   },
 });
-const eagleEye = active("eagle", "ability", { name: "Eagle Eye", notes: [note("perTests", "+10 Visual.")] });
+const eagleEye = active("eagle", "ability", {
+  name: "Eagle Eye",
+  notes: [
+    note("perTests", "Check line of sight.", { id: "a" }),
+    note("perTests", "When looking for a concealed object in clear daylight, provided the observer has an unobstructed view of the entire search area.", { id: "b", modifier: 10 }),
+    note("perTests", "In dim light", { id: "c", modifier: -10 }),
+  ],
+});
 const skill = (o: Partial<ActorSkillSource>): ActorSkillSource => ({ name: "", difficulty: "basic", type: [], training: "none", characteristic: "int", characteristics: ["int"], pinned: false, description: "", cost: { trained: 0, plus10: 0, plus20: 0 }, ...o });
 const education = (o: Partial<ActorEducationSource>): ActorEducationSource => ({ name: "", difficulty: "basic", training: "plus5", selected: "", characteristics: [], skills: [], pinned: false, description: "", cost: { plus5: 0, plus10: 0 }, ...o });
 const skills = {
@@ -96,16 +103,28 @@ test("a Skill opens on its Target, then Characteristic, Education, Difficulty, m
   await expect(form.locator("footer button[type='submit']")).toBeEnabled();
 });
 
-test("an Education shows Test Using and keeps itself fixed; Perception shows its note", async ({ page }) => {
-  await renderDialog(page, { kind: "education", identifier: "bartering" }, { characteristic: "per" });
+test("an Education shows Test Using and keeps itself fixed; Perception shows its Conditionals, a chosen one applied", async ({ page }) => {
+  await renderDialog(page, { kind: "education", identifier: "bartering" }, { characteristic: "per", conditionals: ["eagle:b"] });
   const form = page.locator("form[data-test-dialog]");
   expect(await labels(page)).toEqual(["Test Using", "Characteristic", "Education", "Difficulty", "Situational Modifier", "Tests", "Visibility"]);
   await expect(form.getByLabel("Test Using").locator("option")).toHaveText(["Investigation", "Intellect"]);
   await expect(form.getByLabel("Education")).toHaveValue("Bartering");
   await expect(form.getByLabel("Education")).toHaveAttribute("readonly", "");
-  await expect(form.locator("output[data-test-target]")).toHaveText(String(59 + 20 + 5));
+  await expect(form.locator("output[data-test-target]")).toHaveText(String(59 + 20 + 5 + 10));
   await expect(form.locator("[data-test-basis]")).toHaveText("PER + Investigation + Bartering");
-  await expect(form.locator("[data-test-notes] li")).toHaveText(["Eagle Eye · +10 Visual."]);
+  const notes = form.locator("[data-test-notes] li");
+  await expect(notes).toHaveCount(3);
+  // A reminder is text alone; the others are whole-row checkboxes with the
+  // number once, at the row's end.
+  await expect(notes.nth(0)).toHaveText("Eagle Eye · Check line of sight.");
+  await expect(notes.nth(0).locator("input")).toHaveCount(0);
+  await expect(notes.nth(1).getByRole("checkbox")).toBeChecked();
+  await expect(notes.nth(2).getByRole("checkbox", { name: "Eagle Eye · In dim light −10" })).not.toBeChecked();
+  await expect(notes.locator("[data-note-value]")).toHaveText(["+10", "−10"]);
+  const edges = await notes.locator("[data-note-value]").evaluateAll((all) => all.map((el) => Math.round(el.getBoundingClientRect().right)));
+  expect(edges[0]).toBe(edges[1]);
+  const overflow = await form.evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
 });
 
 test("a Characteristic with Mythic offers it; several Tests show the step and every target, labelled First Target", async ({ page }) => {

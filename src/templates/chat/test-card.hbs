@@ -63,7 +63,7 @@
     {{#if notes.length}}
       <ul class="dos100-test-card-notes" aria-label="{{labels.notes}}">
         {{#each notes}}
-          <li><strong>{{this.source}}</strong> · {{this.text}}</li>
+          <li{{#if this.applied}} data-conditional="{{this.applied}}"{{/if}}><strong>{{this.source}}</strong>{{#if this.text}} · {{this.text}}{{/if}}</li>
         {{/each}}
       </ul>
     {{/if}}
