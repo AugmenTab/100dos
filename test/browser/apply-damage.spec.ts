@@ -38,7 +38,7 @@ test("the integrated example: #1 and #3 applied, pools before → after, — for
   await expect(page.locator("tr[data-damage-row='3.1'] [data-damage-wounds]")).toHaveText("10");
   // The expanded row: its location and its calculation, readable without color.
   await expect(page.locator("select[name='damageLocation'] option:checked")).toHaveText("Left Arm");
-  await expect(page.locator("[data-damage-detail='3.1'] [data-response-line]").first()).toContainText("Effective DR · 11");
+  await expect(page.locator("[data-damage-detail='3.1'] [data-damage-calc] > div", { hasText: "Effective DR" })).toHaveText("Effective DR11");
   await expect(page.locator("[data-damage-apply]")).toBeEnabled();
 });
 

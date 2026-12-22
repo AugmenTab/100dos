@@ -72,7 +72,7 @@
                         <select name="damageLocation" data-damage-row="{{this.key}}"{{#if ../busy}} disabled{{/if}}>{{#each this.expansion.locations}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}</select>
                       </label>
                     {{/if}}
-                    <p class="dos100-hint" data-response-line>{{#each this.expansion.lines}}<span>{{this.[0]}}{{#if this.[1]}} · {{this.[1]}}{{/if}}</span>{{/each}}</p>
+                    <div data-damage-calc>{{#each this.expansion.lines}}<div><span>{{this.[0]}}</span><b>{{this.[1]}}</b></div>{{/each}}</div>
                     {{#if this.expansion.consequences.length}}<p class="dos100-hint" data-response-line data-damage-consequences>{{#each this.expansion.consequences}}<span>{{this}}</span>{{/each}}</p>{{/if}}
                     {{#each this.expansion.contingent}}<p class="dos100-hint" data-damage-contingent>{{this}}</p>{{/each}}
                   </div>
