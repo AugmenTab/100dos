@@ -7,7 +7,9 @@ import { type DisplayMethod, responseView } from "../../execution/response-use-v
 import { type ResponseDice, type RowDraft, initialDrafts, responseEvents, rollResponses, rowFacts } from "../../execution/responses.js";
 import type { TestOption } from "../../items/action-authoring.js";
 import { bindFocusTooltips } from "../../tooltip-focus.js";
+import { type TestNote, noteRows, standingConditionals } from "../../test-resolution/conditionals.js";
 import { PromptDialog } from "../prompt-dialog.js";
+import { toggledConditional } from "../test-notes.js";
 import { deliverConfirmed } from "./confirmed-effects.js";
 import { type DefenderMethod, type MethodChoice, defenderMethods, defenderView, liveRecipient } from "./defender.js";
 
@@ -83,6 +85,10 @@ export class ResponseDialog extends PromptDialog<boolean> {
   #mode: TestMessageMode = initialTestMessageMode();
   #choices = new Map<string, MethodChoice>();
   #education: string | null = null;
+  // The Conditionals chosen for this response, by key, and those last shown
+  // as applied: a roll never applies others.
+  #conditionals: string[] = [];
+  #shown: string | null = null;
   #busy = false;
   #hooks: [string, number][] = [];
   #key: string;
@@ -135,10 +141,36 @@ export class ResponseDialog extends PromptDialog<boolean> {
     return view ? { live, view } : null;
   }
 
-  #methods(actor: Actor): DisplayMethod[] {
+  #methods(actor: Actor): (DisplayMethod & DefenderMethod)[] {
     const choices = new Map(this.#choices);
     for (const id of ["evade", "parry"]) choices.set(id, { characteristic: null, option: null, ...choices.get(id), education: this.#education });
-    return defenderMethods(this.#snapshot, actor, choices).map((m) => ({ ...m, short: shortOf(m) }));
+    return defenderMethods(this.#snapshot, actor, choices, this.#conditionals).map((m) => ({ ...m, short: shortOf(m) }));
+  }
+
+  // The Conditionals of the methods the rows use, each once.
+  #notes(methods: readonly DefenderMethod[]): TestNote[] {
+    const used = new Set(this.#drafts.map((d) => d.method));
+    return [...new Map(methods.filter((m) => used.has(m.id)).flatMap((m) => m.notes.map((n) => [n.key, n] as const))).values()];
+  }
+
+  // Drops each choice no row's Test takes any more, for good.
+  #pruneConditionals(): void {
+    if (this.#conditionals.length === 0) return;
+    const d = this.#defender();
+    this.#conditionals = standingConditionals(d ? this.#notes(this.#methods(d.live.actor)) : [], this.#conditionals);
+  }
+
+  #applied(methods: readonly DefenderMethod[]): string {
+    const used = new Set(this.#drafts.map((d) => d.method));
+    return JSON.stringify(methods.filter((m) => used.has(m.id)).flatMap((m) => (m.conditionals ?? []).map((c) => [m.id, c.key, c.label, c.value])));
+  }
+
+  // The user's own edit: what it leaves applied is what they see.
+  #edited(): void {
+    this.#pruneConditionals();
+    const d = this.#defender();
+    if (d) this.#shown = this.#applied(this.#methods(d.live.actor));
+    void this.render();
   }
 
   // Fresh rows for the current defender: their hits and exposures checked,
@@ -149,6 +181,7 @@ export class ResponseDialog extends PromptDialog<boolean> {
     const methods = this.#methods(d.live.actor);
     const method = methods.find((m) => m.id === this.#method)?.id ?? methods[0]?.id ?? this.#method;
     this.#drafts = initialDrafts(this.#snapshot, d.view, method);
+    this.#conditionals = [];
     this.#openRow = null;
   }
 
@@ -157,9 +190,9 @@ export class ResponseDialog extends PromptDialog<boolean> {
     if (!d) return null;
     const methods = this.#methods(d.live.actor);
     const text = gameText();
-    const evasion = methods.find((m) => m.kind !== "named") as (DisplayMethod & Partial<DefenderMethod>) | undefined;
+    const evasion = methods.find((m) => m.kind !== "named");
     const educations = evasion?.test?.educations ?? [];
-    const single = methods.length === 1 ? (methods[0] as DisplayMethod & Partial<DefenderMethod>) : null;
+    const single = methods.length === 1 ? methods[0]! : null;
     return responseView(
       {
         snapshot: this.#snapshot,
@@ -167,11 +200,12 @@ export class ResponseDialog extends PromptDialog<boolean> {
         defender: d.view,
         methods,
         drafts: this.#drafts,
+        notes: noteRows(this.#notes(methods), this.#conditionals),
         situational: this.#situational,
         open: this.#openRow,
         mode: this.#mode,
         modeOptions: TEST_MESSAGE_MODES.map((mode) => ({ value: mode, label: game.i18n.localize(`DOS100.test.mode.${mode}`) })),
-        testUsing: single ? (single.options ?? []).map((o) => ({ value: o.id, label: single.kind === "named" ? optionLabel(o) : game.i18n.format(`${P}.evasionTest`, { characteristic: single.short }), selected: o.id === single.option?.id })) : null,
+        testUsing: single ? single.options.map((o) => ({ value: o.id, label: single.kind === "named" ? optionLabel(o) : game.i18n.format(`${P}.evasionTest`, { characteristic: single.short }), selected: o.id === single.option?.id })) : null,
         educations: educations.length ? [{ value: "", label: game.i18n.localize(`${P}.noEducation`), selected: !this.#education }, ...educations.map((e) => ({ value: e.identifier, label: e.name, selected: e.identifier === this.#education }))] : null,
       },
       text,
@@ -179,6 +213,9 @@ export class ResponseDialog extends PromptDialog<boolean> {
   }
 
   override async _prepareContext(_options: Record<string, unknown>): Promise<Record<string, unknown>> {
+    this.#pruneConditionals();
+    const d = this.#defender();
+    this.#shown = d ? this.#applied(this.#methods(d.live.actor)) : null;
     return { dialogId: this.id, view: this.#viewModel() };
   }
 
@@ -208,7 +245,9 @@ export class ResponseDialog extends PromptDialog<boolean> {
         if (this.#busy || !this.rendered) return;
         const actor = liveRecipient(this.#ref)?.actor;
         const parent = (document as { parent?: unknown } | null)?.parent;
-        if (document === actor || parent === actor) void this.render();
+        if (document !== actor && parent !== actor) return;
+        this.#pruneConditionals();
+        void this.render();
       };
       for (const hook of ["updateActor", "createItem", "updateItem", "deleteItem"]) this.#hooks.push([hook, Hooks.on(hook, refresh)]);
       const gone = () => {
@@ -263,6 +302,10 @@ export class ResponseDialog extends PromptDialog<boolean> {
       case "education":
         this.#education = el.value || null;
         break;
+      case "conditional":
+        this.#conditionals = toggledConditional(this.#conditionals, el as HTMLInputElement);
+        this.#focus = `[name="conditional"][value="${CSS.escape(el.value)}"]`;
+        break;
       case "situational":
         this.#situational = number();
         break;
@@ -293,7 +336,7 @@ export class ResponseDialog extends PromptDialog<boolean> {
         return;
     }
     if (!this.#focus && el.id) this.#focus = `#${CSS.escape(el.id)}`;
-    void this.render();
+    this.#edited();
   }
 
   #onClick(event: Event): void {
@@ -314,7 +357,7 @@ export class ResponseDialog extends PromptDialog<boolean> {
       this.#openRow = this.#openRow === test ? null : test;
       this.#focus = `button[data-toggle-row="${test}"]`;
     }
-    void this.render();
+    this.#edited();
   }
 
   // ── Rolling ───────────────────────────────────────────────────────────
@@ -333,6 +376,11 @@ export class ResponseDialog extends PromptDialog<boolean> {
       const selected = this.#drafts.filter((d) => d.selected);
       if (selected.length === 0) return warn("nothing");
       if (selected.some((d) => byId.get(d.method)?.value === null || !byId.has(d.method))) return warn("unresolved");
+      if (this.#applied(methods) !== this.#shown) {
+        warn("changed");
+        void this.render();
+        return;
+      }
       const facts = this.#drafts.map((d) => rowFacts(this.#snapshot, d, view));
       const { dice, rolls } = nativeResponseDice();
       const rows = await rollResponses(this.#snapshot, facts, this.#drafts, byId, this.#situational, dice);

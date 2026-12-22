@@ -47,8 +47,29 @@ test("a defender responds from the Attack card: owners only, cancel leaves no tr
     expect(await responses()).toHaveLength(0);
 
     // Again, by keyboard where it counts: Test 3 is left unopposed, Test 1
-    // evaded with an 05.
+    // evaded with an 05. Sable's +10 to AGI Tests is chosen (her WFM one
+    // isn't an Evasion's), re-priced behind the form, then rolled.
+    const quick = (modifier: number) => page.evaluate(async ({ sableId, modifier }) => {
+      const sable = game.actors.get(sableId)!;
+      const row = (id: string, target: string, value: number) => ({ id, enabled: true, target, value: "When ready", modifier: value, source: { id: "", name: "" } });
+      const system = { active: true, changes: { conditional: [row("agi", "agiTests", modifier), row("wfm", "wfmTests", -10)] } };
+      const item = sable.items.getName("Quick");
+      if (item) await item.update({ system });
+      else await sable.createEmbeddedDocuments("Item", [{ name: "Quick", type: "trait", system }]);
+    }, { sableId: ids.sableId, modifier });
+    await quick(5);
     await evade();
+    const base = window.locator("[data-response-base]");
+    const chosen = window.getByRole("checkbox", { name: "Quick" });
+    await expect(window.locator("[data-response-notes] li")).toHaveCount(1);
+    await expect(chosen).not.toBeChecked();
+    await chosen.focus();
+    await page.keyboard.press("Space");
+    await expect(base).toHaveAttribute("aria-label", "Evade · AGI 65");
+    await expect(chosen).toBeFocused();
+    await quick(10);
+    await expect(base).toHaveAttribute("aria-label", "Evade · AGI 70");
+    await expect(window.locator("[data-response-tn]")).toHaveText(["70", "60"]);
     await window.locator("[data-row-select='3']").uncheck();
     await expect(window.locator("[data-response-roll]")).toHaveText("Roll 1 Evasion");
     await fixDice(page, [[100, 5]]);
@@ -56,10 +77,11 @@ test("a defender responds from the Attack card: owners only, cancel leaves no tr
     await expect(window).toHaveCount(0);
     await expect.poll(async () => (await responses()).length).toBe(1);
     const response = (await responses())[0]!;
-    type Row = { test: number; outcome: string; lands: boolean; attempt: { roll: number; tn: number } | null };
+    type Row = { test: number; outcome: string; lands: boolean; attempt: { roll: number; tn: number; conditionals?: { label: string; value: number }[] } | null };
     const flag = (response.flags[SYSTEM_ID] as { responseCard: { version: number; defender: { name: string }; source: { messageId: string }; rows: Row[] } }).responseCard;
     expect(flag).toMatchObject({ version: 1, defender: { name: "Sable-127" }, source: { messageId: attack.id } });
     expect(flag.rows.map((r) => [r.test, r.outcome, r.lands])).toEqual([[1, "evaded", false], [2, "miss", false], [3, "unopposed", true]]);
+    expect(flag.rows[0]!.attempt).toMatchObject({ tn: 70, conditionals: [{ label: "Quick", value: 10 }] });
     expect(response.rolls).toBe(1);
     expect(response.whisper).toBe(0);
     expect(response.content).toContain("1 Hit Remains · #3");

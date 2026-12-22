@@ -752,6 +752,7 @@
         "source": "The Attack's card is gone.",
         "nothing": "Select at least one attack to respond to.",
         "unresolved": "A selected response doesn't resolve for this defender.",
+        "changed": "A Conditional changed since this review: nothing was rolled. Check the updated target numbers and roll again.",
         "failed": "The response couldn't be posted."
       },
       "card": {

@@ -44,6 +44,10 @@
     </div>
   </div>
 
+  {{#if view.notes.length}}
+    <ul class="dos100-test-notes" data-response-notes>{{> "systems/100dos/templates/shared/test-notes.hbs" notes=view.notes}}</ul>
+  {{/if}}
+
   <h3 class="pc-section-heading">{{localize "DOS100.response.incoming"}}</h3>
   <div class="dos100-button-row" data-response-bulk>
     <button type="button" data-select="hits">{{localize "DOS100.response.selectHits"}}</button>
