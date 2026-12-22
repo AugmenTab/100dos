@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { DeliveryLine } from "../chat/action-card-view.js";
-import { type EmbeddedObject, type EmbeddedState, appliedEmbedded, emptyEmbedded, ingestConsequences, needleGroupKey } from "../embedded-objects.js";
+import { type EmbeddedObject, type EmbeddedState, appliedEmbedded, emptyEmbedded, ingestConsequences, needleGroupKey, supercombineCardRows } from "../embedded-objects.js";
 import { attackDamageRows, damageConsequences, initialDamageDrafts, planDamage, previewEmbedded } from "./apply-damage.js";
-import { type BlastOutcome, type DamagePorts, type ShieldWrite, runDamage, supercombineCaught } from "./apply-damage-run.js";
+import { type BlastOutcome, type DamagePorts, type ShieldWrite, damageLane, resolveDetonation, runDamage, supercombineCaught } from "./apply-damage-run.js";
+import { supercombineLine } from "./apply-damage-view.js";
+import { serially } from "./run-action.js";
 import type { DefenderState } from "./damage-engine.js";
 import type { ResolutionSnapshot } from "./resolution.js";
 import { SABLE, autoSnapshot, autoTest, sable as sableView } from "./response-test-fixtures.js";
@@ -58,6 +60,12 @@ function fake(start: DefenderState, embedded: EmbeddedState, options: { shields?
       self.log.push("blast");
       return options.blast ?? [];
     },
+    record: async (eventId, results) => {
+      const event = self.embedded.events[eventId]!;
+      self.embedded.events[eventId] = { ...event, results: event.results ?? results };
+      self.log.push("record");
+      return true;
+    },
     deliver: async () => options.lines ?? [],
   };
   return self;
@@ -92,20 +100,48 @@ function input(snapshot: ResolutionSnapshot, state: DefenderState, embedded: Emb
   const drafts = initialDamageDrafts(rows);
   const plan = planDamage(state, rows, drafts);
   const consequences = damageConsequences(snapshot, plan, SABLE, "race", "msg");
-  return { snapshot, rows, drafts, recipient: SABLE, anatomySource: "race", messageId: "msg", reviewed: { result: plan.result, embedded: previewEmbedded(embedded, consequences) } };
+  return { snapshot, rows, drafts, recipient: SABLE, name: "Sable-127", anatomySource: "race", messageId: "msg", reviewed: { result: plan.result, embedded: previewEmbedded(embedded, consequences) } };
 }
 
+// Keys and values, so a line's content can be asserted without the strings.
+const TEXT = { localize: (key: string) => key.split(".").pop()!, format: (key: string, data: Record<string, string>) => `${key.split(".").pop()}(${Object.values(data).join(",")})`, number: String };
+
+const MARINE_BLAST: BlastOutcome = { name: "Marine", tokenUuid: "Scene.s.Token.marine", state: "applied", special: { location: "Left Arm", severity: 9 } };
+
 describe("a Supercombine resolves at its triggering child", () => {
-  it("detonation 8 after #1.1, then #1.2 from the state it left: Special Damage falls on #1.2, not on the detonation", async () => {
+  it("detonation 8 after #1.1, then #1.2 from the state it left: Special Damage falls on #1.2, and reaches the GM on the card", async () => {
     const { snapshot, embedded } = needleBurst();
-    const f = fake(bare(), embedded, { dice: [4, 4], blast: [{ name: "Marine", state: "applied" }] });
+    const f = fake(bare(), embedded, { dice: [4, 4], blast: [MARINE_BLAST] });
     const run = await runDamage(input(snapshot, bare(), embedded), f.ports);
     expect(run.outcome).toBe("applied");
-    // 12 → 11 (#1.1), → 3 (detonation 8), → −3 (#1.2).
-    expect(f.log).toEqual(["wounds 12→11", "lodge lodged", "detonate 4+4", "wounds 11→3", "blast", "wounds 3→-3"]);
+    // 12 → 11 (#1.1), → 3 (detonation 8), → −3 (#1.2); then what it caused is kept.
+    expect(f.log).toEqual(["wounds 12→11", "lodge lodged", "detonate 4+4", "wounds 11→3", "blast", "wounds 3→-3", "record"]);
     expect(run.costs.map((c) => [c.key, c.woundsLost, c.special?.severity ?? null])).toEqual([["1.1", 1, null], ["1.1.x1", 8, null], ["1.2", 6, 6]]);
-    expect(run.committed.map((s) => s.kind)).toEqual(["wounds", "lodged", "supercombine", "blast", "wounds"]);
-    expect(run.blast).toEqual([{ name: "Marine", state: "applied" }]);
+    expect(run.committed.map((s) => s.kind)).toEqual(["wounds", "lodged", "supercombine", "wounds", "blast", "wounds"]);
+    expect(run.blast).toEqual([MARINE_BLAST]);
+    // The Special Damage the form couldn't know: recipient, triggering
+    // child, the row it fell on, location, severity; and the Blast's.
+    expect(run.special.map((s) => [s.name, `${s.trigger.test}.${s.trigger.hit}`, s.key, s.location, s.severity, s.recorded])).toEqual([
+      ["Marine", "1.1", null, "Left Arm", 9, true],
+      ["Sable-127", "1.1", "1.2", "Torso", 6, true],
+    ]);
+    // On the card, beneath #1.1: the GM sees both; a player not the
+    // hidden Marine's entry.
+    const [row] = supercombineCardRows(f.embedded.events, snapshot.execution);
+    expect(row).toMatchObject({ testIndex: 1, hitIndex: 1 });
+    const gm = supercombineLine(row!, "Sable-127", TEXT, () => true);
+    expect(gm).toContain("rolled(4 + 4,8)");
+    expect(gm).toContain("special(result(Marine,detonation,Left Arm,9), result(Sable-127,#1.2,Torso,6))");
+    expect(supercombineLine(row!, "Sable-127", TEXT, (t) => t !== MARINE_BLAST.tokenUuid)).toContain("special(result(Sable-127,#1.2,Torso,6))");
+  });
+
+  it("Special Damage it caused that the card couldn't keep is reported with the run", async () => {
+    const { snapshot, embedded } = needleBurst();
+    const f = fake(bare(), embedded, { dice: [4, 4] });
+    f.ports.record = async () => false;
+    const run = await runDamage(input(snapshot, bare(), embedded), f.ports);
+    expect(run.outcome).toBe("applied");
+    expect(run.special.map((s) => [s.key, s.recorded])).toEqual([["1.2", false]]);
   });
 
   it("is rolled once: a retried detonation keeps the dice already recorded", async () => {
@@ -168,9 +204,26 @@ describe("every write's result is checked", () => {
     };
     const run = await runDamage(input(t.snapshot, open, t.embedded), f.ports);
     expect(run.outcome).toBe("partial");
-    expect(run.committed.map((s) => s.kind)).toEqual(["wounds", "lodged"]);
-    expect(run.outstanding).toEqual(["supercombine", "#1.2"]);
+    // The dice are kept (rolled once), the detonation's damage isn't written.
+    expect(run.committed.map((s) => s.kind)).toEqual(["wounds", "lodged", "supercombine"]);
+    expect(run.outstanding).toEqual(["detonation", "#1.2"]);
     expect(f.state.wounds).toBe(39);
+  });
+
+  it("a detonation whose shields were written but Wounds weren't reports the shields as written", async () => {
+    const t = needleBurst();
+    const state = { ...bare(), wounds: 40, woundsMax: 40 };
+    const f = fake(state, t.embedded, { dice: [10, 10], wounds: (n) => n !== 1 });
+    const lodge = f.ports.lodge;
+    f.ports.lodge = async (c) => {
+      const result = await lodge(c);
+      f.state.shields = [{ id: "shield", name: "Shield", integrity: 5, max: 60 }];
+      return result;
+    };
+    const run = await runDamage(input(t.snapshot, state, t.embedded), f.ports);
+    expect(run.outcome).toBe("partial");
+    expect(run.committed.at(-1)).toEqual({ kind: "shields", stage: 0, detonation: { test: 1, hit: 1 } });
+    expect(run.outstanding).toEqual(["detonation", "#1.2"]);
   });
 
   it("Effects the delivery left manual or failed are reported with an applied run", async () => {
@@ -182,5 +235,93 @@ describe("every write's result is checked", () => {
     expect(run.outcome).toBe("applied");
     expect(run.attention.map((l) => l.name)).toEqual(["Marked", "Burning"]);
     expect(run.committed.at(-1)).toEqual({ kind: "effects" });
+  });
+});
+
+describe("an operation that throws fails its own step, keeping what was written", () => {
+  it("a detonation rejected after lodging (a Roll that won't evaluate): Wounds and the Needle stay committed, never offered again", async () => {
+    const { snapshot, embedded } = needleBurst();
+    const f = fake(bare(), embedded);
+    f.ports.detonate = async () => {
+      throw new Error("Roll failed");
+    };
+    const run = await runDamage(input(snapshot, bare(), embedded), f.ports);
+    expect(f.log).toEqual(["wounds 12→11", "lodge lodged"]);
+    expect(run).toMatchObject({ outcome: "partial", attempted: true, outstanding: ["supercombine", "#1.2"] });
+    expect(run.committed.map((s) => s.kind)).toEqual(["wounds", "lodged"]);
+  });
+
+  it("a delivery that throws leaves every damage write committed and Effects outstanding", async () => {
+    const { snapshot, embedded } = needleBurst();
+    const f = fake(bare(), embedded, { dice: [1, 1] });
+    f.ports.deliver = async () => {
+      throw new Error("socket closed");
+    };
+    const run = await runDamage(input(snapshot, bare(), embedded), f.ports);
+    expect(run).toMatchObject({ outcome: "partial", attempted: true, outstanding: ["effects"] });
+    expect(run.committed.map((s) => s.kind)).toEqual(["wounds", "lodged", "supercombine", "wounds", "wounds"]);
+  });
+
+  it("a first write that throws may have landed: the run is failed but attempted", async () => {
+    const { snapshot, embedded } = needleBurst();
+    const f = fake(bare(), embedded);
+    f.ports.wounds = async () => {
+      throw new Error("update rejected");
+    };
+    expect(await runDamage(input(snapshot, bare(), embedded), f.ports)).toMatchObject({ outcome: "failed", attempted: true, committed: [], outstanding: ["wounds", "#1.2"] });
+  });
+});
+
+describe("a detonation that doesn't resolve is never counted as applied", () => {
+  const trigger = { test: 1, hit: 1 };
+  const torso = bare().locations[0]!;
+
+  it("no location, no usable DR: left for the GM; a fully absorbed one is applied with nothing to write", () => {
+    expect(resolveDetonation({ ...bare(), locations: [] }, trigger, 0, [4, 4])).toMatchObject({ ok: false });
+    // No usable DR track: the least armored location finds none.
+    expect(resolveDetonation({ ...bare(), locations: [{ ...torso, universal: null }] }, trigger, 0, [4, 4])).toMatchObject({ ok: false, cost: { problem: "location" } });
+    const absorbed = resolveDetonation({ ...bare(), locations: [{ ...torso, toughness: 20 }] }, trigger, 0, [4, 4]);
+    expect(absorbed).toMatchObject({ ok: true, cost: { problem: null, woundsLost: 0 } });
+    expect(absorbed.ok && absorbed.writes).toMatchObject({ shields: [], wounds: null, temp: null });
+  });
+
+  it("on the recipient, it stops the run before the later hit: the roll kept, its damage and #1.2 outstanding", async () => {
+    const { snapshot, embedded } = needleBurst();
+    const f = fake(bare(), embedded, { dice: [4, 4] });
+    const lodge = f.ports.lodge;
+    f.ports.lodge = async (c) => {
+      const result = await lodge(c);
+      f.state.locations = [];
+      return result;
+    };
+    const run = await runDamage(input(snapshot, bare(), embedded), f.ports);
+    expect(run).toMatchObject({ outcome: "partial", outstanding: ["detonation", "#1.2"] });
+    expect(run.committed.map((s) => s.kind)).toEqual(["wounds", "lodged", "supercombine"]);
+    expect(f.state.wounds).toBe(11);
+  });
+});
+
+describe("damage runs never wait on each other", () => {
+  it("two runs already submitted, each Blast catching the other's recipient, both finish; later writes to each Actor go through", async () => {
+    const lanes: string[] = [];
+    const reciprocal = (me: string, other: string) => {
+      const { snapshot, embedded } = needleBurst();
+      const f = fake(bare(), embedded, { dice: [1, 1] });
+      f.ports.blast = async () => {
+        await serially(other, async () => {
+          lanes.push(`${me}→${other}`);
+        });
+        return [];
+      };
+      return damageLane(me, () => runDamage(input(snapshot, bare(), embedded), f.ports));
+    };
+    const both = Promise.all([reciprocal("Actor.A", "Actor.B"), reciprocal("Actor.B", "Actor.A")]);
+    const after = Promise.all([serially("Actor.A", async () => "A"), serially("Actor.B", async () => "B")]);
+    const timeout = new Promise((resolve) => setTimeout(() => resolve("deadlocked"), 1000));
+    const runs = await Promise.race([both, timeout]);
+    expect(runs).not.toBe("deadlocked");
+    expect((runs as { outcome: string }[]).map((r) => r.outcome)).toEqual(["applied", "applied"]);
+    expect(await Promise.race([after, timeout])).toEqual(["A", "B"]);
+    expect(lanes).toEqual(["Actor.A→Actor.B", "Actor.B→Actor.A"]);
   });
 });

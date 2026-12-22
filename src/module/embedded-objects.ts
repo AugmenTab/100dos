@@ -85,7 +85,16 @@ export type SupercombineEvent = {
   // The X D10 as rolled when the detonation was applied (19.8): rolled
   // once, kept here, shown on the Attack card at the triggering child.
   roll?: { dice: number[]; total: number };
+  // The Special Damage it actually caused once applied (19.8), which the
+  // reviewed form couldn't know: on the recipient (the detonation, or a
+  // later hit of the same run from the state it left) and on whoever its
+  // Blast caught. Recorded once.
+  results?: SupercombineResult[];
 };
+
+// `key` is the row (`1.2`) or the detonation itself (null); `tokenUuid`
+// lets a card withhold a hidden token's entry from players.
+export type SupercombineResult = { name: string; tokenUuid: string | null; key: string | null; location: string | null; severity: number };
 
 export type EmbeddedState = {
   objects: Record<string, EmbeddedObject>;
@@ -261,7 +270,9 @@ export type EmbeddedPlan =
   | { kind: "ingest"; consequences: EmbeddedConsequence[] }
   // A Supercombine's X D10 as rolled, kept on its event: once. A retry
   // finds the dice already there and changes nothing.
-  | { kind: "detonate"; eventId: string; dice: number[] };
+  | { kind: "detonate"; eventId: string; dice: number[] }
+  // The Special Damage it caused, kept on its event: once.
+  | { kind: "results"; eventId: string; results: SupercombineResult[] };
 
 export type EmbeddedChange = {
   set: Record<string, EmbeddedObject>;
@@ -347,6 +358,15 @@ export function planEmbedded(state: EmbeddedState, plan: EmbeddedPlan): Embedded
       if (event.roll) return { ok: true, change };
       if (plan.dice.length !== event.dice || !plan.dice.every((d) => Number.isSafeInteger(d) && d >= 1 && d <= 10)) return { ok: false, reason: "invalid", problems: [] };
       change.events[plan.eventId] = { ...event, roll: { dice: [...plan.dice], total: plan.dice.reduce((a, b) => a + b, 0) } };
+      return { ok: true, change };
+    }
+    case "results": {
+      const event = state.events[plan.eventId];
+      if (!event) return { ok: false, reason: "notFound" };
+      const change = noChange(state);
+      if (event.results) return { ok: true, change };
+      if (!plan.results.every((r) => typeof r.name === "string" && Number.isSafeInteger(r.severity) && r.severity >= 0)) return { ok: false, reason: "invalid", problems: [] };
+      change.events[plan.eventId] = { ...event, results: plan.results.map((r) => ({ ...r })) };
       return { ok: true, change };
     }
   }
@@ -625,6 +645,7 @@ export type SupercombineCardRow = {
   consumed: number;
   // The dice as rolled, once applied; null until then.
   roll: { dice: number[]; total: number } | null;
+  results: SupercombineResult[];
 };
 
 export function supercombineCardRows(events: Record<string, SupercombineEvent>, executionId: string): SupercombineCardRow[] {
@@ -642,6 +663,7 @@ export function supercombineCardRows(events: Record<string, SupercombineEvent>, 
       ignoresArmor: true as const,
       consumed: event.consumed.reduce((sum, entry) => sum + entry.quantity, 0),
       roll: event.roll ? { dice: [...event.roll.dice], total: event.roll.total } : null,
+      results: (event.results ?? []).map((r) => ({ ...r })),
     }))
     .sort((a, b) => a.testIndex - b.testIndex || a.hitIndex - b.hitIndex || (a.partIndex ?? 0) - (b.partIndex ?? 0) || a.eventId.localeCompare(b.eventId));
 }

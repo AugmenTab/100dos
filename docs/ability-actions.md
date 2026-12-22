@@ -427,22 +427,36 @@ automatically, and the form says to resolve it by hand.
   keeps the dice on its record, and is resolved on the recipient from the
   state as it now stands (ignoring Armor, Blast 1 m) and on whoever else
   its Blast catches within 1 m: a character this user owns is resolved
-  the same way, anyone else is named for the GM. The next rows continue
-  from the state actually left. The confirmed hit and damage Effects come
-  last. The form then closes. A second click while it runs does nothing,
-  and a form that wrote can't write again. Writes to one recipient from
-  this client run one at a time.
+  the same way, anyone else is named for the GM. A detonation that
+  doesn't resolve on someone (no location, no usable DR) is never counted
+  as applied: on the recipient it stops the run, on a Blast recipient it
+  is named for the GM. The next rows continue from the state actually
+  left. The confirmed hit and damage Effects come last. The form then
+  closes. A second click while it runs does nothing, and a form that
+  wrote can't write again. Damage runs from this client go one at a time,
+  each then in its recipient's write lane, so two runs whose Blasts catch
+  each other's recipients never wait on each other.
 - **On the Attack card.** A recorded Supercombine shows beneath the exact
   Test and child that triggered it, beside that hit's own damage: the
-  recipient, weapon, XD10 and, once applied, the dice rolled. It follows
-  the card's audience; nothing is posted to the chat log.
+  recipient, weapon, XD10 and, once applied, the dice rolled and the
+  Special Damage it actually caused, which the reviewed form couldn't
+  know: on the detonation, on a later row of the same run (`#1.2`), or on
+  a Blast recipient, each with location and severity. It follows the
+  card's audience, and a hidden Blast recipient's entry shows only to a
+  GM; nothing is posted to the chat log. If that record can't be kept,
+  the applying user is told the results instead.
 - **Checked writes.** Each write's own result is checked: an executor's
   outcome, a Wounds update read back (one a hook cancelled or Foundry
-  refused counts as failed), an ingestion's result. The first failure
-  stops everything after it. The warning names what was written and what
-  wasn't, the form closes and never replays what landed; check the sheet
-  before applying again. Effects that end manual or failed (one aimed at
-  an Actor this user can't change, say) are named after an applied run.
+  refused counts as failed), an ingestion's result; an operation that
+  throws (a Roll that won't evaluate, a delivery that errors) fails its
+  own step the same way. A detonation's shields and Wounds are separate
+  steps, so a failure between them still reports the shields. The first
+  failure stops everything after it. A run that threw before anything
+  was confirmed written is never offered again either. The warning names
+  what was written and what wasn't, the form closes and never replays
+  what landed; check the sheet before applying again. Effects that end
+  manual or failed (one aimed at an Actor this user can't change, say)
+  are named after an applied run.
 - **A response card on its own.** A response card keeps the Attack's
   frozen facts it needs (its own Tests and defender only, as the Attack's
   card showed them), so its Apply Damage works after the Attack's card is

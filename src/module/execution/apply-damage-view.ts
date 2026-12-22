@@ -1,5 +1,6 @@
 import { costLines, roundAbbr, shieldBox, woundsBox } from "../chat/damage-view.js";
 import type { DerivationText } from "../derivation/labels.js";
+import type { SupercombineCardRow } from "../embedded-objects.js";
 import { DAMAGE_TYPES } from "../items/damage.js";
 import { type Adjudication, type DamageDraft, type DamageRow, type EmbeddedPreview, adjudications, draftedEvent, planDamage } from "./apply-damage.js";
 import type { DefenderView } from "./responses.js";
@@ -15,6 +16,24 @@ import type { DefenderView } from "./responses.js";
 // rendered by templates/actors/dialogs/apply-damage.hbs.
 
 const D = "DOS100.damage";
+
+// The Attack card's line for a recorded Supercombine, beneath its
+// triggering child: the recipient, weapon and X D10; once applied, the dice
+// and the Special Damage it actually caused (on the recipient's detonation
+// or a later row, and on whoever its Blast caught). An entry for a token
+// this viewer can't see is left out.
+export function supercombineLine(row: SupercombineCardRow, name: string, text: DerivationText, visible: (tokenUuid: string | null) => boolean): string {
+  const rolled = row.roll ? text.format(`${D}.consequence.rolled`, { dice: row.roll.dice.join(" + "), total: String(row.roll.total) }) : text.localize(`${D}.consequence.pending`);
+  const results = row.results
+    .filter((r) => visible(r.tokenUuid))
+    .map((r) => text.format(`${D}.consequence.result`, { name: r.name, where: r.key === null ? text.localize(`${D}.consequence.detonation`) : `#${r.key}`, location: r.location ?? "—", severity: String(r.severity) }));
+  return [
+    text.format(`${D}.consequence.card`, { name, weapon: row.weapon, formula: row.formula.toUpperCase() }),
+    rolled,
+    text.localize(`${D}.consequence.rules`),
+    ...(results.length ? [text.format(`${D}.consequence.special`, { list: results.join(", ") })] : []),
+  ].join(" · ");
+}
 
 export type DamageViewInput = {
   defender: DefenderView;

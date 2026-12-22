@@ -1,4 +1,6 @@
+import { gameText } from "../derivation/foundry-adapter.js";
 import { stored as storedEmbedded } from "../embedded-commit.js";
+import { supercombineLine } from "../execution/apply-damage-view.js";
 import { type RecipientRef, type ResolutionSnapshot, supercombineProjection } from "../execution/resolution.js";
 import { legalMethods } from "../execution/responses.js";
 import type { ActionCardFlag } from "../execution/run-action.js";
@@ -196,11 +198,17 @@ export function addSupercombines(message: ChatMessage, html: HTMLElement): void 
       const line = document.createElement("p");
       line.className = "dos100-action-card-round";
       line.dataset.cardSupercombine = row.eventId;
-      const rolled = row.roll ? game.i18n.format("DOS100.damage.consequence.rolled", { dice: row.roll.dice.join(" + "), total: String(row.roll.total) }) : game.i18n.localize("DOS100.damage.consequence.pending");
-      line.textContent = [game.i18n.format("DOS100.damage.consequence.card", { name: ref.name, weapon: row.weapon, formula: row.formula.toUpperCase() }), rolled, game.i18n.localize("DOS100.damage.consequence.rules")].join(" · ");
+      line.textContent = supercombineLine(row, ref.name, gameText(), visibleToken);
       child.after(line);
     }
   }
+}
+
+// A Blast recipient's result shows to a GM, or for a token not hidden.
+function visibleToken(tokenUuid: string | null): boolean {
+  if (game.user?.isGM || tokenUuid === null) return true;
+  const token = fromUuidSync(tokenUuid) as { hidden?: boolean } | null;
+  return !!token && !token.hidden;
 }
 
 // After the Test's row, or its child's row (and any note under it).

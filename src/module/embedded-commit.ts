@@ -6,6 +6,7 @@ import {
   type EmbeddedConsequence,
   type EmbeddedPlan,
   type EmbeddedState,
+  type SupercombineResult,
   EMBEDDED_OBJECT_KINDS,
   embeddedLanded,
   embeddedUpdate,
@@ -71,6 +72,12 @@ export function isEmbeddedPlan(value: unknown): value is EmbeddedPlan {
       return Array.isArray(plan.consequences) && plan.consequences.every(isConsequence);
     case "detonate":
       return typeof plan.eventId === "string" && Array.isArray(plan.dice) && plan.dice.every((d) => Number.isSafeInteger(d));
+    case "results":
+      return (
+        typeof plan.eventId === "string" &&
+        Array.isArray(plan.results) &&
+        plan.results.every((r) => r !== null && typeof r === "object" && typeof r.name === "string" && Number.isSafeInteger(r.severity) && (r.key === null || typeof r.key === "string") && (r.location === null || typeof r.location === "string") && (r.tokenUuid === null || typeof r.tokenUuid === "string"))
+      );
     default:
       return false;
   }
@@ -126,4 +133,9 @@ export function ingestEmbeddedConsequences(actor: Actor, consequences: EmbeddedC
 // A Supercombine's dice, kept on its event once (a retry keeps the first).
 export function recordDetonation(actor: Actor, eventId: string, dice: number[]): Promise<PlanResult<EmbeddedCommit>> {
   return submitEmbeddedPlan(actor, { kind: "detonate", eventId, dice });
+}
+
+// The Special Damage a Supercombine caused, kept on its event once.
+export function recordSupercombineResults(actor: Actor, eventId: string, results: SupercombineResult[]): Promise<PlanResult<EmbeddedCommit>> {
+  return submitEmbeddedPlan(actor, { kind: "results", eventId, results });
 }

@@ -150,6 +150,14 @@ describe("ingestConsequences", () => {
     expect(again.ok && again.change.events).toEqual({});
     expect(planEmbedded(after, { kind: "detonate", eventId, dice: [3, 4] }).ok).toBe(false);
     expect(planEmbedded(after, { kind: "detonate", eventId: "missing", dice: [1] })).toEqual({ ok: false, reason: "notFound" });
+
+    // What it caused, kept once beside the dice for the card.
+    const caused = [{ name: "Grunt A", tokenUuid: null, key: "2.1", location: "Torso", severity: 6 }];
+    const noted = planEmbedded(kept, { kind: "results", eventId, results: caused });
+    const withResults = apply(kept, (noted as { ok: true; change: ReturnType<typeof ingestConsequences> }).change);
+    expect(supercombineCardRows(withResults.events, "e3")[0]!.results).toEqual(caused);
+    const later = planEmbedded(withResults, { kind: "results", eventId, results: [] });
+    expect(later.ok && later.change.events).toEqual({});
     expect(embeddedUpdate(after, retry, () => null)).toBeNull();
   });
 

@@ -1,7 +1,7 @@
 import type { DeliveryLine } from "../../chat/action-card-view.js";
 import type { ResponseCardFlag } from "../../chat/response-card-view.js";
 import { gameText } from "../../derivation/foundry-adapter.js";
-import { stored as storedEmbedded, ingestEmbeddedConsequences, recordDetonation } from "../../embedded-commit.js";
+import { stored as storedEmbedded, ingestEmbeddedConsequences, recordDetonation, recordSupercombineResults } from "../../embedded-commit.js";
 import { manageEnergyShields } from "../../energy-shield-reconciler.js";
 import {
   type DamageDraft,
@@ -10,16 +10,14 @@ import {
   type EmbeddedPreview,
   attackDamageRows,
   damageConsequences,
-  damageWrites,
   initialDamageDrafts,
   planDamage,
   previewEmbedded,
   responseDamageRows,
-  supercombineEvent,
 } from "../../execution/apply-damage.js";
-import { type BlastOutcome, type DamagePorts, type RunReport, type ShieldWrite, type Step, runDamage, supercombineCaught } from "../../execution/apply-damage-run.js";
+import { type BlastOutcome, type ContingentSpecial, type DamagePorts, type RunReport, type ShieldWrite, type Step, damageLane, resolveDetonation, runDamage, supercombineCaught } from "../../execution/apply-damage-run.js";
 import { damageView } from "../../execution/apply-damage-view.js";
-import { type SequenceResult, resolveSequence } from "../../execution/damage-engine.js";
+import type { SequenceResult } from "../../execution/damage-engine.js";
 import type { RecipientRef, ResolutionSnapshot } from "../../execution/resolution.js";
 import { serially } from "../../execution/run-action.js";
 import { bindFocusTooltips } from "../../tooltip-focus.js";
@@ -134,6 +132,7 @@ function foundryPorts(route: DamageRoute, actor: Actor): DamagePorts {
       return kept ? { dice: [...kept.dice], trigger } : null;
     },
     blast: (eventId, dice) => blastAround(ref, actor, eventId, dice),
+    record: async (eventId, results) => (await recordSupercombineResults(actor, eventId, results)).ok,
     deliver: (events) => deliverConfirmed(route.snapshot, events, ref),
   };
 }
@@ -141,7 +140,9 @@ function foundryPorts(route: DamageRoute, actor: Actor): DamagePorts {
 // Whoever else a detonation's Blast (1 m) catches around the recipient's
 // token, by token centre on its Scene (hidden tokens only for a GM). Each
 // is resolved from its own current state where this user owns a character
-// there (its own write lane); anyone else is left for the GM.
+// there (its own write lane, entered inside this run's: see damageLane);
+// anyone else, and anyone it doesn't resolve on, is left for the GM. One
+// that fails never stops the others.
 async function blastAround(ref: RecipientRef, actor: Actor, eventId: string, dice: readonly number[]): Promise<BlastOutcome[]> {
   const token = fromUuidSync(ref.tokenUuid) as { id: string; parent?: { id: string } | null } | null;
   const frame = token?.parent ? sceneFrame(token.parent.id) : null;
@@ -151,23 +152,33 @@ async function blastAround(ref: RecipientRef, actor: Actor, eventId: string, dic
   const out: BlastOutcome[] = [];
   for (const candidate of supercombineCaught(candidates(frame, token.id))) {
     const other: RecipientRef = { tokenUuid: candidate.tokenUuid, actorUuid: candidate.actorUuid, name: candidate.name };
+    const outcome = (state: BlastOutcome["state"], special: BlastOutcome["special"] = null): BlastOutcome => ({ name: candidate.name, tokenUuid: candidate.tokenUuid, state, special });
     const live = liveRecipient(other);
     // The same Actor through another token is the recipient: never twice.
     if (!live || live.actor.uuid === actor.uuid || !live.actor.isOwner || live.actor.type !== "pc") {
-      out.push({ name: candidate.name, state: "manual" });
+      out.push(outcome("manual"));
       continue;
     }
-    const ok = await serially(live.actor.uuid, async () => {
-      const view = defenderView(other, live.actor);
-      if (!view) return false;
-      const writes = damageWrites(resolveSequence(view.state, [supercombineEvent(trigger, 0, dice)]));
-      if (writes.shields.length) {
-        const result = await writeShields(live.actor, writes.shields);
-        if (result !== "applied" && result !== "unchanged") return false;
-      }
-      return !(writes.wounds || writes.temp) || writeWounds(live.actor, writes);
-    });
-    out.push({ name: candidate.name, state: ok ? "applied" : "failed" });
+    try {
+      out.push(
+        await serially(live.actor.uuid, async () => {
+          const view = defenderView(other, live.actor);
+          const detonation = view ? resolveDetonation(view.state, trigger, 0, dice) : null;
+          if (!detonation?.ok) return outcome("manual");
+          const special = detonation.cost.special ? { location: detonation.cost.location?.label ?? null, severity: detonation.cost.special.severity } : null;
+          const { writes } = detonation;
+          if (writes.shields.length) {
+            const result = await writeShields(live.actor, writes.shields);
+            if (result !== "applied" && result !== "unchanged") return outcome("failed");
+          }
+          if ((writes.wounds || writes.temp) && !(await writeWounds(live.actor, writes))) return outcome(writes.shields.length ? "partial" : "failed");
+          return outcome("applied", special);
+        }),
+      );
+    } catch (error) {
+      console.error("100DOS | Supercombine Blast failed", error);
+      out.push(outcome("failed"));
+    }
   }
   return out;
 }
@@ -178,9 +189,12 @@ function stepText(step: Step): string {
   const l = (key: string) => game.i18n.localize(`${D}.step.${key}`);
   switch (step.kind) {
     case "supercombine":
-      return `${l("supercombine")} #${step.test}.${step.hit} (${step.total})`;
+      return `${l("rolled")} #${step.test}.${step.hit} (${step.total})`;
     case "blast":
       return game.i18n.format(`${D}.step.blast`, { names: step.outcomes.map((o) => o.name).join(", ") });
+    case "shields":
+    case "wounds":
+      return step.detonation ? game.i18n.format(`${D}.step.ofDetonation`, { step: l(step.kind), key: `${step.detonation.test}.${step.detonation.hit}` }) : l(step.kind);
     default:
       return l(step.kind);
   }
@@ -190,11 +204,17 @@ function outstandingText(item: string, name: string): string {
   return item.startsWith("#") ? item : game.i18n.format(`${D}.step.${item}`, { name });
 }
 
+function specialText(s: ContingentSpecial): string {
+  const where = s.key === null ? `#${s.trigger.test}.${s.trigger.hit} ${game.i18n.localize(`${D}.consequence.detonation`)}` : `#${s.key}`;
+  return game.i18n.format(`${D}.step.special`, { name: s.name, where, location: s.location ?? "—", severity: String(s.severity) });
+}
+
 // Effects and Blast recipients the run left for the GM.
 function attentionText(lines: readonly DeliveryLine[], blast: readonly BlastOutcome[]): string[] {
+  const state = (s: string) => (s === "failed" ? "failed" : s === "partial" ? "partial" : "manual");
   return [
-    ...lines.map((l) => game.i18n.format(`${D}.step.${l.state === "failed" ? "failed" : "manual"}`, { name: l.name })),
-    ...blast.filter((b) => b.state !== "applied").map((b) => game.i18n.format(`${D}.step.${b.state === "failed" ? "failed" : "manual"}`, { name: b.name })),
+    ...lines.map((l) => game.i18n.format(`${D}.step.${state(l.state)}`, { name: l.name })),
+    ...blast.filter((b) => b.state !== "applied").map((b) => game.i18n.format(`${D}.step.${state(b.state)}`, { name: b.name })),
   ];
 }
 
@@ -385,18 +405,20 @@ export class ApplyDamageDialog extends PromptDialog<boolean> {
     }
     let run: RunReport;
     try {
-      run = await serially(live.actor.uuid, async () => {
-        if (!chatMessages()?.get(this.#route.messageId)) return { outcome: "gone" as const, committed: [], outstanding: [], attention: [], blast: [], costs: [] };
+      // The runner reports its own failures, written steps included; this
+      // only catches what fails before it starts.
+      run = await damageLane(live.actor.uuid, async () => {
+        if (!chatMessages()?.get(this.#route.messageId)) return { outcome: "gone" as const, committed: [], outstanding: [], attempted: false, attention: [], blast: [], costs: [], special: [] };
         const rows = this.#rows(live.actor) ?? [];
         const view = defenderView(this.#route.ref, live.actor);
         return runDamage(
-          { snapshot: this.#route.snapshot, rows, drafts: this.#drafts, recipient: this.#route.ref.tokenUuid, anatomySource: view?.anatomySource ?? null, messageId: this.#sourceId, reviewed },
+          { snapshot: this.#route.snapshot, rows, drafts: this.#drafts, recipient: this.#route.ref.tokenUuid, name: this.#route.ref.name, anatomySource: view?.anatomySource ?? null, messageId: this.#sourceId, reviewed },
           foundryPorts(this.#route, live.actor),
         );
       });
     } catch (error) {
       console.error("100DOS | Apply Damage failed", error);
-      run = { outcome: "failed", committed: [], outstanding: [], attention: [], blast: [], costs: [] };
+      run = { outcome: "failed", committed: [], outstanding: [], attempted: false, attention: [], blast: [], costs: [], special: [] };
     }
     this.#busy = false;
     this.#report(run);
@@ -405,8 +427,8 @@ export class ApplyDamageDialog extends PromptDialog<boolean> {
       await this.settle(true);
       return;
     }
-    if (run.committed.length) {
-      // Part of it landed: never retried from this form.
+    if (run.committed.length || run.attempted) {
+      // Part of it landed, or may have: never retried from this form.
       this.#done = true;
       await this.settle(false);
       return;
@@ -416,6 +438,9 @@ export class ApplyDamageDialog extends PromptDialog<boolean> {
 
   #report(run: RunReport): void {
     const name = this.#route.ref.name;
+    // Special Damage a Supercombine caused that the card doesn't keep.
+    const unkept = run.special.filter((s) => !s.recorded).map(specialText);
+    if (unkept.length) warn("special", { items: unkept.join(", ") });
     switch (run.outcome) {
       case "applied": {
         const items = attentionText(run.attention, run.blast);
@@ -424,6 +449,9 @@ export class ApplyDamageDialog extends PromptDialog<boolean> {
       }
       case "partial":
         return warn("partial", { name, done: run.committed.map(stepText).join(", "), outstanding: run.outstanding.map((o) => outstandingText(o, name)).join(", ") });
+      case "failed":
+        if (run.attempted) return warn("unknown", { name, outstanding: run.outstanding.map((o) => outstandingText(o, name)).join(", ") });
+        return warn("failed");
       case "stale":
         return warn("stale", { name });
       case "nothing":

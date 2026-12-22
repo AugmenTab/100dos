@@ -888,6 +888,8 @@
         "gone": "That recipient's token is no longer on its Scene: nothing was written.",
         "partial": "Some damage for {name} was written before an error: {done}. Not written: {outstanding}. Check the sheet before applying again.",
         "failed": "The damage couldn't be applied: nothing was written.",
+        "unknown": "Applying {name}'s damage stopped at an error, perhaps partway through {outstanding}. Check the sheet before applying again.",
+        "special": "Supercombine Special Damage, not kept on the card: {items}.",
         "notPc": "Only a character takes damage automatically: apply {name}'s by hand.",
         "attention": "{name}'s damage was applied. Needs the GM: {items}.",
         "source": "That card is no longer in the chat log: nothing was written."
@@ -899,10 +901,16 @@
         "wounds": "Wounds",
         "lodged": "lodged objects",
         "supercombine": "the Supercombine",
+        "rolled": "the Supercombine rolled",
+        "detonation": "the Supercombine on {name} (resolve by hand)",
+        "ofDetonation": "{step} · Supercombine #{key}",
         "effects": "Effects",
         "blast": "Supercombine Blast · {names}",
         "manual": "{name} (by hand)",
-        "failed": "{name} (failed)"
+        "failed": "{name} (failed)",
+        "partial": "{name} (Shield Integrity only)",
+        "special": "Special Damage · {name} {where} {location}: {severity}",
+        "unrecorded": "not kept on the card"
       },
       "adjudicate": {
         "label": "For the GM",
@@ -930,7 +938,10 @@
         "card": "Supercombine · {name} · {weapon} · {formula}",
         "rolled": "{dice} = {total}",
         "pending": "rolled when applied",
-        "rules": "Blast 1 m · ignores Armor"
+        "rules": "Blast 1 m · ignores Armor",
+        "special": "Special Damage {list}",
+        "result": "{name} {where} {location} {severity}",
+        "detonation": "Supercombine"
       },
       "area": "Area",
       "excludedTip": "Excluded · not applied",
