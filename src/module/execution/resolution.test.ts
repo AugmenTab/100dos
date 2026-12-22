@@ -47,13 +47,17 @@ async function volley() {
 
 describe("an Attack's resolution snapshot", () => {
   it("keeps every Test, hit, round, location and recipient by token, so same-named tokens stay apart", async () => {
-    const snapshot = attackResolution(input("exec1"), await volley(), (_t, _h) => ({ key: "needleRound", embedding: needles }), null, () => "race1");
+    const rules = [{ id: "needle", value: 5 }, { id: "penetrating", value: null }];
+    const snapshot = attackResolution({ ...input("exec1"), opposition: { critical: { success: 3, failure: 98 }, characteristicModifier: 4 } }, await volley(), (_t, _h) => ({ key: "needleRound", embedding: needles, rules }), null, () => "race1");
     expect(snapshot.recipients.map((r) => [r.tokenUuid, r.name])).toEqual([["Scene.s.Token.t1", "Grunt"], ["Scene.s.Token.t2", "Grunt"]]);
     expect(snapshot.tests.map((t) => [t.test, t.target, t.location])).toEqual([
       [1, "Scene.s.Token.t1", { kind: "resolved", key: "head", label: "Head", anatomy: "race1" }],
       [2, "Scene.s.Token.t2", { kind: "resolved", key: "torso", label: "Torso", anatomy: "race1" }],
     ]);
-    expect(snapshot.tests[1]!.hits[0]).toEqual({ hit: 1, round: { position: 2, name: "Needle", key: "needleRound", standard: true }, damage: { total: 14, dice: [5, 5], base: 4, pierce: 2, types: [], specialDamage: 0 }, embedding: needles });
+    expect(snapshot.tests[1]!.hits[0]).toEqual({ hit: 1, round: { position: 2, name: "Needle", key: "needleRound", standard: true }, damage: { total: 14, dice: [5, 5], base: 4, pierce: 2, types: [], specialDamage: 0 }, embedding: needles, die: "d10", rules, kinetic: null });
+    // 19.7: what re-judges the roll and opposes it, frozen with the card.
+    expect(snapshot.tests[1]).toMatchObject({ ordinary: 90, called: false, automatic: false, digits: "84" });
+    expect(snapshot.opposition).toEqual({ critical: { success: 3, failure: 98 }, characteristicModifier: 4 });
     expect(snapshot.responses.named.map((r) => r.id)).toEqual(["courage"]);
     // What the use chose for itself is kept; nothing chosen reads as none.
     expect(snapshot.use).toEqual({ damageType: null, rules: [] });

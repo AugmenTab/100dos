@@ -41,7 +41,14 @@ export type UseTarget = {
 // `radii`: the round's effective Blast and Kill (metres, null when absent
 // or unresolved), after Magazine and round overrides (19.6).
 // `embedding`: what a hit of the round leaves lodged (19.3).
-export type UseRound = Omit<PlannedRound, "outcomes"> & { toHit: number; key: string | null; radii?: { blast: number | null; kill: number | null }; embedding?: EmbeddingRules };
+export type UseRound = Omit<PlannedRound, "outcomes"> & {
+  toHit: number;
+  key: string | null;
+  radii?: { blast: number | null; kill: number | null };
+  embedding?: EmbeddingRules;
+  // The round's effective Special Rules as fired (19.7), for the card.
+  rules?: { id: string; value: number | null }[];
+};
 
 export type FiringOption = { id: string; type: FiringTypeId; label: string; parameter: number | null };
 

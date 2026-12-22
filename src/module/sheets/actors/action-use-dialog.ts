@@ -1418,21 +1418,27 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     // is kept on the Actor before the first write.
     const id = foundry.utils.randomID();
     const targets = inputs.input.targets;
+    // The attacker's side of any opposition (19.7), frozen with the use.
+    const opposition = { critical: { ...inputs.option.critical }, characteristicModifier: inputs.characteristicModifier };
     // Built when the use is complete: Scatter adds its dice to `dice.rolls`.
-    const record = (area: RecordedArea | null, notes: string[], areaHits: ReadonlySet<string>): PendingUse => ({
-      ...this.#recordBase(source, id, "attack", dice.rolls, spend, meta, notes, sources, targets, choices.use),
-      stage: area?.landings?.some((l) => l.scatter || l.awaiting) ? "review" : "commit",
-      attack: {
-        execution,
-        planned: planned.length,
-        reach,
-        areaHits: [...areaHits],
-        rounds: model.rows.map((r) => r.rounds.map((round) => ({ key: round.key ?? null, embedding: round.embedding ?? null }))),
-        anatomy: Object.fromEntries(targets.flatMap((t) => (t.anatomySource ? [[t.id, t.anatomySource]] : []))),
-        area,
-      },
-      other: null,
-    });
+    const record = (area: RecordedArea | null, notes: string[], areaHits: ReadonlySet<string>): PendingUse => {
+      const base = this.#recordBase(source, id, "attack", dice.rolls, spend, meta, notes, sources, targets, choices.use);
+      return {
+        ...base,
+        resolution: { ...base.resolution, opposition },
+        stage: area?.landings?.some((l) => l.scatter || l.awaiting) ? "review" : "commit",
+        attack: {
+          execution,
+          planned: planned.length,
+          reach,
+          areaHits: [...areaHits],
+          rounds: model.rows.map((r) => r.rounds.map((round) => ({ key: round.key ?? null, embedding: round.embedding ?? null, rules: round.rules ?? [] }))),
+          anatomy: Object.fromEntries(targets.flatMap((t) => (t.anatomySource ? [[t.id, t.anatomySource]] : []))),
+          area,
+        },
+        other: null,
+      };
+    };
     if (!areaContext) return record(null, [], new Set());
     const recordedArea = (landings: Landing[] | null, plans: LandingPlan[]): RecordedArea => ({
       sceneId: areaContext.frame?.scene.id ?? null,

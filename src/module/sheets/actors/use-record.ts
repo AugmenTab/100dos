@@ -53,7 +53,7 @@ export type RecordedAttack = {
   reach: HitPlan[];
   // Hits ("test.hit") with an area: their recipients come from coverage.
   areaHits: string[];
-  rounds: { key: string | null; embedding: EmbeddingRules | null }[][];
+  rounds: { key: string | null; embedding: EmbeddingRules | null; rules?: { id: string; value: number | null }[] }[][];
   anatomy: Record<string, string>;
   area: RecordedArea | null;
 };

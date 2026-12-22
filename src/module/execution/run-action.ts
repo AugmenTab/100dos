@@ -253,8 +253,14 @@ export type TargetRecipient = { actor: Actor; name: string } | "gone";
 
 type Recipient = { actor: Actor; name: string } | "gone" | null;
 
-function recipientFor(source: UseSource, recipient: Application["recipient"], speakerToken: TokenDocument | null, target: (tokenId: string) => TargetRecipient): Recipient {
-  if (recipient === "user") return { actor: source.actor, name: speakerToken?.name ?? source.actor.name ?? "" };
+// Who delivers: the Action's identity (its Item's UUID and the Action id,
+// which key every Effect it delivers) and its user, found live or "gone".
+// A use has its source in hand; a later confirmed event (19.7–19.8) only
+// the snapshot's identity, and the user's Actor if it still exists.
+export type DeliveryIdentity = { itemUuid: string; actionId: string; userUuid: string; user: { actor: Actor; name: string } | "gone" };
+
+function recipientFor(identity: DeliveryIdentity, recipient: Application["recipient"], target: (tokenId: string) => TargetRecipient): Recipient {
+  if (recipient === "user") return identity.user;
   if (recipient === null) return null;
   return target(recipient);
 }
@@ -273,11 +279,28 @@ export async function applyDeliveries(
   target: (tokenId: string) => TargetRecipient,
   execution: string,
 ): Promise<DeliveryLine[]> {
+  const identity: DeliveryIdentity = { itemUuid: source.item.uuid, actionId: source.actionId, userUuid: source.actor.uuid, user: { actor: source.actor, name: speakerToken?.name ?? source.actor.name ?? "" } };
+  const lines = await deliverEffects(identity, applications, target, execution);
+  for (const { delivery, reason } of pending) {
+    lines.push({ name: delivery.effect.name, detail: triggerText(delivery), state: "pending", stateLabel: game.i18n.localize(`${P}.pendingReason.${reason}`) });
+  }
+  return lines;
+}
+
+// Each application once per execution and event: created, or extended or
+// replaced by the Effect's own reapplication rule; a repeat of one already
+// written is reported applied and writes nothing.
+export async function deliverEffects(
+  identity: DeliveryIdentity,
+  applications: readonly Application[],
+  target: (tokenId: string) => TargetRecipient,
+  execution: string,
+): Promise<DeliveryLine[]> {
   const lines: DeliveryLine[] = [];
   const state = (key: DeliveryLine["state"]) => game.i18n.localize(`${P}.${key}`);
   for (const application of applications) {
     const { delivery } = application;
-    const recipient = recipientFor(source, application.recipient, speakerToken, target);
+    const recipient = recipientFor(identity, application.recipient, target);
     const to = application.recipient;
     if (recipient === "gone") {
       // Never someone else with the same token id: said, and left manual.
@@ -298,7 +321,7 @@ export async function applyDeliveries(
       if (!effect || effect.type !== "effect") throw new Error(`Effect ${delivery.effect.uuid} not found`);
       const data = effect.system as EffectData;
       const duration = overrideDuration(data.duration, delivery.duration);
-      const key = `${source.item.uuid}.${source.actionId}.${delivery.id}`;
+      const key = `${identity.itemUuid}.${identity.actionId}.${delivery.id}`;
       const sys = game.system.id;
       type Delivered = { key?: string; applied?: unknown };
       const marked = (i: Item) => i.getFlag(sys, "delivered") as Delivered | undefined;
@@ -312,7 +335,7 @@ export async function applyDeliveries(
       }
       const existing = ours[0];
       const plan = reapplication(existing ? (existing.system as EffectData).duration : null, duration, data.stackingRule);
-      const flag = { key, actionId: source.actionId, sourceUuid: source.item.uuid, deliveryId: delivery.id, anchor: delivery.duration.anchor, user: source.actor.uuid, applied: markApplied(null, execution, applied) };
+      const flag = { key, actionId: identity.actionId, sourceUuid: identity.itemUuid, deliveryId: delivery.id, anchor: delivery.duration.anchor, user: identity.userUuid, applied: markApplied(null, execution, applied) };
       if (plan.type === "create" || !existing) {
         const created = effect.toObject() as Record<string, unknown> & { system: Record<string, unknown>; flags?: Record<string, Record<string, unknown>> };
         delete (created as { _id?: string })._id;
@@ -330,9 +353,6 @@ export async function applyDeliveries(
       console.error("100DOS | Effect delivery failed", error);
       lines.push({ name: delivery.effect.name, detail, state: "failed", stateLabel: state("failed"), recipient: to });
     }
-  }
-  for (const { delivery, reason } of pending) {
-    lines.push({ name: delivery.effect.name, detail: triggerText(delivery), state: "pending", stateLabel: game.i18n.localize(`${P}.pendingReason.${reason}`) });
   }
   return lines;
 }

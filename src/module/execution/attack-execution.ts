@@ -68,6 +68,9 @@ export type PlannedRound = {
   diceMinimum: number | null;
   outcomes: RoundOutcome[];
   locked?: UseLock;
+  // Kinetic (19.7): its extra 1D10 against a recipient without Energy
+  // Shields is rolled with the damage and kept apart, counted only then.
+  kinetic?: boolean;
 };
 
 export type ExecutionTarget = { id: string | null; name: string; img: string | null };
@@ -112,6 +115,9 @@ export type ExecutedHit = {
   // Helpless melee keeps both damage rolls and uses the better.
   alternate: DamageResult | null;
   specialDamage: number;
+  // Kinetic's conditional die, when the round has Kinetic and damage was
+  // rolled; never part of `damage`.
+  kinetic?: number | null;
 };
 
 export type DropResult = { roll: number; target: number; passed: boolean; degrees: number; penalty: number; mitigation: number };
@@ -206,6 +212,7 @@ export async function executeAttacks(planned: readonly PlannedAttack[], options:
       // Helpless melee: the better of two damage rolls, both kept.
       const second = rolls && math.automatic ? await rollDamage(damage, options, false, math.damage, round, dice) : null;
       const better = second && primary && second.total > primary.total;
+      const kinetic = primary && round.kinetic ? ((await dice.damage(1, 10))[0] ?? null) : null;
       hits.push({
         round: meta,
         outcome,
@@ -214,6 +221,7 @@ export async function executeAttacks(planned: readonly PlannedAttack[], options:
         damage: better ? second : primary,
         alternate: better ? primary : second,
         specialDamage: damage.specialDamage,
+        ...(round.kinetic ? { kinetic } : {}),
       });
     }
 

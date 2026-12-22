@@ -38,11 +38,21 @@ export type ResolvedLocation =
   | { kind: "called"; label: string; key: string | null; anatomy: string | null }
   | { kind: "choose" };
 
+// A round's effective Special Rule as fired: its id and resolved value
+// (null for a rule without one).
+export type ResolvedRule = { id: string; value: number | null };
+
 export type ResolvedHit = {
   hit: number;
   round: { position: number | null; name: string | null; key: string | null; standard: boolean };
   damage: { total: number; dice: number[]; base: number; pierce: number; types: string[]; specialDamage: number } | null;
   embedding: EmbeddingRules | null;
+  // 19.7: the die rolled, the round's effective rules, and Kinetic's
+  // conditional die (rolled with the damage, counted only unshielded).
+  // Absent on older cards.
+  die?: "d5" | "d10";
+  rules?: ResolvedRule[];
+  kinetic?: number | null;
 };
 
 export type ResolvedTest = {
@@ -57,7 +67,20 @@ export type ResolvedTest = {
   target: string | null;
   location: ResolvedLocation | null;
   hits: ResolvedHit[];
+  // 19.7: what re-judges the original roll against a corrected target
+  // number: the ordinary target (a Called Shot's fallback), whether it was
+  // a Called Shot or decided without a roll, and the roll's reversed
+  // digits (an ordinary location on any recipient's anatomy). Absent on
+  // older cards.
+  ordinary?: number;
+  called?: boolean;
+  automatic?: boolean;
+  digits?: string | null;
 };
+
+// 19.7: the attacker's side of an opposition, frozen: the Test option's
+// critical bands and the attacking Characteristic's modifier.
+export type ResolvedOpposition = { critical: { success: number; failure: number }; characteristicModifier: number | null };
 
 export type ResolvedArea = {
   test: number;
@@ -121,10 +144,13 @@ export type ResolutionSnapshot = {
   pending: ResolvedPending[];
   responses: ResolvedResponses;
   use: UseChoices;
+  // 19.7; absent on older cards (no automated responses).
+  opposition?: ResolvedOpposition;
 };
 
 export type ResolutionInput = {
   use?: UseChoices;
+  opposition?: ResolvedOpposition;
   execution: string;
   order: number;
   kind: ResolutionSnapshot["kind"];
@@ -170,7 +196,7 @@ const uuidOf = (refs: ReadonlyMap<string, RecipientRef>, id: string | null) => (
 export function attackResolution(
   input: ResolutionInput,
   execution: AttackExecution,
-  round: (test: number, hit: number) => { key: string | null; embedding: EmbeddingRules | null },
+  round: (test: number, hit: number) => { key: string | null; embedding: EmbeddingRules | null; rules?: ResolvedRule[] },
   areas: readonly FinalArea[] | null,
   anatomy: (tokenId: string | null) => string | null,
   regions: (test: number, hit: number, part: number) => string[] = () => [],
@@ -206,8 +232,15 @@ export function attackResolution(
           round: { position: h.round.position, name: h.round.name, key: planned.key, standard: h.round.standard },
           damage: h.damage ? { total: h.damage.total, dice: [...h.damage.dice], base: h.damage.base, pierce: h.damage.pierce, types: [...h.types], specialDamage: h.specialDamage } : null,
           embedding: planned.embedding,
+          die: h.die,
+          rules: (planned.rules ?? []).map((r) => ({ ...r })),
+          kinetic: h.kinetic ?? null,
         };
       }),
+      ordinary: row.ordinary,
+      called: row.calledLocation !== null,
+      automatic: r.automatic,
+      digits: r.location?.kind === "reversed" ? r.location.digits : null,
     };
   });
   const resolvedAreas: ResolvedArea[] = (areas ?? []).map((a) => ({
@@ -239,6 +272,7 @@ export function attackResolution(
     pending: pendingOf(input.pending),
     responses: input.responses,
     use: input.use ?? NO_CHOICES,
+    ...(input.opposition ? { opposition: { critical: { ...input.opposition.critical }, characteristicModifier: input.opposition.characteristicModifier } } : {}),
   };
 }
 
