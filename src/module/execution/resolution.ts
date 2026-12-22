@@ -192,6 +192,11 @@ export type ResolutionSnapshot = {
   // which offer no application.
   payload?: ResolvedPayload | null;
   self?: boolean;
+  // Whether a Healing or Other use had any target, kept whatever this
+  // copy's audience may see of them: with none listed, only a use that had
+  // none is open to whoever responds. Never who, or how many. Absent on
+  // older cards, whose list is all there is to go by.
+  targeted?: boolean;
   // Its initiating Test as named at the time ("Medicine (INT)").
   testLabel?: string;
   // Absent when none was chosen, and on older cards.
@@ -382,6 +387,7 @@ export function otherResolution(
     source: input.source,
     shooter: input.shooter,
     recipients: recipientsOf(refs, targets),
+    targeted: targets.length > 0,
     tests: test ? [{ test: 1, ...test, hit: test.outcome === "success", target: targets.length === 1 ? uuidOf(refs, targets[0]!) : null, location: null, hits: [] }] : [],
     areas: [],
     pending: pendingOf(input.pending),
@@ -394,6 +400,10 @@ export function otherResolution(
     ...(input.testLabel !== undefined ? { testLabel: input.testLabel } : {}),
   };
 }
+
+// Whether a Healing or Other card is open to whoever its click resolves
+// to: nobody was targeted. A list emptied for its audience isn't that.
+export const openToAnyone = (snapshot: ResolutionSnapshot): boolean => snapshot.recipients.length === 0 && !snapshot.targeted;
 
 // ── Audience ─────────────────────────────────────────────────────────────
 

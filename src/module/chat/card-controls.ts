@@ -2,7 +2,7 @@ import { gameText } from "../derivation/foundry-adapter.js";
 import { stored as storedEmbedded } from "../embedded-commit.js";
 import type { SupercombineCardRow } from "../embedded-objects.js";
 import { supercombineLine } from "../execution/apply-damage-view.js";
-import { type RecipientRef, type ResolutionSnapshot, supercombineProjection } from "../execution/resolution.js";
+import { type RecipientRef, type ResolutionSnapshot, openToAnyone, supercombineProjection } from "../execution/resolution.js";
 import { legalMethods } from "../execution/responses.js";
 import type { ActionCardFlag } from "../execution/run-action.js";
 import { rolledHealing } from "../execution/apply-healing.js";
@@ -108,8 +108,9 @@ function withheldHeading(card: HTMLElement, ref: RecipientRef): HTMLElement {
 //
 // Under each recipient the card shows, for its owners: one button per named
 // response in authored order, then Apply Damage when damage was rolled.
-// With nobody listed, one row whose click resolves who it is for
-// (chat-recipients.ts); explicit Self is the acting Actor, offered only to
+// With nobody targeted, one row whose click resolves who it is for
+// (chat-recipients.ts); with only hidden tokens targeted, no row here, so
+// nobody else answers for them. Explicit Self is the acting Actor, offered only to
 // its owners. The GMs' companion holds the recipients left off the public
 // card. Apply Healing is one button above the Details: the listed
 // recipients only inform, so its click always resolves its own.
@@ -127,7 +128,7 @@ function addOtherControls(message: ChatMessage, html: HTMLElement, flag: ActionC
     return;
   }
   const rows = Array.from(card.querySelectorAll<HTMLElement>("[data-card-recipient]"));
-  if (self || snapshot.recipients.length === 0) {
+  if (self || openToAnyone(snapshot)) {
     const group = namedControls(message, snapshot, self);
     const last = self ? null : rows.at(-1);
     if (group && last) last.after(group);

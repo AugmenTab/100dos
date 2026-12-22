@@ -228,7 +228,7 @@ function publication(record: PendingUse) {
   } else {
     const other = record.other!;
     snapshot = otherResolution(input, other.test, other.targets);
-    const card = { ...other.card, recipients: other.card.recipients.filter((r) => !r.id || !hidden.has(r.id)) };
+    const card = { ...other.card, recipients: other.card.recipients.filter((r) => !r.id || !hidden.has(r.id)), targeted: other.targets.length > 0 };
     view = otherCardView({ ...meta, notes: [...meta.notes, ...notes] }, card, text);
     withheldTargets = other.card.recipients.filter((r) => r.id && hidden.has(r.id)).map((r) => r.name);
   }

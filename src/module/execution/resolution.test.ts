@@ -6,7 +6,7 @@ import { resolvedPayload } from "./other-use.js";
 import type { RowMath } from "./attack-math.js";
 import type { FinalArea, Landing } from "./area-use.js";
 import type { PendingDelivery } from "./deliveries.js";
-import { type RecipientRef, attackResolution, audienceResolution, hitConsequence, otherResolution, recordedRecipient, supercombineProjection } from "./resolution.js";
+import { type RecipientRef, attackResolution, audienceResolution, hitConsequence, openToAnyone, otherResolution, recordedRecipient, supercombineProjection } from "./resolution.js";
 
 const scripted = (d100: number[]): Dice => ({ d100: async () => d100.shift()!, damage: async (count) => Array.from({ length: count }, () => 5) });
 const math = (target: number): RowMath => ({ contributions: [{ label: "WFR", value: target }], ordinary: target, target, calledPenalty: 0, blocked: null, damage: "full", automatic: false });
@@ -173,6 +173,20 @@ describe("an Attack's resolution snapshot", () => {
     expect([snapshot.execution, snapshot.recipients.map((r) => r.tokenUuid), snapshot.tests[0]!.target]).toEqual(["exec4", ["Scene.s.Token.t1", "Scene.s.Token.t2"], null]);
     // A use kept before its payload was: absent, never a guessed one.
     expect("payload" in snapshot || "self" in snapshot || "opposition" in snapshot).toBe(false);
+  });
+
+  it("keeps whether anyone was targeted when its audience may see none of them, and never who", () => {
+    const hidden = new Set(["Scene.s.Token.spy"]);
+    const of = (targets: string[]) => otherResolution({ ...input("exec8"), kind: "other" }, { outcome: "success", critical: false, degrees: 2, roll: 30, tn: 55 }, targets);
+    const alone = audienceResolution(of(["spy"]), hidden);
+    expect([alone.recipients, alone.tests[0]!.target, openToAnyone(alone)]).toEqual([[], null, false]);
+    expect(JSON.stringify(alone)).not.toContain("spy");
+    // Nobody targeted is open to whoever answers, whatever is hidden; one
+    // still listed isn't. A card from before this was kept goes by its list.
+    expect([of([]), audienceResolution(of([]), hidden), audienceResolution(of(["t1", "spy"]), hidden)].map(openToAnyone)).toEqual([true, true, false]);
+    const older = of([]);
+    delete older.targeted;
+    expect(openToAnyone(older)).toBe(true);
   });
 
   it("freezes a Healing or Other use's payload, Self and Test bands, whole for every audience, telling none from withheld from a rolled zero", () => {

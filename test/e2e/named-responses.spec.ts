@@ -237,12 +237,44 @@ test("named responses post their own immutable cards, and their damage applies o
     const failed = await use(page, ids, DREAD, [[100, 95]]);
     await expect(on(page, failed.id).locator("[data-card-controls] button")).toHaveText(["Courage", "Endure"]);
 
+    // Ghost alone targeted, Sable controlled by both: the public card says
+    // nothing of a target and offers no response or damage to anybody, so
+    // Sable never answers for Ghost, whose own are on the companion.
+    const fallback = async (client: Page) => {
+      await point(client, ids.sceneId, [], ["Sable-127"]);
+      await client.evaluate(() => ui.sidebar.changeTab("chat", "primary"));
+    };
+    await fallback(player.page);
+    await point(page, ids.sceneId, ["Ghost"], ["Sable-127"]);
+    const alone = await use(page, ids, DREAD, [[100, 41], [10, 9], [10, 8]]);
+    expect(JSON.stringify(alone)).not.toContain("Ghost");
+    for (const client of [page, player.page]) {
+      await expect(on(client, alone.id).locator("[data-card-payload]")).toHaveCount(1);
+      await expect(on(client, alone.id).locator("[data-card-recipient], [data-card-controls]")).toHaveCount(0);
+    }
+    const execution = (m: Card) => (flagsOf(m).actionCard as unknown as { execution: string }).execution;
+    const secret = (await cards(page, ids)).find((m) => flagsOf(m).actionCard!.withheld && execution(m) === execution(alone))!;
+    await expect(on(player.page, secret.id)).toHaveCount(0);
+    await expect(on(page, secret.id).locator("[data-card-hidden]")).toHaveText("Ghost");
+    await expect(on(page, secret.id).locator("[data-card-hidden] + [data-card-controls] button")).toHaveText(buttons);
+    await press(page, on(page, secret.id).getByRole("button", { name: "Endure" }));
+    await expect(respond).toContainText("Ghost");
+    await expect(respond).not.toContainText("Sable-127");
+    await respond.locator("[data-action='cancelDialog']").click();
+    await expect(respond).toHaveCount(0);
+
     // Response only, at nobody: still a card. The click needs somebody, and
     // one of several is chosen, never assumed. A blind roll stays the GMs'.
     await point(page, ids.sceneId, [], []);
     const gas = await use(page, ids, GAS, []);
     const endure = on(page, gas.id).getByRole("button", { name: "Endure" });
     await expect(on(page, gas.id).locator("[data-card-controls] button")).toHaveText(["Endure"]);
+    await expect(on(page, gas.id).locator("[data-card-recipient]")).toHaveText("No Token Targeted");
+    // The Player's controlled Sable may answer this one.
+    await press(player.page, on(player.page, gas.id).getByRole("button", { name: "Endure" }));
+    await expect(theirs).toContainText("Sable-127");
+    await theirs.locator("[data-action='cancelDialog']").click();
+    await expect(theirs).toHaveCount(0);
     await press(page, endure);
     await expect(warning("Select a token to respond with.")).toHaveCount(1);
     await point(page, ids.sceneId, [], ["Sable-127", "Ghost"]);
