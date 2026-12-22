@@ -158,6 +158,8 @@ test("Apply Damage from the Attack and a response card: reviewed costs written o
     await fixDice(page, [[10, 8]]);
     await form.locator("[data-damage-apply]").click();
     await expect(form).toHaveCount(0);
+    const unmeasured = page.locator("#notifications .notification.warning", { hasText: "anyone within 1 m of Sable-127" });
+    await expect(unmeasured).toHaveCount(0);
     await expect.poll(() => sableState(page, ids.sableId)).toEqual({ wounds: -2, temp: 0, shields: [0] });
     for (const client of [page, player.page]) {
       const line = client.locator(`#chat [data-message-id="${orphan}"] [data-card-supercombine]`);
@@ -194,6 +196,29 @@ test("Apply Damage from the Attack and a response card: reviewed costs written o
     await expect(page.locator("#chat-notifications .chat-log > :is(.spacer, [hidden])")).toHaveCount(0);
     await page.evaluate((id) => game.messages.get(id)!.delete(), presented);
     await expect(orphanLine).toHaveCount(1);
+
+    // The same on a Scene in feet: the Blast can't be measured, so Sable's
+    // own damage applies and the GM is told to check the rest by hand.
+    const inFeet = await page.evaluate(
+      async ({ orphan, sableId, sceneId, systemId, execution }) => {
+        ui.notifications?.clear();
+        await game.actors.get(sableId)!.update({ "system.wounds.value": 40 });
+        await (game.scenes.get(sceneId)! as unknown as { update(data: object): Promise<unknown> }).update({ "grid.units": "ft" });
+        const source = game.messages.get(orphan)!;
+        const flag = JSON.parse(JSON.stringify((source.flags[systemId] as unknown as { responseCard: object }).responseCard)) as { id: string; source: { execution: string }; snapshot: { execution: string } };
+        flag.id = flag.source.execution = flag.snapshot.execution = `${execution}ft`;
+        const { ChatMessage } = globalThis as unknown as { ChatMessage: { create(data: object): Promise<{ id: string } | undefined> } };
+        return (await ChatMessage.create({ content: source.content, flags: { [systemId]: { responseCard: flag } } }))!.id;
+      },
+      { orphan, sableId: ids.sableId, sceneId: ids.sceneId, systemId: SYSTEM_ID, execution },
+    );
+    await press(page, page.locator(`#chat [data-message-id="${inFeet}"] [data-response-actions] button[data-apply-damage]`));
+    await expect(form.locator("input[name='damageSelect']:checked")).toHaveCount(2);
+    await fixDice(page, [[10, 8]]);
+    await form.locator("[data-damage-apply]").click();
+    await expect(form).toHaveCount(0);
+    await expect.poll(() => sableState(page, ids.sableId)).toEqual({ wounds: -2, temp: 0, shields: [0] });
+    await expect(unmeasured).toHaveCount(1);
     await page.evaluate(async (orphan) => {
       ui.notifications?.clear();
       await game.messages.get(orphan)!.delete();

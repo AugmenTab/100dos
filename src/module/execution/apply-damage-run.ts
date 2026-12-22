@@ -73,8 +73,9 @@ export type DamagePorts = {
   // once: the dice kept (a retry's are the first), or null.
   detonate(eventId: string): Promise<{ dice: number[]; trigger: Trigger } | null>;
   // Whoever else the detonation's Blast (1 m) catches, each resolved where
-  // this user may, otherwise left for the GM.
-  blast(eventId: string, dice: readonly number[]): Promise<BlastOutcome[]>;
+  // this user may, otherwise left for the GM. Null when who it catches
+  // can't be measured, which is never the same as nobody.
+  blast(eventId: string, dice: readonly number[]): Promise<BlastOutcome[] | null>;
   // Keeps the Special Damage a Supercombine caused on its event, once.
   record(eventId: string, results: SupercombineResult[]): Promise<boolean>;
   deliver(events: ConfirmedEvent[]): Promise<DeliveryLine[]>;
@@ -110,7 +111,9 @@ export type RunReport = {
   outcome: "applied" | "stale" | "nothing" | "location" | "gone" | "partial" | "failed";
   committed: Step[];
   // What the failure left undone: the step that failed, a triggered Blast
-  // never resolved ("blast"), the later rows, then Effects still owed. Blast recipients left over are in `blast`.
+  // never resolved ("blast"), the later rows, then Effects still owed.
+  // Blast recipients left over are in `blast`. An applied run leaves only
+  // a Blast that couldn't be measured.
   outstanding: string[];
   // Whether any write was attempted: a run that threw partway may have
   // written without saying so, and is never offered again.
@@ -155,6 +158,9 @@ export async function runDamage(input: RunInput, ports: DamagePorts): Promise<Ru
   let kept = false;
   // A triggered Supercombine whose Blast hasn't been resolved yet.
   let blastDue = false;
+  // One whose coverage couldn't be measured: left for the GM, stopping
+  // nothing.
+  let unmeasured = false;
   // What each Supercombine caused, kept once on its event for the card. A
   // record that fails is reported with the run, never stopping it.
   const keep = async () => {
@@ -177,7 +183,7 @@ export async function runDamage(input: RunInput, ports: DamagePorts): Promise<Ru
     await keep();
     const sources = pendingSources(input.snapshot);
     const effects = failed !== "effects" && owed.some((e) => confirmedDeliveries(sources, e).length > 0);
-    return report(committed.length ? "partial" : "failed", { committed, outstanding: [failed, ...(blastDue && failed !== "blast" ? ["blast"] : []), ...later.slice(stage + 1).flat(), ...(effects ? ["effects"] : [])], attempted, blast, costs, special });
+    return report(committed.length ? "partial" : "failed", { committed, outstanding: [failed, ...((blastDue || unmeasured) && failed !== "blast" ? ["blast"] : []), ...later.slice(stage + 1).flat(), ...(effects ? ["effects"] : [])], attempted, blast, costs, special });
   };
   const write = <T>(step: string, stage: number, fn: () => Promise<T>): Promise<T> => {
     active = { step, stage };
@@ -262,6 +268,10 @@ export async function runDamage(input: RunInput, ports: DamagePorts): Promise<Ru
         if (own) special.push({ ...cause, name: input.name, tokenUuid: input.recipient, key: null, ...own, hidden: false, recorded: false });
         const caught = await write("blast", index, () => ports.blast(eventId, roll.dice));
         blastDue = false;
+        if (!caught) {
+          unmeasured = true;
+          continue;
+        }
         blast.push(...caught);
         // Only who it was written to counts as done.
         const written = caught.filter((b) => b.state === "applied" || b.state === "partial");
@@ -276,7 +286,7 @@ export async function runDamage(input: RunInput, ports: DamagePorts): Promise<Ru
     const lines = events.length ? await write("effects", stages.length - 1, () => ports.deliver(events)) : [];
     if (lines.some((l) => l.state === "applied")) committed.push({ kind: "effects" });
     const attention = lines.filter((l) => l.state === "manual" || l.state === "failed");
-    return report("applied", { committed, attempted, attention, blast, costs, special });
+    return report("applied", { committed, outstanding: unmeasured ? ["blast"] : [], attempted, attention, blast, costs, special });
   } catch (error) {
     console.error("100DOS | Apply Damage stopped", error);
     return fail(active.step, active.stage);
@@ -293,12 +303,13 @@ export function damageLane<T>(actorUuid: string, fn: () => Promise<T>): Promise<
 }
 
 // Who else a detonation's Blast (1 m) catches around the recipient (the
-// candidate marked `self`, never caught), by token centre in metres.
+// candidate marked `self`, never caught), by token centre in metres. Null
+// without the recipient among them: there's nothing to measure from.
 export const SUPERCOMBINE_BLAST: Area = { kind: "radii", blast: 1, kill: null, sector: null };
 
-export function supercombineCaught<C extends Candidate>(all: readonly C[]): C[] {
+export function supercombineCaught<C extends Candidate>(all: readonly C[]): C[] | null {
   const centre = all.find((c) => c.self)?.center;
-  if (!centre) return [];
+  if (!centre) return null;
   const caught = new Set(coverage(SUPERCOMBINE_BLAST, { origin: centre, direction: 0 }, all, { includeSelf: false }).map((c) => c.id));
   return all.filter((c) => caught.has(c.id));
 }

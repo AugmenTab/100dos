@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { supercombineBystanders } from "../sheets/actors/area-placement.js";
 import type { DeliveryLine } from "../chat/action-card-view.js";
 import { type EmbeddedObject, type EmbeddedState, appliedEmbedded, emptyEmbedded, ingestConsequences, needleGroupKey, supercombineCardRows } from "../embedded-objects.js";
 import { attackDamageRows, damageConsequences, initialDamageDrafts, planDamage, previewEmbedded } from "./apply-damage.js";
@@ -203,6 +204,58 @@ describe("the warning after a later stage fails", () => {
   });
 });
 
+describe("a Blast whose coverage can't be measured is left for the GM", () => {
+  const DUE = "Supercombine Blast on anyone within 1 m of Sable-127 (check each by hand)";
+  const sable = { id: "sable", parent: { id: "scene" } };
+  // The Scene side as Foundry gives it: Sable's token, and maybe others.
+  const scene = (grid: { size: number; distance: number; units: string }, sableHidden = false, gm = true) => {
+    const token = (id: string, x: number, hidden = false) => ({ id, uuid: `Scene.scene.Token.${id}`, name: id, x, y: 0, width: 1, height: 1, hidden, disposition: 0, actor: null });
+    const tokens = Object.assign([token("sable", 0, sableHidden), token("far", 1000)], { get: (id: string) => tokens.find((t) => t.id === id) });
+    vi.stubGlobal("game", { user: { isGM: gm }, scenes: { get: (id: string) => (id === "scene" ? { id, grid, tokens } : undefined) } });
+  };
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+  const METRIC = { size: 100, distance: 1, units: "m" };
+  const FEET = { size: 100, distance: 5, units: "ft" };
+  const run = async (token: typeof sable | null = sable, wounds?: (n: number) => boolean) => {
+    const { snapshot, embedded } = needleBurst();
+    const f = fake(bare(), embedded, { dice: [4, 4], ...(wounds ? { wounds } : {}) });
+    f.ports.blast = async () => supercombineBystanders(token)?.map((c) => ({ name: c.name, tokenUuid: c.tokenUuid, hidden: c.hidden, state: "manual" as const, special: null })) ?? null;
+    const result = await runDamage(input(snapshot, bare(), embedded), f.ports);
+    return { result, log: f.log, warnings: damageWarnings(result, "Sable-127", true, ENGLISH) };
+  };
+  const WRITTEN = ["wounds 12→11", "lodge lodged", "detonate 4+4", "wounds 11→3", "wounds 3→-3", "record"];
+
+  it("a Scene in feet: the hit, detonation and later hit are applied, and the GM is told to check within 1 m", async () => {
+    scene(FEET);
+    const { result, log, warnings } = await run();
+    expect(result).toMatchObject({ outcome: "applied", outstanding: ["blast"], blast: [] });
+    expect(log).toEqual(WRITTEN);
+    expect(warnings.map((w) => w.message)).toEqual([`Sable-127's damage was applied. Needs the GM: ${DUE}.`]);
+  });
+
+  it("a Scene in metres with nobody in reach: applied, with nothing to resolve", async () => {
+    scene(METRIC);
+    const { result, log, warnings } = await run();
+    expect(result).toMatchObject({ outcome: "applied", outstanding: [], blast: [] });
+    expect(log).toEqual(WRITTEN);
+    expect(warnings).toEqual([]);
+  });
+
+  it("no token, or a hidden one a player applies to, can't be measured from either", async () => {
+    scene(METRIC, true, false);
+    expect((await run()).result.outstanding).toEqual(["blast"]);
+    expect((await run(null)).result.outstanding).toEqual(["blast"]);
+  });
+
+  it("stays outstanding, once, when a later hit then fails", async () => {
+    scene(FEET);
+    const { result } = await run(sable, (n) => n !== 2);
+    expect(result).toMatchObject({ outcome: "partial", outstanding: ["wounds", "blast"] });
+  });
+});
+
 describe("Special Damage with no card left to show it", () => {
   it("is told to whoever applied it, with the roll, location and severity; nothing extra while a card shows it", async () => {
     const { snapshot, embedded } = needleBurst();
@@ -264,7 +317,7 @@ describe("a Supercombine resolves at its triggering child", () => {
       { id: "near", center: { x: 10.9, y: 10 } },
       { id: "far", center: { x: 11.5, y: 10 } },
     ];
-    expect(supercombineCaught(all).map((c) => c.id)).toEqual(["near"]);
+    expect(supercombineCaught(all)!.map((c) => c.id)).toEqual(["near"]);
   });
 });
 

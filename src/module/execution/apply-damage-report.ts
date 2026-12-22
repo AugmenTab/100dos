@@ -52,9 +52,10 @@ export function damageWarnings(run: RunReport, name: string, shown: boolean, tex
   if (hidden.length) say("hidden", { items: hidden.map(specialText).join(", ") }, true);
   if (unshown.length) say("special", { items: unshown.map(specialText).join(", ") }, true);
 
-  const left = () => [...run.outstanding.map((o) => (o.startsWith("#") ? o : step(o === "blast" ? "blastDue" : o, { name }))), ...run.blast.flatMap(blastLeft)].join(", ");
+  const outstanding = run.outstanding.map((o) => (o.startsWith("#") ? o : step(o === "blast" ? "blastDue" : o, { name })));
+  const left = () => [...outstanding, ...run.blast.flatMap(blastLeft)].join(", ");
   if (run.outcome === "applied") {
-    const items = [...run.attention.map((l) => step(l.state === "failed" ? "failed" : "manual", { name: l.name })), ...run.blast.filter((b) => b.state !== "applied").map((b) => step(b.state, { name: b.name }))];
+    const items = [...run.attention.map((l) => step(l.state === "failed" ? "failed" : "manual", { name: l.name })), ...run.blast.filter((b) => b.state !== "applied").map((b) => step(b.state, { name: b.name })), ...outstanding];
     if (items.length) say("attention", { name, items: items.join(", ") });
   } else if (run.outcome === "partial") say("partial", { name, done: run.committed.flatMap(stepTexts).join(", "), outstanding: left() });
   else if (run.outcome === "failed" && run.attempted) say("unknown", { name, outstanding: left() });

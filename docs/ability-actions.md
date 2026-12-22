@@ -430,7 +430,9 @@ automatically, and the form says to resolve it by hand.
   the same way, anyone else is named for the GM. A detonation that
   doesn't resolve on someone (no location, no usable DR) is never counted
   as applied: on the recipient it stops the run, on a Blast recipient it
-  is named for the GM. The next rows continue from the state actually
+  is named for the GM. Where the Blast can't be measured (a Scene not in
+  metres, say), the damage still applies and the GM is told to check
+  anyone within 1 m by hand. The next rows continue from the state actually
   left. The confirmed hit and damage Effects come last. The form then
   closes. A second click while it runs does nothing, and a form that
   wrote can't write again. Damage runs from this client go one at a time,

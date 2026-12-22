@@ -14,7 +14,7 @@ import {
   previewEmbedded,
   responseDamageRows,
 } from "../../execution/apply-damage.js";
-import { type BlastOutcome, type DamagePorts, type RunReport, type ShieldWrite, damageLane, resolveDetonation, runDamage, supercombineCaught } from "../../execution/apply-damage-run.js";
+import { type BlastOutcome, type DamagePorts, type RunReport, type ShieldWrite, damageLane, resolveDetonation, runDamage } from "../../execution/apply-damage-run.js";
 import { damageWarnings } from "../../execution/apply-damage-report.js";
 import { damageView } from "../../execution/apply-damage-view.js";
 import type { SequenceResult } from "../../execution/damage-engine.js";
@@ -22,7 +22,7 @@ import type { RecipientRef, ResolutionSnapshot } from "../../execution/resolutio
 import { type ActionCardFlag, serially } from "../../execution/run-action.js";
 import { bindFocusTooltips } from "../../tooltip-focus.js";
 import { PromptDialog } from "../prompt-dialog.js";
-import { candidates, sceneFrame } from "./area-placement.js";
+import { supercombineBystanders } from "./area-placement.js";
 import { deliverConfirmed } from "./confirmed-effects.js";
 import { defenderView, liveRecipient } from "./defender.js";
 import { chatMessages } from "./response-dialog.js";
@@ -142,15 +142,14 @@ function foundryPorts(route: DamageRoute, actor: Actor): DamagePorts {
 // is resolved from its own current state where this user owns a character
 // there (its own write lane, entered inside this run's: see damageLane);
 // anyone else, and anyone it doesn't resolve on, is left for the GM. One
-// that fails never stops the others.
-async function blastAround(ref: RecipientRef, actor: Actor, eventId: string, dice: readonly number[]): Promise<BlastOutcome[]> {
-  const token = fromUuidSync(ref.tokenUuid) as { id: string; parent?: { id: string } | null } | null;
-  const frame = token?.parent ? sceneFrame(token.parent.id) : null;
-  if (!token || !frame) return [];
+// that fails never stops the others. Null when it can't be measured.
+async function blastAround(ref: RecipientRef, actor: Actor, eventId: string, dice: readonly number[]): Promise<BlastOutcome[] | null> {
+  const caught = supercombineBystanders(fromUuidSync(ref.tokenUuid) as { id: string; parent?: { id: string } | null } | null);
+  if (!caught) return null;
   const event = storedEmbedded(actor).events[eventId];
   const trigger = { test: event?.trigger.testIndex ?? 0, hit: event?.trigger.hitIndex ?? 0 };
   const out: BlastOutcome[] = [];
-  for (const candidate of supercombineCaught(candidates(frame, token.id))) {
+  for (const candidate of caught) {
     const other: RecipientRef = { tokenUuid: candidate.tokenUuid, actorUuid: candidate.actorUuid, name: candidate.name };
     const outcome = (state: BlastOutcome["state"], special: BlastOutcome["special"] = null): BlastOutcome => ({ name: candidate.name, tokenUuid: candidate.tokenUuid, hidden: candidate.hidden, state, special });
     const live = liveRecipient(other);
