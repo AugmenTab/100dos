@@ -1440,6 +1440,8 @@
       "conditionals": {
         "label": "Conditionals",
         "notes": "Notes",
+        "modifier": "Modifier {value}",
+        "reminder": "Reminder only",
         "add": "Add Conditional",
         "edit": "Edit Conditional",
         "duplicate": "Duplicate Conditional",
@@ -1558,6 +1560,8 @@
         "target": "Target",
         "targetNone": "Invalid",
         "selectTarget": "Select Target",
+        "modifier": "Modifier",
+        "modifierInvalid": "Enter a whole number, or leave it blank for a reminder.",
         "notes": "Notes",
         "save": "Save",
         "cancel": "Cancel",

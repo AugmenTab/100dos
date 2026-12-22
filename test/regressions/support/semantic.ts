@@ -26,6 +26,9 @@
 //     named in MULTISET_ARRAYS are sorted. Everything else keeps its
 //     order: the XP ledger order, grant order and grant slots are
 //     compared as stored.
+//  5. A Conditional row without a Modifier reads as one whose Modifier is
+//     null, the additive default of Phase 19.10: the reference predates the
+//     field. Any other Modifier still differs.
 //
 // Normalization never merges records. Two records that would take the
 // same identity (Items of one type and name, Languages or Faction
@@ -53,6 +56,15 @@ export type Difference = {
 export class SemanticCollision extends Error {
   override name = "SemanticCollision";
 }
+
+// A stored or collected Conditional row, told from a Change (which has a
+// mode and a formula) by its shape.
+const isConditionalRow = (value: JsonObject): boolean =>
+  ["id", "enabled", "target", "value", "source"].every((key) =>
+    Object.hasOwn(value, key),
+  ) &&
+  !Object.hasOwn(value, "mode") &&
+  !Object.hasOwn(value, "formula");
 
 // Arrays compared as multisets, by key. The `collected…` and `…Items`
 // names (and `graphItems`) are the collection projection's
@@ -225,6 +237,11 @@ function normalizeValue(
       childKey,
       `${path}.${childKey}`,
     );
+  }
+  // Rule 5; last, so two rows' sort keys never depend on where it stood.
+  if (isConditionalRow(value)) {
+    delete out.modifier;
+    out.modifier = value.modifier ?? null;
   }
   // Embedded documents compare by identity, not by collection order.
   if (path === "$") {

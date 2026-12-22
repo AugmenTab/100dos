@@ -2,11 +2,16 @@ import type { ConditionalNoteTarget } from "../change.js";
 import type { CollectedConditionalNote, ConditionalNoteIndex } from "./collect.js";
 
 // Conditional Notes are reminders, never applied: the system can't
-// evaluate their condition. Preparation exposes them on the Actor
+// evaluate their condition. One with a Modifier may be chosen by the
+// player for one Test (test-resolution/conditionals.ts). Preparation exposes them on the Actor
 // (`system.conditionalNotes`), rebuilt from the contributing Items every
 // run, keyed by target. A future Test resolves the keys that apply to it
 // (notesFor) and keeps the result as an immutable snapshot on its chat
 // message, so rendering a past message never re-reads Items.
+
+// A stored Modifier as preparation reads it: a whole number, else none
+// (one stored before Phase 19.10 has no such field, and is a reminder).
+export const storedModifier = (value: unknown): number | null => (typeof value === "number" && Number.isSafeInteger(value) ? value + 0 : null);
 
 export type ConditionalNotes = Partial<Record<ConditionalNoteTarget, CollectedConditionalNote[]>>;
 

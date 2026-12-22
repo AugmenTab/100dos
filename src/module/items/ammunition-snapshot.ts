@@ -105,6 +105,8 @@ export function ammunitionAbbreviation(ammunition: { abbreviation?: string } | u
 //   Senses and Defenses apply or present in order);
 // - a Sense's own Changes lose their row id and provenance, as the
 //   Item's do.
+// - a Conditional's null Modifier is dropped: one stored before Phase 19.10
+//   has none, and is the same reminder.
 // A top-level property this projection doesn't know (a future authored
 // field, such as applied modifications) is kept whole rather than
 // ignored, so adding one can't silently make different ammunition
@@ -145,7 +147,9 @@ function rows(value: unknown, incidental: string[]): unknown {
 function projectChanges(changes: unknown): unknown {
   if (changes === null || typeof changes !== "object" || Array.isArray(changes)) return sortedKeys(changes);
   const record = changes as Record<string, unknown>;
-  return { ...record, computed: rows(record["computed"], ["id", "source"]), conditional: rows(record["conditional"], ["id", "source"]) };
+  const conditional = record["conditional"];
+  const reminders = Array.isArray(conditional) ? conditional.map((row) => (row !== null && typeof row === "object" && (row as { modifier?: unknown }).modifier === null ? { ...row, modifier: undefined } : row)) : conditional;
+  return { ...record, computed: rows(record["computed"], ["id", "source"]), conditional: rows(reminders, ["id", "source"]) };
 }
 
 // A Sense's own Changes carry the same per-copy id and provenance as the

@@ -709,7 +709,8 @@ should be derived, with no derivation anywhere in `src/`.
   Tests with degrees, fixed 01 and 100 criticals, Difficulty and a chat
   card (Phase 19.2). The crit threshold settings still only seed attacks.
 - ~~**Attack, damage, special rules and opposed tests.**~~ Built (Phases
-  19.3–19.9). Not executed: Rail attachments and Vehicle Weapon Points.
+  19.3–19.9). Not executed: Breakpoint damage, Rail attachments and Vehicle
+  Weapon Points.
 - **Statuses.** They toggle, but carry no Changes and have no mechanical
   effect.
 

@@ -121,6 +121,24 @@ describe("normalized exports", () => {
     ]);
   });
 
+  it("read a Conditional without a Modifier as a reminder, and find any other Modifier", () => {
+    type Row = { modifier?: number | null };
+    const rows = (actor: Actor) =>
+      actor.items.flatMap(
+        (i) =>
+          (i as unknown as { system: { changes: { conditional: Row[] } } })
+            .system.changes?.conditional ?? [],
+      );
+    const defaulted = rebuilt();
+    expect(rows(defaulted).length).toBeGreaterThan(0);
+    for (const row of rows(defaulted)) row.modifier = null;
+    expect(compare(defaulted)).toEqual([]);
+    rows(defaulted)[0]!.modifier = 0;
+    expect(compare(defaulted)).toEqual([
+      expect.objectContaining({ expected: null, actual: 0 }),
+    ]);
+  });
+
   it("find a primary Energy Shield source pointing at another Item", () => {
     const actor = rebuilt();
     actor.system.energyShields.primarySourceId = actor.items.find(

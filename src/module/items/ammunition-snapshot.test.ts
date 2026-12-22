@@ -104,6 +104,13 @@ describe("snapshot equivalence", () => {
     expect(snapshotsEquivalent({ ...base, defenses: [defense([silver])] } as never, { ...base, defenses: [defense([silver], "0.25")] } as never)).toBe(false);
   });
 
+  it("reads a Conditional stored before Modifiers as a reminder, and tells a Modifier (zero included) apart", () => {
+    const rounds = (extra: object) => ({ ...base, changes: { computed: [], conditional: [{ id: "n1", enabled: true, target: "perTests", value: "Visual", source: { id: "", name: "" }, ...extra }] } }) as never;
+    expect(snapshotsEquivalent(rounds({}), rounds({ modifier: null }))).toBe(true);
+    expect(snapshotsEquivalent(rounds({}), rounds({ modifier: 0 }))).toBe(false);
+    expect(snapshotsEquivalent(rounds({ modifier: 10 }), rounds({ modifier: -10 }))).toBe(false);
+  });
+
   it("finds an equivalent entry in a snapshot table", () => {
     expect(findEquivalentSnapshot({ x: { ...base, name: "Other" }, y: base }, base)).toBe("y");
     expect(findEquivalentSnapshot({}, base)).toBeNull();

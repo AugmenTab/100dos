@@ -136,14 +136,15 @@ type ChangeData = {
 };
 ```
 
-`ConditionalChangeData` represents changes that apply only under conditions the system cannot evaluate programmatically. These are descriptive rather than computed — shown to the player as a reminder rather than applied automatically.
+`ConditionalChangeData` represents changes that apply only under conditions the system cannot evaluate programmatically. These are never applied automatically. One without a `modifier` is a reminder; one with a `modifier` (a whole signed number, zero included) can be chosen by the player for one Test, which then adds it (see "Tests and Test cards"). The number is authored in its own field and never read out of the text.
 
 ```ts
 type ConditionalChangeData = {
   id: string;
   enabled: boolean;
   target: string;
-  value: string;  // freeform description, e.g. "+2 when attacking from elevation"
+  value: string;  // when it applies, e.g. "Attacking from elevation"
+  modifier: number | null;  // null: a reminder
   source: ChangeSourceRef;
 };
 

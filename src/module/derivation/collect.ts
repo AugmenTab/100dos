@@ -9,6 +9,7 @@ import type { ActionData, Actions } from "../items/action.js";
 import { energyShieldGrantOf } from "../energy-shield.js";
 import { type Sense, type SenseRef, sensesOf } from "../sense.js";
 import { type Defense, defensesOf } from "../defense.js";
+import { storedModifier } from "./conditional-notes.js";
 import type { Diagnostics } from "./diagnostics.js";
 import type { EligibleShieldSource } from "./energy-shields.js";
 
@@ -257,7 +258,7 @@ export function collectActorItems(source: Iterable<CollectableItem>, diagnostics
       return;
     }
     const list = conditionalNotes.get(note.target) ?? [];
-    list.push({ ...note, id: idPrefix + note.id, itemId, sourceLabel });
+    list.push({ ...note, modifier: storedModifier(note.modifier), id: idPrefix + note.id, itemId, sourceLabel });
     conditionalNotes.set(note.target, list);
   };
 

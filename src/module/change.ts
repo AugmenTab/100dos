@@ -277,6 +277,10 @@ export type ConditionalChangeData = {
   enabled: boolean;
   target: ConditionalNoteTarget;
   value: string;
+  // The whole number a player may choose to add to a Test it applies to
+  // (test-resolution/conditionals.ts); null for a reminder. Zero is a
+  // number. Never applied by preparation, never read out of `value`.
+  modifier: number | null;
   source: ChangeSourceRef;
 };
 
@@ -286,7 +290,7 @@ export type Changes = {
 };
 
 export function changesField(): foundry.data.fields.SchemaField {
-  const { SchemaField, ArrayField, BooleanField, StringField } = foundry.data.fields;
+  const { SchemaField, ArrayField, BooleanField, NumberField, StringField } = foundry.data.fields;
   const sourceSchema = () =>
     new SchemaField({
       id: new StringField({ required: true, initial: "" }),
@@ -309,6 +313,7 @@ export function changesField(): foundry.data.fields.SchemaField {
         enabled: new BooleanField({ required: true, initial: true }),
         target: new StringField({ required: true, initial: "" }),
         value: new StringField({ required: true, initial: "" }),
+        modifier: new NumberField({ required: true, nullable: true, integer: true, initial: null }),
         source: sourceSchema(),
       }),
     ),
