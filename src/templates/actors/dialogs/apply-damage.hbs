@@ -1,0 +1,96 @@
+{{!-- Apply Damage (sheets/actors/apply-damage-dialog.ts, Phase 19.8): one
+     recipient's damage rows from the Attack or a response card, costed in
+     firing order from current defenses, written on one click. Every edit
+     re-renders from the model (execution/apply-damage-view.ts). Shares the
+     response dialog's form, table and outcome styles. --}}
+<form class="dos100-foundation-form dos100-test-dialog dos100-action-use dos100-response" data-apply-damage autocomplete="off" novalidate>
+  {{#if view}}
+    <div class="dos100-test-target">
+      <div>
+        <span class="eyebrow-label">{{view.assumption}}</span>
+        <strong data-damage-context>{{view.context}}</strong>
+      </div>
+    </div>
+
+    <div class="dos100-response-scenarios" role="status" aria-live="polite" data-damage-pools>
+      {{#each view.pools}}
+        <div data-damage-pool="{{@index}}">
+          <strong>{{this.label}}</strong>
+          {{#if this.none}}
+            <span>{{localize "DOS100.damage.excluded"}}</span>
+          {{else}}
+            <span>{{this.before}} → {{this.after}}{{#if this.max}}<small> / {{this.max}}</small>{{/if}}</span>
+            <small>{{this.change}}</small>
+          {{/if}}
+        </div>
+      {{/each}}
+    </div>
+
+    <div class="dos100-button-row" data-damage-tools>
+      <span class="dos100-hint" data-damage-count>{{view.count}}</span>
+      <button type="button" data-damage-set="reset"{{#if busy}} disabled{{/if}}>{{localize "DOS100.damage.reset"}}</button>
+      <button type="button" data-damage-set="clear"{{#if busy}} disabled{{/if}}>{{localize "DOS100.damage.clear"}}</button>
+    </div>
+    <div class="dense-table-wrap">
+      <table class="dense-table" data-damage-rows>
+        <thead>
+          <tr>
+            <th scope="col"><span class="visually-hidden">{{localize "DOS100.damage.apply"}}</span></th>
+            <th scope="col">{{localize "DOS100.damage.columns.index"}}</th>
+            <th scope="col">{{localize "DOS100.damage.columns.result"}}</th>
+            <th scope="col">{{localize "DOS100.damage.columns.round"}}</th>
+            <th scope="col" class="dense-table-flexible">{{localize "DOS100.damage.columns.location"}}</th>
+            <th scope="col" class="dense-table-value">{{localize "DOS100.damage.columns.damage"}}</th>
+            <th scope="col" class="dense-table-value">{{localize "DOS100.damage.columns.pierce"}}</th>
+            <th scope="col" class="dense-table-value">{{localize "DOS100.damage.columns.shieldLost"}}</th>
+            <th scope="col" class="dense-table-value">{{localize "DOS100.damage.columns.woundsLost"}}</th>
+            <th scope="col" class="dense-table-value">{{localize "DOS100.damage.columns.special"}}</th>
+            <th scope="col"><span class="visually-hidden">{{localize "DOS100.actionUse.details"}}</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {{#each view.rows}}
+            <tr data-damage-row="{{this.key}}"{{#if this.selected}} data-selected{{/if}}>
+              <td><input type="checkbox" name="damageSelect" data-damage-row="{{this.key}}"{{#if this.selected}} checked{{/if}}{{#if ../busy}} disabled{{/if}} aria-label="{{localize "DOS100.damage.include" key=this.label}}" /></td>
+              <td>{{this.label}}</td>
+              <td data-result="{{this.status.kind}}">{{this.status.text}}</td>
+              <td><span tabindex="0" data-tooltip="{{this.round.title}}" aria-label="{{this.round.title}}">{{this.round.abbr}}</span></td>
+              <td class="dense-table-flexible" data-damage-location>{{#if this.location.choose}}<em>{{localize "DOS100.response.chooseLocation"}}</em>{{else}}{{this.location.text}}{{#if this.location.corrected}} *{{/if}}{{/if}}</td>
+              <td class="dense-table-value">{{this.damage}}</td>
+              <td class="dense-table-value">{{this.pierce}}</td>
+              <td class="dense-table-value" data-damage-shield><span data-tooltip="{{this.shieldLost.tip}}" aria-label="{{this.shieldLost.tip}}">{{this.shieldLost.text}}</span></td>
+              <td class="dense-table-value" data-damage-wounds><span data-tooltip="{{this.woundsLost.tip}}" aria-label="{{this.woundsLost.tip}}">{{this.woundsLost.text}}</span></td>
+              <td class="dense-table-value" data-damage-special>{{this.special}}</td>
+              <td><button type="button" class="icon-button" data-damage-toggle="{{this.key}}" aria-expanded="{{this.open}}" aria-label="{{localize "DOS100.damage.details" key=this.label}}"><i class="fa-solid {{#if this.open}}fa-minus{{else}}fa-plus{{/if}}" inert></i></button></td>
+            </tr>
+            {{#if this.expansion}}
+              <tr class="dense-table-detail">
+                <td colspan="11">
+                  <div class="dense-table-detail-region" data-damage-detail="{{this.key}}">
+                    {{#if this.expansion.locations}}
+                      <label>{{localize "DOS100.response.hitLocation"}}
+                        <select name="damageLocation" data-damage-row="{{this.key}}"{{#if ../busy}} disabled{{/if}}>{{#each this.expansion.locations}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}</select>
+                      </label>
+                    {{/if}}
+                    <div data-damage-calc>{{#each this.expansion.lines}}<div><span>{{this.[0]}}</span><b>{{this.[1]}}</b></div>{{/each}}</div>
+                    {{#if this.expansion.consequences.length}}<p class="dos100-hint" data-response-line data-damage-consequences>{{#each this.expansion.consequences}}<span>{{this}}</span>{{/each}}</p>{{/if}}
+                    {{#each this.expansion.contingent}}<p class="dos100-hint" data-damage-contingent>{{this}}</p>{{/each}}
+                    {{#each this.expansion.adjudicate}}<p class="dos100-hint" data-damage-adjudicate>{{this}}</p>{{/each}}
+                  </div>
+                </td>
+              </tr>
+            {{/if}}
+          {{/each}}
+        </tbody>
+      </table>
+    </div>
+    <p class="dos100-hint" data-response-explain>{{localize "DOS100.damage.note"}}</p>
+    {{#each view.specials}}<p class="dos100-hint" role="status" data-damage-special-summary>{{this}}</p>{{/each}}
+    {{#each view.notices}}<p class="dos100-hint" role="status" data-response-notice>{{this}}</p>{{/each}}
+  {{/if}}
+
+  <footer>
+    <button type="button" data-action="cancelDialog">{{localize "DOS100.test.cancel"}}</button>
+    <button type="submit" data-damage-apply{{#unless view.canApply}} disabled{{/unless}}{{#if busy}} disabled{{/if}}>{{localize "DOS100.damage.apply"}}</button>
+  </footer>
+</form>

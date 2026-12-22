@@ -55,7 +55,11 @@ const roundTargets = (test: TestEvent, round: number) => test.byRound?.[round] ?
 export type ConfirmedEvent =
   | { kind: "hit"; test: number; hit: number; target: string | null; round: number | null }
   | { kind: "damage"; test: number; hit: number; target: string | null; round: number | null }
-  | { kind: "response"; responseId: string; success: boolean; target: string | null };
+  // One attempted response: the Test it answered, the rounds of that
+  // Test's children that reached the responder (null for a round-less
+  // child), and the attempt's own identity (its card and Test), so two
+  // attempts never collapse and only a retry of the same one deduplicates.
+  | { kind: "response"; responseId: string; success: boolean; target: string | null; test: number; rounds: (number | null)[]; attempt: string };
 
 export type Application = {
   delivery: DeliverySource;
@@ -119,14 +123,16 @@ export function immediateDeliveries(
 
 // What a later confirmed event applies: hit and damage deliveries of the
 // event's round (or the Action's and Magazine's), and response deliveries
-// linked to that response.
+// linked to that response: a round's own only when that round was among
+// the attempted Test's children that reached the responder.
 export function confirmedDeliveries(deliveries: readonly DeliverySource[], event: ConfirmedEvent): Application[] {
   const out: Application[] = [];
   for (const delivery of deliveries) {
     if (event.kind === "response") {
       const trigger = event.success ? "responseSuccess" : "responseFailure";
-      if (delivery.trigger === trigger && delivery.responseId === event.responseId)
-        out.push({ delivery, recipient: recipientOf(delivery, event.target), event: `response:${event.responseId}` });
+      if (delivery.trigger !== trigger || delivery.responseId !== event.responseId) continue;
+      if (delivery.origin === "round" && (delivery.round === null || !event.rounds.includes(delivery.round))) continue;
+      out.push({ delivery, recipient: recipientOf(delivery, event.target), event: `response:${event.responseId}:${event.attempt}` });
       continue;
     }
     if (delivery.trigger !== event.kind) continue;

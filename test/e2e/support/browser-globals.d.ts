@@ -290,6 +290,7 @@ interface E2EChatMessage {
   // Rolls evaluated into the message (none for an inert card).
   readonly rolls: { total?: number }[];
   readonly flags: Record<string, unknown>;
+  update(data: Record<string, unknown>, options?: { recursive?: boolean }): Promise<unknown>;
   delete(): Promise<unknown>;
 }
 

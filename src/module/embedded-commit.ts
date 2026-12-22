@@ -6,6 +6,7 @@ import {
   type EmbeddedConsequence,
   type EmbeddedPlan,
   type EmbeddedState,
+  type SupercombineResult,
   EMBEDDED_OBJECT_KINDS,
   embeddedLanded,
   embeddedUpdate,
@@ -28,7 +29,7 @@ export const EMBEDDED_QUERY = "dos100.commitEmbeddedObjects";
 export type EmbeddedCommit = { outcomes: ConsequenceOutcome[]; changed: boolean };
 
 // The stored state; an Actor that never held a record stores none.
-function stored(actor: Actor): EmbeddedState {
+export function stored(actor: Actor): EmbeddedState {
   const system = actor.toObject().system as { embedded?: EmbeddedState };
   return system.embedded ?? emptyEmbedded();
 }
@@ -69,6 +70,14 @@ export function isEmbeddedPlan(value: unknown): value is EmbeddedPlan {
       return typeof plan.group === "string" && Array.isArray(plan.expectedIds) && plan.expectedIds.every((id) => typeof id === "string");
     case "ingest":
       return Array.isArray(plan.consequences) && plan.consequences.every(isConsequence);
+    case "detonate":
+      return typeof plan.eventId === "string" && Array.isArray(plan.dice) && plan.dice.every((d) => Number.isSafeInteger(d));
+    case "results":
+      return (
+        typeof plan.eventId === "string" &&
+        Array.isArray(plan.results) &&
+        plan.results.every((r) => r !== null && typeof r === "object" && typeof r.name === "string" && Number.isSafeInteger(r.severity) && (r.key === null || typeof r.key === "string") && (r.location === null || typeof r.location === "string") && (r.tokenUuid === null || typeof r.tokenUuid === "string"))
+      );
     default:
       return false;
   }
@@ -84,6 +93,7 @@ function isConsequence(value: unknown): value is EmbeddedConsequence {
     typeof provenance.executionId === "string" &&
     Number.isSafeInteger(provenance.testIndex) &&
     Number.isSafeInteger(provenance.hitIndex) &&
+    (provenance.partIndex === undefined || provenance.partIndex === null || (Number.isSafeInteger(provenance.partIndex) && (provenance.partIndex as number) >= 1)) &&
     (c.status === "confirmed" || c.status === "provisional") &&
     typeof c.hit === "boolean" &&
     typeof c.rules === "object" &&
@@ -118,4 +128,14 @@ export function submitEmbeddedPlan(actor: Actor, plan: EmbeddedPlan): Promise<Pl
 // the Attack execution's identities later). Each consequence lodges once.
 export function ingestEmbeddedConsequences(actor: Actor, consequences: EmbeddedConsequence[]): Promise<PlanResult<EmbeddedCommit>> {
   return submitEmbeddedPlan(actor, { kind: "ingest", consequences });
+}
+
+// A Supercombine's dice, kept on its event once (a retry keeps the first).
+export function recordDetonation(actor: Actor, eventId: string, dice: number[]): Promise<PlanResult<EmbeddedCommit>> {
+  return submitEmbeddedPlan(actor, { kind: "detonate", eventId, dice });
+}
+
+// The Special Damage a Supercombine caused, kept on its event once.
+export function recordSupercombineResults(actor: Actor, eventId: string, results: SupercombineResult[]): Promise<PlanResult<EmbeddedCommit>> {
+  return submitEmbeddedPlan(actor, { kind: "results", eventId, results });
 }

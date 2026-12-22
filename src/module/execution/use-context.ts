@@ -189,6 +189,9 @@ function roundFrom(position: number | null, name: string | null, standard: boole
     radii: { blast: rule(rules, "blast")?.value ?? null, kill: rule(rules, "kill")?.value ?? null },
     // What a hit of this round leaves behind (19.3), kept on the card.
     embedding: { needle: rule(rules, "needle") ? (rule(rules, "needle")!.value ?? null) : null, spike: !!rule(rules, "spike"), arrow: !!rule(rules, "arrow"), impaled: false },
+    // Every resolved rule as fired, for responses and damage (19.7).
+    kinetic: !!rule(rules, "kinetic"),
+    rules: rules.filter((r) => !r.unresolved).map((r) => ({ id: r.id, value: r.value ?? null })),
   };
 }
 

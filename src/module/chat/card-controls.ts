@@ -1,0 +1,267 @@
+import { gameText } from "../derivation/foundry-adapter.js";
+import { stored as storedEmbedded } from "../embedded-commit.js";
+import type { SupercombineCardRow } from "../embedded-objects.js";
+import { supercombineLine } from "../execution/apply-damage-view.js";
+import { type RecipientRef, type ResolutionSnapshot, supercombineProjection } from "../execution/resolution.js";
+import { legalMethods } from "../execution/responses.js";
+import type { ActionCardFlag } from "../execution/run-action.js";
+import { ApplyDamageDialog, attackCardShown } from "../sheets/actors/apply-damage-dialog.js";
+import { liveRecipient, methodLabel } from "../sheets/actors/defender.js";
+import { type Message, ResponseDialog, chatMessages } from "../sheets/actors/response-dialog.js";
+import type { ResponseCardFlag } from "./response-card-view.js";
+
+// ── A recipient's controls on an Attack card (Phases 19.7–19.8) ────────
+//
+// Added as the card renders, never stored in it: one compact row beneath
+// each recipient's target heading (or, for someone only an area caught,
+// beneath their first area line), with one button per legal response and
+// Apply Damage last. Only the recipient's owners (and the GMs) see it. The
+// card's own content, rows and numbers stay exactly as posted. The GMs'
+// companion to a public card adds a heading and controls for each
+// recipient the public card leaves out. A card from before responses were
+// automated says so once, and offers only Apply Damage.
+
+const P = "DOS100.response";
+
+type Flags = { actionCard?: ActionCardFlag };
+
+const owned = (ref: RecipientRef): boolean => !!liveRecipient(ref)?.actor.isOwner;
+
+// Whether the execution rolled any damage: Apply Damage is offered even
+// with no hit, so a miss can be corrected.
+const dealsDamage = (snapshot: ResolutionSnapshot): boolean => snapshot.tests.some((t) => t.hits.some((h) => h.damage !== null));
+
+export function applyDamageButton(ref: RecipientRef): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.dataset.applyDamage = "";
+  button.dataset.recipient = ref.tokenUuid;
+  button.textContent = game.i18n.localize("DOS100.damage.apply");
+  return button;
+}
+
+// The responses this Attack allows (none on a card from before they were
+// automated), then Apply Damage last.
+function controls(snapshot: ResolutionSnapshot, ref: RecipientRef): HTMLElement | null {
+  const group = document.createElement("div");
+  group.className = "dos100-action-card-controls";
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", game.i18n.format(`${P}.controls`, { name: ref.name }));
+  group.dataset.cardControls = ref.tokenUuid;
+  if (snapshot.opposition) {
+    for (const method of legalMethods(snapshot)) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.respond = method.id;
+      button.dataset.recipient = ref.tokenUuid;
+      button.textContent = methodLabel(method);
+      group.append(button);
+    }
+  }
+  if (dealsDamage(snapshot)) group.append(applyDamageButton(ref));
+  return group.childElementCount ? group : null;
+}
+
+function olderNote(): HTMLElement {
+  const note = document.createElement("p");
+  note.className = "dos100-action-card-round";
+  note.dataset.cardControlsOlder = "";
+  note.textContent = game.i18n.localize(`${P}.older`);
+  return note;
+}
+
+// The public card's recipients, for its GMs' companion.
+function publicRecipients(execution: string): Set<string> | null {
+  const sys = game.system.id;
+  const sibling = (chatMessages()?.contents ?? []).find((m) => {
+    const flag = (m.flags[sys] as Flags | undefined)?.actionCard;
+    return flag?.execution === execution && !flag.withheld;
+  });
+  const flag = sibling ? ((sibling.flags[sys] as Flags).actionCard ?? null) : null;
+  return flag ? new Set(flag.resolution.recipients.map((r) => r.tokenUuid)) : null;
+}
+
+export function addCardControls(message: ChatMessage, html: HTMLElement): void {
+  const flag = ((message as Message).flags?.[game.system.id] as Flags | undefined)?.actionCard;
+  if (!flag || flag.version !== 2 || flag.resolution.kind !== "attack") return;
+  const card = html.querySelector<HTMLElement>("[data-action-card='attack']");
+  if (!card) return;
+  const snapshot = flag.resolution;
+  const byUuid = new Map(snapshot.recipients.map((r) => [r.tokenUuid, r] as const));
+  const done = new Set<string>();
+  let noted = false;
+  const place = (ref: RecipientRef | undefined, after: Element) => {
+    if (!ref || done.has(ref.tokenUuid)) return;
+    done.add(ref.tokenUuid);
+    if (!owned(ref)) return;
+    const group = controls(snapshot, ref);
+    if (group) after.after(group);
+    if (!snapshot.opposition && !noted) {
+      (group ?? after).after(olderNote());
+      noted = true;
+    }
+  };
+
+  if (!flag.withheld) {
+    // A target heading's group: its first row's Test names the target.
+    for (const heading of Array.from(card.querySelectorAll<HTMLElement>("[data-card-target]"))) {
+      const row = heading.nextElementSibling as HTMLElement | null;
+      const test = row?.dataset.cardRow ? snapshot.tests.find((t) => t.test === Number(row.dataset.cardRow)) : undefined;
+      if (test?.target) place(byUuid.get(test.target), heading);
+    }
+    // An area's recipients, in the order the snapshot keeps them.
+    for (const areaHeading of Array.from(card.querySelectorAll<HTMLElement>("[data-card-area]"))) {
+      const area = snapshot.areas[Number(areaHeading.dataset.cardArea)];
+      if (!area) continue;
+      let el = areaHeading.nextElementSibling;
+      let i = 0;
+      while (el && !el.matches("[data-card-area]")) {
+        if (el.matches("[data-card-area-recipient]")) {
+          const ref = byUuid.get(area.recipients[i]?.target ?? "");
+          const name = el.querySelector("strong")?.textContent ?? "";
+          if (ref && ref.name === name) place(ref, el);
+          i++;
+        }
+        el = el.nextElementSibling;
+      }
+    }
+  } else {
+    // The GMs' companion: everyone the public card leaves out.
+    const shown = publicRecipients(flag.execution);
+    const body = card.querySelector(":scope > div");
+    const anchor = card.querySelector(".dos100-action-card-details");
+    for (const ref of snapshot.recipients) {
+      if (shown?.has(ref.tokenUuid) || done.has(ref.tokenUuid) || !owned(ref)) continue;
+      const heading = document.createElement("div");
+      heading.className = "dos100-action-card-target";
+      heading.dataset.cardHidden = ref.tokenUuid;
+      const name = document.createElement("strong");
+      name.textContent = ref.name;
+      heading.append(name);
+      if (anchor) anchor.before(heading);
+      else body?.append(heading);
+      place(ref, heading);
+    }
+  }
+
+  card.addEventListener("click", (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-respond], button[data-apply-damage]");
+    if (!button) return;
+    event.preventDefault();
+    const ref = byUuid.get(button.dataset.recipient ?? "");
+    if (!ref) return;
+    if (button.dataset.respond) void ResponseDialog.open(message, snapshot, ref, button.dataset.respond);
+    else void ApplyDamageDialog.open({ kind: "attack", messageId: (message as Message).id, snapshot, ref });
+  });
+}
+
+// A response card's own Apply Damage, for the defender's owners: that
+// response's corrected facts, against the frozen facts the card keeps (a
+// card from before it kept them reads its source Attack's, while there).
+export function addResponseControls(message: ChatMessage, html: HTMLElement): void {
+  const sys = game.system.id;
+  const flag = ((message as Message).flags?.[sys] as { responseCard?: ResponseCardFlag } | undefined)?.responseCard;
+  const actions = html.querySelector<HTMLElement>("[data-response-card] [data-response-actions]");
+  if (!flag || flag.version !== 1 || !actions || !owned(flag.defender)) return;
+  const source = flag.snapshot ? null : chatMessages()?.get(flag.source.messageId);
+  const snapshot = flag.snapshot ?? (source ? ((source.flags[sys] as Flags | undefined)?.actionCard?.resolution ?? null) : null);
+  if (!snapshot || !flag.rows.some((r) => r.facts.events.length)) return;
+  const button = applyDamageButton(flag.defender);
+  actions.append(button);
+  button.addEventListener("click", (event) => {
+    event.preventDefault();
+    void ApplyDamageDialog.open({ kind: "response", messageId: (message as Message).id, sourceId: flag.source.messageId, snapshot, ref: flag.defender, flag });
+  });
+}
+
+// ── A Supercombine at its triggering child (Phase 19.8) ─────────────────
+//
+// The card's existing consequence presentation (supercombineProjection):
+// for each recipient this card shows, a detonation recorded on that
+// recipient appears beneath the exact Test (and child) that triggered it,
+// beside that hit's own damage and never merged into it: the weapon, X D10
+// and, once applied, the dice as rolled. Read live from the recipient, so
+// it follows this card's own audience (a withheld recipient only on the
+// GMs' companion, beneath its heading there). Once no Attack card this
+// user can see remains, a surviving response card shows its defender's.
+export function addSupercombines(message: ChatMessage, html: HTMLElement): void {
+  const flags = (message as Message).flags?.[game.system.id] as (Flags & { responseCard?: ResponseCardFlag }) | undefined;
+  if (flags?.responseCard) return addResponseSupercombines(flags.responseCard, html);
+  const flag = flags?.actionCard;
+  if (!flag || flag.version !== 2 || flag.resolution.kind !== "attack") return;
+  const card = html.querySelector<HTMLElement>("[data-action-card='attack']");
+  if (!card) return;
+  const snapshot = flag.resolution;
+  for (const ref of snapshot.recipients) {
+    const actor = liveRecipient(ref)?.actor;
+    if (!actor) continue;
+    for (const row of supercombineProjection(snapshot, ref.tokenUuid, storedEmbedded(actor).events)) {
+      const anchor = card.querySelector(`[data-card-row="${row.testIndex}"]`);
+      const child = anchor ? supercombineAnchor(anchor, row.hitIndex) : card.querySelector(`[data-card-hidden="${ref.tokenUuid}"]`);
+      child?.after(supercombineElement(row, ref, !anchor));
+    }
+  }
+}
+
+function addResponseSupercombines(flag: ResponseCardFlag, html: HTMLElement): void {
+  const actions = html.querySelector("[data-response-card] [data-response-actions]");
+  const actor = liveRecipient(flag.defender)?.actor;
+  if (!flag.snapshot || !actions || !actor || attackCardShown(flag.snapshot.execution, flag.defender.tokenUuid)) return;
+  for (const row of supercombineProjection(flag.snapshot, flag.defender.tokenUuid, storedEmbedded(actor).events)) actions.before(supercombineElement(row, flag.defender, true));
+}
+
+// `keyed`: it isn't beneath its triggering child, so it names it.
+function supercombineElement(row: SupercombineCardRow, ref: RecipientRef, keyed: boolean): HTMLElement {
+  const line = document.createElement("p");
+  line.className = "dos100-action-card-round";
+  line.dataset.cardSupercombine = row.eventId;
+  line.textContent = `${keyed ? `#${row.testIndex}.${row.hitIndex} · ` : ""}${supercombineLine(row, ref.name, gameText(), visibleToken)}`;
+  return line;
+}
+
+// A Blast recipient's result shows to a GM, or for a token not hidden now
+// (one hidden when it was caught is never recorded at all).
+function visibleToken(tokenUuid: string | null): boolean {
+  if (game.user?.isGM || tokenUuid === null) return true;
+  const token = fromUuidSync(tokenUuid) as { hidden?: boolean } | null;
+  return !!token && !token.hidden;
+}
+
+// After the Test's row, or its child's row (and any note under it).
+function supercombineAnchor(row: Element, hit: number): Element {
+  let el: Element = row;
+  for (let next = row.nextElementSibling; next && !next.matches("[data-card-row], [data-card-target]"); next = next.nextElementSibling) {
+    if (next.matches(`[data-card-child="${hit}"]`)) {
+      el = next;
+      const note = next.nextElementSibling;
+      if (note?.matches("p.dos100-action-card-round:not([data-card-supercombine])")) el = note;
+      return el;
+    }
+  }
+  return el;
+}
+
+// Re-renders the Attack and response cards a recipient's recorded
+// Supercombines belong to when that recipient's events change.
+export function refreshSupercombines(actor: Actor, changes: Record<string, unknown>): void {
+  const events = foundry.utils.getProperty(changes, "system.embedded.events") ?? foundry.utils.getProperty(changes, "system.embedded");
+  if (events === undefined) return;
+  const stored = storedEmbedded(actor).events;
+  const executions = new Set(Object.values(stored).map((e) => e.trigger.executionId));
+  if (!executions.size) return;
+  refreshCards((flags) => executions.has(flags.actionCard?.execution ?? flags.responseCard?.source.execution ?? ""));
+}
+
+// An Attack card deleted: its responses' cards take over its lines.
+export function refreshOrphanedResponses(deleted: ChatMessage): void {
+  const execution = (deleted.flags?.[game.system.id] as Flags | undefined)?.actionCard?.execution;
+  if (execution) refreshCards((flags) => flags.responseCard?.source.execution === execution);
+}
+
+function refreshCards(matches: (flags: Flags & { responseCard?: ResponseCardFlag }) => boolean): void {
+  const chat = (ui as unknown as { chat?: { updateMessage(m: unknown): Promise<unknown> } }).chat;
+  for (const message of chatMessages()?.contents ?? []) {
+    const flags = message.flags[game.system.id] as (Flags & { responseCard?: ResponseCardFlag }) | undefined;
+    if (flags && matches(flags)) void chat?.updateMessage(message);
+  }
+}

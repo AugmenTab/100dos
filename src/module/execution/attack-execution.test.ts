@@ -41,6 +41,15 @@ const math = (ordinary: number, patch: Partial<RowMath> = {}): RowMath => ({ con
 const options = (patch: Partial<ExecutionOptions> = {}): ExecutionOptions => ({ critical: DEFAULT_CRITICAL, characteristicModifier: 4, rollOnMiss: true, earlyHalves: 0, drop: null, ...patch });
 
 describe("executeAttacks", () => {
+  it("rolls Kinetic's conditional die with the damage and keeps it out of the total", async () => {
+    const planned: PlannedAttack[] = [0, 1].map((index) => ({ index, group: 0, target: null, distance: null, manualDistance: false, calledLocation: null, math: math(60), rounds: [round(index + 1, { kinetic: index === 0 })] }));
+    const dice = scripted([20, 20], [[4, 4, 4], [7], [3, 3, 3]]);
+    const result = await executeAttacks(planned, options(), dice);
+    expect(result.rows[0]!.hits[0]).toMatchObject({ kinetic: 7, damage: { total: 18 } });
+    expect(result.rows[1]!.hits[0]!.kinetic).toBeUndefined();
+    expect(dice.used).toEqual(["test", "damage", "damage", "test", "damage"]);
+  });
+
   it("plans Auto (9) against A/B/A in 4 + 5 groups with switches and per-half Called Shots", async () => {
     const plan = firingPlan({ type: "automatic", parameter: 9, length: "full", custom: 1, strengthModifier: 0, mythicStrength: 0, drawn: null }, { rounds: 24, pools: [] });
     const targets = ["a", "a", "b", "b", "a", "a", "b", "a", "a"];

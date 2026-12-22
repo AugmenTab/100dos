@@ -67,6 +67,7 @@ import * as planners from "./inventory/planners.js";
 import { snapshotAmmunition } from "./items/ammunition-snapshot.js";
 import { copyTree, deleteContainer, duplicateTree, moveToContainer } from "./items/container-operations.js";
 import { bindFocusTooltips } from "./tooltip-focus.js";
+import { addCardControls, addResponseControls, addSupercombines, refreshOrphanedResponses, refreshSupercombines } from "./chat/card-controls.js";
 import { ingestEmbeddedConsequences, submitEmbeddedPlan } from "./embedded-commit.js";
 
 const containerOperations = { copyTree, deleteContainer, duplicateTree, moveToContainer };
@@ -223,14 +224,25 @@ Hooks.once("init", (): void => {
     "systems/100dos/templates/actors/dialogs/test.hbs",
     "systems/100dos/templates/chat/action-card.hbs",
     "systems/100dos/templates/actors/dialogs/action-use.hbs",
+    "systems/100dos/templates/actors/dialogs/response.hbs",
+    "systems/100dos/templates/chat/response-card.hbs",
+    "systems/100dos/templates/actors/dialogs/apply-damage.hbs",
   ]);
 
   // A Test card's Roll and Target explain themselves on focus and tap as
   // well as hover, wherever core renders the message (log, popout,
-  // notification).
-  Hooks.on("renderChatMessageHTML", (_message, html) => {
-    if (html instanceof HTMLElement && html.querySelector("[data-test-card]")) bindFocusTooltips(html);
+  // notification). An Attack card gains its recipients' controls and any
+  // Supercombine recorded against its Tests, a response card its
+  // defender's Apply Damage.
+  Hooks.on("renderChatMessageHTML", (message, html) => {
+    if (!(html instanceof HTMLElement) || !html.querySelector("[data-test-card]")) return;
+    addCardControls(message as ChatMessage, html);
+    addSupercombines(message as ChatMessage, html);
+    addResponseControls(message as ChatMessage, html);
+    bindFocusTooltips(html);
   });
+  Hooks.on("updateActor", (actor, changes) => refreshSupercombines(actor as Actor, changes as Record<string, unknown>));
+  Hooks.on("deleteChatMessage", (message) => refreshOrphanedResponses(message as ChatMessage));
 
   game.settings.register(game.system.id, "debugMode", {
     name: "DOS100.setting.debugMode.name",

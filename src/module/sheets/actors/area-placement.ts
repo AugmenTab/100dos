@@ -1,4 +1,5 @@
 import { type Area, type Candidate, type Placement, type Point, TOLERANCE, directional, rotate, zoneOf } from "../../execution/area.js";
+import { supercombineCaught } from "../../execution/apply-damage-run.js";
 import type { FinalArea } from "../../execution/area-use.js";
 import type { TestMessageMode } from "../../chat/test-card.js";
 
@@ -93,6 +94,14 @@ export function candidates(frame: SceneFrame, shooterTokenId: string | null): Sc
       tokenUuid: (t as unknown as { uuid: string }).uuid,
       actorUuid: t.actor?.uuid ?? null,
     }));
+}
+
+// Who else a Supercombine's Blast (1 m) catches around a token. Null when
+// that can't be measured: no token or Scene, a Scene not in metres, or a
+// token this user isn't shown.
+export function supercombineBystanders(token: { id: string; parent?: { id: string } | null } | null): SceneCandidate[] | null {
+  const frame = token?.parent ? sceneFrame(token.parent.id) : null;
+  return token && frame ? supercombineCaught(candidates(frame, token.id)) : null;
 }
 
 // The shooter's token on the frame's Scene: the one it acts through, or

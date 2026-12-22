@@ -277,8 +277,8 @@ to the same dialog. There is still only one roller and one card.
   a blind roll shows them to the GM only. The card's Areas section freezes
   the aim, the Scatter, any correction, and each recipient's zone,
   distance and amount (Kill doubles the rolled total, never Pierce). Later
-  token moves or Region deletions don't change it. Damage is never
-  applied automatically.
+  token moves or Region deletions don't change it. Damage is applied only
+  through Apply Damage (below), never by the card itself.
 - **Hidden tokens.** A public card never names a hidden token, whether an
   area caught it or a Test targeted it: not in its rows, firing order,
   areas, deliveries or stored data. A Test aimed at one keeps its roll,
@@ -311,6 +311,179 @@ to the same dialog. There is still only one roller and one card.
 `src/module/execution/area.ts`, `scatter.ts` and `area-use.ts` are the pure
 geometry, Scatter and landing model. `src/module/sheets/actors/area-placement.ts`
 is the Scene side: preview, candidates and Regions.
+
+## Responses (Phase 19.7)
+
+Beneath each recipient on an Attack card, the recipient's owners (and
+the GMs) see one compact row of controls: a button per response the
+Attack allows, then Apply Damage. The row is added as the card renders
+and is never stored, so the card's own rows and numbers stay as posted.
+An area recipient gets the row beneath its area line. On the GMs'
+companion card, the recipients the public card leaves out get theirs. A
+card from before responses were automated says so once, and offers only
+Apply Damage.
+
+- **Which responses.** Evade (Evasion with AGI) and Parry (Evasion with
+  WFM), as the Attack type and the Action's Evasion row allow, then each
+  named response with a Test option. A disabled Evasion offers neither.
+  Only a character responds automatically. Anyone else is resolved by
+  hand, and the dialog says so.
+- **The dialog.** Every executed Test, in firing order with its own
+  number, read from the card's frozen snapshot. The defender's hits and
+  area exposures start checked. Each checked row shows its response TN
+  with its penalty: Evade takes −10 per earlier response; Parry takes −10
+  per earlier Evade and per earlier lost Parry. Until an earlier Parry is
+  rolled, a later Parry shows a range. Named responses take no penalty.
+  Unchecked rows cost nothing. A row expands to correct its target, its
+  hit location or its attack TN (re-judged from the original roll). A
+  response to a Test aimed at someone else takes that Test on if it
+  fails. Taken shows what each row would cost from the defender's
+  current shields and Wounds. "~" marks a hypothetical cost; ✦ marks
+  Special Damage. Three projections compare the current pools with all
+  responses failing and all succeeding.
+- **Opposition.** A failed response loses. Against a miss, a passed
+  response wins. Otherwise a critical success beats an ordinary hit, and
+  only a critical success opposes a critical hit. Then more Degrees of
+  Success wins, then the higher Characteristic modifier, then repeated D10
+  roll-offs. A Resistance response is decided by its own Test, and the
+  hit still lands.
+- **Rolling.** Roll rolls the checked responses once, in firing order, as
+  native dice. It posts one response card with each attempt, what was
+  missed, what was left unopposed and the hits that remain. A row expands
+  for its arithmetic and why it won or lost. The response's own Effects
+  (on success or failure) are delivered. Nothing on the Attack card, its
+  user or the defender's pools changes. A response is never more visible
+  than its Attack: a whispered or blind card, or a hidden defender, keeps
+  it to the GMs.
+
+## Applying damage (Phase 19.8)
+
+Apply Damage opens one form for one recipient. From the Attack card it
+assumes no defenses: the recipient's executed damage rows, its hits and
+area exposures checked, a miss listed (unchecked) so it can be
+corrected. From a response card it starts after defenses: every row the
+response covered, with only the hits that remain checked. Another
+recipient's damage is never listed. Each damage-bearing child (a Burst's
+hits, an area's parts) is its own row, in the Test's original child
+order, numbered by Test (`3.2` for a second child). A child with a final
+area reaches whoever its coverage caught; a child aimed at someone else
+reaches the recipient only when deliberately redirected (the row's
+target corrected, or a row no area brought them selected in a
+response). A child whose area was never placed reaches nobody
+automatically, and the form says to resolve it by hand.
+
+- **What it shows.** Before → after Shield Integrity and Wounds, the
+  selection count, and per row: result, round or damage type, location,
+  rolled damage, Pierce, shield lost, Wounds lost and Special Damage. A
+  row that is excluded reads —; an applied row that costs nothing reads 0.
+  A row expands for its dice, interception per shield source, damage and
+  Pierce reaching the body, armor, TOU components, effective DR, Wounds
+  before and after, and the Special Damage trigger. It also offers a
+  hit-location correction, a miss's included. Blast and Kill always strike
+  the least armored location. A critical hit's location must be chosen;
+  nothing is ever assumed to be the Torso. Reset Selection restores the
+  route's defaults and locations; Clear unchecks everything.
+- **One ordered calculation.** Every change restarts from the recipient's
+  current shields, Wounds and armor, and only checked rows advance them,
+  in firing order. EMP comes first, then Pierce the shields can take (×3
+  for an explosive, the highest multiplier once; what they can't take is
+  discarded), then the damage. Against a shield that was up, Pierce never
+  reaches the body. Kinetic still deals its full damage to the body,
+  without Pierce. Effective DR is DR less Pierce, never below 0. A
+  Headshot on the Head drops ordinary TOU Mod and keeps Mythic TOU.
+  Temporary Wounds take the loss first. Nonlethal never goes below 0.
+  Special Damage needs Wounds lost, and either a natural maximum on the
+  original dice or Wounds at or below 0. Its severity is the damage
+  reaching the body plus a stored bonus. Severity never costs extra
+  Wounds.
+- **Consequences.** Each applied child, and each area part, is its own
+  contribution on the recipient it actually reached, at the location it
+  actually struck (a corrected one included); parts never sum. A Needle
+  lodges only if no shield intercepted it. A Spike or Arrow lodges only
+  with at least 4 Wounds lost by that child or part. The form shows each,
+  and shows a Supercombine the selection would trigger apart from the
+  definite costs, because its XD10 is rolled only when applied; the rows
+  after it are recalculated from the state it leaves.
+- **For the GM.** Rules with data the calculation doesn't apply are shown
+  on the hits they affect, before anything is written: Hardlight on a die
+  at its maximum (its extra D10 isn't rolled), and for a Headshot on the
+  Head, base Natural Armor there (which a Headshot halves) and the
+  Hard-Head Trait (identifier `hardHead`: keeps half the TOU Mod).
+- **A corrected Called Shot.** Re-judged from its original roll, it keeps
+  its outcome and location together: a correction that turns a called
+  success into a fallback lands at the roll's digits, one that turns a
+  fallback into a called success lands at the called location. A
+  location chosen by hand still wins.
+- **One click.** Apply Damage is disabled with nothing checked or a
+  location to choose. Cancel, closing or Escape changes nothing. One
+  click re-reads the recipient and recomputes the same selection. If any
+  per-hit cost, shield source, pool or lodging outcome differs from what
+  was shown, nothing is written. A warning says so, and the form refreshes
+  for another look. Otherwise, up to each row whose lodging triggers a
+  Supercombine: each shield source through the Energy Shield executor
+  (expected as read), then Wounds and Temporary Wounds in one Actor
+  update, then lodged objects (recorded once per child and part however
+  often they're retried). Each Supercombine then rolls its XD10 once,
+  keeps the dice on its record, and is resolved on the recipient from the
+  state as it now stands (ignoring Armor, Blast 1 m) and on whoever else
+  its Blast catches within 1 m: a character this user owns is resolved
+  the same way, anyone else is named for the GM. A detonation that
+  doesn't resolve on someone (no location, no usable DR) is never counted
+  as applied: on the recipient it stops the run, on a Blast recipient it
+  is named for the GM. Where the Blast can't be measured (a Scene not in
+  metres, say), the damage still applies and the GM is told to check
+  anyone within 1 m by hand. The next rows continue from the state actually
+  left. The confirmed hit and damage Effects come last. The form then
+  closes. A second click while it runs does nothing, and a form that
+  wrote can't write again. Damage runs from this client go one at a time,
+  each then in its recipient's write lane, so two runs whose Blasts catch
+  each other's recipients never wait on each other.
+- **On the Attack card.** A recorded Supercombine shows beneath the exact
+  Test and child that triggered it, beside that hit's own damage: the
+  recipient, weapon, XD10 and, once applied, the dice rolled and the
+  Special Damage it actually caused, which the reviewed form couldn't
+  know: on the detonation, on a later row of the same run (`#1.2`), or on
+  a Blast recipient, each with location and severity. It follows the
+  card's audience; nothing is posted to the chat log. Once no Attack card
+  the viewer can see remains, a response card shows its defender's lines
+  instead. If the record can't be kept, or no card is left to show it,
+  the applying user is told in a warning that stays until dismissed.
+- **Hidden Blast recipients.** The record is on the recipient's Actor,
+  which its owners can read, so a hidden token's result is never written
+  there. Only a GM's Blast catches hidden tokens, and that GM alone is
+  told the result, in a warning that stays until dismissed.
+- **Checked writes.** Each write's own result is checked: an executor's
+  outcome, a Wounds update read back (one a hook cancelled or Foundry
+  refused counts as failed), an ingestion's result; an operation that
+  throws (a Roll that won't evaluate, a delivery that errors) fails its
+  own step the same way. A detonation's shields and Wounds are separate
+  steps, so a failure between them still reports the shields. The first
+  failure stops everything after it. A run that threw before anything
+  was confirmed written is never offered again either. The warning names
+  what was written and what wasn't, with each Blast recipient by its own
+  result (applied, Shield Integrity only, by hand, failed) and any
+  Effects still owed; the form closes and never replays what landed;
+  check the sheet before applying again. Effects that end manual or
+  failed (one aimed at an Actor this user can't change, say) are named
+  after an applied run.
+- **A response card on its own.** A response card keeps the Attack's
+  frozen facts it needs (its own Tests and defender only, as the Attack's
+  card showed them), so its Apply Damage works after the Attack's card is
+  deleted, without reading the weapon. A response's own Effects apply
+  for the Test it answered: a round's delivery only when that round's
+  children reached the responder, and two attempts never merge.
+- **Limits (alpha).** Nothing records that damage was applied. Opening
+  either card again starts from that card's facts against current
+  defenses, and can apply the same damage again. Two clients applying at
+  once aren't arbitrated beyond each write's own expectations. There's no
+  Undo. Shield recharge timing is left for the Combat Tracker work.
+  Special Damage injuries, sublocations and multi-location Blast damage
+  are left to the GM. Non-character recipients are resolved by hand.
+
+`src/module/execution/damage-engine.ts`, `responses.ts` and
+`apply-damage.ts` are the pure rules. `src/module/sheets/actors/response-dialog.ts`,
+`apply-damage-dialog.ts` and `src/module/chat/card-controls.ts` are their
+Foundry side.
 
 ---
 

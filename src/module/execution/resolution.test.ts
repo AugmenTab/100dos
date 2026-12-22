@@ -47,13 +47,17 @@ async function volley() {
 
 describe("an Attack's resolution snapshot", () => {
   it("keeps every Test, hit, round, location and recipient by token, so same-named tokens stay apart", async () => {
-    const snapshot = attackResolution(input("exec1"), await volley(), (_t, _h) => ({ key: "needleRound", embedding: needles }), null, () => "race1");
+    const rules = [{ id: "needle", value: 5 }, { id: "penetrating", value: null }];
+    const snapshot = attackResolution({ ...input("exec1"), opposition: { critical: { success: 3, failure: 98 }, characteristicModifier: 4 } }, await volley(), (_t, _h) => ({ key: "needleRound", embedding: needles, rules }), null, () => "race1");
     expect(snapshot.recipients.map((r) => [r.tokenUuid, r.name])).toEqual([["Scene.s.Token.t1", "Grunt"], ["Scene.s.Token.t2", "Grunt"]]);
     expect(snapshot.tests.map((t) => [t.test, t.target, t.location])).toEqual([
       [1, "Scene.s.Token.t1", { kind: "resolved", key: "head", label: "Head", anatomy: "race1" }],
       [2, "Scene.s.Token.t2", { kind: "resolved", key: "torso", label: "Torso", anatomy: "race1" }],
     ]);
-    expect(snapshot.tests[1]!.hits[0]).toEqual({ hit: 1, round: { position: 2, name: "Needle", key: "needleRound", standard: true }, damage: { total: 14, dice: [5, 5], base: 4, pierce: 2, types: [], specialDamage: 0 }, embedding: needles });
+    expect(snapshot.tests[1]!.hits[0]).toEqual({ hit: 1, round: { position: 2, name: "Needle", key: "needleRound", standard: true }, damage: { total: 14, dice: [5, 5], base: 4, pierce: 2, types: [], specialDamage: 0 }, embedding: needles, die: "d10", rules, kinetic: null });
+    // 19.7: what re-judges the roll and opposes it, frozen with the card.
+    expect(snapshot.tests[1]).toMatchObject({ ordinary: 90, called: false, automatic: false, digits: "84" });
+    expect(snapshot.opposition).toEqual({ critical: { success: 3, failure: 98 }, characteristicModifier: 4 });
     expect(snapshot.responses.named.map((r) => r.id)).toEqual(["courage"]);
     // What the use chose for itself is kept; nothing chosen reads as none.
     expect(snapshot.use).toEqual({ damageType: null, rules: [] });
@@ -61,6 +65,17 @@ describe("an Attack's resolution snapshot", () => {
     expect(attackResolution({ ...input("exec1b"), use: chosen }, await volley(), () => ({ key: null, embedding: null }), null, () => null).use).toEqual(chosen);
     // It survives the trip through a message flag.
     expect(JSON.parse(JSON.stringify(snapshot))).toEqual(snapshot);
+  });
+
+  it("records which children's rounds had an area, and a Called Shot's choice apart from where it fell", async () => {
+    const called = { ...test(0, "t1"), calledLocation: "Head", calledKey: "head" } as PlannedAttack;
+    const execution = await executeAttacks([called], { critical: DEFAULT_CRITICAL, characteristicModifier: 4, rollOnMiss: true, earlyHalves: 0, drop: null }, scripted([21]));
+    const snapshot = attackResolution(input("exec1c"), execution, (_t, h) => ({ key: null, embedding: null, area: h === 0 }), null, () => "race1");
+    expect(snapshot.tests[0]!.hits.map((h) => h.area)).toEqual([true]);
+    // The label is what a re-judged called success reads on the recipient.
+    expect(snapshot.tests[0]!.calledAt).toMatchObject({ label: "Head" });
+    // A withheld target keeps none of it.
+    expect(audienceResolution(snapshot, new Set(["Scene.s.Token.t1"])).tests[0]!.calledAt).toBeNull();
   });
 
   it("leaves a hidden token out of the public copy, everywhere, and keeps the whole for the GMs", async () => {

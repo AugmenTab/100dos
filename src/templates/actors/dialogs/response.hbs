@@ -1,0 +1,148 @@
+{{!-- The response dialog (sheets/actors/response-dialog.ts, Phase 19.7):
+     one defender's responses to an Attack card's executed Tests, previewed
+     from the frozen snapshot and the defender's current defenses, and
+     never written back. Every change re-renders from the model
+     (execution/response-use-view.ts); each TN and Taken cell explains
+     itself on hover, focus or tap. --}}
+<form class="dos100-foundation-form dos100-test-dialog dos100-action-use dos100-response" data-response-dialog autocomplete="off" novalidate>
+  <div class="dos100-test-target">
+    <div>
+      <span class="eyebrow-label">{{view.subtitle}}</span>
+      <strong>{{view.itemName}}</strong>
+      <span class="dos100-hint">{{view.sourceLine}}</span>
+    </div>
+    {{#each view.bases}}
+      <output tabindex="0" data-test-tooltip data-tooltip-html="{{this.tip}}" aria-label="{{this.label}} {{this.value}}" data-response-base>{{this.value}}<small class="eyebrow-label">{{this.label}}</small></output>
+    {{/each}}
+  </div>
+
+  <div class="dos100-action-use-grid">
+    <div class="dos100-form-group">
+      <label for="{{dialogId}}-defender">{{localize "DOS100.response.respondingAs"}}</label>
+      <select id="{{dialogId}}-defender" name="defender">{{#each view.defenders}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}</select>
+    </div>
+    {{#if view.bulk}}
+      <div class="dos100-form-group">
+        <label for="{{dialogId}}-bulk">{{localize "DOS100.response.allAttacks"}}</label>
+        <select id="{{dialogId}}-bulk" name="bulk">{{#each view.bulk.options}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}{{#if this.disabled}} disabled{{/if}}>{{this.label}}</option>{{/each}}</select>
+      </div>
+    {{else if view.testUsing}}
+      <div class="dos100-form-group">
+        <label for="{{dialogId}}-using">{{localize "DOS100.response.testUsing"}}</label>
+        <select id="{{dialogId}}-using" name="using">{{#each view.testUsing}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}</select>
+      </div>
+    {{/if}}
+    {{#if view.educations}}
+      <div class="dos100-form-group">
+        <label for="{{dialogId}}-education">{{localize "DOS100.response.education"}}</label>
+        <select id="{{dialogId}}-education" name="education">{{#each view.educations}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}</select>
+      </div>
+    {{/if}}
+    <div class="dos100-form-group">
+      <label for="{{dialogId}}-situational">{{localize "DOS100.response.situational"}}</label>
+      <input type="number" id="{{dialogId}}-situational" name="situational" step="1" value="{{view.situational}}" />
+    </div>
+  </div>
+
+  <h3 class="pc-section-heading">{{localize "DOS100.response.incoming"}}</h3>
+  <div class="dos100-button-row" data-response-bulk>
+    <button type="button" data-select="hits">{{localize "DOS100.response.selectHits"}}</button>
+    <button type="button" data-select="all">{{localize "DOS100.response.selectAll"}}</button>
+    <button type="button" data-select="clear">{{localize "DOS100.response.clear"}}</button>
+  </div>
+  <div class="dense-table-wrap">
+    <table class="dense-table" data-response-rows>
+      <thead>
+        <tr>
+          <th scope="col"><span class="visually-hidden">{{localize "DOS100.response.incoming"}}</span></th>
+          <th scope="col">{{localize "DOS100.response.columns.index"}}</th>
+          <th scope="col" class="dense-table-flexible">{{localize "DOS100.response.columns.target"}}</th>
+          <th scope="col">{{view.columns.round}}</th>
+          <th scope="col">{{localize "DOS100.response.columns.result"}}</th>
+          <th scope="col">{{localize "DOS100.response.columns.degrees"}}</th>
+          <th scope="col">{{localize "DOS100.response.columns.location"}}</th>
+          <th scope="col" class="dense-table-value">{{localize "DOS100.response.columns.damage"}}</th>
+          <th scope="col" class="dense-table-value">{{localize "DOS100.response.columns.pierce"}}</th>
+          <th scope="col">{{localize "DOS100.response.columns.taken"}}</th>
+          <th scope="col" class="dense-table-value">{{view.columns.tn}}</th>
+          <th scope="col"><span class="visually-hidden">{{localize "DOS100.actionUse.details"}}</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {{#each view.rows}}
+          <tr data-response-row="{{this.test}}"{{#if this.selected}} data-selected{{/if}}>
+            <td><input type="checkbox" data-row-select="{{this.test}}"{{#if this.selected}} checked{{/if}} aria-label="{{localize "DOS100.response.select" test=this.test}}" /></td>
+            <td>{{this.test}}</td>
+            <td class="dense-table-flexible">{{this.target}}{{#if this.redirected}} *{{/if}}</td>
+            <td>
+              {{#if this.methods}}
+                <span class="dos100-button-row" role="group" aria-label="{{localize "DOS100.response.methodGroup" test=this.test}}">
+                  {{#each this.methods}}<button type="button" class="mode-toggle" data-row-method="{{../test}}" data-method="{{this.id}}" aria-pressed="{{this.pressed}}" data-tooltip="{{this.title}}">{{this.label}}</button>{{/each}}
+                </span>
+              {{else if this.round}}
+                <span tabindex="0" data-tooltip="{{this.round.title}}" aria-label="{{this.round.title}}">{{this.round.abbr}}{{#if this.round.extra}} +{{this.round.extra}}{{/if}}</span>
+              {{else}}—{{/if}}
+            </td>
+            <td data-result="{{this.result.kind}}"><span data-tooltip="{{this.result.title}}">{{this.result.text}}{{#if this.result.adjusted}} *{{/if}}</span></td>
+            <td data-result="{{this.result.kind}}">{{this.degrees}}</td>
+            <td>{{#if this.location.possible}}<em data-tooltip="{{localize "DOS100.response.possible"}}">{{this.location.text}}</em>{{else}}{{this.location.text}}{{/if}}</td>
+            <td class="dense-table-value">{{this.damage}}</td>
+            <td class="dense-table-value">{{this.pierce}}</td>
+            <td>
+              {{#if this.taken}}
+                <button type="button" class="dos100-test-card-inspect" data-test-tooltip data-tooltip-html="{{this.taken.tip}}" aria-label="{{this.taken.label}}" data-taken{{#if this.taken.possible}} data-possible{{/if}}>{{#if this.taken.possible}}~{{/if}}{{#if this.taken.zero}}0{{else}}{{#if this.taken.shield}}<i class="fa-solid fa-shield-halved" inert></i>{{this.taken.shield}}{{/if}}{{#if this.taken.wounds}} <i class="fa-solid fa-heart" inert></i>{{this.taken.wounds}}{{/if}}{{/if}}{{#if this.taken.special}} ✦{{/if}}</button>
+              {{else}}—{{/if}}
+            </td>
+            <td class="dense-table-value">{{#if this.tn}}<span tabindex="0" data-test-tooltip data-tooltip-html="{{this.tn.tip}}" aria-label="{{this.tn.text}}" data-response-tn>{{this.tn.text}}</span>{{else}}—{{/if}}</td>
+            <td><button type="button" class="icon-button" data-toggle-row="{{this.test}}" aria-expanded="{{this.open}}" aria-label="{{localize "DOS100.response.expand" test=this.test}}"><i class="fa-solid {{#if this.open}}fa-minus{{else}}fa-plus{{/if}}" inert></i></button></td>
+          </tr>
+          {{#if this.expansion}}
+            <tr class="dense-table-detail">
+              <td colspan="12">
+                <div class="dense-table-detail-region">
+                  <label>{{localize "DOS100.response.target"}}
+                    <select name="rowTarget" data-row="{{this.test}}">{{#each this.expansion.targets}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}</select>
+                  </label>
+                  <label>{{localize "DOS100.response.hitLocation"}}
+                    <select name="rowLocation" data-row="{{this.test}}">{{#each this.expansion.locations}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}</select>
+                  </label>
+                  <label>{{localize "DOS100.response.attackModifier"}}
+                    <input type="number" name="rowAttackModifier" data-row="{{this.test}}" step="1" value="{{this.expansion.attackModifier}}" />
+                  </label>
+                  <label>{{localize "DOS100.response.responseModifier"}}
+                    <input type="number" name="rowResponseModifier" data-row="{{this.test}}" step="1" value="{{this.expansion.responseModifier}}" />
+                  </label>
+                  <p class="dos100-hint" data-response-line>{{#each this.expansion.lines}}<span>{{this}}</span>{{/each}}</p>
+                </div>
+              </td>
+            </tr>
+          {{/if}}
+        {{/each}}
+      </tbody>
+    </table>
+  </div>
+  {{#if view.ruleKey}}<p class="dos100-hint" data-response-rule>{{view.ruleKey}}</p>{{/if}}
+  <p class="dos100-hint" data-response-explain>{{view.explain}}</p>
+
+  <h3 class="pc-section-heading">{{view.caption}}</h3>
+  <div class="dos100-response-scenarios" role="status" aria-live="polite" data-response-scenarios>
+    {{#each view.scenarios}}
+      <div data-scenario="{{@index}}">
+        <strong>{{this.name}}</strong>
+        <span>
+          <span><i class="fa-solid fa-shield-halved" inert></i> <span class="visually-hidden">{{localize "DOS100.response.projection.shield"}}</span>{{#if this.shield}}{{this.shield.value}}<small> / {{this.shield.max}}</small>{{else}}—{{/if}}</span>
+          <span><i class="fa-solid fa-heart" inert></i> <span class="visually-hidden">{{localize "DOS100.response.projection.wounds"}}</span>{{this.wounds.value}}{{#if this.wounds.max}}<small> / {{this.wounds.max}}</small>{{/if}}</span>
+        </span>
+        <small>{{this.shots}}</small>
+      </div>
+    {{/each}}
+  </div>
+  {{#each view.notices}}<p class="dos100-hint" role="status" data-response-notice>{{this}}</p>{{/each}}
+
+  <footer>
+    <select name="mode" aria-label="{{localize "DOS100.test.visibility"}}">{{#each view.modeOptions}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}</select>
+    <span class="dos100-hint" data-use-summary>{{view.count}}</span>
+    <button type="button" data-action="cancelDialog">{{localize "DOS100.test.cancel"}}</button>
+    <button type="submit" data-response-roll{{#unless view.canRoll}} disabled{{/unless}}>{{view.rollLabel}}</button>
+  </footer>
+</form>

@@ -53,7 +53,7 @@ export type RecordedAttack = {
   reach: HitPlan[];
   // Hits ("test.hit") with an area: their recipients come from coverage.
   areaHits: string[];
-  rounds: { key: string | null; embedding: EmbeddingRules | null }[][];
+  rounds: { key: string | null; embedding: EmbeddingRules | null; rules?: { id: string; value: number | null }[] }[][];
   anatomy: Record<string, string>;
   area: RecordedArea | null;
 };
@@ -193,10 +193,11 @@ function publication(record: PendingUse) {
   const attack = record.attack;
   const wfm = !!attack?.area?.wfm;
   if (attack) {
+    const areaHits = new Set(attack.areaHits);
     snapshot = attackResolution(
       input,
       attack.execution,
-      (i, j) => attack.rounds[i]?.[j] ?? { key: null, embedding: null },
+      (i, j) => ({ ...(attack.rounds[i]?.[j] ?? { key: null, embedding: null }), area: areaHits.has(`${i + 1}.${j + 1}`) }),
       frozen.areas,
       (id) => (id ? (attack.anatomy[id] ?? null) : null),
       (t, h, p) => regions.get(`${t}.${h}.${p}`) ?? [],
