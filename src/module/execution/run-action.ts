@@ -193,7 +193,7 @@ const liveLedger = (doc: object): SpendLedger => ledgerOf(foundry.utils.getPrope
 // read the same state.
 const writing = new Map<string, Promise<unknown>>();
 
-async function serially<T>(key: string, fn: () => Promise<T>): Promise<T> {
+export async function serially<T>(key: string, fn: () => Promise<T>): Promise<T> {
   const prior = writing.get(key) ?? Promise.resolve();
   const next = prior.catch(() => undefined).then(fn);
   writing.set(key, next);

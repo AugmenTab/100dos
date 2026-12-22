@@ -28,7 +28,7 @@ export const EMBEDDED_QUERY = "dos100.commitEmbeddedObjects";
 export type EmbeddedCommit = { outcomes: ConsequenceOutcome[]; changed: boolean };
 
 // The stored state; an Actor that never held a record stores none.
-function stored(actor: Actor): EmbeddedState {
+export function stored(actor: Actor): EmbeddedState {
   const system = actor.toObject().system as { embedded?: EmbeddedState };
   return system.embedded ?? emptyEmbedded();
 }

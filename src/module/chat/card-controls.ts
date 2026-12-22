@@ -1,19 +1,21 @@
 import type { RecipientRef, ResolutionSnapshot } from "../execution/resolution.js";
 import { legalMethods } from "../execution/responses.js";
 import type { ActionCardFlag } from "../execution/run-action.js";
+import { ApplyDamageDialog } from "../sheets/actors/apply-damage-dialog.js";
 import { liveRecipient, methodLabel } from "../sheets/actors/defender.js";
 import { type Message, ResponseDialog, chatMessages } from "../sheets/actors/response-dialog.js";
+import type { ResponseCardFlag } from "./response-card-view.js";
 
 // ── A recipient's controls on an Attack card (Phases 19.7–19.8) ────────
 //
 // Added as the card renders, never stored in it: one compact row beneath
 // each recipient's target heading (or, for someone only an area caught,
-// beneath their first area line), with one button per legal response.
-// Only the recipient's owners (and the GMs) see it. The card's own
-// content, rows and numbers stay exactly as posted. The GMs' companion to
-// a public card adds a heading and controls for each recipient the public
-// card leaves out. A card from before responses were automated says so
-// once, instead of offering controls it can't support.
+// beneath their first area line), with one button per legal response and
+// Apply Damage last. Only the recipient's owners (and the GMs) see it. The
+// card's own content, rows and numbers stay exactly as posted. The GMs'
+// companion to a public card adds a heading and controls for each
+// recipient the public card leaves out. A card from before responses were
+// automated says so once, and offers only Apply Damage.
 
 const P = "DOS100.response";
 
@@ -21,21 +23,39 @@ type Flags = { actionCard?: ActionCardFlag };
 
 const owned = (ref: RecipientRef): boolean => !!liveRecipient(ref)?.actor.isOwner;
 
-function controls(snapshot: ResolutionSnapshot, ref: RecipientRef): HTMLElement {
+// Whether the execution rolled any damage: Apply Damage is offered even
+// with no hit, so a miss can be corrected.
+const dealsDamage = (snapshot: ResolutionSnapshot): boolean => snapshot.tests.some((t) => t.hits.some((h) => h.damage !== null));
+
+export function applyDamageButton(ref: RecipientRef): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.dataset.applyDamage = "";
+  button.dataset.recipient = ref.tokenUuid;
+  button.textContent = game.i18n.localize("DOS100.damage.apply");
+  return button;
+}
+
+// The responses this Attack allows (none on a card from before they were
+// automated), then Apply Damage last.
+function controls(snapshot: ResolutionSnapshot, ref: RecipientRef): HTMLElement | null {
   const group = document.createElement("div");
   group.className = "dos100-action-card-controls";
   group.setAttribute("role", "group");
   group.setAttribute("aria-label", game.i18n.format(`${P}.controls`, { name: ref.name }));
   group.dataset.cardControls = ref.tokenUuid;
-  for (const method of legalMethods(snapshot)) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.dataset.respond = method.id;
-    button.dataset.recipient = ref.tokenUuid;
-    button.textContent = methodLabel(method);
-    group.append(button);
+  if (snapshot.opposition) {
+    for (const method of legalMethods(snapshot)) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.respond = method.id;
+      button.dataset.recipient = ref.tokenUuid;
+      button.textContent = methodLabel(method);
+      group.append(button);
+    }
   }
-  return group;
+  if (dealsDamage(snapshot)) group.append(applyDamageButton(ref));
+  return group.childElementCount ? group : null;
 }
 
 function olderNote(): HTMLElement {
@@ -70,12 +90,12 @@ export function addCardControls(message: ChatMessage, html: HTMLElement): void {
     if (!ref || done.has(ref.tokenUuid)) return;
     done.add(ref.tokenUuid);
     if (!owned(ref)) return;
-    if (!snapshot.opposition) {
-      if (!noted) after.after(olderNote());
+    const group = controls(snapshot, ref);
+    if (group) after.after(group);
+    if (!snapshot.opposition && !noted) {
+      (group ?? after).after(olderNote());
       noted = true;
-      return;
     }
-    after.after(controls(snapshot, ref));
   };
 
   if (!flag.withheld) {
@@ -121,10 +141,30 @@ export function addCardControls(message: ChatMessage, html: HTMLElement): void {
   }
 
   card.addEventListener("click", (event) => {
-    const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-respond]");
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-respond], button[data-apply-damage]");
     if (!button) return;
     event.preventDefault();
     const ref = byUuid.get(button.dataset.recipient ?? "");
-    if (ref) void ResponseDialog.open(message, snapshot, ref, button.dataset.respond!);
+    if (!ref) return;
+    if (button.dataset.respond) void ResponseDialog.open(message, snapshot, ref, button.dataset.respond);
+    else void ApplyDamageDialog.open({ kind: "attack", messageId: (message as Message).id, snapshot, ref });
+  });
+}
+
+// A response card's own Apply Damage, for the defender's owners: that
+// response's corrected facts, against the source Attack's snapshot.
+export function addResponseControls(message: ChatMessage, html: HTMLElement): void {
+  const sys = game.system.id;
+  const flag = ((message as Message).flags?.[sys] as { responseCard?: ResponseCardFlag } | undefined)?.responseCard;
+  const actions = html.querySelector<HTMLElement>("[data-response-card] [data-response-actions]");
+  if (!flag || flag.version !== 1 || !actions || !owned(flag.defender)) return;
+  const source = chatMessages()?.get(flag.source.messageId);
+  const snapshot = source ? ((source.flags[sys] as Flags | undefined)?.actionCard?.resolution ?? null) : null;
+  if (!snapshot || !flag.rows.some((r) => r.facts.events.length)) return;
+  const button = applyDamageButton(flag.defender);
+  actions.append(button);
+  button.addEventListener("click", (event) => {
+    event.preventDefault();
+    void ApplyDamageDialog.open({ kind: "response", messageId: flag.source.messageId, snapshot, ref: flag.defender, flag });
   });
 }
