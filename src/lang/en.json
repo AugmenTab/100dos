@@ -817,6 +817,26 @@
         "beforeDefenses": "Before defenses"
       }
     },
+    "healing": {
+      "apply": "Apply Healing",
+      "context": "{action} · Rolled {total}",
+      "amount": "Healing Amount",
+      "reset": "Reset",
+      "unavailable": "Unavailable",
+      "invalid": "Enter a nonnegative whole number.",
+      "ineffective": "No Wounds can be restored.",
+      "omitted": "Selected tokens you can't heal, left out: {count}.",
+      "warning": {
+        "none": "Select a token to apply healing.",
+        "ineligible": "None of the selected tokens can be healed by you.",
+        "explicit": "That recipient can't be healed by you.",
+        "character": "Your assigned character can't be healed.",
+        "stale": "A recipient changed since this review: nothing was written. Check the updated Wounds and apply again.",
+        "nothing": "No Wounds can be restored.",
+        "partial": "Healed {healed}. Not written: {failed}. Check their sheets before applying again.",
+        "failed": "The healing couldn't be applied: nothing was written."
+      }
+    },
     "damage": {
       "apply": "Apply Damage",
       "title": "Apply Damage · {name}",

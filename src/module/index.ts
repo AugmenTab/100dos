@@ -227,6 +227,7 @@ Hooks.once("init", (): void => {
     "systems/100dos/templates/actors/dialogs/response.hbs",
     "systems/100dos/templates/chat/response-card.hbs",
     "systems/100dos/templates/actors/dialogs/apply-damage.hbs",
+    "systems/100dos/templates/actors/dialogs/apply-healing.hbs",
   ]);
 
   // A Test card's Roll and Target explain themselves on focus and tap as

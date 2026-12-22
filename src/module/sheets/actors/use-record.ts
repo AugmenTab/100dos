@@ -129,7 +129,9 @@ export async function savePendingUse(actor: Actor, record: PendingUse): Promise<
   // A refused update resolves without the document; so does one that
   // changed nothing (the record already stored as it is), which is kept.
   const stored = () => (user.getFlag(game.system.id, FLAG) as Record<string, unknown> | undefined)?.[record.id];
-  if (!saved && !sameValue(JSON.parse(JSON.stringify(stored() ?? null)), JSON.parse(JSON.stringify(data)))) throw new Error("The use wasn't kept");
+  // Foundry stores a spend's dotted keys expanded, so both are compared so.
+  const plain = (value: unknown) => foundry.utils.expandObject(JSON.parse(JSON.stringify({ value: value ?? null })));
+  if (!saved && !sameValue(plain(stored()), plain(data))) throw new Error("The use wasn't kept");
   // The Actor's reference is reconciled apart: the use is kept on its
   // user either way, and the next save writes a reference that's missing.
   if (!pendingUseRefs(actor).some((r) => r.id === record.id)) {

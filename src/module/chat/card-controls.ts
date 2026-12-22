@@ -5,7 +5,10 @@ import { supercombineLine } from "../execution/apply-damage-view.js";
 import { type RecipientRef, type ResolutionSnapshot, supercombineProjection } from "../execution/resolution.js";
 import { legalMethods } from "../execution/responses.js";
 import type { ActionCardFlag } from "../execution/run-action.js";
+import { rolledHealing } from "../execution/apply-healing.js";
 import { ApplyDamageDialog, attackCardShown } from "../sheets/actors/apply-damage-dialog.js";
+import { ApplyHealingDialog } from "../sheets/actors/apply-healing-dialog.js";
+import { selfRecipient } from "../sheets/actors/chat-recipients.js";
 import { liveRecipient, methodLabel } from "../sheets/actors/defender.js";
 import { type Message, ResponseDialog, chatMessages } from "../sheets/actors/response-dialog.js";
 import type { ResponseCardFlag } from "./response-card-view.js";
@@ -81,8 +84,37 @@ function publicRecipients(execution: string): Set<string> | null {
   return flag ? new Set(flag.resolution.recipients.map((r) => r.tokenUuid)) : null;
 }
 
+// ── A Healing or Other card's controls (Phase 19.9) ─────────────────────
+//
+// Apply Healing, once, above the Details, when the card's snapshot holds a
+// healing roll: the recipients listed on it only inform, so the click
+// resolves its own (chat-recipients.ts). Explicit Self is the acting Actor,
+// offered only to its owners.
+function addOtherControls(message: ChatMessage, html: HTMLElement, flag: ActionCardFlag): void {
+  const card = html.querySelector<HTMLElement>("[data-action-card='other']");
+  const details = card?.querySelector(":scope > div > .dos100-action-card-details");
+  const snapshot = flag.resolution;
+  if (!card || !details || flag.withheld || !rolledHealing(snapshot)) return;
+  if (snapshot.self && !owned(selfRecipient(snapshot))) return;
+  const group = document.createElement("div");
+  group.className = "dos100-action-card-controls";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.dataset.applyHealing = "";
+  button.textContent = game.i18n.localize("DOS100.healing.apply");
+  group.append(button);
+  details.before(group);
+  button.addEventListener("click", (event) => {
+    event.preventDefault();
+    // Shift applies the roll at once; a double click's second never does.
+    if (event.shiftKey && event.detail > 1) return;
+    void ApplyHealingDialog.open((message as Message).id, snapshot, event.shiftKey);
+  });
+}
+
 export function addCardControls(message: ChatMessage, html: HTMLElement): void {
   const flag = ((message as Message).flags?.[game.system.id] as Flags | undefined)?.actionCard;
+  if (flag?.version === 2 && flag.resolution.kind === "other") return addOtherControls(message, html, flag);
   if (!flag || flag.version !== 2 || flag.resolution.kind !== "attack") return;
   const card = html.querySelector<HTMLElement>("[data-action-card='attack']");
   if (!card) return;

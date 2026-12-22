@@ -1,0 +1,34 @@
+{{!-- Apply Healing (sheets/actors/apply-healing-dialog.ts, Phase 19.9): a
+     card's one healing roll, its amount editable, and what it restores to
+     each recipient from their current Wounds. Written on one click. Shares
+     the response dialog's form and outcome styles. --}}
+<form class="dos100-foundation-form dos100-test-dialog dos100-action-use dos100-response" data-apply-healing autocomplete="off" novalidate>
+  <div class="dos100-test-target">
+    <div>
+      <span class="eyebrow-label">{{view.eyebrow}}</span>
+      <strong data-healing-context>{{view.context}}</strong>
+    </div>
+  </div>
+
+  <div class="dos100-form-group">
+    <label for="{{dialogId}}-amount">{{localize "DOS100.healing.amount"}}</label>
+    <input type="number" id="{{dialogId}}-amount" name="amount" min="0" step="1" required value="{{view.amount}}" aria-invalid="{{view.invalid}}" aria-describedby="{{dialogId}}-hint"{{#if busy}} disabled{{/if}} />
+    <button type="button" data-healing-reset{{#unless view.canReset}} disabled{{else}}{{#if busy}} disabled{{/if}}{{/unless}}>{{localize "DOS100.healing.reset"}}</button>
+  </div>
+
+  <div class="dos100-response-scenarios" role="status" aria-live="polite" data-healing-recipients>
+    {{#each view.rows}}
+      <div data-healing-recipient>
+        <strong>{{this.name}}</strong>
+        <span>{{this.change}}</span>
+        <small>{{this.gain}}</small>
+      </div>
+    {{/each}}
+  </div>
+  <p class="dos100-hint" id="{{dialogId}}-hint" role="status" data-healing-hint{{#unless view.hint}} hidden{{/unless}}>{{view.hint}}</p>
+
+  <footer>
+    <button type="button" data-action="cancelDialog">{{localize "DOS100.test.cancel"}}</button>
+    <button type="submit" data-healing-apply{{#unless view.canApply}} disabled{{else}}{{#if busy}} disabled{{/if}}{{/unless}}>{{localize "DOS100.healing.apply"}}</button>
+  </footer>
+</form>

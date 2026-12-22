@@ -746,5 +746,19 @@
         font-weight: 700;
       }
     }
+
+    /* Apply Healing's recipients: one per line, however many. */
+    &[data-healing-recipients] {
+      grid-template-columns: 1fr;
+
+      > div + div {
+        border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+        border-left: none;
+      }
+
+      strong {
+        overflow-wrap: anywhere;
+      }
+    }
   }
 }
