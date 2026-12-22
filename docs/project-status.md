@@ -326,6 +326,13 @@ cards", and docs/ability-actions.md). Applying damage from both an original
 card and one of its responses counts it twice: nothing records that a card
 was applied.
 
+A Conditional can carry a signed **Modifier**, authored beside its notes.
+Tests, Attacks, Healing and Other uses and every kind of response offer
+each one that applies as a checkbox, adding it to that one roll and naming
+its source in the breakdown; one without a Modifier stays a reminder. The
+player decides whether the condition holds. Numbers written in existing
+notes aren't converted.
+
 The audit of the whole Actor, Item, Action and chat surface found:
 
 | Finding | Disposition |

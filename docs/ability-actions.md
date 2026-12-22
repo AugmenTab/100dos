@@ -136,6 +136,11 @@ Every path first refuses a use its resources can't cover.
   wielding. The dialog lists each Test in order with its target,
   distance, the actual next round and its TN. Hover, focus or tap a TN for
   its contributions. Nothing is written until you roll.
+- **Conditionals.** Those that apply to the Test, or to this kind of
+  Attack, are listed under the plan. One with a Modifier is a checkbox:
+  check it when its condition holds, and its number is added once to every
+  Test of this use. The next use starts with none checked. One without a
+  Modifier is a reminder. The system never judges the condition.
 - **Targets.** Tokens you target on the Scene fill the rows, and their
   measured distance in metres fills in when the Scene measures in metres.
   Targeting is optional. A typed distance is shown as manual. A Test aimed
@@ -341,6 +346,10 @@ Apply Damage.
   current shields and Wounds. "~" marks a hypothetical cost; ✦ marks
   Special Damage. Three projections compare the current pools with all
   responses failing and all succeeding.
+- **Conditionals.** The defender's own are listed as in the Action Use
+  dialog. A checked one is added to each response Test it applies to: one
+  for AGI Tests changes every Evade and no Parry. It drops when no attack
+  uses such a response any more.
 - **Opposition.** A failed response loses. Against a miss, a passed
   response wins. Otherwise a critical success beats an ordinary hit, and
   only a critical success opposes a critical hit. Then more Degrees of

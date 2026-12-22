@@ -576,7 +576,9 @@
       min-width: 0;
     }
 
+    /* Never broken between its digits by the row's own wrapping. */
     > [data-note-value] {
+      flex: none;
       margin-left: auto;
       font-weight: 700;
       font-variant-numeric: tabular-nums;

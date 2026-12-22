@@ -123,6 +123,9 @@ test("an Education shows Test Using and keeps itself fixed; Perception shows its
   await expect(notes.locator("[data-note-value]")).toHaveText(["+10", "−10"]);
   const edges = await notes.locator("[data-note-value]").evaluateAll((all) => all.map((el) => Math.round(el.getBoundingClientRect().right)));
   expect(edges[0]).toBe(edges[1]);
+  // One line, however long the note beside it.
+  const heights = await notes.locator("[data-note-value]").evaluateAll((all) => all.map((el) => Math.round(el.getBoundingClientRect().height)));
+  expect(heights[0]).toBe(heights[1]);
   const overflow = await form.evaluate((el) => el.scrollWidth - el.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 });
