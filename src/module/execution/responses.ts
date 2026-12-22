@@ -1,4 +1,5 @@
 import { type AnatomyLocation, locationKeyOf, resolveHitLocation } from "../body-location.js";
+import { EVASION_RESPONSE_ID } from "../items/action-authoring.js";
 import { type DamageType, isDamageType } from "../items/damage.js";
 import { type CriticalBands, DEFAULT_CRITICAL, resolveAttackTest, reversedDigits } from "./attack-resolution.js";
 import { type DamageEvent, type DefenderState, type EventCost, resolveSequence } from "./damage-engine.js";
@@ -44,6 +45,25 @@ export type ResponseMethod = {
   characteristicModifier: number | null;
   critical: CriticalBands;
 };
+
+// The responses an execution's frozen rules allow, in button order: Evade
+// (Evasion with AGI) and Parry (Evasion with WFM) where its Attack type and
+// authored restriction allow each, then each named response with at least
+// one Test option. A disabled Evasion offers neither, by any path.
+export type LegalMethod = { id: string; kind: MethodKind; responseId: string; name: string | null };
+
+export function legalMethods(snapshot: Pick<ResolutionSnapshot, "responses">): LegalMethod[] {
+  const out: LegalMethod[] = [];
+  const evasion = snapshot.responses.evasion;
+  if (evasion.state === "default" || evasion.state === "override") {
+    if (evasion.characteristics.includes("agi")) out.push({ id: "evade", kind: "evade", responseId: EVASION_RESPONSE_ID, name: null });
+    if (evasion.characteristics.includes("wfm")) out.push({ id: "parry", kind: "parry", responseId: EVASION_RESPONSE_ID, name: null });
+  }
+  for (const response of snapshot.responses.named) {
+    if (response.options.length) out.push({ id: `named:${response.id}`, kind: "named", responseId: response.id, name: response.name });
+  }
+  return out;
+}
 
 // ── Penalties ────────────────────────────────────────────────────────────
 

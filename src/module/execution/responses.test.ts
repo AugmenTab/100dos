@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { DefenderState } from "./damage-engine.js";
-import type { ResolutionSnapshot, ResolvedTest } from "./resolution.js";
+import type { ResolvedTest } from "./resolution.js";
+import { AUTO, MARINE, SABLE, autoSnapshot as snapshot, autoTest, method, sable as sableView, scriptedDice as dice } from "./response-test-fixtures.js";
 import {
   type DefenderView,
   type ResponseMethod,
   type RowDraft,
   correctedFacts,
   initialDrafts,
+  legalMethods,
   oppose,
   planResponses,
   project,
@@ -15,84 +16,24 @@ import {
   rowFacts,
 } from "./responses.js";
 
-const SABLE = "Scene.s.Token.sable";
-const MARINE = "Scene.s.Token.marine";
+const sable = sableView();
+const test = (n: number, [r, t, g, k, d, b, p]: [number, number, string, string, number[], number, number]): ResolvedTest => autoTest(n, [r, t, g, k, d, b, p, "FMJ"]);
+const draft = (test: number, patch: Partial<RowDraft> = {}): RowDraft => ({ test, selected: true, method: "evade", target: SABLE, location: null, attackModifier: 0, responseModifier: 0, ...patch });
 
-const loc = (key: string, label: string, type: string, armor: number) => ({ key, label, type, universal: armor + 9, piercing: armor + 9, slashing: armor + 9, bludgeoning: armor + 9, toughness: 5, mythic: 4 });
+describe("legal methods", () => {
+  const evasion = (state: "default" | "override" | "disabled" | "none", characteristics: ("agi" | "wfm")[] = ["agi"]) =>
+    state === "disabled" || state === "none" ? { state } : { state, characteristics, bonus: "" };
+  const named = { id: "courage", name: "Courage", resolution: "resistance" as const, options: [{ id: "tou", basis: { type: "characteristic" as const, characteristic: "tou" as const }, bonus: "", critical: { success: 1, failure: 100 } }] };
 
-const state = (): DefenderState => ({
-  shields: [{ id: "shield", name: "Shield", integrity: 10, max: 60 }],
-  wounds: 68,
-  woundsMax: 68,
-  temp: 0,
-  locations: [loc("head", "Head", "head", 15), loc("torso", "Torso", "torso", 17), loc("leftArm", "Left Arm", "arm", 14), loc("rightArm", "Right Arm", "arm", 14), loc("leftLeg", "Left Leg", "leg", 14), loc("rightLeg", "Right Leg", "leg", 14)],
+  it("Evade for AGI, Parry for WFM, then named responses; a disabled Evasion offers neither", () => {
+    expect(legalMethods({ responses: { evasion: evasion("default", ["agi", "wfm"]), named: [] } }).map((m) => m.id)).toEqual(["evade", "parry"]);
+    // A Natural Attack restricted to AGI: Evade only.
+    expect(legalMethods({ responses: { evasion: evasion("override", ["agi"]), named: [] } }).map((m) => m.id)).toEqual(["evade"]);
+    expect(legalMethods({ responses: { evasion: evasion("disabled"), named: [named] } }).map((m) => [m.id, m.kind, m.responseId])).toEqual([["named:courage", "named", "courage"]]);
+    // A named response without any Test option can't be rolled.
+    expect(legalMethods({ responses: { evasion: evasion("none"), named: [{ ...named, options: [] }] } })).toEqual([]);
+  });
 });
-
-const range = (from: number, to: number) => ({ from, to });
-const anatomy = {
-  head: { type: "head" as const, label: "Head", placement: "none" as const, order: 0, hit: range(1, 10) },
-  rightArm: { type: "arm" as const, label: "Right Arm", placement: "right" as const, order: 0, hit: range(11, 20) },
-  leftArm: { type: "arm" as const, label: "Left Arm", placement: "left" as const, order: 0, hit: range(21, 30) },
-  torso: { type: "torso" as const, label: "Torso", placement: "none" as const, order: 0, hit: range(31, 60) },
-  rightLeg: { type: "leg" as const, label: "Right Leg", placement: "right" as const, order: 0, hit: range(61, 80) },
-  leftLeg: { type: "leg" as const, label: "Left Leg", placement: "left" as const, order: 0, hit: range(81, 100) },
-};
-
-const sable: DefenderView = { ref: { tokenUuid: SABLE, actorUuid: "Actor.sable", name: "Sable-127" }, state: state(), anatomy };
-
-// The Auto (9) example: [roll, TN, target, location key, dice, base, Pierce].
-const AUTO: [number, number, string, string, number[], number, number][] = [
-  [32, 65, SABLE, "torso", [5, 4, 3], 6, 12],
-  [72, 65, SABLE, "leftArm", [4, 3, 3], 6, 16],
-  [53, 65, SABLE, "leftArm", [4, 5, 6], 6, 12],
-  [1, 65, SABLE, "head", [10, 6, 4], 6, 12],
-  [84, 55, MARINE, "torso", [6, 4, 5], 3, 20],
-  [21, 75, SABLE, "torso", [10, 7, 8], 1, 25],
-  [48, 55, MARINE, "leftLeg", [5, 4, 7], 6, 12],
-  [81, 65, SABLE, "rightArm", [7, 5, 4], 6, 16],
-  [61, 65, SABLE, "head", [10, 9, 8], 12, 4],
-];
-
-function test(n: number, [roll, tn, target, key, dice, base, pierce]: (typeof AUTO)[number]): ResolvedTest {
-  const hit = roll <= tn;
-  const critical = roll === 1;
-  return {
-    test: n,
-    outcome: hit ? "success" : "failure",
-    critical,
-    hit,
-    degrees: critical ? 5 : Math.floor(Math.abs(tn - roll) / 10),
-    roll,
-    tn,
-    target,
-    location: !hit ? null : critical ? { kind: "choose" } : { kind: "resolved", key, label: key, anatomy: "race" },
-    hits: [{ hit: 1, round: { position: n, name: null, key: null, standard: true }, damage: { total: (critical ? 30 : dice.reduce((a, b) => a + b, 0)) + base, dice, base, pierce, types: ["universal"], specialDamage: 0 }, embedding: null, die: "d10", rules: [], kinetic: null }],
-    ordinary: tn,
-    called: false,
-    automatic: false,
-    digits: hit && !critical ? "00" : null,
-  };
-}
-
-const snapshot = (tests: ResolvedTest[] = AUTO.map((row, i) => test(i + 1, row))): ResolutionSnapshot => ({
-  version: 2,
-  execution: "exec",
-  order: 1,
-  kind: "attack",
-  source: { actorUuid: "Actor.insurrectionist", itemUuid: "Actor.insurrectionist.Item.ma5c", actionId: "fire", itemName: "MA5C", actionName: "Fire Weapon", actionType: "rangedAttack" },
-  shooter: null,
-  recipients: [{ tokenUuid: SABLE, actorUuid: "Actor.sable", name: "Sable-127" }, { tokenUuid: MARINE, actorUuid: "Actor.marine", name: "Marine" }],
-  tests,
-  areas: [],
-  pending: [],
-  responses: { evasion: { state: "default", characteristics: ["agi"], bonus: "" }, named: [] },
-  use: { damageType: null, rules: [] },
-  opposition: { critical: { success: 1, failure: 100 }, characteristicModifier: 5 },
-});
-
-const method = (id: "evade" | "parry", value: number, modifier = 6): ResponseMethod => ({ id, kind: id, responseId: "evasion", resolution: "opposed", label: id, value, contributions: [], characteristicModifier: modifier, critical: { success: 1, failure: 100 } });
-
-const dice = (d100: number[], d10: number[] = []) => ({ d100: async () => d100.shift()!, d10: async () => d10.shift()! });
 
 describe("response penalties", () => {
   it("Evade, won Parry, lost Parry, Parry, Evade take 0, −10, −10, −20, −40", async () => {
@@ -101,7 +42,7 @@ describe("response penalties", () => {
     const tests = [test(1, [50, 65, SABLE, "torso", [1], 0, 0]), test(2, [61, 65, SABLE, "torso", [1], 0, 0]), test(3, [5, 65, SABLE, "torso", [1], 0, 0]), test(4, [50, 65, SABLE, "torso", [1], 0, 0]), test(5, [50, 65, SABLE, "torso", [1], 0, 0])];
     const snap = snapshot(tests);
     const methods = new Map([["evade", method("evade", 70)], ["parry", method("parry", 70)]]);
-    const drafts: RowDraft[] = ["evade", "parry", "parry", "parry", "evade"].map((m, i) => ({ test: i + 1, selected: true, method: m, target: SABLE, location: null, attackModifier: 0, responseModifier: 0 }));
+    const drafts = ["evade", "parry", "parry", "parry", "evade"].map((m, i) => draft(i + 1, { method: m }));
     const rows = drafts.map((d) => rowFacts(snap, d, sable));
     const rolled = await rollResponses(snap, rows, drafts, methods, 0, dice([99, 20, 60, 99, 99]));
     expect(rolled.map((r) => r.attempt?.penalty)).toEqual([0, -10, -10, -20, -40]);
@@ -116,13 +57,13 @@ describe("response penalties", () => {
     expect(responsePenalty("evade", [{ kind: "parry", won: true }, { kind: "named", won: null }])).toEqual({ low: -20, high: -20 });
     expect(responsePenalty("named", [{ kind: "evade", won: null }])).toEqual({ low: 0, high: 0 });
     const methods = new Map([["evade", method("evade", 70)], ["parry", method("parry", 65)]]);
-    const drafts = ["parry", "evade", "parry"].map((m, i) => ({ test: i + 1, selected: true, method: m, target: SABLE, location: null, attackModifier: 0, responseModifier: 0 }));
+    const drafts = ["parry", "evade", "parry"].map((m, i) => draft(i + 1, { method: m }));
     expect(planResponses(drafts, methods, 0).map((p) => [p.low, p.high])).toEqual([[65, 65], [60, 60], [45, 55]]);
   });
 
   it("charges nothing for unselected rows", () => {
     const methods = new Map([["evade", method("evade", 70)]]);
-    const drafts = [true, false, true].map((selected, i) => ({ test: i + 1, selected, method: "evade", target: SABLE, location: null, attackModifier: 0, responseModifier: 0 }));
+    const drafts = [true, false, true].map((selected, i) => draft(i + 1, { selected }));
     expect(planResponses(drafts, methods, 5).map((p) => p.low)).toEqual([75, 65]);
   });
 });
@@ -144,15 +85,24 @@ describe("opposition", () => {
   it("then Degrees of Success, then modifiers, then a repeated D10 roll-off", async () => {
     expect(await oppose(hit, { success: true, critical: false, degrees: 1, modifier: 9 }, d10([]))).toMatchObject({ won: false, reason: "degrees" });
     expect(await oppose(hit, { success: true, critical: false, degrees: 2, modifier: 6 }, d10([]))).toMatchObject({ won: true, reason: "modifier" });
+    // Tied modifiers: a roll-off, repeated while the dice tie.
     expect(await oppose(hit, { success: true, critical: false, degrees: 2, modifier: 5 }, d10([4, 4, 3, 7]))).toEqual({ won: true, reason: "rolloff", rolloff: [{ attack: 4, defense: 4 }, { attack: 3, defense: 7 }] });
   });
 
   it("respects authored critical bands on the response", async () => {
     const snap = snapshot([test(1, [50, 65, SABLE, "torso", [1], 0, 0])]);
     const banded: ResponseMethod = { ...method("evade", 40), critical: { success: 5, failure: 96 } };
-    const drafts = [{ test: 1, selected: true, method: "evade", target: SABLE, location: null, attackModifier: 0, responseModifier: 0 }];
+    const drafts = [draft(1)];
     const rolled = await rollResponses(snap, drafts.map((d) => rowFacts(snap, d, sable)), drafts, new Map([["evade", banded]]), 0, dice([4]));
     expect(rolled[0]!.attempt).toMatchObject({ critical: true, success: true, opposition: { won: true, reason: "critical" } });
+  });
+
+  it("a Resistance response is decided by its own Test and never negates the hit", async () => {
+    const snap = snapshot([test(1, [20, 65, SABLE, "torso", [1], 0, 0])]);
+    const courage: ResponseMethod = { ...method("evade", 50), id: "named:courage", kind: "named", responseId: "courage", resolution: "resistance", label: "Courage" };
+    const drafts = [draft(1, { method: "named:courage" })];
+    const rolled = await rollResponses(snap, drafts.map((d) => rowFacts(snap, d, sable)), drafts, new Map([["named:courage", courage]]), 0, dice([30]));
+    expect(rolled[0]).toMatchObject({ outcome: "resisted", lands: true, attempt: { penalty: 0, opposition: { won: true, reason: "resisted" } } });
   });
 });
 
@@ -183,27 +133,47 @@ describe("the Sable Auto (9) scenario", () => {
     expect(projected.taken[0]!.possible).toBe(false);
   });
 
-  it("a switched target and a corrected TN re-judge the original roll", () => {
-    const toSable = rowFacts(snap, { test: 7, selected: true, method: "evade", target: SABLE, location: null, attackModifier: 0, responseModifier: 0 }, sable)!;
+  it("a switched target and a corrected TN re-judge the original roll, both ways", () => {
+    const toSable = rowFacts(snap, draft(7), sable)!;
     expect(toSable).toMatchObject({ redirected: true, exposure: "direct", own: true });
-    const missed = rowFacts(snap, { test: 7, selected: true, method: "evade", target: SABLE, location: null, attackModifier: -10, responseModifier: 0 }, sable)!;
+    const missed = rowFacts(snap, draft(7, { attackModifier: -10 }), sable)!;
     expect(missed.corrected).toMatchObject({ hit: false, tn: 45 });
-    const hitNow = correctedFacts(snap, snap.tests[1]!, 10);
-    expect(hitNow).toMatchObject({ hit: true, tn: 75 });
+    expect(correctedFacts(snap, snap.tests[1]!, 10)).toMatchObject({ hit: true, tn: 75 });
     // The critical hit keeps its critical whatever the TN.
     expect(correctedFacts(snap, snap.tests[3]!, -60)).toMatchObject({ hit: true, critical: true });
+    // The snapshot itself is never changed.
+    expect(snap.tests[6]!.target).toBe(MARINE);
+  });
+
+  it("responding to a Test aimed at another target takes it on if the response fails", async () => {
+    const drafts = initialDrafts(snap, sable, "evade").map((d) => (d.test === 7 ? { ...d, selected: true } : { ...d, selected: false }));
+    const rows = drafts.map((d) => rowFacts(snap, d, sable));
+    const rolled = await rollResponses(snap, rows, drafts, new Map([["evade", method("evade", 70)]]), 0, dice([99]));
+    expect(rolled.find((r) => r.test === 7)).toMatchObject({ outcome: "hit", lands: true });
   });
 
   it("all misses stay reviewable and nothing is selected by default", () => {
-    const misses = snapshot([2, 5, 8].map((n, i) => test(i + 1, AUTO[n - 1]!)));
+    const misses = snapshot([2, 5, 8].map((n, i) => autoTest(i + 1, AUTO[n - 1]!)));
     const drafts = initialDrafts(misses, sable, "evade");
     expect(drafts.map((d) => d.selected)).toEqual([false, false, false]);
     expect(drafts.map((d) => rowFacts(misses, d, sable)?.own)).toEqual([false, false, false]);
   });
 
+  it("an interrupted sequence shows only the Tests that were executed", () => {
+    const dropped = snapshot(AUTO.slice(0, 4).map((row, i) => autoTest(i + 1, row)));
+    expect(initialDrafts(dropped, sable, "evade").map((d) => d.test)).toEqual([1, 2, 3, 4]);
+  });
+
   it("a critical hit's location waits for a choice and never guesses", () => {
-    const facts = rowFacts(snap, { test: 4, selected: true, method: "evade", target: SABLE, location: null, attackModifier: 0, responseModifier: 0 }, sable)!;
+    const facts = rowFacts(snap, draft(4), sable)!;
     expect(facts.location).toEqual({ key: null, label: null, source: "choose" });
+  });
+
+  it("a Burst's children stay one response but keep each round's damage", () => {
+    const burst = test(1, [30, 65, SABLE, "torso", [5, 5, 5], 6, 12]);
+    burst.hits.push({ ...burst.hits[0]!, hit: 2, round: { position: 2, name: "Armor Piercing", key: null, standard: false }, damage: { ...burst.hits[0]!.damage!, total: 17, pierce: 16 } });
+    const facts = rowFacts(snapshot([burst]), draft(1), sable)!;
+    expect(facts.events.map((e) => [e.key, e.damage, e.pierce])).toEqual([["1.1", 21, 12], ["1.2", 17, 16]]);
   });
 });
 
