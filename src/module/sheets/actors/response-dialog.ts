@@ -35,7 +35,7 @@ export function warn(key: string, data?: Record<string, string>): void {
 
 // Who can respond as this recipient now: its token still on its Scene with
 // the recorded Actor, owned by this user, a character with prepared data.
-export function responder(ref: RecipientRef, quiet = false): { token: { uuid: string; hidden?: boolean }; actor: Actor } | null {
+export function responder(ref: RecipientRef, quiet = false): { token: { uuid: string; hidden?: boolean } | null; actor: Actor } | null {
   const live = liveRecipient(ref);
   if (!live) {
     if (!quiet) warn("gone");
@@ -338,7 +338,7 @@ export class ResponseDialog extends PromptDialog<boolean> {
       const rows = await rollResponses(this.#snapshot, facts, this.#drafts, byId, this.#situational, dice);
       const id = foundry.utils.randomID();
       const deliveries = await deliverConfirmed(this.#snapshot, responseEvents(rows, this.#ref.tokenUuid, id), this.#ref);
-      const mode = responseMode(message, !!live.token.hidden, this.#mode);
+      const mode = responseMode(message, !!live.token?.hidden, this.#mode);
       const names = Object.fromEntries([...this.#snapshot.recipients, this.#ref].map((r) => [r.tokenUuid, r.name]));
       const flag: ResponseCardFlag = {
         version: 1,
@@ -383,11 +383,11 @@ export function nativeResponseDice(): { dice: ResponseDice; rolls: Roll[] } {
   return { rolls, dice: { d100: () => roll("1d100", 100), d10: () => roll("1d10", 10) } };
 }
 
-export async function postResponseCard(flag: ResponseCardFlag, rolls: Roll[], live: { token: { uuid: string }; actor: Actor }, mode: TestMessageMode, attackModifier: number | null, deliveries: DeliveryLine[]): Promise<ChatMessage> {
+export async function postResponseCard(flag: ResponseCardFlag, rolls: Roll[], live: { token: { uuid: string } | null; actor: Actor }, mode: TestMessageMode, attackModifier: number | null, deliveries: DeliveryLine[]): Promise<ChatMessage> {
   const text = gameText();
   const view = { ...responseCardView(flag, attackModifier, game.i18n.localize(`DOS100.test.mode.${mode}`), text), deliveries };
   const html = await foundry.applications.handlebars.renderTemplate(RESPONSE_CARD_TEMPLATE, view);
-  const token = fromUuidSync(live.token.uuid) as foundry.documents.TokenDocument | null;
+  const token = live.token ? (fromUuidSync(live.token.uuid) as foundry.documents.TokenDocument | null) : null;
   const speaker = ChatMessage.implementation.getSpeaker(token ? { token } : { actor: live.actor });
   const message = await ChatMessage.implementation.create(
     { author: game.user?.id, speaker, content: html, rolls, flags: { [game.system.id]: { responseCard: flag } } },

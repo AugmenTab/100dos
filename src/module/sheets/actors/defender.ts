@@ -20,8 +20,14 @@ import { testActorView } from "./test-flow.js";
 type Token = { uuid: string; name?: string | null; hidden?: boolean; actor?: Actor | null };
 
 // The recorded recipient's token and its Actor as they are now: a
-// synthetic Actor through its token, never someone with the same name.
-export function liveRecipient(ref: RecipientRef): { token: Token; actor: Actor } | null {
+// synthetic Actor through its token, never someone with the same name. One
+// recorded without a token (19.9: explicit Self, an assigned Character) is
+// its Actor.
+export function liveRecipient(ref: RecipientRef): { token: Token | null; actor: Actor } | null {
+  if (!ref.tokenUuid) {
+    const actor = ref.actorUuid ? (fromUuidSync(ref.actorUuid) as Actor | null) : null;
+    return actor ? { token: null, actor } : null;
+  }
   const token = fromUuidSync(ref.tokenUuid) as Token | null;
   const actor = token?.actor ?? null;
   if (!token || !actor) return null;

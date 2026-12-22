@@ -57,7 +57,7 @@ function warn(key: string, data?: Record<string, string>): void {
 
 // Who can take damage here now: the recorded token's Actor, owned by this
 // user, a character with prepared defenses.
-function recipient(ref: RecipientRef, quiet = false): { token: { uuid: string; hidden?: boolean }; actor: Actor } | null {
+function recipient(ref: RecipientRef, quiet = false): { token: { uuid: string; hidden?: boolean } | null; actor: Actor } | null {
   const live = liveRecipient(ref);
   if (!live) {
     if (!quiet) warn("gone");
@@ -84,7 +84,7 @@ function writeShields(actor: Actor, edits: DamageWrites["shields"]): Promise<Shi
 // Wounds and Temporary Wounds in one update, each expected as read: true
 // only when the stored values read back are the ones written (an update a
 // hook cancelled, or one Foundry refused, resolves without them).
-async function writeWounds(actor: Actor, writes: Pick<DamageWrites, "wounds" | "temp">): Promise<boolean> {
+export async function writeWounds(actor: Actor, writes: Pick<DamageWrites, "wounds" | "temp">): Promise<boolean> {
   const read = () => {
     const wounds = (actor.toObject().system as { wounds: { value: number; temp?: number | null } }).wounds;
     return { value: wounds.value, temp: Math.max(0, wounds.temp ?? 0) };
