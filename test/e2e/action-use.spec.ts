@@ -27,7 +27,8 @@ async function cards(page: Page, actorId: string): Promise<Card[]> {
 async function setup(page: Page, lane: number) {
   const { actorId } = await resetFixtures(page, lane);
   return page.evaluate(async ({ actorId, rifleAction, kitAction, systemId }) => {
-    for (const m of game.messages.contents.filter((m) => (m.flags[systemId] as { actionCard?: unknown } | undefined)?.actionCard)) await m.delete();
+    // This Actor's cards only: other lanes are reading theirs.
+    for (const m of game.messages.contents.filter((m) => ((m.flags[systemId] as { actionCard?: { actorUuid: string } } | undefined)?.actionCard?.actorUuid ?? "").endsWith(`Actor.${actorId}`))) await m.delete();
     const actor = game.actors.get(actorId)!;
     const lineup = Object.fromEntries(["str", "tou", "agi", "wfr", "wfm", "int", "per", "crg", "cha", "ldr"].map((id) => [id, id === "wfr" || id === "int" ? 50 : 40]));
     const body = {
@@ -209,4 +210,48 @@ test("Attacks and Healing are used through one dialog: plan, cancel, roll once, 
   const after = await state(page, ids);
   expect(after.kitCharges).toBe(1);
   expect(after.delivered).toEqual([{ active: true, duration: expect.objectContaining({ unit: "minute", value: 2 }) }]);
+
+  // From the Actions control of a Trait's row, with a passive Action beside
+  // the one it uses. Its spend is refused, both when reserved and when
+  // published (their logged stops provoked here on purpose), and the form
+  // closed: reopened, the same roll finishes and spends its charge once,
+  // never in conflict with itself.
+  const trait = await page.evaluate(async ({ actorId, kit, kitAction }) => {
+    const actor = game.actors.get(actorId)!;
+    const treat = (actor.items.get(kit)!.toObject().system as unknown as { actions: { items: Record<string, { uses: object }> } }).actions.items[kitAction]!;
+    const passive = { id: "aura000000000001", name: "Aura", type: "other", activation: { type: "passive", cost: null } };
+    const [item] = await actor.createEmbeddedDocuments("Item", [{ name: "Field Medic", type: "trait", system: { active: true, actions: { items: { [passive.id]: passive, [kitAction]: { ...treat, uses: { ...treat.uses, value: 3 } } } } } }]);
+    return item!.id;
+  }, { ...ids, kitAction: KIT_ACTION });
+  const traitCharges = () => page.evaluate(({ actorId, trait, action }) => (game.actors.get(actorId)!.items.get(trait)!.system as unknown as { actions: { items: Record<string, { uses: { value: number } }> } }).actions.items[action]!.uses.value, { actorId, trait, action: KIT_ACTION });
+  await sheet.locator('[role="tab"][data-group="primary"][data-tab="features"]').click();
+  await sheet.getByRole("button", { name: "Use Actions: Field Medic" }).click();
+  await expect(dialog.locator("[data-use-roll]")).toBeEnabled();
+  await page.evaluate((trait) => {
+    let refusals = 0;
+    const hook = Hooks.on("preUpdateItem", (updated) => {
+      if (updated.id !== trait) return;
+      if (++refusals === 2) Hooks.off("preUpdateItem", hook);
+      return false;
+    });
+    const holder = window as unknown as { originalError?: typeof console.error };
+    holder.originalError = console.error;
+    console.error = (...args: unknown[]) => {
+      if (!/^100DOS \| (Couldn't keep or reserve|Action use stopped)/.test(String(args[0]))) holder.originalError!(...args);
+    };
+  }, trait);
+  await dialog.locator("[data-use-roll]").click();
+  await expect(dialog).toContainText("Unfinished Use");
+  await dialog.locator("header [data-action='close']").click();
+  await expect(dialog).toHaveCount(0);
+  await page.evaluate(() => {
+    console.error = (window as unknown as { originalError: typeof console.error }).originalError;
+  });
+  expect([await traitCharges(), (await cards(page, actorId)).length]).toEqual([3, 3]);
+  await sheet.getByRole("button", { name: "Use Actions: Field Medic" }).click();
+  await expect(dialog).toContainText("Unfinished Use");
+  await dialog.locator("[data-use-roll]").click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(async () => (await cards(page, actorId)).length).toBe(4);
+  expect(await traitCharges()).toBe(2);
 });

@@ -350,7 +350,7 @@ declare const Hooks: {
   on(hook: "preCreateChatMessage" | "createChatMessage", fn: (message: E2EChatMessage) => void): number;
   // Before an Actor update (false refuses it). This client also writes for
   // other lanes, so a refusal is for one Actor by id, never the next update.
-  on(hook: "preUpdateActor", fn: (actor: { id: string }) => boolean | void): number;
+  on(hook: "preUpdateActor" | "preUpdateItem", fn: (document: { id: string }) => boolean | void): number;
   // Returning false from a pre-hook refuses the creation.
   once(hook: "preCreateChatMessage", fn: (message: E2EChatMessage) => boolean | void): number;
   // After a message is created; and before a User update (false refuses it).
