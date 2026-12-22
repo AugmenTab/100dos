@@ -184,10 +184,15 @@ describe("an Attack's resolution snapshot", () => {
       { state: "rolled", kind: "healing", formula: "0", original: "1D10 + 2", total: 0, dice: [], die: "d10", base: 0, pierce: 0, types: [], specialDamage: 0 },
       { state: "rolled", kind: "healing", formula: "1D10 + 2", original: null, total: 12, dice: [10], die: "d10", base: 2, pierce: 0, types: [], specialDamage: 0 },
     ]);
+    // Damage keeps its Action's Special Rules as they were, copied.
+    const rule = { id: "kinetic", value: 2 };
+    const ruled = resolvedPayload(kit, roll([10], 2), "damage", null, [rule]);
+    rule.value = 9;
+    expect(ruled).toMatchObject({ kind: "damage", rules: [{ id: "kinetic", value: 2 }] });
     const opposition = { critical: { success: 5, failure: 96 }, characteristicModifier: 5 };
-    for (const payload of payloads) {
-      const snapshot = otherResolution({ ...input("exec7"), kind: "other", payload, self: true, opposition }, null, ["t1", "spy"]);
-      expect(snapshot).toMatchObject({ payload, self: true, opposition });
+    for (const payload of [...payloads, ruled]) {
+      const snapshot = otherResolution({ ...input("exec7"), kind: "other", payload, self: true, opposition, testLabel: "Medicine (INT)" }, null, ["t1", "spy"]);
+      expect(snapshot).toMatchObject({ payload, self: true, opposition, testLabel: "Medicine (INT)" });
       const posted = JSON.parse(JSON.stringify(audienceResolution(snapshot, new Set(["Scene.s.Token.spy"])))) as typeof snapshot;
       expect(posted).toMatchObject({ payload, self: true, opposition, recipients: [{ tokenUuid: "Scene.s.Token.t1" }] });
       expect(JSON.stringify(posted)).not.toContain("spy");

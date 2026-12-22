@@ -4,7 +4,7 @@ import { NO_TARGET_STATE } from "./attack-math.js";
 import { type AttackUseInput, type AttackUseState, type UseRound, assignRange, attackUseModel, defaultRow, overriddenDamage, plannedAttacks, resizeRows } from "./attack-use-model.js";
 import { overrideDuration, reapplication } from "./effect-application.js";
 import { otherPlan, payloadFormula } from "./other-use.js";
-import { needsResolution } from "../items/action-authoring.js";
+import { type TestOption, needsResolution } from "../items/action-authoring.js";
 import type { EffectiveSpecialRule } from "../derivation/special-rule-evaluation.js";
 import { USE_RULES, adjustRules } from "./use-context.js";
 
@@ -174,6 +174,11 @@ describe("Healing and Other", () => {
     expect(needsResolution({ type: "healing", damage: { dice: { count: "0" }, base: "" } })).toBe(false);
     expect(needsResolution({ type: "healing", damage: { dice: { count: "1" }, base: "" } })).toBe(true);
     expect(needsResolution({ type: "other", tests: [{ id: "t", basis: { type: "characteristic", characteristic: "cha" }, bonus: "", critical: { success: 1, failure: 100 } }] })).toBe(true);
+    // A response its card can offer (19.9): Resistance alone, but nothing
+    // to oppose, and no Test to resist with, leaves a use that only spends.
+    const responses = (resolution: "opposed" | "resistance", options: TestOption[]) => ({ type: "other" as const, responses: [{ id: "r", name: "Endure", resolution, options }] });
+    const tou: TestOption = { id: "tou", basis: { type: "characteristic", characteristic: "tou" }, bonus: "", critical: { success: 1, failure: 100 } };
+    expect([responses("resistance", [tou]), responses("opposed", [tou]), responses("resistance", [])].map((a) => needsResolution(a))).toEqual([true, false, false]);
   });
 });
 

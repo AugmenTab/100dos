@@ -817,6 +817,94 @@
         "beforeDefenses": "Before defenses"
       }
     },
+    "namedResponse": {
+      "opposed": "Opposed Test",
+      "resistance": "Resistance Test",
+      "controls": "Responses and Damage",
+      "initiating": "{name} (Initiating)",
+      "responding": "{name} (Responding)",
+      "damage": "Damage {total}",
+      "onSuccess": "On Success · {effect}",
+      "onFailure": "On Failure · {effect}",
+      "characteristic": "Characteristic",
+      "chooseResponder": "Choose Responder",
+      "noTest": "{name} has no eligible Test for {response}.",
+      "unposted": "Rolled, but its message couldn't be posted. Posting again keeps the same roll.",
+      "roll": "Roll Test",
+      "post": "Post Result",
+      "rolloff": "D10 Roll-Off",
+      "round": "Round",
+      "columns": {
+        "actor": "Actor",
+        "degrees": "Degrees",
+        "modifier": "Mod"
+      },
+      "outcome": {
+        "won": "{name} Won",
+        "lost": "{name} Lost",
+        "neither": "Both Failed",
+        "resisted": "{name} Resisted",
+        "unresisted": "{name} Failed Resistance"
+      },
+      "warning": {
+        "none": "Select a token to respond with.",
+        "ineligible": "None of the selected tokens can respond for you.",
+        "source": "The card this responds to is gone.",
+        "changed": "The Test changed since this review: nothing was rolled. Check the updated target number and roll again.",
+        "failed": "The response couldn't be rolled.",
+        "unposted": "The response was rolled but couldn't be posted. Post it again: the roll stands."
+      }
+    },
+    "payloadDamage": {
+      "afterResponse": "After Response",
+      "noResponse": "No Response Assumed",
+      "rolled": "Rolled {total} · Pierce {pierce}",
+      "recipient": "Recipient",
+      "chooseRecipient": "Choose Recipient",
+      "none": "None",
+      "include": "Include Damage · {reason}",
+      "reason": {
+        "won": "{name} Won",
+        "lost": "{name} Lost",
+        "neither": "Both Failed",
+        "resisted": "{name} Resisted",
+        "unresisted": "{name} Failed Resistance"
+      },
+      "mode": {
+        "label": "Damage Mode",
+        "direct": "Direct",
+        "location": "Location"
+      },
+      "hint": {
+        "direct": "Bypasses Energy Shields and DR. Temporary Wounds absorb damage first.",
+        "location": "Uses current shields and the selected location's {types} DR."
+      },
+      "bodyLocation": "Body Location",
+      "chooseLocation": "Choose Location",
+      "reset": "Reset Values",
+      "breakdown": "Damage Breakdown",
+      "line": {
+        "damage": "Damage",
+        "bypass": "Shields and DR",
+        "bypassed": "Bypassed",
+        "temp": "Temporary Wounds Lost",
+        "wounds": "Wounds Lost"
+      },
+      "special": "Special Damage · {location} · {severity}",
+      "unavailable": "{name} can't take damage from you automatically.",
+      "problem": {
+        "excluded": "Damage excluded.",
+        "damage": "Enter damage as a nonnegative whole number.",
+        "pierce": "Enter Pierce as a nonnegative whole number.",
+        "anatomy": "{name} has no body locations. Use Direct, or give them an anatomy.",
+        "location": "Choose a body location.",
+        "unprotected": "{name}'s DR at that location doesn't resolve."
+      },
+      "warning": {
+        "none": "Select a token to apply damage.",
+        "ineligible": "None of the selected tokens can take damage from you."
+      }
+    },
     "healing": {
       "apply": "Apply Healing",
       "context": "{action} · Rolled {total}",

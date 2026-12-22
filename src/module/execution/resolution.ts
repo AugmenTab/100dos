@@ -154,6 +154,9 @@ export type RolledPayload = {
   pierce: number;
   types: string[];
   specialDamage: number;
+  // The Action's own Special Rules in force, for damage applied at a
+  // location; absent when it has none.
+  rules?: ResolvedRule[];
 };
 export type ResolvedPayload = RolledPayload | { state: "withheld"; kind: PayloadKind };
 
@@ -180,6 +183,8 @@ export type ResolutionSnapshot = {
   // which offer no application.
   payload?: ResolvedPayload | null;
   self?: boolean;
+  // Its initiating Test as named at the time ("Medicine (INT)").
+  testLabel?: string;
 };
 
 export type ResolutionInput = {
@@ -187,6 +192,7 @@ export type ResolutionInput = {
   opposition?: ResolvedOpposition;
   payload?: ResolvedPayload | null;
   self?: boolean;
+  testLabel?: string;
   execution: string;
   order: number;
   kind: ResolutionSnapshot["kind"];
@@ -369,6 +375,7 @@ export function otherResolution(
     ...oppositionOf(input),
     ...(input.payload !== undefined ? { payload: input.payload && { ...input.payload } } : {}),
     ...(input.self !== undefined ? { self: input.self } : {}),
+    ...(input.testLabel !== undefined ? { testLabel: input.testLabel } : {}),
   };
 }
 

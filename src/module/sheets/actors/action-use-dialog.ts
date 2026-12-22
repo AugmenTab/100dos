@@ -10,6 +10,7 @@ import { TEST_MESSAGE_MODES, type TestMessageMode, initialTestMessageMode, isTes
 import { gameText } from "../../derivation/foundry-adapter.js";
 import { derivationLabels } from "../../derivation/labels.js";
 import type { DerivationText } from "../../derivation/labels.js";
+import { effectiveSpecialRules } from "../../derivation/special-rule-evaluation.js";
 import { ATTACK_ACTION_TYPES } from "../../items/action.js";
 import { effectiveDeliveries, effectiveOnFailure, effectiveTests, type TestOption } from "../../items/action-authoring.js";
 import { executeAttacks, type RoundDamage } from "../../execution/attack-execution.js";
@@ -1581,15 +1582,20 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       self: /^\s*self\s*$/i.test(source.action.target),
     };
     const base = this.#recordBase(source, foundry.utils.randomID(), "other", dice.rolls, spend, meta, [], sources, targets);
+    const rules = healing
+      ? []
+      : effectiveSpecialRules([{ source: source.action.name, rules: source.action.specialRules }], derivation.characteristics.scope)
+          .filter((r) => !r.unresolved)
+          .map((r) => ({ id: r.id, value: r.value }));
     return {
       ...base,
       // What the card's controls apply and oppose (19.9), frozen with the
       // use: its payload as rolled, explicit Self, and the Test's bands.
       resolution: {
         ...base.resolution,
-        payload: resolvedPayload(plan.payload, payloadResult, healing ? "healing" : "damage", overridden && authored ? payloadFormula(authored) : null),
+        payload: resolvedPayload(plan.payload, payloadResult, healing ? "healing" : "damage", overridden && authored ? payloadFormula(authored) : null, rules),
         self: card.self,
-        ...(option ? { opposition: { critical: { ...option.critical }, characteristicModifier: resolved?.base?.characteristicModifier ?? null } } : {}),
+        ...(option ? { opposition: { critical: { ...option.critical }, characteristicModifier: resolved?.base?.characteristicModifier ?? null }, ...(label ? { testLabel: label } : {}) } : {}),
       },
       stage: "commit",
       attack: null,
