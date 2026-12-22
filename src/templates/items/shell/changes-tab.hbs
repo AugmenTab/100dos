@@ -77,7 +77,7 @@
     <table class="dense-table">
       <thead>
         <tr>
-          <th scope="col" colspan="2" class="dense-table-flexible">{{localize "DOS100.item.conditionals.label"}}</th>
+          <th scope="col" colspan="3" class="dense-table-flexible">{{localize "DOS100.item.conditionals.label"}}</th>
           <th scope="col">
             <button
               type="button"
@@ -92,6 +92,7 @@
         {{#if resolvedConditionals.length}}
           {{#each resolvedConditionals}}
             <tr>
+              <td><span role="img" aria-label="{{this.modifierLabel}}" data-tooltip="{{this.modifierLabel}}" data-conditional-modifier>{{this.modifierText}}</span></td>
               <td class="dense-table-flexible">
                 <textarea
                   disabled
@@ -127,7 +128,7 @@
           {{/each}}
         {{else}}
           <tr>
-            <td colspan="3" class="dense-table-empty-state">{{localize "DOS100.item.conditionals.empty"}}</td>
+            <td colspan="4" class="dense-table-empty-state">{{localize "DOS100.item.conditionals.empty"}}</td>
           </tr>
         {{/if}}
       </tbody>

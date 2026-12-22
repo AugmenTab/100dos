@@ -10,17 +10,18 @@ import { TEST_MESSAGE_MODES, type TestMessageMode, initialTestMessageMode, isTes
 import { gameText } from "../../derivation/foundry-adapter.js";
 import { derivationLabels } from "../../derivation/labels.js";
 import type { DerivationText } from "../../derivation/labels.js";
+import { effectiveSpecialRules } from "../../derivation/special-rule-evaluation.js";
 import { ATTACK_ACTION_TYPES } from "../../items/action.js";
 import { effectiveDeliveries, effectiveOnFailure, effectiveTests, type TestOption } from "../../items/action-authoring.js";
 import { executeAttacks, type RoundDamage } from "../../execution/attack-execution.js";
 import type { RowText } from "../../execution/attack-math.js";
 import { damageResult, resolveAttackTest, DIE_FACES } from "../../execution/attack-resolution.js";
 import { type AttackUseModel, type AttackUseState, assignRange, attackUseModel, defaultRow, overriddenDamage, plannedAttacks, resizeRows } from "../../execution/attack-use-model.js";
-import type { DeliverySource, TestEvent } from "../../execution/deliveries.js";
+import { type DeliverySource, type TestEvent, selfDeliveries, targetsSelf } from "../../execution/deliveries.js";
 import { type ActionLength, affordTests } from "../../execution/firing-plan.js";
-import { otherPlan, otherTest, payloadDamage, payloadFormula } from "../../execution/other-use.js";
+import { type OtherTest, otherPlan, otherTest, payloadDamage, payloadFormula, resolvedPayload } from "../../execution/other-use.js";
 import { type Spend, cardMeta, nativeDice, releasable, resolutionBase, spendBasis, spendFor } from "../../execution/run-action.js";
-import type { RecipientRef } from "../../execution/resolution.js";
+import { type RecipientRef, appliedConditionals } from "../../execution/resolution.js";
 import { type HitPlan, type LandingPlan, type PendingUse, type RecordedArea, type RecordedOther, completeUse, directedLanding, pendingUseFor, reserveUse, savePendingUse } from "./use-record.js";
 import { scatterDirections } from "../../execution/scatter-direction.js";
 import { type Grip, GRIPS, GRIP_TO_HIT, type ThrowResult, throwDistance } from "../../execution/thrown.js";
@@ -32,7 +33,10 @@ import type { WeaponData } from "../../items/weapon.js";
 import { bindFocusTooltips } from "../../tooltip-focus.js";
 import { PromptDialog } from "../prompt-dialog.js";
 import { type CharacteristicId, isCharacteristicId } from "../../characteristic.js";
+import type { Contribution } from "../../contribution.js";
 import { type ActionTest, actionTest, choiceStands } from "../../execution/test-choice.js";
+import { type TestNote, conditionalContributions, contributionTotal, noteRows, postedNoteLines, standingConditionals } from "../../test-resolution/conditionals.js";
+import { toggledConditional } from "../test-notes.js";
 import { testActorView } from "./test-flow.js";
 
 const P = "DOS100.actionUse";
@@ -45,6 +49,9 @@ export type ActionUseState = {
   // the option's default), kept only while they stand.
   characteristic: CharacteristicId | null;
   education: string | null;
+  // The Conditionals chosen for this use, by key; dropped for good once the
+  // Test no longer takes them.
+  conditionals: string[];
   mode: TestMessageMode;
   attack: AttackUseState;
   hands: 1 | 2;
@@ -191,6 +198,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       testId: tests[0]?.id ?? null,
       characteristic: null,
       education: null,
+      conditionals: [],
       mode: initialTestMessageMode(),
       attack: {
         modeId,
@@ -277,15 +285,24 @@ export class ActionUseDialog extends PromptDialog<boolean> {
   }
 
   // The Characteristic and Education selects, and the Test's notes.
-  #testControls(test: ActionTest | null): Record<string, unknown> {
+  #testControls(test: ActionTest | null, notes: readonly TestNote[]): Record<string, unknown> {
     if (!test) return { characteristicOptions: null, educationOptions: null, testNotes: [] };
     return {
       characteristicOptions: test.characteristics.length > 1 ? test.characteristics.map((id) => ({ value: id, label: game.i18n.localize(`DOS100.characteristic.${id}.abbr`) })) : null,
       characteristic: test.characteristic ?? "",
       educationOptions: test.educations.length ? test.educations.map((e) => ({ value: e.identifier, label: `${e.name} ${signed(e.bonus)}` })) : null,
       education: test.education ?? "",
-      testNotes: (test.base?.notes ?? []).map((n) => `${n.source}: ${n.text}`),
+      testNotes: noteRows(notes, this.#state.conditionals),
     };
+  }
+
+  // Drops each chosen Conditional the use as it now stands doesn't take, so
+  // changing the Test back never restores one.
+  #pruneConditionals(): void {
+    if (this.#state.conditionals.length === 0) return;
+    const source = this.#source;
+    const notes = !source ? [] : ATTACK_ACTION_TYPES.has(source.action.type) ? (this.#attack(source)?.inputs.notes ?? []) : (this.#test(source)?.test.base?.notes ?? []);
+    this.#state.conditionals = standingConditionals(notes, this.#state.conditionals);
   }
 
   #attack(source: UseSource): { inputs: AttackInputs; model: AttackUseModel } | null {
@@ -309,6 +326,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
         base: chosen?.test.base ?? null,
         rules: this.#state.attack.rules as RuleChanges,
         rulesLabel: game.i18n.localize(`${P}.forThisUse`),
+        conditionals: this.#state.conditionals,
       },
       labels,
       {
@@ -473,13 +491,15 @@ export class ActionUseDialog extends PromptDialog<boolean> {
   }
 
   // A fingerprint of what the player confirms by rolling.
-  #signature(model: AttackUseModel | null, other: { value: number | null } | null): string {
-    if (other) return `o:${other.value}`;
+  #signature(model: AttackUseModel | null, other: { value: number | null } | null, contributions: readonly Contribution[] = []): string {
+    const conditionals = appliedConditionals(contributions).map((c) => `|${c.key}=${c.value}`).join("");
+    if (other) return `o:${other.value}${conditionals}`;
     if (!model) return "";
-    return model.rows.map((r) => `${r.target}|${r.math?.target}|${r.rounds.map((x) => x.position).join(".")}`).join(";");
+    return conditionals + model.rows.map((r) => `${r.target}|${r.math?.target}|${r.rounds.map((x) => x.position).join(".")}`).join(";");
   }
 
   override async _prepareContext(_options: Record<string, unknown>): Promise<Record<string, unknown>> {
+    this.#pruneConditionals();
     const source = this.#source;
     const view = this.#review ? this.#reviewView(this.#review) : source ? (ATTACK_ACTION_TYPES.has(source.action.type) ? this.#attackView(source) : this.#otherView(source)) : null;
     return {
@@ -504,7 +524,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     if (!computed) return { kind: "attack", ready: false, rows: [], problems: [game.i18n.localize(`${P}.unavailable`)], title: source.action.name, rollLabel: game.i18n.localize(`${P}.roll`) };
     const { inputs, model } = computed;
     const { input } = inputs;
-    this.#shown = this.#signature(model, null) + this.#aimKey();
+    this.#shown = this.#signature(model, null, input.conditionals) + this.#aimKey();
     const text = gameText();
     const areaContext = this.#areaContext(source, computed);
     const fires = input.roundsAvailable !== null;
@@ -583,7 +603,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
         open: this.#state.open.has(row.index),
         detailsLabel: game.i18n.format(`${P}.detailsOf`, { n: String(row.index + 1) }),
         modifier: row.modifier,
-        breakdown: math ? math.contributions.filter((c) => c.value !== 0).map((c) => `${c.label} ${signed(c.value)}`).join(" · ") : "",
+        breakdown: math ? math.contributions.filter((c) => c.value !== 0 || c.key).map((c) => `${c.label} ${signed(c.value)}`).join(" · ") : "",
       };
     });
     const assigned = new Set(model.rows.map((r) => r.target).filter(Boolean)).size;
@@ -637,17 +657,18 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const mode = model.mode;
     const custom = this.#state.attack.length === "custom";
     const ready = model.ready && !inputs.wield?.blocked && overrideResult !== "invalid" && !(isThrown && !releasable(source)) && throwCheck?.result.ok !== false && areaContext?.area !== "invalid";
-    const base = input.base.value;
+    const conditionals = input.conditionals ?? [];
+    const base = input.base.value === null ? null : input.base.value + contributionTotal(conditionals);
     const chosen = this.#test(source);
     const label = this.#testLabel(inputs.option, chosen?.test ?? null);
     return {
-      ...this.#testControls(chosen?.test ?? null),
+      ...this.#testControls(chosen?.test ?? null, inputs.notes),
       kind: "attack",
       eyebrow: `${(source.item.system as { nickname?: string }).nickname || source.item.name} · ${game.i18n.localize(`DOS100.action.type.${source.action.type}`)}`,
       title: source.action.name,
       supply,
       notice: this.#notice,
-      base: { text: base === null ? "—" : String(base), tip: tooltip([label, base === null ? "—" : String(base)], contributionRows([...input.base.contributions, ...input.adjustments], text)), label },
+      base: { text: base === null ? "—" : String(base), tip: tooltip([label, base === null ? "—" : String(base)], contributionRows([...input.base.contributions, ...input.adjustments, ...conditionals], text)), label },
       testOptions: this.#testOptions(source, false),
       modes: input.family === "ranged" && input.firing.length > 0 ? input.firing.map((m) => ({ value: m.id, label: m.label })) : null,
       lengths: input.family !== "thrown" && (input.family === "melee" || mode) ? LENGTHS.map((l) => ({ value: l, label: game.i18n.localize(`${P}.lengths.${l}`) })) : null,
@@ -779,26 +800,27 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     return allowed.units < 1 ? (allowed.limitedBy ?? "action") : null;
   }
 
-  #otherSelection(source: UseSource): { option: TestOption | null; resolved: ActionTest | null; test: { value: number | null; contributions: { label: string; value: number }[] } | null } {
+  #otherSelection(source: UseSource): { option: TestOption | null; resolved: ActionTest | null; test: OtherTest | null } {
     // An Action with Tests is always used through one of them; only an
     // untested Action has no Test.
     const chosen = this.#test(source);
     if (!chosen) return { option: null, resolved: null, test: null };
     const derivation = source.actor.derivation!;
-    const test = otherTest(chosen.option, chosen.test.base, derivation.characteristics, this.#state.attack.situational, { bonus: game.i18n.localize(`${P}.math.bonus`), situational: game.i18n.localize(`${P}.math.situational`) });
+    const test = otherTest(chosen.option, chosen.test.base, derivation.characteristics, this.#state.attack.situational, { bonus: game.i18n.localize(`${P}.math.bonus`), situational: game.i18n.localize(`${P}.math.situational`) }, conditionalContributions(chosen.test.base?.notes ?? [], this.#state.conditionals));
     return { option: chosen.option, resolved: chosen.test, test };
   }
 
   #otherView(source: UseSource): Record<string, unknown> {
     const text = gameText();
     const { option, resolved, test } = this.#otherSelection(source);
-    this.#shown = this.#signature(null, test ?? { value: null });
+    this.#shown = this.#signature(null, test ?? { value: null }, test?.contributions);
     const label = option ? this.#testLabel(option, resolved) : "";
     const derivation = source.actor.derivation!;
     const authored = source.action.damage ? payloadDamage(source.action.damage, derivation.characteristics.scope) : null;
     const plan = otherPlan(authored, { formula: this.#state.attack.damageOverride, pierce: this.#state.attack.pierceOverride }, effectiveOnFailure(source.action));
     const healing = source.action.type === "healing";
-    const targets = userTargets(speakerToken(source.actor));
+    // Explicit Self names who uses it, whoever is targeted.
+    const recipients = targetsSelf(source.action) ? [this.#shooterRef(source).name] : userTargets(speakerToken(source.actor)).map((t) => t.name);
     const problems: string[] = [];
     if (option && test?.value === null) problems.push(game.i18n.localize(`${P}.problem.unresolved`));
     if (plan.payload === "invalid") problems.push(game.i18n.localize(`${P}.problem.invalidFormula`));
@@ -806,7 +828,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     if (short) problems.push(game.i18n.format(`${P}.exhausted`, { by: game.i18n.localize(`${P}.limitedBy.${short}`) }));
     const base = test?.value ?? null;
     return {
-      ...this.#testControls(resolved),
+      ...this.#testControls(resolved, resolved?.base?.notes ?? []),
       kind: "other",
       eyebrow: `${(source.item.system as { nickname?: string }).nickname || source.item.name} · ${game.i18n.localize(`DOS100.action.type.${source.action.type}`)}`,
       title: source.action.name,
@@ -819,7 +841,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       problems,
       warnings: [],
       rows: [],
-      recipients: targets.length ? targets.map((t) => t.name).join(" · ") : game.i18n.localize(`${P}.noRecipients`),
+      recipients: recipients.length ? recipients.join(" · ") : game.i18n.localize(`${P}.noRecipients`),
       payload: authored || source.action.damage
         ? {
             summary: authored ? game.i18n.format(`${P}.${healing ? "healingSummary" : "damageSummary"}`, { formula: payloadFormula(authored), pierce: String(authored.pierce) }) : game.i18n.localize(`${P}.payloadUnresolved`),
@@ -862,7 +884,9 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     if (this.#hooks.length === 0) {
       const refresh = () => {
         // Never mid-publication: its own writes would show it unfinished.
-        if (!this.#pending && !this.#committing && this.rendered) void this.render();
+        if (this.#pending || this.#committing || !this.rendered) return;
+        this.#pruneConditionals();
+        void this.render();
       };
       // Token hooks re-read who an area catches: a preview or a pending
       // review never shows a stale recipient.
@@ -904,6 +928,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
   }
 
   #rerender(focus: string | null): void {
+    this.#pruneConditionals();
     // Every draft edit reconciles the ranges aims give before the preview.
     if (!this.#review) this.#rangeToAim(this.#context());
     this.#notice = null;
@@ -938,6 +963,9 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       case "education":
         state.education = el.value === "" ? null : el.value;
         break;
+      case "conditional":
+        state.conditionals = toggledConditional(state.conditionals, el as HTMLInputElement);
+        return this.#rerender(`[name='conditional'][value='${CSS.escape(el.value)}']`);
       case "modeId":
         a.modeId = el.value;
         break;
@@ -1354,7 +1382,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const computed = this.#attack(source);
     if (!computed || !computed.model.ready || computed.inputs.wield?.blocked) return "changed";
     const { inputs, model } = computed;
-    if (this.#signature(model, null) + this.#aimKey() !== shown) return "changed";
+    if (this.#signature(model, null, inputs.input.conditionals) + this.#aimKey() !== shown) return "changed";
     const chosen = this.#test(source);
     if (!chosen || !choiceStands(chosen.test, { characteristic: this.#state.characteristic, education: this.#state.education })) return "changed";
     const areaContext = this.#areaContext(source, computed);
@@ -1405,7 +1433,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     // The type and rules this use chose, on the card and in its snapshot.
     const choices = this.#useChoices(damage);
     details.push(...choices.details);
-    details.push(...(chosen.test.base?.notes ?? []).map((n) => `${n.source}: ${n.text}`));
+    details.push(...postedNoteLines(inputs.notes, this.#state.conditionals));
     const meta = cardMeta(source, {
       testLabel: this.#testLabel(inputs.option, chosen.test),
       modeLabel: model.mode?.label ?? null,
@@ -1420,12 +1448,13 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const targets = inputs.input.targets;
     // The attacker's side of any opposition (19.7), frozen with the use.
     const opposition = { critical: { ...inputs.option.critical }, characteristicModifier: inputs.characteristicModifier };
+    const conditionals = appliedConditionals(inputs.input.conditionals ?? []);
     // Built when the use is complete: Scatter adds its dice to `dice.rolls`.
     const record = (area: RecordedArea | null, notes: string[], areaHits: ReadonlySet<string>): PendingUse => {
       const base = this.#recordBase(source, id, "attack", dice.rolls, spend, meta, notes, sources, targets, choices.use);
       return {
         ...base,
-        resolution: { ...base.resolution, opposition },
+        resolution: { ...base.resolution, opposition, conditionals },
         stage: area?.landings?.some((l) => l.scatter || l.awaiting) ? "review" : "commit",
         attack: {
           execution,
@@ -1536,7 +1565,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
 
   async #runOther(source: UseSource, shown: string | null): Promise<PendingUse | "changed" | "stopped"> {
     const { option, resolved, test } = this.#otherSelection(source);
-    if (this.#signature(null, test ?? { value: null }) !== shown) return "changed";
+    if (this.#signature(null, test ?? { value: null }, test?.contributions) !== shown) return "changed";
     if (resolved && !choiceStands(resolved, { characteristic: this.#state.characteristic, education: this.#state.education })) return "changed";
     const label = option ? this.#testLabel(option, resolved) : null;
     if (option && test?.value == null) return "changed";
@@ -1560,15 +1589,19 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       payloadResult = damageResult({ dice: values, die: plan.payload.die, base: plan.payload.base, pierce: plan.payload.pierce, specialDamage: 0, diceMinimum: null, critical: false, earlyHalves: 0, band: "full", pierceOverride: null });
     }
     if (this.#cancelled) return "stopped";
-    const targets = userTargets(speakerToken(source.actor));
+    // Explicit Self never reads the targeted tokens: its recipient is the
+    // user, in its Test, its Effects and what the card keeps.
+    const self = targetsSelf(source.action);
+    const targets = self ? [] : userTargets(speakerToken(source.actor));
     // One use happened, tested or not: an untested use is one performed,
     // successful use, so a fixed cost is spent once.
     const spend = spendFor(basis, { tests: 1, succeeded: success ? 1 : 0 }, 0, false);
-    const sources: DeliverySource[] = effectiveDeliveries(source.action).map((d) => ({ ...d, origin: "action", source: source.action.name, round: null }));
+    const authoredSources: DeliverySource[] = effectiveDeliveries(source.action).map((d) => ({ ...d, origin: "action", source: source.action.name, round: null }));
+    const sources = self ? selfDeliveries(authoredSources) : authoredSources;
     const ids = targets.map((t) => t.id);
     const events: TestEvent[] = result ? [{ test: 1, outcome: result.outcome, critical: result.critical, targets: ids.length ? ids : [null], rounds: [] }] : [];
     const healing = source.action.type === "healing";
-    const meta = cardMeta(source, { testLabel: label, resources: spend.lines, details: resolved?.base?.notes.map((n) => `${n.source}: ${n.text}`) ?? [] });
+    const meta = cardMeta(source, { testLabel: label, resources: spend.lines, details: postedNoteLines(resolved?.base?.notes ?? [], this.#state.conditionals) });
     const overridden = this.#state.attack.damageOverride.trim() !== "";
     const card: RecordedOther["card"] = {
       test: result && option ? { name: label ?? testLabel(option), roll: result.roll, target: result.target, outcome: result.outcome, critical: result.critical, degrees: result.degrees, margin: result.margin, contributions: test?.contributions ?? [] } : null,
@@ -1578,10 +1611,25 @@ export class ActionUseDialog extends PromptDialog<boolean> {
           : { rolled: false, healing }
         : null,
       recipients: targets.map((t) => ({ id: t.id, name: t.name, img: t.img, distance: t.measured, state: null })),
-      self: /^\s*self\s*$/i.test(source.action.target),
+      self,
     };
+    const base = this.#recordBase(source, foundry.utils.randomID(), "other", dice.rolls, spend, meta, [], sources, targets);
+    const rules = healing
+      ? []
+      : effectiveSpecialRules([{ source: source.action.name, rules: source.action.specialRules }], derivation.characteristics.scope)
+          .filter((r) => !r.unresolved)
+          .map((r) => ({ id: r.id, value: r.value }));
     return {
-      ...this.#recordBase(source, foundry.utils.randomID(), "other", dice.rolls, spend, meta, [], sources, targets),
+      ...base,
+      // What the card's controls apply and oppose (19.9), frozen with the
+      // use: its payload as rolled, explicit Self, and the Test's bands.
+      resolution: {
+        ...base.resolution,
+        payload: resolvedPayload(plan.payload, payloadResult, healing ? "healing" : "damage", overridden && authored ? payloadFormula(authored) : null, rules),
+        self: card.self,
+        conditionals: appliedConditionals(test?.contributions ?? []),
+        ...(option ? { opposition: { critical: { ...option.critical }, characteristicModifier: resolved?.base?.characteristicModifier ?? null }, ...(label ? { testLabel: label } : {}) } : {}),
+      },
       stage: "commit",
       attack: null,
       other: {

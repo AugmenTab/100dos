@@ -1,6 +1,7 @@
 import { ARMOR_RATING_DAMAGE_TYPES } from "./armor-rating.js";
 import type { DamageResistanceLocation } from "./damage-resistance.js";
 import { type DurationReading, type EffectDuration, durationReading } from "./items/effect-duration.js";
+import { usesMaximum } from "./items/action.js";
 import { durationText } from "./duration-text.js";
 
 // Lazily built and cached per language, matching Foundry's own idiom for
@@ -57,6 +58,13 @@ export function registerHandlebarsHelpers(): void {
   // An unavailable prepared value (null) reads as a dash, never as 0.
   Handlebars.registerHelper("localizeNumber", (value: unknown) =>
     value === null || value === undefined ? "—" : localizedNumberFormat().format(Number(value)),
+  );
+
+  // A uses pool's maximum (items/action.ts), in the owning Actor's scope
+  // when the sheet gives one; null, a dash, when its formula doesn't
+  // resolve.
+  Handlebars.registerHelper("usesMaximum", (uses: unknown, scope: unknown) =>
+    uses && typeof uses === "object" ? usesMaximum(uses as { max: number; formula?: string }, scope instanceof Map ? scope : undefined) : null,
   );
 
   // Builds a fixed-length array of booleans for a dot/pip progress display,

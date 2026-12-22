@@ -8,7 +8,7 @@ import type { Resolved } from "../derivation/numeric-override.js";
 import type { EffectiveSpecialRule } from "../derivation/special-rule-evaluation.js";
 import { orderedBodyLocations } from "../body-location.js";
 import { locationState } from "../body-state.js";
-import { type ActionData, type QuantityActionsPoolUses, isSingleUsePool, resolvedChargeCost } from "../items/action.js";
+import { type ActionData, type ChargeCost, type QuantityActionsPoolUses, isSingleUsePool, resolvedChargeCost } from "../items/action.js";
 import { effectiveTests, type TestOption } from "../items/action-authoring.js";
 import { definitionKeyer } from "../items/ammunition-snapshot.js";
 import type { MagazineData } from "../items/magazine.js";
@@ -19,13 +19,14 @@ import { weaponTrainingFor } from "../weapon-training.js";
 import type { OutcomeOp, OutcomePatch, RoundDamage, RoundOutcome } from "./attack-execution.js";
 import { type FormulaScope, evaluateFormula } from "../derivation/formula.js";
 import type { DamageOverrides, NumericOverride } from "../items/overrides.js";
+import { type TestNote, conditionalContributions, testNotes } from "../test-resolution/conditionals.js";
 import type { TestBase } from "../test-resolution/selection.js";
 import type { DeliverySource } from "./deliveries.js";
 import type { AttackFamily, RangeBands, TargetState } from "./attack-math.js";
 import type { AttackUseInput, FiringOption, UseRound, UseTarget } from "./attack-use-model.js";
 import type { FiringCapacity } from "./firing-plan.js";
 import { type MeleeCost, meleeAttacksPerHalf } from "./melee-plan.js";
-import type { PoolState } from "./spending.js";
+import type { ChargeSpec, PoolState } from "./spending.js";
 import { type Arm, type WieldResult, wield } from "./wielding.js";
 
 // ── Live inputs for using an Action (Phase 19.5) ────────────────────────
@@ -137,13 +138,26 @@ export function poolStates(source: UseSource): { item: PoolState; action: PoolSt
   return { item, action };
 }
 
+// What the Action costs each pool, as authored for this Actor: what a plan
+// may afford and what the use then spends are read here alone. A cost that
+// doesn't resolve is one no pool can meet; an unlimited pool costs nothing.
+export function chargeCosts(source: UseSource): { item: ChargeSpec; action: ChargeSpec } {
+  const scope = source.actor.derivation?.characteristics.scope;
+  const { itemCost, actionCost } = source.action.uses;
+  const pools = poolStates(source);
+  const spec = (pool: PoolState, cost: ChargeCost): ChargeSpec => ({ amount: pool.kind === "unlimited" ? 0 : (resolvedChargeCost(cost, scope) ?? Infinity), perAttack: cost.perAttack });
+  return { item: spec(pools.item, itemCost), action: spec(pools.action, actionCost) };
+}
+
 export function capacityPools(source: UseSource): FiringCapacity["pools"] {
   const pools = poolStates(source);
-  const entry = (id: "item" | "action", pool: PoolState, cost: { value: number; formula: string; perAttack: boolean }) => {
-    const amount = resolvedChargeCost(cost);
-    return { id, available: pool.kind === "unlimited" ? null : pool.value, perTest: cost.perAttack ? amount : 0, perExecution: cost.perAttack ? 0 : amount };
+  const costs = chargeCosts(source);
+  const entry = (id: "item" | "action") => {
+    const pool = pools[id];
+    const { amount, perAttack } = costs[id];
+    return { id, available: pool.kind === "unlimited" ? null : pool.value, perTest: perAttack ? amount : 0, perExecution: perAttack ? 0 : amount };
   };
-  return [entry("item", pools.item, source.action.uses.itemCost), entry("action", pools.action, source.action.uses.actionCost)];
+  return [entry("item"), entry("action")];
 }
 
 // Special Rules changed for one use only (19.5 §§1, 5): an on/off rule
@@ -304,6 +318,9 @@ export type AttackInputs = {
   wield: WieldResult | null;
   strength: { value: number | null; modifier: number; mythic: number };
   characteristicModifier: number | null;
+  // Every Conditional that applies to this Attack Test: its Characteristic's
+  // and Skill's, and those of the Attack itself.
+  notes: TestNote[];
 };
 
 // Everything the model needs for one Attack Action now.
@@ -312,7 +329,7 @@ export function attackInputs(
   attack: ProjectedAttack,
   // `base`: the option resolved through the 19.2 resolver for the chosen
   // Characteristic and Education (execution/test-choice.ts).
-  choice: { testId: string | null; hands: 1 | 2; braced: boolean; dual: boolean; arms: string[]; maxRounds: number; base?: TestBase | null; rules?: RuleChanges; rulesLabel?: string },
+  choice: { testId: string | null; hands: 1 | 2; braced: boolean; dual: boolean; arms: string[]; maxRounds: number; base?: TestBase | null; rules?: RuleChanges; rulesLabel?: string; conditionals?: readonly string[] },
   labels: DerivationLabels,
   text: { wield: WieldText; training: string; locations: string[] },
   targets: UseTarget[],
@@ -323,12 +340,13 @@ export function attackInputs(
   if (!option) return null;
   const family = FAMILY[source.action.type]!;
   const isWeapon = source.item.type === "weapon";
-  const prepared = choice.base ? { value: choice.base.value, contributions: choice.base.contributions, noteTargets: [] } : null;
+  const prepared = choice.base ? { value: choice.base.value, contributions: choice.base.contributions, noteTargets: choice.base.noteTargets } : null;
   // A Skill option the resolver couldn't resolve is unresolved, never its
   // unrestricted default.
   const test = option.basis.type === "skill" && choice.base === null
-    ? { value: null, contributions: [] }
+    ? { value: null, contributions: [], noteTargets: [] }
     : attackTestFor(option, source.action, { id: source.item.id!, weapon: isWeapon }, derivation.collection, derivation.characteristics, derivation.tests, labels, null, prepared);
+  const notes = test.value === null ? [] : testNotes(derivation.collection.conditionalNotes, test.noteTargets);
   const stage = derivation.characteristics;
   const strength = { value: derivation.tests.characteristicTests.str.value, modifier: stage.characteristics.str.mod.value ?? 0, mythic: stage.mythic.str?.value ?? 0 };
   // The effective rules for this use, with its own changes.
@@ -377,10 +395,12 @@ export function attackInputs(
     strength,
     // The chosen Characteristic's modifier: a Skill Test's critical floor too.
     characteristicModifier: choice.base ? choice.base.characteristicModifier : option.basis.type === "characteristic" ? (stage.characteristics[option.basis.characteristic].mod.value ?? null) : null,
+    notes,
     input: {
       family,
       base: { value: test.value, contributions: test.contributions },
       adjustments,
+      conditionals: conditionalContributions(notes, choice.conditionals ?? []),
       firing,
       roundsAvailable: available,
       rounds,

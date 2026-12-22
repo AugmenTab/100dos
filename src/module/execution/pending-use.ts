@@ -108,6 +108,16 @@ export function nextLedger(ledger: SpendLedger, execution: string): SpendLedger 
   return { rev, recent: [...ledger.recent, { rev, execution }].slice(-LEDGER_KEPT) };
 }
 
+// A write's dotted paths as kept in a record. Foundry expands dotted keys
+// into nested objects when it stores a flag, and a use resumed from those
+// would check and write a whole `system` instead of the fields it spent.
+// A list of entries is stored as it is.
+export type KeptWrite = [path: string, value: unknown][];
+
+export const keepWrite = (write: Readonly<Record<string, unknown>>): KeptWrite => Object.entries(write).filter(([, value]) => value !== undefined);
+
+export const readWrite = (kept: KeptWrite): Record<string, unknown> => Object.fromEntries(kept);
+
 // Whether a spend written at `rev` still holds: its execution is named, or
 // its revision is older than any kept (long since settled).
 export function spendHolds(ledger: SpendLedger, execution: string, rev: number): boolean {

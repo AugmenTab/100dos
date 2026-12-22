@@ -1,6 +1,7 @@
 import type { DerivationText } from "../derivation/labels.js";
 import type { RecipientRef, ResolutionSnapshot } from "../execution/resolution.js";
 import type { RespondedRow } from "../execution/responses.js";
+import { signedModifier } from "../test-resolution/conditionals.js";
 import { tooltip } from "./action-card-view.js";
 
 // ── A response's own message (Phase 19.7) ───────────────────────────────
@@ -133,7 +134,9 @@ export function responseCardView(flag: ResponseCardFlag, attackModifier: number 
   const rows = attempted.map((row): ResponseCardRow => {
     const a = row.attempt!;
     const f = row.facts;
-    const arithmetic = `${a.base} ${signed(a.situational)} ${signed(a.modifier)} ${signed(a.penalty)} = ${a.tn}`;
+    const conditionals = a.conditionals ?? [];
+    const applied = conditionals.map((c) => ` · ${c.label} ${signedModifier(c.value)}`).join("");
+    const arithmetic = `${a.base} ${signed(a.situational)} ${signed(a.modifier)} ${signed(a.penalty)}${applied} = ${a.tn}`;
     const lines = [
       `${text.localize(`${P}.arithmetic`)} · ${arithmetic}`,
       text.format(`${P}.attack`, { roll: pad(f.test.roll), tn: String(f.corrected.tn), dox: dox(text, f.corrected.hit, f.corrected.degrees) }),
@@ -146,7 +149,7 @@ export function responseCardView(flag: ResponseCardFlag, attackModifier: number 
     return {
       index: f.test.test,
       method: a.label,
-      tn: { text: String(a.tn), tip: tooltip([a.label, String(a.tn)], [[text.localize("DOS100.response.tn"), String(a.base)], [text.localize("DOS100.response.situational"), signed(a.situational)], [text.localize("DOS100.response.responseModifier"), signed(a.modifier)], [text.localize("DOS100.response.penalty"), signed(a.penalty)]]) },
+      tn: { text: String(a.tn), tip: tooltip([a.label, String(a.tn)], [[text.localize("DOS100.response.tn"), String(a.base)], [text.localize("DOS100.response.situational"), signed(a.situational)], ...conditionals.map((c): [string, string] => [c.label, signedModifier(c.value)]), [text.localize("DOS100.response.responseModifier"), signed(a.modifier)], [text.localize("DOS100.response.penalty"), signed(a.penalty)]]) },
       roll: pad(a.roll),
       degrees: dox(text, a.success, a.degrees),
       outcome: row.lands ? "failure" : "success",

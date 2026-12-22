@@ -18,6 +18,23 @@ export type QuickUseRow = {
   tooltip: string;
 };
 
+// A table row's Use Actions control: an Item's one usable Action, or why
+// it can't be used from there. A passive Action is never used, so it
+// neither counts nor hides the one that is. Choosing among several is a
+// later workflow: the control says so rather than guessing one. Null with
+// nothing to use.
+export type RowUse = { actionId: string | null; reason: string | null };
+
+export type UsableActions = Record<string, { activation?: { type?: string } }>;
+
+export const usableActionIds = (actions: UsableActions): string[] => Object.keys(actions).filter((id) => actions[id]!.activation?.type !== "passive");
+
+export function rowUse(actions: UsableActions): RowUse | null {
+  const ids = usableActionIds(actions);
+  if (ids.length === 0) return null;
+  return ids.length === 1 ? { actionId: ids[0]!, reason: null } : { actionId: null, reason: "DOS100.item.table.useSeveral" };
+}
+
 export function quickUseRows(
   collection: Pick<ActorCollection, "pinned" | "contributing" | "usable">,
   format: (key: string, data: Record<string, string>) => string,

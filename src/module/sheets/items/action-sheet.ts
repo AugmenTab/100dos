@@ -235,6 +235,7 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       durationTypes,
       actionTypes,
       usagePeriods,
+      usesScope: this.#item.usesScope,
       heldTypes,
       damageData,
       diceTypes,

@@ -52,6 +52,18 @@ describe("response penalties", () => {
     expect(rolled[2]).toMatchObject({ outcome: "hit", lands: true });
   });
 
+  it("adds a method's own chosen Conditionals once to each Test made with it, on top of its penalties", async () => {
+    const quick = { label: "Quick", value: 10, key: "quick:a", itemId: "quick" };
+    const calm = { label: "Calm", value: 0, key: "calm:a", itemId: "calm" };
+    const snap = snapshot([1, 2, 3].map((n) => test(n, [50, 65, SABLE, "torso", [1], 0, 0])));
+    const drafts = ["evade", "parry", "evade"].map((m, i) => draft(i + 1, { method: m, responseModifier: i === 2 ? 5 : 0 }));
+    const rows = drafts.map((d) => rowFacts(snap, d, sable));
+    const methods = new Map([["evade", { ...method("evade", 70), conditionals: [quick, calm] }], ["parry", method("parry", 65)]]);
+    expect(planResponses(drafts, methods, 0).map((p) => p.high)).toEqual([80, 55, 65]);
+    const rolled = await rollResponses(snap, rows, drafts, methods, 0, dice([99, 99, 99]));
+    expect(rolled.map((r) => [r.attempt?.base, r.attempt?.tn, r.attempt?.conditionals])).toEqual([[70, 80, [quick, calm]], [65, 55, undefined], [70, 65, [quick, calm]]]);
+  });
+
   it("shows a Parry's range while earlier Parries are unresolved", () => {
     expect(responsePenalty("parry", [{ kind: "evade", won: null }, { kind: "parry", won: null }])).toEqual({ low: -20, high: -10 });
     expect(responsePenalty("evade", [{ kind: "parry", won: true }, { kind: "named", won: null }])).toEqual({ low: -20, high: -20 });

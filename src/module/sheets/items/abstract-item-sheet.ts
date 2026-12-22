@@ -12,6 +12,7 @@ import { independentItemCopy } from "../../items/grant-relationships.js";
 import { ActionSheet } from "./action-sheet.js";
 import { type ChangeData, type ConditionalChangeData, type ChangeTarget, type ConditionalNoteTarget } from "../../change.js";
 import { resolveTargetLabel, type ActorContext } from "../../change-targets.js";
+import { signedModifier } from "../../test-resolution/conditionals.js";
 import { ChangeEditorDialog } from "./change-editor-dialog.js";
 import { TagsEditorDialog } from "./tags-editor-dialog.js";
 import { PHYSICAL_ITEM_TYPES, activationState } from "../../items/physical-item.js";
@@ -183,7 +184,7 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
       ? { name: grantingItem.name, typeLabel: game.i18n.localize(`TYPES.Item.${grantingItem.type}`) }
       : null;
     const sysWithChanges = item.system as {
-      changes?: { computed: { id: string; enabled: boolean; target: string; mode: string; formula: string; source: { id: string; name: string } }[]; conditional: { id: string; enabled: boolean; target: string; value: string; source: { id: string; name: string } }[] };
+      changes?: { computed: { id: string; enabled: boolean; target: string; mode: string; formula: string; source: { id: string; name: string } }[]; conditional: { id: string; enabled: boolean; target: string; value: string; modifier: number | null; source: { id: string; name: string } }[] };
     };
     const actor = item.actor as ActorContext;
     const localize = (key: string) => game.i18n.localize(key);
@@ -196,6 +197,8 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
     }));
     const resolvedConditionals = (sysWithChanges.changes?.conditional ?? []).map(c => ({
       ...c,
+      modifierText: c.modifier === null ? "—" : signedModifier(c.modifier),
+      modifierLabel: c.modifier === null ? localize("DOS100.item.conditionals.reminder") : game.i18n.format("DOS100.item.conditionals.modifier", { value: signedModifier(c.modifier) }),
       targetLabel: resolveTargetLabel(c.target, localize, actor),
     }));
     return {
@@ -225,6 +228,7 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
       typeTabsPartial: this._typeTabsPartial,
       grantSource,
       usagePeriods: sharedUsagePeriods(this._singleUseAvailable),
+      usesScope: item.usesScope,
       // A Single pool's available uses: the stack's quantity.
       singleUseAvailable: physical.quantity?.value ?? 0,
       childItems: grantRows("child") ?? childIds.flatMap(id => { const r = toRow(id); return r ? [r] : []; }),
@@ -391,6 +395,7 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
       enabled: true,
       target: "" as ConditionalNoteTarget,
       value: "",
+      modifier: null,
       source: { id: item.id, name: item.name ?? "" },
     };
     const result = await ChangeEditorDialog.promptConditional(

@@ -18,6 +18,7 @@ function input(patch: Partial<ResponseViewInput> = {}): ResponseViewInput {
     defender,
     methods: [evade],
     drafts: initialDrafts(snapshot, defender, "evade"),
+    notes: [],
     situational: 0,
     open: null,
     mode: "public",

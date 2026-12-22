@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { collectActorItems } from "../../derivation/collect.js";
 import type { Diagnostics } from "../../derivation/diagnostics.js";
 import { physicalView, view } from "../../derivation/test-items.js";
-import { quickUseRows } from "./quick-use-context.js";
+import { quickUseRows, rowUse, usableActionIds } from "./quick-use-context.js";
 
 const actions = { pinned: true, items: { go: { id: "go", name: "Go" } } };
 const format = (key: string, data: Record<string, string>) => `${key}|${data["name"]}`;
@@ -11,6 +11,18 @@ function rows(items: ReturnType<typeof view>[]) {
   const diagnostics: Diagnostics = [];
   return quickUseRows(collectActorItems(items, diagnostics), format);
 }
+
+describe("a row's Use Actions control", () => {
+  const passive = { activation: { type: "passive" } };
+  const half = { activation: { type: "half" } };
+
+  it("uses the one usable Action, whatever passive ones come first, never guesses among several, and is absent with none", () => {
+    expect(usableActionIds({ aura: passive, strike: half })).toEqual(["strike"]);
+    expect(rowUse({ aura: passive, strike: half })).toEqual({ actionId: "strike", reason: null });
+    expect(rowUse({ strike: half, treat: half })).toEqual({ actionId: null, reason: "DOS100.item.table.useSeveral" });
+    expect([rowUse({ aura: passive }), rowUse({})]).toEqual([null, null]);
+  });
+});
 
 describe("Quick Use rows", () => {
   it("keeps every pinned Item, marking the ones whose Actions can't be used now and saying why", () => {

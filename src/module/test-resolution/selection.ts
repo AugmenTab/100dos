@@ -11,7 +11,8 @@ import type { ActorEducationsSource } from "../education.js";
 import type { ActorSkillsSource } from "../skill.js";
 import type { PcDerivation } from "../derivation/prepare-pc.js";
 import type { DerivationLabels } from "../derivation/labels.js";
-import { notesFor } from "../derivation/conditional-notes.js";
+import type { ConditionalNoteTarget } from "../change.js";
+import { type TestNote, testNotes } from "./conditionals.js";
 import {
   type PreparedTest,
   educationBonus,
@@ -340,8 +341,6 @@ export function selectionValid(
   return true;
 }
 
-export type TestNote = { source: string; text: string };
-
 // A selection's prepared base: the target B before Difficulty, Situational
 // Modifier and Mythic, its ordered Contributions, and what the rest of the
 // Test needs to know about it.
@@ -355,8 +354,9 @@ export type TestBase = {
   educationName: string | null;
   value: number;
   contributions: Contribution[];
-  // Each applicable Conditional Note once, as authored: informational,
-  // never added to the target.
+  // The keys Conditionals are matched by, and each that applies once:
+  // never part of the base; the player may choose one with a Modifier.
+  noteTargets: ConditionalNoteTarget[];
   notes: TestNote[];
   characteristicModifier: number | null;
   // The selected Characteristic's Mythic rating, or null when it has none
@@ -388,12 +388,10 @@ export function prepareTestBase(
     contributions.push({ label: education.name, value: bonus });
     value += bonus;
   }
-  const notes = notesFor(
+  const notes = testNotes(
     view.derivation.collection.conditionalNotes,
     test.noteTargets,
-  )
-    .filter((note) => note.value.trim() !== "")
-    .map((note) => ({ source: note.sourceLabel, text: note.value }));
+  );
   const prepared = view.derivation.characteristics;
   const mythic = isMythicId(selection.characteristic)
     ? (prepared.mythic[selection.characteristic]?.value ?? null)
@@ -408,6 +406,7 @@ export function prepareTestBase(
     educationName: education?.name ?? null,
     value,
     contributions,
+    noteTargets: [...test.noteTargets],
     notes,
     characteristicModifier:
       prepared.characteristics[selection.characteristic].mod.value,

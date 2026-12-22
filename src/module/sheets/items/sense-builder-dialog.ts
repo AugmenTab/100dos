@@ -13,6 +13,7 @@ import {
   rangeInput,
   senseErrors,
 } from "../../sense.js";
+import { signedModifier } from "../../test-resolution/conditionals.js";
 import { PromptDialog } from "../prompt-dialog.js";
 import { ChangeEditorDialog } from "./change-editor-dialog.js";
 
@@ -84,7 +85,7 @@ export class SenseBuilderDialog extends PromptDialog<Sense | null> {
         resolutions: options(DETECTION_RESOLUTIONS, "DOS100.sense.resolution", d.resolution),
       })),
       computed: sense.changes.computed.map((c) => ({ ...c, kind: "computed", targetLabel: resolveTargetLabel(c.target, localize, this.#actor), detail: `${c.mode === "set" ? "=" : "+"} ${c.formula}` })),
-      conditional: sense.changes.conditional.map((c) => ({ ...c, kind: "conditional", targetLabel: resolveTargetLabel(c.target, localize, this.#actor), detail: c.value })),
+      conditional: sense.changes.conditional.map((c) => ({ ...c, kind: "conditional", targetLabel: resolveTargetLabel(c.target, localize, this.#actor), detail: [c.modifier === null ? "" : signedModifier(c.modifier), c.value].filter(Boolean).join(" · ") })),
     };
   }
 
@@ -136,7 +137,7 @@ export class SenseBuilderDialog extends PromptDialog<Sense | null> {
     this.#readForm();
     const base = { id: foundry.utils.randomID(), enabled: true, source: { ...this.#owner } };
     if (target.dataset.kind === "conditional") {
-      const note = await ChangeEditorDialog.promptConditional({ ...base, target: "" as ConditionalNoteTarget, value: "" }, "DOS100.item.changeEditor.title.addConditional", this.#actor);
+      const note = await ChangeEditorDialog.promptConditional({ ...base, target: "" as ConditionalNoteTarget, value: "", modifier: null }, "DOS100.item.changeEditor.title.addConditional", this.#actor);
       if (note) this.#sense.changes.conditional.push(note);
     } else {
       const change = await ChangeEditorDialog.promptChange({ ...base, target: "" as ChangeTarget, mode: "add", formula: "" }, "DOS100.item.changeEditor.title.addChange", this.#actor);

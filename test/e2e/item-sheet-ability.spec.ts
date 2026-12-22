@@ -105,7 +105,7 @@ test("the Changes tab renders two dense tables, each with exactly one header row
 
   const conditionalsLabelCell = conditionalsTable.locator("thead th").nth(0);
   await expect(conditionalsLabelCell).toHaveText("Conditionals");
-  await expect(conditionalsLabelCell).toHaveAttribute("colspan", "2");
+  await expect(conditionalsLabelCell).toHaveAttribute("colspan", "3");
 });
 
 test("the Changes and Conditionals headers carry Add affordances in their final header cell", async ({
@@ -191,6 +191,7 @@ test("Conditional rows display notes as a non-editable textarea-style preview, t
         value: "While Enraged, raise your Fly Encumbered threshold by 10 until the end of combat.",
         source: { id: "test", name: "Test" },
       },
+      ...[10, -10, 0].map((modifier) => ({ target: "allCharacteristicTests", value: "Visual", modifier, source: { id: "test", name: "Test" } })),
     ],
   });
   const sheetId = await openItemSheet(page, actorId, itemId);
@@ -199,12 +200,17 @@ test("Conditional rows display notes as a non-editable textarea-style preview, t
   const panel = sheet.locator('.tab[data-tab="changes"].active');
   const row = panel.locator("table.dense-table").nth(1).locator("tbody tr").nth(0);
 
-  const notes = row.locator("td").nth(0).locator("textarea");
+  // The Modifier, where a Change shows its operator: a dash for a reminder.
+  const values = panel.locator("table.dense-table").nth(1).locator("[data-conditional-modifier]");
+  await expect(values).toHaveText(["—", "+10", "−10", "0"]);
+  expect(await values.evaluateAll((all) => all.map((el) => el.getAttribute("aria-label")))).toEqual(["Reminder only", "Modifier +10", "Modifier −10", "Modifier 0"]);
+
+  const notes = row.locator("td").nth(1).locator("textarea");
   await expect(notes).toHaveValue("While Enraged, raise your Fly Encumbered threshold by 10 until the end of combat.");
   await expect(notes).toBeDisabled();
-  await expect(row.locator("td").nth(1).locator("code")).toHaveText("All Characteristic Tests");
+  await expect(row.locator("td").nth(2).locator("code")).toHaveText("All Characteristic Tests");
 
-  const actionButtons = row.locator("td").nth(2).locator("button.icon-button");
+  const actionButtons = row.locator("td").nth(3).locator("button.icon-button");
   await expect(actionButtons).toHaveCount(3);
   await expect(actionButtons.nth(0)).toHaveAttribute("aria-label", "Edit Conditional");
   await expect(actionButtons.nth(1)).toHaveAttribute("aria-label", "Duplicate Conditional");
@@ -618,6 +624,52 @@ test("Edit Conditional opens the editor pre-filled; saving replaces the row with
       { actorId, itemId },
     ),
   ).toBe("Updated note.");
+});
+
+test("a Conditional's Modifier is a whole number or blank, kept through the Target picker and independent in a duplicate", async ({
+  foundryPage: page,
+  fixtureLane,
+}) => {
+  const { actorId, itemId } = await resetFixtures(page, fixtureLane);
+  const sheetId = await openItemSheet(page, actorId, itemId);
+  const sheet = page.locator(`#${sheetId}`);
+  await openTab(sheet, "changes");
+  const panel = sheet.locator('.tab[data-tab="changes"].active');
+  const dialog = page.locator(".change-editor-dialog");
+  const modifier = dialog.locator('input[name="modifier"]');
+  const save = dialog.locator("button[data-action='saveAndClose']");
+  const stored = () =>
+    page.evaluate(({ actorId, itemId }) => {
+      const rows = game.actors.get(actorId)!.items.get(itemId)!.toObject().system as unknown as { changes: { conditional: { id: string; modifier: number | null }[] } };
+      return { modifiers: rows.changes.conditional.map((row) => row.modifier), ids: new Set(rows.changes.conditional.map((row) => row.id)).size };
+    }, { actorId, itemId });
+
+  await panel.locator('thead button[data-action="addConditional"]').click();
+  await expect(modifier).toHaveValue("");
+  await modifier.fill("10");
+  await dialog.locator('textarea[name="value"]').fill("Visual");
+  await dialog.locator("button[data-action='selectTarget']").click();
+  const picker = page.locator(".conditional-note-target-picker-dialog");
+  await picker.locator('button[data-action="pickTarget"]').first().click();
+  await expect(picker).not.toBeVisible();
+  await expect(modifier).toHaveValue("10");
+  await save.click();
+  await expect.poll(stored).toEqual({ modifiers: [10], ids: 1 });
+
+  await panel.locator('button[data-action="duplicateConditional"]').first().click();
+  await expect.poll(stored).toEqual({ modifiers: [10, 10], ids: 2 });
+  for (const [typed, modifiers] of [["-10", [10, -10]], ["0", [10, 0]], ["", [10, null]]] as const) {
+    await panel.locator('button[data-action="editConditional"]').nth(1).click();
+    // A fraction is refused where it was typed; nothing is saved.
+    await modifier.fill("1.5");
+    await save.click();
+    await expect(dialog).toBeVisible();
+    await modifier.fill(typed);
+    await save.click();
+    await expect(dialog).not.toBeVisible();
+    await expect.poll(stored).toEqual({ modifiers: [...modifiers], ids: 2 });
+  }
+  await expect(panel.locator("[data-conditional-modifier]")).toHaveText(["+10", "—"]);
 });
 
 test("Target picker switches categories; selecting a target in a non-default category persists correctly", async ({

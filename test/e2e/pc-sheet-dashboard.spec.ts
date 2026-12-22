@@ -467,7 +467,7 @@ test("Rest asks first, then applies one day's healing, daily Action uses and pos
   await page.evaluate(async ({ actorId, strike }) => {
     const actor = game.actors.get(actorId)!;
     const lineup = Object.fromEntries(["str", "tou", "agi", "wfr", "wfm", "int", "per", "crg", "cha", "ldr"].map((id) => [id, id === "tou" ? 50 : 30]));
-    const pool = (per: string, value: number, max: number) => ({ actions: { uses: { per, value, max, formula: "" } } });
+    const pool = (per: string, value: number, max: number, formula = "") => ({ actions: { uses: { per, value, max, formula } } });
     const action = {
       id: strike,
       name: "Strike",
@@ -479,7 +479,8 @@ test("Rest asks first, then applies one day's healing, daily Action uses and pos
     const shield = (stacking: string, integrity: number, rechargeRate: number) => ({ energyShield: { stacking, integrity, rechargeDelay: 0, rechargeRate } });
     await actor.createEmbeddedDocuments("Item", [
       { name: "Human", type: "race", system: { active: true, baseCharacteristics: lineup, baseMythicCharacteristics: { str: null, tou: null, agi: null }, baseSize: "normal", bodyLocations: {} } },
-      { name: "Daily", type: "ability", system: { active: true, ...pool("day", 0, 3) } },
+      // Its maximum (3) comes from its formula, which is all the sheet edits.
+      { name: "Daily", type: "ability", system: { active: true, ...pool("day", 0, 0, "@tou.mod - 2") } },
       { name: "Hourly", type: "ability", system: { active: true, ...pool("hour", 1, 2) } },
       { name: "Battery", type: "ability", system: { active: true, ...pool("charges", 0, 4) } },
       // An individual Action's own daily pool (the Item's shared pool unused).

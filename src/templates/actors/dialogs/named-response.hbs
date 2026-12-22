@@ -1,0 +1,57 @@
+{{!-- A named response to a Healing or Other use
+     (sheets/actors/named-response-dialog.ts, Phase 19.9): one Test by one
+     responder, its target number live. Shares the Attack response dialog's
+     form and styles, without any of its firing tables. --}}
+<form class="dos100-foundation-form dos100-test-dialog dos100-action-use dos100-response" data-named-response-form autocomplete="off" novalidate>
+  <div class="dos100-test-target">
+    <div>
+      <span class="eyebrow-label">{{view.subtitle}}</span>
+      <strong>{{view.name}}</strong>
+      {{#if view.hint}}<span class="dos100-hint" data-response-source>{{view.hint}}</span>{{/if}}
+    </div>
+    {{#if view.tn}}
+      <output tabindex="0" data-test-tooltip data-tooltip-html="{{view.tn.tip}}" aria-label="{{localize "DOS100.actionCard.tnLabel" tn=view.tn.value}}" data-response-base>{{view.tn.value}}<small class="eyebrow-label">{{localize "DOS100.actionCard.labels.tn"}}</small></output>
+    {{/if}}
+  </div>
+
+  <div class="dos100-action-use-grid">
+    <div class="dos100-form-group">
+      <label for="{{dialogId}}-responder">{{localize "DOS100.response.respondingAs"}}</label>
+      <select id="{{dialogId}}-responder" name="responder"{{#if view.locked}} disabled{{/if}}>{{#each view.responders}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}</select>
+    </div>
+    {{#if view.using}}
+      <div class="dos100-form-group">
+        <label for="{{dialogId}}-using">{{localize "DOS100.response.testUsing"}}</label>
+        <select id="{{dialogId}}-using" name="using"{{#if view.locked}} disabled{{/if}}>{{#each view.using}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}</select>
+      </div>
+    {{/if}}
+    {{#if view.characteristics}}
+      <div class="dos100-form-group">
+        <label for="{{dialogId}}-characteristic">{{localize "DOS100.namedResponse.characteristic"}}</label>
+        <select id="{{dialogId}}-characteristic" name="characteristic"{{#if view.locked}} disabled{{/if}}>{{#each view.characteristics}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}</select>
+      </div>
+    {{/if}}
+    {{#if view.educations}}
+      <div class="dos100-form-group">
+        <label for="{{dialogId}}-education">{{localize "DOS100.response.education"}}</label>
+        <select id="{{dialogId}}-education" name="education"{{#if view.locked}} disabled{{/if}}>{{#each view.educations}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}</select>
+      </div>
+    {{/if}}
+    <div class="dos100-form-group">
+      <label for="{{dialogId}}-situational">{{localize "DOS100.response.situational"}}</label>
+      <input type="number" id="{{dialogId}}-situational" name="situational" step="1" value="{{view.situational}}"{{#if view.locked}} disabled{{/if}} />
+    </div>
+  </div>
+
+  {{#if view.notes.length}}
+    <ul class="dos100-test-notes" data-response-notes>{{> "systems/100dos/templates/shared/test-notes.hbs" notes=view.notes disabled=view.locked}}</ul>
+  {{/if}}
+  {{#if view.problem}}<p class="dos100-hint" role="status" data-response-notice>{{view.problem}}</p>{{/if}}
+
+  <footer>
+    <select name="mode" aria-label="{{localize "DOS100.test.visibility"}}"{{#if view.locked}} disabled{{/if}}>{{#each view.modes}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}</select>
+    <span class="dos100-hint" data-use-summary></span>
+    <button type="button" data-action="cancelDialog">{{localize "DOS100.test.cancel"}}</button>
+    <button type="submit" data-response-roll{{#unless view.canRoll}} disabled{{/unless}}>{{view.rollLabel}}</button>
+  </footer>
+</form>

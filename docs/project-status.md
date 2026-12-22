@@ -318,12 +318,53 @@ complete as a static, read-and-manage page (see docs/architecture.md,
   survives re-renders. Combat, Basics, XP, Finances and Settings share
   one page layout in which no section shrinks; the page scrolls instead.
 
-The short version: the **PC sheet and the Item editors are far along as
-authoring and record-keeping tools**, but **the system computes almost
-nothing**. `Dos100Actor.prepareDerivedData()` still dispatches to three empty
-methods, no formula is ever evaluated, no dice are ever rolled, and no Change
-is ever applied. Nearly every number on the PC sheet is a stored field that
-defaults to 0 and, for most of them, nothing in the UI can set.
+**Update (2026-12-22, `phase-19.9-19.10`): Healing, responses and the
+functional audit.** A Healing or Other card now applies its healing, takes
+its named responses and applies its damage, each from controls added to the
+card and never by rewriting it (see docs/architecture.md, "Tests and Test
+cards", and docs/ability-actions.md). Applying damage from both an original
+card and one of its responses counts it twice: nothing records that a card
+was applied.
+
+A Conditional can carry a signed **Modifier**, authored beside its notes.
+Tests, Attacks, Healing and Other uses and every kind of response offer
+each one that applies as a checkbox, adding it to that one roll and naming
+its source in the breakdown; one without a Modifier stays a reminder. The
+player decides whether the condition holds. Numbers written in existing
+notes aren't converted.
+
+The audit of the whole Actor, Item, Action and chat surface found:
+
+| Finding | Disposition |
+|---|---|
+| A use with charges but no Test and no dice couldn't publish. | Fixed; `test/e2e/apply-healing.spec.ts` (Self). |
+| A use closed before its spend was written always reported a conflict when resumed. | Fixed; `pending-use.test.ts`, `test/e2e/action-use.spec.ts`. |
+| A charge cost authored as a formula was checked, then spent as 0. | Fixed; `run-action.test.ts`, `test/e2e/action-use.spec.ts`. |
+| A maximum authored as a formula was never evaluated, so Rest and encounter recovery restored nothing. | Fixed; `gear.test.ts`, `test/e2e/pc-sheet-dashboard.spec.ts`. |
+| Damage whose Wounds update was refused outright said it might have been partly written, and closed its form. | Fixed; `apply-damage-run.test.ts`, `payload-damage.test.ts`, `test/e2e/apply-damage.spec.ts`. |
+| A Self use sent its target Effects to whoever was targeted, or left them to be applied by hand. | Fixed; `spending.test.ts`, `test/e2e/apply-healing.spec.ts`. |
+| A public Healing or Other card whose only target was hidden read as untargeted, so anyone could answer it or take its damage. | Fixed; `resolution.test.ts`, `test/browser/chat-action-card.spec.ts`, `test/e2e/named-responses.spec.ts`. |
+| Row controls on Features, Effects and active Effects, and Add Ability and Add Trait, did nothing. | Fixed; `quick-use-context.test.ts`, `test/browser/pc-sheet-composition.spec.ts`. |
+| Initiative's roll, the Status rules icons and the Miscellaneous Add controls have nothing behind them. | Deferred; disabled, saying so. |
+| An Item with several usable Actions can't be used from its row (Quick Use takes the first that isn't passive). | Deferred: its other Actions have no control on the sheet yet, and the row's is disabled, saying so. |
+| Effect durations, their formulas and Delete on Expire. | Manual: the count is edited by hand, nothing expires. |
+| Luck spent, burnt or recovered. | Manual: recorded on the Dashboard and Basics; a use spends only authored costs. |
+| Encounter recovery, linked and unlinked tokens, hidden recipients, deleted sources, stale forms, double submission, resumed uses, a Characteristic of 0. | Verified; the live specs for each flow and `player-plays-session.sim.ts`, with an unlinked target's response and damage and a Test at 0 also checked by hand. |
+
+Still deferred, as before the audit: NPC and Vehicle expansion, Combat
+Tracker and clock automation, reaction history, automatic shield ticks,
+primary and backup targets, four-arm coordination, weapon mods, physical
+shield automation, sublocations and gear Called Shots, dropping and
+retrieval, advanced Scene automation, Implantation, advanced healing and
+repeated use, tracking or undoing applied cards, evaluating conditions
+automatically, formula Conditionals, new target families, and configurable
+Resistance damage.
+
+The short version: the **PC sheet, the Item editors and the use of Actions
+work end to end** for player characters, from authored data through derived
+statistics to Tests, attacks, responses, damage and healing in chat. **NPCs
+and Vehicles are still shells**, and time (rounds, durations, clocks) is
+kept by hand.
 
 Status terms used below:
 
@@ -340,29 +381,15 @@ Status terms used below:
 
 In rough order of how much they block:
 
-1. **Derivation layer is partial.** `Dos100Actor._preparePcData` now runs
-   the Actor derivation (docs/architecture.md, "Actor derivation"): one
-   collection pass, XP and Finances summaries, physical accounting and
-   Conditional Notes. The remaining "derived" values in §4 are still
-   stored and stay at their defaults. NPC and Vehicle have none.
-2. **Core stats can't be entered.** No sheet field writes Characteristic
-   `base`, `advancement` or `value`; Wounds, Luck or Fatigue `max`;
-   Initiative; Movement speeds; DR; Mythic Characteristics; or encumbrance
-   thresholds. On a fresh PC they're all 0, and the only way to change them
-   is a macro (e.g. `.local/seed-test-pc.js`). Characteristic `temp` and the
-   resource current values are the only editable stats.
-3. **Only Tests roll.** Characteristic, Skill and Education Tests roll
-   and post a chat card (Phase 19.2, "Tests" below). Nothing else does:
-   no Attack, damage or opposed roll, and the Initiative and
-   Feature/Effect/Inventory roll icons are still inert. The crit threshold
-   settings are only read as defaults for new Action attacks; a Test's
-   01 and 100 are fixed.
-4. **No Changes engine.** Changes can be fully authored on Abilities,
-   Traits, Effects, Races, Soldier Types and Templates, with a complete
-   target vocabulary. Nothing gathers, evaluates
-   or applies them. Every `contributions` array on the Actor is a breakdown
-   slot that nothing fills. `Result<T, E>` is still unused outside its tests,
-   because the formula and Change code it was built for doesn't exist.
+1. ~~**Derivation layer is partial.**~~ The PC is fully derived
+   (docs/architecture.md, "Actor derivation").
+2. ~~**Core stats can't be entered.**~~ Record → Basics, Settings and the
+   Dashboard author everything derivation reads.
+3. ~~**Only Tests roll.**~~ Attacks, damage, opposed and named responses and
+   healing all roll. Initiative's roll control is disabled: it waits for
+   Combat Tracker automation.
+4. ~~**No Changes engine.**~~ Changes are collected, evaluated and applied,
+   with their contributions.
 5. **NPC and Vehicle are placeholders.** Neither has a data model
    registered (`CONFIG.Actor.dataModels` only has `pc`). Each sheet renders a
    name input and a type label.
@@ -532,18 +559,18 @@ A separate sheet for one Action on an Item:
   - Special Rules, each inherited, disabled or overridden;
   - Opposed Tests, including Skill stamps and a target failure effect.
 
-All of it is **data authoring only**. Nothing executes an attack, damage,
-special rule or opposed test (see §4).
+An Action is used from Quick Use or its Item's row, through one dialog,
+and posts one card (docs/ability-actions.md).
 
 ### Uses and recharge
 
-- `Dos100Item.useAction()` plans a use against both pools (or, for a
-  single-use Gear stack, its quantity), validates every cost, and writes
-  it as one update, warning when uses are exhausted, a cost is invalid, or
-  a stack would need to be separated first. It's reachable from the
-  Dashboard's pinned quick-use buttons, which only support single-Action
-  Items so far. A pinned Item whose Actions are unavailable stays listed,
-  dimmed, with the reason in its tooltip.
+- `Dos100Item.useAction()` uses an Action: through its dialog when it has
+  anything to roll, choose or confirm, else spending its resources at once
+  as one checked update. Costs and maxima authored as formulas are
+  evaluated for the owning Actor; one that doesn't resolve refuses the use.
+  The Dashboard's Quick Use takes the first Action that isn't passive, and
+  a pinned Item whose Actions are unavailable stays listed, dimmed, with
+  the reason in its tooltip.
 - Encounter recharge runs on `combatStart` and `deleteCombat`, GM-only,
   with one batched update per Actor.
 - The `shouldRecharge()` cascade is unit-tested.
@@ -605,14 +632,12 @@ special rule or opposed test (see §4).
 
 | Where | What's inert |
 |---|---|
-| Dashboard | Rest button (no replenishment trigger); the Initiative roll button. (The Race and Soldier Type selectors and their Add controls, and the Characteristic and pinned Test controls, are wired.) |
-| Record → Basics | Placeholder page. |
+| Dashboard | The Initiative roll button (disabled). |
 | Record → XP / Finances | Add opens a transaction dialog (type, description, whole positive amount) and the summaries derive from the ledger. There's no delete. |
-| Combat | Attack Roll buttons (no roll engine). |
 | Spells | Placeholder page ("This page doesn't have any content yet"). `spellSources` is an empty tab group extension point. |
-| Features | Templates, Abilities, Traits and Miscellaneous tables render owned Items. The Template Add button creates a blank Template and opens it; the Ability, Trait and Miscellaneous Add buttons are inert (no add flow, no Miscellaneous Item type). Row roll icons are inert. |
-| Inventory | The Miscellaneous table renders permanently empty (no such Item type). Row roll buttons are inert. There is no gift control; gifting is a possible future feature. |
-| Effects | Each status's rules/journal icon is inert. |
+| Features | The Miscellaneous table: no such Item type, so its Add button is disabled. |
+| Inventory | The Miscellaneous table renders permanently empty (no such Item type), its Add button disabled. There is no gift control; gifting is a possible future feature. |
+| Effects | Each status's rules/journal icon (disabled). |
 | NPC / Vehicle | Name and type label only; no schema. |
 
 ---
@@ -678,31 +703,24 @@ should be derived, with no derivation anywhere in `src/`.
   docs/architecture.md, "The execution contract").
 - **NPC and Vehicle preparation.** Both are still shells with no data
   model; see docs/architecture.md, "NPC and Vehicle".
-- **Uses maximum.** `uses.formula` (pool and per-Action) is never
-  evaluated; `max` is stored and set by hand. A charge-cost formula that is
-  a plain number is used as that number; any other formula isn't
-  evaluated, and the stored value is used.
+- ~~**Uses maximum.**~~ `uses.formula` and charge-cost formulas are evaluated
+  for the owning Actor, in use, Rest and encounter recovery.
 - **Effect duration.** `duration.formula` is never evaluated, nothing
   expires an Effect, and `deleteOnExpire` has no effect (both have TODOs in
   `effect.ts`).
-- **Recharge for `day`, `hour` and `minute`.** No rest flow and no
-  game-clock hook. `rechargeActions()` is still only reached through the
-  encounter hooks.
+- **Recharge for `hour` and `minute`.** Rest restores the day's uses; there
+  is no game-clock hook.
 
 ### Engines with no code yet
 
-- **Formula evaluation.** There's no evaluator and no roll-data context
-  shape. Every calculation above that reads a formula depends on this.
-- **Changes application.** Gather from active owned Items, evaluate, apply
-  `add`/`set`, fill `contributions`. The model doesn't use bonus types,
-  per `architecture.md`.
+- ~~**Formula evaluation**~~ and ~~**Changes application.**~~ Built
+  (docs/architecture.md, "Formulas" and "Actor derivation").
 - ~~**The d100 roll-under test.**~~ Characteristic, Skill and Education
   Tests with degrees, fixed 01 and 100 criticals, Difficulty and a chat
   card (Phase 19.2). The crit threshold settings still only seed attacks.
-- **Attack, damage, special rules and opposed tests.** Fully authorable,
-  never executed. This includes firing and round consumption, spending
-  Reload Time, firing modes and Charge, outcomes, Breakpoint damage, Rail
-  attachments and Vehicle Weapon Points.
+- ~~**Attack, damage, special rules and opposed tests.**~~ Built (Phases
+  19.3–19.9). Not executed: Breakpoint damage, Rail attachments and Vehicle
+  Weapon Points.
 - **Statuses.** They toggle, but carry no Changes and have no mechanical
   effect.
 
@@ -724,7 +742,7 @@ sheet's own placeholders:
 - **Actor fields from the rules reference.** Characteristic Active and
   Advanceable flags, Natural Armor, Hardpoints, Size, Support Points,
   Blood Sugar/Strain. (Energy Shields exist since Phase 14.)
-- **Luck spend and burn flows**, and fatigue penalties applied to tests.
+- **Luck spend and burn flows.** Luck is recorded by hand.
 - **Default Skill seeding on new PCs.** Intentionally empty for now
   (`skill.ts` TODO).
 - **Character creation wizard.** Explicitly post-MVP.
@@ -750,28 +768,10 @@ sheet's own placeholders:
 
 ## 7. Suggested sequencing
 
-Calculation is now the bottleneck, not UI. One possible order, each step
-pure-function-first and Vitest-covered:
+The calculation and execution this section once ordered (derivation, the
+d100 Test, formulas, Changes, combat execution) are built. What remains:
 
-1. **A first `_preparePcData` pass with no formulas.**
-   - Characteristic `value` and `mod`.
-   - Skill and Education test targets.
-   - XP and Finances totals from their ledgers.
-   - Item weight totals, then encumbrance `carried` and `felt`.
-
-   Make `base` and `advancement` editable (likely the Settings or Basics
-   page) so a PC can be entered without a macro. This alone makes the sheet
-   usable for play.
-2. ~~**The d100 test and a chat card.**~~ Done for Characteristic, Skill
-   and Education Tests (Phase 19.2).
-3. **A formula evaluator over a defined roll-data context, returning
-   `Result`.** This unblocks movement, uses-max, charge costs and Effect
-   durations.
-4. **Changes application** on top of steps 1 and 3, filling
-   `contributions`. Effects and statuses become mechanically meaningful,
-   which also unblocks the Rage-style ability-to-Effect automation
-   (sc-00152 in the July snapshot).
-5. **Combat execution:** attacks, damage and opposed tests, from the
-   already-authored Action data.
-6. **Breadth:** DR from Armor, the remaining Inventory Item types,
-   and the NPC and Vehicle schemas.
+1. **Breadth:** the remaining Inventory Item types, and the NPC and Vehicle
+   schemas.
+2. **Time:** Combat Tracker rounds, Initiative, durations and shield
+   recharge.

@@ -58,6 +58,9 @@ export type AttackUseInput = {
   base: { value: number | null; contributions: Contribution[] };
   // Wielding, training and other named adjustments that apply to every Test.
   adjustments: Contribution[];
+  // The Conditionals chosen for this use (test-resolution/conditionals.ts):
+  // once on every Test, whatever it fires.
+  conditionals?: Contribution[];
   firing: FiringOption[];
   // Rounds the weapon can fire now; null when it fires none.
   roundsAvailable: number | null;
@@ -228,7 +231,7 @@ export function attackUseModel(input: AttackUseInput, state: AttackUseState, tex
       : rowMath(
           {
             family: input.family,
-            prepared: [...input.base.contributions, ...input.adjustments],
+            prepared: [...input.base.contributions, ...input.adjustments, ...(input.conditionals ?? [])],
             firingBonus,
             situational: state.situational,
             attackModifier: row.modifier,

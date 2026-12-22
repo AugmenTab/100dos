@@ -426,7 +426,7 @@ export type OtherPayload =
 
 export function otherCardView(
   meta: ActionCardMeta,
-  input: { test: OtherTestResult | null; payload: OtherPayload | null; recipients: { name: string; img: string | null; distance: number | null; state: string | null }[]; self: boolean },
+  input: { test: OtherTestResult | null; payload: OtherPayload | null; recipients: { name: string; img: string | null; distance: number | null; state: string | null }[]; self: boolean; targeted: boolean },
   text: DerivationText,
 ): ActionCardView {
   const test = input.test;
@@ -465,7 +465,8 @@ export function otherCardView(
       : null,
     payload: payloadView,
     recipients: input.recipients.map((r) => ({ name: r.name, img: r.img, distance: r.distance === null ? null : text.format(`${P}.metres`, { value: text.number(r.distance) }), state: r.state })),
-    manualRecipient: !input.self && input.recipients.length === 0,
+    // A list left empty for this audience isn't a use without a target.
+    manualRecipient: !input.self && !input.targeted && input.recipients.length === 0,
     areas: [],
     details: meta.details,
   };

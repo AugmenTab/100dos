@@ -8,13 +8,14 @@ import { formatLang, renderPage } from "./support/render.js";
 import { responseCardView, responseSource } from "../../src/module/chat/response-card-view.js";
 import { SABLE, autoSnapshot, method, sable, scriptedDice } from "../../src/module/execution/response-test-fixtures.js";
 import { type DisplayMethod, responseView } from "../../src/module/execution/response-use-view.js";
+import type { NoteRow } from "../../src/module/test-resolution/conditionals.js";
 import { initialDrafts, rollResponses, rowFacts } from "../../src/module/execution/responses.js";
 
 const text = { localize: (key: string) => formatLang(key), format: formatLang, number: (value: number) => String(value) };
 const evade: DisplayMethod = { ...method("evade", 74), label: "Evade", short: "AGI" };
 const parry: DisplayMethod = { ...method("parry", 65), label: "Parry", short: "WFM" };
 
-function dialogView(methods: DisplayMethod[], open: number | null = null) {
+function dialogView(methods: DisplayMethod[], open: number | null = null, notes: NoteRow[] = []) {
   const snapshot = autoSnapshot();
   const defender = sable();
   const drafts = initialDrafts(snapshot, defender, "evade").map((d) => (d.test === 3 ? { ...d, method: methods.length > 1 ? "parry" : "evade" } : d));
@@ -25,6 +26,7 @@ function dialogView(methods: DisplayMethod[], open: number | null = null) {
       defender,
       methods,
       drafts,
+      notes,
       situational: 0,
       open,
       mode: "public",
@@ -71,6 +73,18 @@ test("mixed melee methods: a picker per row, the bulk select reads Mixed, a Parr
   await expect(page.locator("[data-response-row='3'] button[aria-pressed='true']")).toHaveText("Parry");
   await expect(page.locator("select[name='bulk'] option:checked")).toHaveText("Mixed Responses");
   await expect(page.locator("[data-response-rule]")).toContainText("Parry TN ranges");
+  await expect(page.locator("[data-response-notes]")).toHaveCount(0);
+  // A Conditional chosen for AGI Tests: each Evade TN has it, the Parry's
+  // doesn't, and the notes fit the form.
+  const quick = [{ key: "quick:a", source: "Quick", text: "While unencumbered and aware of the attacker before the first shot is fired", value: "+10", selected: true }, { key: "quick:b", source: "Quick", text: "Never while prone.", value: null, selected: false }];
+  await renderDialog(page, dialogView([{ ...evade, conditionals: [{ label: "Quick", value: 10, key: "quick:a", itemId: "quick" }] }, parry], null, quick));
+  await expect(page.locator("[data-response-base]").first()).toHaveAttribute("aria-label", "Evade · AGI 84");
+  await expect(page.locator("[data-response-tn]")).toHaveText(["84", "55", "64", "54", "44"]);
+  expect(await page.locator("[data-response-tn]").first().getAttribute("data-tooltip-html")).toMatch(/Quick.*\+10/);
+  expect(await page.locator("[data-response-tn]").nth(1).getAttribute("data-tooltip-html")).not.toContain("Quick");
+  await expect(page.locator("[data-response-notes]").getByRole("checkbox")).toBeChecked();
+  await expect(page.locator("[data-response-notes] li")).toHaveCount(2);
+  expect(await page.locator("form").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   // Nothing selected: Roll is disabled.
   await renderDialog(page, { ...view, canRoll: false, rollLabel: "Roll 0 Responses" });
   await expect(page.locator("[data-response-roll]")).toBeDisabled();

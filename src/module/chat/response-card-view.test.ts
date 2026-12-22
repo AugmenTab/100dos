@@ -6,12 +6,12 @@ import { type ResponseCardFlag, responseCardView, responseSource } from "./respo
 
 const text = { localize: (k: string) => k, format: (k: string, d?: Record<string, string>) => `${k}(${Object.values(d ?? {}).join("|")})`, number: (n: number) => String(n) } as DerivationText;
 
-async function flag(): Promise<ResponseCardFlag> {
+async function flag(evade = method("evade", 74)): Promise<ResponseCardFlag> {
   const snapshot = autoSnapshot();
   const defender = sable();
   // Sable leaves #3 unopposed and evades the rest; #4 is a critical hit.
   const drafts = initialDrafts(snapshot, defender, "evade").map((d) => (d.test === 3 ? { ...d, selected: false } : d.test === 4 ? { ...d, location: "head" } : d));
-  const rows = await rollResponses(snapshot, drafts.map((d) => rowFacts(snapshot, d, defender)), drafts, new Map([["evade", method("evade", 74)]]), 0, scriptedDice([10, 50, 40, 99]));
+  const rows = await rollResponses(snapshot, drafts.map((d) => rowFacts(snapshot, d, defender)), drafts, new Map([["evade", evade]]), 0, scriptedDice([10, 50, 40, 99]));
   return { version: 1, id: "r1", source: responseSource("m1", snapshot), defender: defender.ref, mode: "public", situational: 0, names: { [SABLE]: "Sable-127" }, rows };
 }
 
@@ -31,5 +31,13 @@ describe("the response card's view", () => {
     expect(view.missed).toBe("DOS100.response.card.missed(#2, #8)");
     expect(view.remain).toBe("DOS100.response.card.remain(4|#3, #4, #6, #9)");
     expect(view.incoming.map((i) => i.label)).toEqual(["#3 · Left Arm", "#4 · Head", "#6 · Torso", "#9 · Head"]);
+  });
+
+  it("names each applied Conditional's source and value in the arithmetic and the target number's tooltip", async () => {
+    const chosen = [{ label: "Quick", value: 10, key: "quick:a", itemId: "quick" }];
+    const [first] = responseCardView(JSON.parse(JSON.stringify(await flag({ ...method("evade", 74), conditionals: chosen }))) as ResponseCardFlag, 5, "Public", text).rows;
+    expect(first!.lines[0]).toBe("DOS100.response.card.arithmetic · 74 +0 +0 +0 · Quick +10 = 84");
+    expect(first!.tn.text).toBe("84");
+    expect(first!.tn.tip).toMatch(/Quick.*\+10/);
   });
 });

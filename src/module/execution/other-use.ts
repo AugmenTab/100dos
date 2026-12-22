@@ -4,6 +4,8 @@ import { type FormulaScope, evaluateFormula } from "../derivation/formula.js";
 import type { ActionDamage } from "../items/action.js";
 import type { FailureHandling, TestOption } from "../items/action-authoring.js";
 import type { RoundDamage } from "./attack-execution.js";
+import type { DamageResult } from "./attack-resolution.js";
+import type { PayloadKind, ResolvedPayload, ResolvedRule } from "./resolution.js";
 import { overriddenDamage } from "./attack-use-model.js";
 
 // ── Healing and Other uses (Phase 19.5) ─────────────────────────────────
@@ -17,8 +19,9 @@ export type OtherTest = { value: number | null; contributions: Contribution[] };
 
 // The chosen option's target: its base as the 19.2 resolver prepared it
 // (the Characteristic, or the Skill with the allowed Characteristic chosen
-// and any Education), plus its bonus and the Situational Modifier.
-export function otherTest(option: TestOption, base: { value: number | null; contributions: Contribution[] } | null, stage: CharacteristicStage, situational: number, labels: { bonus: string; situational: string }): OtherTest {
+// and any Education), plus its bonus, the Situational Modifier and the
+// Conditionals chosen for this use.
+export function otherTest(option: TestOption, base: { value: number | null; contributions: Contribution[] } | null, stage: CharacteristicStage, situational: number, labels: { bonus: string; situational: string }, conditionals: readonly Contribution[] = []): OtherTest {
   if (!base || base.value === null) return { value: null, contributions: [] };
   const contributions = [...base.contributions];
   const bonus = option.bonus.trim();
@@ -28,6 +31,7 @@ export function otherTest(option: TestOption, base: { value: number | null; cont
     if (result.value !== 0) contributions.push({ label: labels.bonus, value: result.value });
   }
   if (situational !== 0) contributions.push({ label: labels.situational, value: situational });
+  contributions.push(...conditionals);
   return { value: contributions.reduce((sum, c) => sum + c.value, 0), contributions };
 }
 
@@ -50,6 +54,14 @@ export function payloadFormula(damage: RoundDamage): string {
   const dice = damage.count > 0 ? `${damage.count}${damage.die.toUpperCase()}` : "";
   if (!dice) return String(damage.base);
   return damage.base === 0 ? dice : `${dice} ${damage.base < 0 ? "−" : "+"} ${Math.abs(damage.base)}`;
+}
+
+// The payload as the card's snapshot keeps it (19.9): what was rolled, or
+// that a failed Test withheld it; null for an Action without one.
+export function resolvedPayload(payload: RoundDamage | null, rolled: DamageResult | null, kind: PayloadKind, original: string | null, rules: readonly ResolvedRule[] = []): ResolvedPayload | null {
+  if (!payload) return null;
+  if (!rolled) return { state: "withheld", kind };
+  return { state: "rolled", kind, formula: payloadFormula(payload), original, total: rolled.total, dice: [...rolled.dice], die: payload.die, base: rolled.base, pierce: rolled.pierce, types: [...payload.types], specialDamage: payload.specialDamage, ...(rules.length ? { rules: rules.map((r) => ({ ...r })) } : {}) };
 }
 
 export type OtherPlan = {

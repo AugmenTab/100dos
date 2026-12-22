@@ -66,7 +66,7 @@ export type DamagePorts = {
   read(): { state: DefenderState; embedded: EmbeddedState } | null;
   shields(edits: DamageWrites["shields"]): Promise<ShieldWrite>;
   // Wounds and Temporary Wounds, each expected at `from`: true only when
-  // read back at `to`.
+  // read back at `to`, false only when nothing was written.
   wounds(writes: Pick<DamageWrites, "wounds" | "temp">): Promise<boolean>;
   lodge(consequences: EmbeddedConsequence[]): Promise<{ ok: true; outcomes: ConsequenceOutcome[] } | { ok: false }>;
   // Rolls a triggered Supercombine's X D10 and keeps them on its event,
@@ -115,8 +115,9 @@ export type RunReport = {
   // Blast recipients left over are in `blast`. An applied run leaves only
   // a Blast that couldn't be measured.
   outstanding: string[];
-  // Whether any write was attempted: a run that threw partway may have
-  // written without saying so, and is never offered again.
+  // Whether any write may have landed: a run that threw partway may have
+  // written without saying so, and is never offered again. A first Wounds
+  // write refused outright isn't one.
   attempted: boolean;
   // Effects (and Blast recipients) that need the GM.
   attention: DeliveryLine[];
@@ -223,7 +224,11 @@ export async function runDamage(input: RunInput, ports: DamagePorts): Promise<Ru
         committed.push({ kind: "shields", stage: index });
       }
       if (writes.wounds || writes.temp) {
-        if (!(await write("wounds", index, () => ports.wounds(writes)))) return fail("wounds", index);
+        if (!(await write("wounds", index, () => ports.wounds(writes)))) {
+          // Refused with nothing before it: nothing was written at all.
+          if (committed.length === 0) attempted = false;
+          return fail("wounds", index);
+        }
         committed.push({ kind: "wounds", stage: index });
       }
       costs.push(...stagePlan.result.costs);

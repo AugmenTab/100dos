@@ -340,6 +340,14 @@ describe("every write's result is checked", () => {
     expect(delivered).toBe(false);
   });
 
+  it("a first Wounds write refused outright wrote nothing: it can be tried again", async () => {
+    const { snapshot, embedded } = needleBurst();
+    const f = fake(bare(), embedded, { wounds: () => false });
+    const run = await runDamage(input(snapshot, bare(), embedded), f.ports);
+    expect(run).toMatchObject({ outcome: "failed", attempted: false, committed: [] });
+    expect(damageWarnings(run, "Sable-127", true, ENGLISH)).toEqual([]);
+  });
+
   it("a refused first write is stale with nothing written; refused later, the run is partial and never replays", async () => {
     const { snapshot, embedded } = needleBurst();
     const conflict = fake(shielded(), embedded, { shields: () => "conflict" });

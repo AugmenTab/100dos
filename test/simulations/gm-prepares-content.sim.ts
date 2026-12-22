@@ -24,7 +24,7 @@ test("the GM prepares a Trait, an attack Ability and an Effect for the session",
     await sheet.addAction({
       name: "Power Strike",
       activation: "full",
-      uses: { per: "encounter", value: "1" },
+      uses: { per: "encounter", value: "1", max: "1" },
       type: "meleeAttack",
       attack: { characteristic: "str", bonus: "10" },
       damage: { dice: "2", die: "d10", base: "5", pierce: "2" },
@@ -54,7 +54,7 @@ test("the GM prepares a Trait, an attack Ability and an Effect for the session",
     const abilitySheet = new ItemSheetView(table, await table.open("items", ability));
     const details = await abilitySheet.tab("details");
     await expect(abilitySheet.root.locator('[name="system.xpCost"]')).toHaveValue("200");
-    await expect(details.locator("table.dense-table").first()).toContainText("Power Strike");
+    await expect(details.locator("table.dense-table").first()).toContainText(/Power Strike\s+1 \/ 1/);
     await table.close(abilitySheet.root);
 
     const saved = await table.worldItem(ability);
@@ -64,7 +64,7 @@ test("the GM prepares a Trait, an attack Ability and an Effect for the session",
       name: "Power Strike",
       type: "meleeAttack",
       activation: { type: "full" },
-      uses: { per: "encounter", value: 1 },
+      uses: { per: "encounter", value: 1, formula: "1" },
       // The Attack's initiating Test, as edited.
       tests: [{ basis: { type: "characteristic", characteristic: "str" }, bonus: "10" }],
       // The dice count is a formula, stored as a string.
@@ -79,6 +79,4 @@ test("the GM prepares a Trait, an attack Ability and an Effect for the session",
     expect((await table.worldItem(trait)).system.changes).toMatchObject({ computed: [{ target: "wounds", formula: "5" }] });
     expect((await table.worldItem(effect)).system).toMatchObject({ duration: { formula: "3" } });
   });
-
-  await table.pending("set the attack's maximum uses", "uses.max comes from a formula nothing evaluates, and no field sets it");
 });

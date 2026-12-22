@@ -8,6 +8,7 @@ import type { DefenderState, LocationDefense } from "../../execution/damage-engi
 import type { ResolutionSnapshot, RecipientRef } from "../../execution/resolution.js";
 import { type DefenderView, type LegalMethod, type ResponseMethod, legalMethods } from "../../execution/responses.js";
 import { type ActionTest, actionTest } from "../../execution/test-choice.js";
+import { type TestNote, conditionalContributions } from "../../test-resolution/conditionals.js";
 import { testActorView } from "./test-flow.js";
 
 // ── A defender, read live (Phases 19.7–19.8) ───────────────────────────
@@ -20,8 +21,14 @@ import { testActorView } from "./test-flow.js";
 type Token = { uuid: string; name?: string | null; hidden?: boolean; actor?: Actor | null };
 
 // The recorded recipient's token and its Actor as they are now: a
-// synthetic Actor through its token, never someone with the same name.
-export function liveRecipient(ref: RecipientRef): { token: Token; actor: Actor } | null {
+// synthetic Actor through its token, never someone with the same name. One
+// recorded without a token (19.9: explicit Self, an assigned Character) is
+// its Actor.
+export function liveRecipient(ref: RecipientRef): { token: Token | null; actor: Actor } | null {
+  if (!ref.tokenUuid) {
+    const actor = ref.actorUuid ? (fromUuidSync(ref.actorUuid) as Actor | null) : null;
+    return actor ? { token: null, actor } : null;
+  }
   const token = fromUuidSync(ref.tokenUuid) as Token | null;
   const actor = token?.actor ?? null;
   if (!token || !actor) return null;
@@ -67,7 +74,8 @@ export function defenderView(ref: RecipientRef, actor: Actor): DefenderView | nu
 
 export type MethodChoice = { characteristic: CharacteristicId | null; education: string | null; option: string | null };
 
-export type DefenderMethod = ResponseMethod & { test: ActionTest | null; options: TestOption[]; option: TestOption | null };
+// `notes`: every Conditional that applies to the method's Test now.
+export type DefenderMethod = ResponseMethod & { notes: TestNote[]; test: ActionTest | null; options: TestOption[]; option: TestOption | null };
 
 const evasionOption = (characteristic: CharacteristicId, bonus: string): TestOption => ({
   id: `evasion-${characteristic}`,
@@ -77,8 +85,9 @@ const evasionOption = (characteristic: CharacteristicId, bonus: string): TestOpt
 });
 
 // The responses the execution's frozen rules allow (legalMethods), as this
-// defender's Tests with their permitted bonuses and critical bands.
-export function defenderMethods(snapshot: ResolutionSnapshot, actor: Actor, choices: ReadonlyMap<string, MethodChoice> = new Map()): DefenderMethod[] {
+// defender's Tests with their permitted bonuses and critical bands, and
+// the chosen Conditionals (`chosen`, by key) on each Test they apply to.
+export function defenderMethods(snapshot: ResolutionSnapshot, actor: Actor, choices: ReadonlyMap<string, MethodChoice> = new Map(), chosen: readonly string[] = []): DefenderMethod[] {
   const view = testActorView(actor);
   const derivation = (actor as Dos100Actor).derivation;
   if (!view || !derivation) return [];
@@ -96,6 +105,7 @@ export function defenderMethods(snapshot: ResolutionSnapshot, actor: Actor, choi
     const value = test?.base?.value ?? null;
     const contributions = test?.base ? [...test.base.contributions.map((c) => ({ label: c.label, value: c.value }))] : [];
     if (bonus) contributions.push({ label: game.i18n.localize("DOS100.response.bonus"), value: bonus });
+    const notes = test?.base?.notes ?? [];
     return {
       id,
       kind,
@@ -104,6 +114,8 @@ export function defenderMethods(snapshot: ResolutionSnapshot, actor: Actor, choi
       label,
       value: value === null || bonus === null ? null : value + bonus,
       contributions,
+      conditionals: conditionalContributions(notes, chosen),
+      notes,
       characteristicModifier: test?.base?.characteristicModifier ?? null,
       critical: option ? { ...option.critical } : { ...CRITICAL_DEFAULTS },
       test,

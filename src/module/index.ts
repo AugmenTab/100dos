@@ -67,7 +67,7 @@ import * as planners from "./inventory/planners.js";
 import { snapshotAmmunition } from "./items/ammunition-snapshot.js";
 import { copyTree, deleteContainer, duplicateTree, moveToContainer } from "./items/container-operations.js";
 import { bindFocusTooltips } from "./tooltip-focus.js";
-import { addCardControls, addResponseControls, addSupercombines, refreshOrphanedResponses, refreshSupercombines } from "./chat/card-controls.js";
+import { addCardControls, addNamedResponseControls, addResponseControls, addSupercombines, refreshOrphanedResponses, refreshSupercombines } from "./chat/card-controls.js";
 import { ingestEmbeddedConsequences, submitEmbeddedPlan } from "./embedded-commit.js";
 
 const containerOperations = { copyTree, deleteContainer, duplicateTree, moveToContainer };
@@ -150,6 +150,8 @@ Hooks.once("init", (): void => {
     "systems/100dos/templates/shared/pill.hbs",
     "systems/100dos/templates/shared/list-editor.hbs",
     "systems/100dos/templates/shared/item-image-button.hbs",
+    "systems/100dos/templates/shared/use-action-button.hbs",
+    "systems/100dos/templates/shared/test-notes.hbs",
     "systems/100dos/templates/actors/pc/shared/movement.hbs",
     "systems/100dos/templates/actors/pc/shared/resources.hbs",
     "systems/100dos/templates/actors/dialogs/armor-fitting.hbs",
@@ -227,6 +229,10 @@ Hooks.once("init", (): void => {
     "systems/100dos/templates/actors/dialogs/response.hbs",
     "systems/100dos/templates/chat/response-card.hbs",
     "systems/100dos/templates/actors/dialogs/apply-damage.hbs",
+    "systems/100dos/templates/actors/dialogs/apply-healing.hbs",
+    "systems/100dos/templates/actors/dialogs/named-response.hbs",
+    "systems/100dos/templates/chat/named-response-card.hbs",
+    "systems/100dos/templates/actors/dialogs/apply-payload-damage.hbs",
   ]);
 
   // A Test card's Roll and Target explain themselves on focus and tap as
@@ -239,6 +245,7 @@ Hooks.once("init", (): void => {
     addCardControls(message as ChatMessage, html);
     addSupercombines(message as ChatMessage, html);
     addResponseControls(message as ChatMessage, html);
+    addNamedResponseControls(message as ChatMessage, html);
     bindFocusTooltips(html);
   });
   Hooks.on("updateActor", (actor, changes) => refreshSupercombines(actor as Actor, changes as Record<string, unknown>));

@@ -9,9 +9,13 @@
           <th scope="col">{{localize "DOS100.inventory.table.weight"}}</th>
           <th scope="col">{{localize "DOS100.inventory.table.feltWeight"}}</th>
           <th scope="col">
+            {{!-- Only Miscellaneous uses this table, and no such Item type
+                 exists yet. --}}
             <button
               type="button"
               class="icon-button"
+              disabled
+              data-tooltip="{{localize "DOS100.item.table.noType"}}"
               aria-label="{{add}}"
             ><i class="fa-solid fa-plus" inert></i></button>
           </th>

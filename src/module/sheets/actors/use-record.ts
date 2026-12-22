@@ -7,7 +7,7 @@ import { type Aim, type FinalArea, type HitPlan, type Landing, type Projectile, 
 import type { AttackExecution } from "../../execution/attack-execution.js";
 import { type DeliverySource, type PendingDelivery, type TestEvent, immediateDeliveries } from "../../execution/deliveries.js";
 import type { EmbeddingRules } from "../../embedded-objects.js";
-import { type PendingStep, type StepOutcome, type StepRun, type StepResults, runSteps, sameValue } from "../../execution/pending-use.js";
+import { type KeptWrite, type PendingStep, type StepOutcome, type StepRun, type StepResults, keepWrite, readWrite, runSteps, sameValue } from "../../execution/pending-use.js";
 import { type RecipientRef, type ResolutionInput, type ResolutionSnapshot, attackResolution, audienceResolution, otherResolution, recordedRecipient } from "../../execution/resolution.js";
 import { type Spend, applyDeliveries, postActionCard, postWithheldCard, spendStillHolds, spentMagazine, writeItemSpend, writeMagazineSpend } from "../../execution/run-action.js";
 import type { UseSource } from "../../execution/use-context.js";
@@ -100,6 +100,22 @@ type Placed = { ids: [string, string[]][]; refused: boolean };
 
 const FLAG = "pendingUses";
 
+// The record as its flag keeps it: the spend's paths as lists (keepWrite).
+type KeptSpend = Omit<Spend, "item" | "itemBefore" | "magazine"> & { item: KeptWrite; itemBefore: KeptWrite; magazine: { id: string; update: KeptWrite; before: KeptWrite } | null };
+type KeptUse = Omit<PendingUse, "spend"> & { spend: KeptSpend };
+
+const kept = (record: PendingUse): KeptUse => {
+  const { spend } = record;
+  const magazine = spend.magazine && { id: spend.magazine.id, update: keepWrite(spend.magazine.update), before: keepWrite(spend.magazine.before) };
+  return { ...record, spend: { ...spend, item: keepWrite(spend.item), itemBefore: keepWrite(spend.itemBefore), magazine } };
+};
+
+const revived = (stored: KeptUse): PendingUse => {
+  const { spend } = stored;
+  const magazine = spend.magazine && { id: spend.magazine.id, update: readWrite(spend.magazine.update), before: readWrite(spend.magazine.before) };
+  return { ...stored, spend: { ...spend, item: readWrite(spend.item), itemBefore: readWrite(spend.itemBefore), magazine } };
+};
+
 // The Actor's reference to a kept use: no dice, no recipients.
 export type PendingUseRef = { version: 1; id: string; user: string; itemId: string; actionId: string };
 
@@ -109,8 +125,10 @@ const me = () => game.user as unknown as (FlagHolder & { id: string }) | undefin
 
 // This user's unfinished use of this Action on this Actor, if any.
 export function pendingUseFor(actor: Actor, itemId: string, actionId: string): PendingUse | null {
-  const all = (me()?.getFlag(game.system.id, FLAG) as Record<string, PendingUse> | undefined) ?? {};
-  return Object.values(all).find((r) => r?.version === 1 && r.actorUuid === actor.uuid && r.itemId === itemId && r.actionId === actionId) ?? null;
+  const all = (me()?.getFlag(game.system.id, FLAG) as Record<string, KeptUse> | undefined) ?? {};
+  const found = Object.values(all).find((r) => r?.version === 1 && r.actorUuid === actor.uuid && r.itemId === itemId && r.actionId === actionId);
+  // A copy: the resumed record is worked on, never the flag's own data.
+  return found ? revived(foundry.utils.deepClone(found)) : null;
 }
 
 // The Actor's references to kept uses, by anyone.
@@ -124,12 +142,14 @@ export async function savePendingUse(actor: Actor, record: PendingUse): Promise<
   if (!user) throw new Error("No user to keep the use");
   // A copy: the stored data never shares an object with the live record.
   // A refused update resolves without the document: that is a failed save.
-  const data = foundry.utils.deepClone(record);
+  const data = foundry.utils.deepClone(kept(record));
   const saved = await user.setFlag(game.system.id, `${FLAG}.${record.id}`, data);
   // A refused update resolves without the document; so does one that
   // changed nothing (the record already stored as it is), which is kept.
   const stored = () => (user.getFlag(game.system.id, FLAG) as Record<string, unknown> | undefined)?.[record.id];
-  if (!saved && !sameValue(JSON.parse(JSON.stringify(stored() ?? null)), JSON.parse(JSON.stringify(data)))) throw new Error("The use wasn't kept");
+  // Foundry expands any dotted key it stores, so both are compared so.
+  const plain = (value: unknown) => foundry.utils.expandObject(JSON.parse(JSON.stringify({ value: value ?? null })));
+  if (!saved && !sameValue(plain(stored()), plain(data))) throw new Error("The use wasn't kept");
   // The Actor's reference is reconciled apart: the use is kept on its
   // user either way, and the next save writes a reference that's missing.
   if (!pendingUseRefs(actor).some((r) => r.id === record.id)) {
@@ -208,7 +228,7 @@ function publication(record: PendingUse) {
   } else {
     const other = record.other!;
     snapshot = otherResolution(input, other.test, other.targets);
-    const card = { ...other.card, recipients: other.card.recipients.filter((r) => !r.id || !hidden.has(r.id)) };
+    const card = { ...other.card, recipients: other.card.recipients.filter((r) => !r.id || !hidden.has(r.id)), targeted: other.targets.length > 0 };
     view = otherCardView({ ...meta, notes: [...meta.notes, ...notes] }, card, text);
     withheldTargets = other.card.recipients.filter((r) => r.id && hidden.has(r.id)).map((r) => r.name);
   }

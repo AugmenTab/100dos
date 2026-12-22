@@ -20,9 +20,11 @@
             <img src="{{this.img}}" alt="" />
             <span>{{this.label}}</span>
           </button>
-          {{!-- TODO: not wired up yet — no rules-popup/journal dialog exists. --}}
+          {{!-- TODO: no rules popup or journal exists to open yet. --}}
           <button
             type="button"
+            disabled
+            data-tooltip="{{localize "DOS100.effects.statuses.journalUnavailable"}}"
             aria-label="{{localize "DOS100.effects.statuses.journal" name=this.label}}"
           ><i class="fa-solid fa-book" inert></i></button>
         </div>

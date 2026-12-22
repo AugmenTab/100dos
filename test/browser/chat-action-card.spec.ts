@@ -142,6 +142,7 @@ test("Healing: the Test only when tested, one shared amount, each recipient", as
       payload: { rolled: true, healing: true, formula: "1D10 + 5", original: "1D10", damage: rolled, shared: true },
       recipients: [{ name: "Ally One", img: null, distance: 2, state: null }, { name: "Ally Two", img: null, distance: null, state: null }],
       self: false,
+      targeted: true,
     },
     text,
   );
@@ -151,9 +152,16 @@ test("Healing: the Test only when tested, one shared amount, each recipient", as
   await expect(page.locator("[data-card-payload]")).toContainText("Manual Override");
   await expect(page.locator("[data-card-recipient]")).toHaveCount(2);
 
-  const untested = otherCardView(meta({ actionName: "Shield", typeLabel: "Other", standard: null }), { test: null, payload: null, recipients: [], self: true }, text);
+  const untested = otherCardView(meta({ actionName: "Shield", typeLabel: "Other", standard: null }), { test: null, payload: null, recipients: [], self: true, targeted: false }, text);
   await render(page, untested, 280);
   await expect(page.locator(".dos100-test-card-score")).toHaveCount(0);
   await expect(page.locator("[data-card-payload]")).toHaveCount(0);
   await expect(page.locator("[data-card-recipient]")).toHaveCount(0);
+
+  // Nobody listed: said only when nobody was targeted, never when everyone
+  // targeted is left out of this card.
+  for (const targeted of [false, true]) {
+    await render(page, otherCardView(meta({ actionName: "Gas", typeLabel: "Other", standard: null }), { test: null, payload: null, recipients: [], self: false, targeted }, text), 280);
+    await expect(page.locator("[data-card-recipient]")).toHaveText(targeted ? [] : ["No Token Targeted"]);
+  }
 });

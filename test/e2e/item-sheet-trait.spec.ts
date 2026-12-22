@@ -132,10 +132,10 @@ test("the Changes tab reuses the shared implementation, rendering both tables ag
   await expect(changeRow.locator("td").nth(2).locator("code")).toHaveText("Strength Modifier");
 
   const conditionalRow = tables.nth(1).locator("tbody tr").nth(0);
-  await expect(conditionalRow.locator("td").nth(0).locator("textarea")).toHaveValue(
+  await expect(conditionalRow.locator("td").nth(1).locator("textarea")).toHaveValue(
     "When ambushed, roll Initiative twice and keep the higher result.",
   );
-  await expect(conditionalRow.locator("td").nth(1).locator("code")).toHaveText("All Characteristic Tests");
+  await expect(conditionalRow.locator("td").nth(2).locator("code")).toHaveText("All Characteristic Tests");
 });
 
 test("the Trait sheet remains usable, without whole-sheet overflow, at representative Item-sheet widths", async ({

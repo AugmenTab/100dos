@@ -97,10 +97,16 @@ function testControl(sheet: ReturnType<Page["locator"]>, kind: string, id: strin
   return sheet.locator(`.tab.active[data-group="primary"] [data-action="rollTest"][data-test-kind="${kind}"][data-test-id="${id}"]`).first();
 }
 
+// A reminder whose text reads like a number, and a Modifier.
+const EAGLE = [
+  { id: "eagle", enabled: true, target: "perTests", value: "+10 when calm.", modifier: null, source: { id: "", name: "" } },
+  { id: "visual", enabled: true, target: "perTests", value: "Visual", modifier: 10, source: { id: "", name: "" } },
+];
+
 async function setup(page: Page, lane: number) {
   const { actorId } = await resetFixtures(page, lane);
   await deleteCards(page, actorId);
-  await page.evaluate(async (actorId) => {
+  await page.evaluate(async ({ actorId, EAGLE }) => {
     const actor = game.actors.get(actorId)!;
     const values: Record<string, number> = { int: 33, per: 59, agi: 74, cha: 9, wfm: 53 };
     await actor.createEmbeddedDocuments("Item", [
@@ -109,7 +115,7 @@ async function setup(page: Page, lane: number) {
         type: "race",
         system: { active: true, baseCharacteristics: Object.fromEntries(["str", "tou", "agi", "wfr", "wfm", "int", "per", "crg", "cha", "ldr"].map((id) => [id, values[id] ?? 40])), baseMythicCharacteristics: { str: null, tou: null, agi: 3 }, baseSize: "normal", bodyLocations: {} },
       },
-      { name: "Eagle Eye", type: "trait", system: { changes: { computed: [], conditional: [{ id: "eagle", enabled: true, target: "perTests", value: "+10 Visual.", source: { id: "", name: "" } }] } } },
+      { name: "Eagle Eye", type: "trait", system: { changes: { computed: [], conditional: EAGLE } } },
     ]);
     const skill = (name: string, training: string, characteristics: string[]) => ({ name, difficulty: "basic", type: [], training, characteristic: characteristics[0], characteristics, pinned: false, description: "" });
     await actor.update({
@@ -117,7 +123,7 @@ async function setup(page: Page, lane: number) {
       "system.skills.evasion": skill("Evasion", "plus10", ["agi", "wfm"]),
       "system.educations.bartering": { name: "Bartering", difficulty: "basic", training: "plus5", selected: "investigation", characteristics: [], skills: [{ identifier: "investigation", name: "Investigation" }], cost: { plus5: 0, plus10: 0 }, pinned: false, description: "" },
     });
-  }, actorId);
+  }, { actorId, EAGLE });
   await page.evaluate(async () => {
     ui.sidebar.expand();
     await ui.sidebar.changeTab("chat", "primary");
@@ -232,6 +238,53 @@ test("Click opens the Test dialog and Roll posts one card of native Rolls; Shift
     await sheet.getByRole("button", { name: "Post Investigation to Chat" }).click();
     await expect.poll(() => itemCardCount(page, actorId)).toBe(books + 1);
 
+    // Conditionals: PER 59. The keyboard toggles one in place; the breakdown
+    // names its source alone; an edit behind the dialog re-prices it with a
+    // notice, and one that removes it leaves it off when it comes back.
+    const eagle = (conditional: object[]) =>
+      page.evaluate(async ({ actorId, conditional }) => void (await game.actors.get(actorId)!.items.getName("Eagle Eye")!.update({ "system.changes.conditional": conditional })), { actorId, conditional });
+    const target = dialog.locator("output[data-test-target]");
+    const visual = dialog.getByRole("checkbox", { name: "Eagle Eye · Visual" });
+    await tab(sheet, "dashboard").click();
+    await testControl(sheet, "characteristic", "per").click();
+    await expect(target).toHaveText("59");
+    await expect(dialog.locator("[data-test-notes] li")).toHaveCount(2);
+    await visual.focus();
+    await page.keyboard.press("Space");
+    await expect(target).toHaveText("69");
+    await expect(visual).toBeFocused();
+    expect(await target.getAttribute("data-tooltip-html")).toMatch(/Eagle Eye.*\+10/);
+    expect(await target.getAttribute("data-tooltip-html")).not.toContain("Visual");
+    await eagle(EAGLE.map((row) => (row.id === "visual" ? { ...row, modifier: 15 } : row)));
+    await expect(target).toHaveText("74");
+    await expect(dialog.locator("[data-test-notice]")).toBeVisible();
+    await eagle(EAGLE.slice(0, 1));
+    await expect(target).toHaveText("59");
+    await eagle(EAGLE);
+    await expect(visual).not.toBeChecked();
+    await expect(target).toHaveText("59");
+    // Rolled with it, by its text: 46 against 69. The next opening and
+    // Shift + Click start with none.
+    await fixDice(page, [46, 46]);
+    await dialog.locator("[data-test-notes] label").click();
+    await expect(target).toHaveText("69");
+    await dialog.getByRole("button", { name: "Roll Test" }).click();
+    await expectCards(4);
+    await testControl(sheet, "characteristic", "per").click();
+    await expect(visual).not.toBeChecked();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toHaveCount(0);
+    await testControl(sheet, "characteristic", "per").click({ modifiers: ["Shift"] });
+    await expectCards(5);
+    const [chosen, quick] = (await cards(page, actorId)).slice(3);
+    const posted3 = (id: string) => page.locator(`#chat [data-message-id="${id}"] details.dos100-test-card`);
+    await expect(posted3(chosen!.id).locator(".dos100-test-card-score")).toContainText("69");
+    await expect(posted3(chosen!.id).locator("[data-conditional]")).toHaveText("Eagle Eye · Visual +10");
+    await expect(posted3(quick!.id).locator(".dos100-test-card-score")).toContainText("59");
+    await expect(posted3(quick!.id).locator("[data-conditional]")).toHaveCount(0);
+    expect(JSON.stringify(chosen!.flag)).not.toContain("eagle");
+    await tab(sheet, "skills").click();
+
     // Live changes reach an open dialog: retraining refreshes the target
     // with a notice; a removed Education is cleared, never swapped; a
     // removed Skill closes its dialog.
@@ -246,15 +299,15 @@ test("Click opens the Test dialog and Roll posts one card of native Rolls; Shift
     await expect(dialog.locator("output[data-test-target]")).toHaveText("43");
     await page.evaluate((actorId) => game.actors.get(actorId)!.update({ "system.skills": { investigation: new foundry.data.operators.ForcedDeletion() } }), actorId);
     await expect(dialog).toHaveCount(0);
-    await expectCards(3);
+    await expectCards(5);
 
     // Each control rolls once after rerenders (one delegated handler).
     await rerenderPcSheet(page, actorId);
     await rerenderPcSheet(page, actorId);
     await testControl(sheet, "skill", "evasion").click({ modifiers: ["Shift"] });
-    await expectCards(4);
+    await expectCards(6);
     await page.waitForTimeout(300);
-    await expectCards(4);
+    await expectCards(6);
     await page.evaluate((sheetId) => foundry.applications.instances.get(sheetId)?.close(), sheetId);
 
     // In the log: the nine-row card; a Roll's breakdown on focus and on
@@ -295,6 +348,13 @@ test("Click opens the Test dialog and Roll posts one card of native Rolls; Shift
     delete expected.system.skills["investigation"];
     delete expected.system.educations["bartering"];
     expect(after).toEqual(expected);
+
+    // Its Item gone, the card still explains what was applied.
+    await page.evaluate(async ({ actorId, id }) => {
+      await game.actors.get(actorId)!.items.getName("Eagle Eye")!.delete();
+      await ui.chat.updateMessage(game.messages.get(id)!);
+    }, { actorId, id: chosen!.id });
+    expect(await posted3(chosen!.id).getByRole("button", { name: "Target 69" }).getAttribute("data-tooltip-html")).toMatch(/Eagle Eye.*\+10/);
   } finally {
     await restoreDice(page);
     await deleteCards(page, actorId);

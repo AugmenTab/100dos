@@ -60,7 +60,7 @@
     <input type="number" id="{{dialogId}}-situational" name="situational" step="1" placeholder="0" value="{{state.situational}}" />
   </div>
   <ul class="dos100-test-notes" data-test-notes aria-label="{{localize "DOS100.test.card.notes"}}"{{#unless model.notes.length}} hidden{{/unless}}>
-    {{#each model.notes}}<li>{{this}}</li>{{/each}}
+    {{> "systems/100dos/templates/shared/test-notes.hbs" notes=model.notes}}
   </ul>
 
   <div class="dos100-form-group" data-test-mythic{{#unless model.mythicLabel}} hidden{{/unless}}>

@@ -35,6 +35,13 @@ async function prepare(page: Page, lane: number): Promise<void> {
  * watching. A test that deletes none of its own documents can't cause that
  * race, so it can ignore exactly that signature.
  *
+ * The same race with a creation: another lane's Token (or any other
+ * embedded document with no world collection of its own) reaches a client
+ * that doesn't hold its Scene, deleted meanwhile or newer than the snapshot
+ * a reload just read. Core then finds no collection and throws "reading
+ * 'createDocument'" in #handleCreateDocuments, with only its own frames on
+ * the stack. A test whose own documents could do that sees them missing.
+ *
  * Likewise a lane that gives its Player ownership of its own fixture: on
  * every Player client, core's Actor#_onUpdate answers an ownership change
  * by cycling the canvas's tokens, and this suite runs with no canvas, so
@@ -51,7 +58,8 @@ export function collectPageErrors(page: Page): string[] {
     const top = stack.split("\n").find((line) => line.trim().startsWith("at ")) ?? "";
     const foreignRace = error.message.includes("reading '_source'") && stack.includes("#handleUpdateDocuments");
     const foreignOwnership = error.message.includes("reading 'cycleTokens'") && top.includes("_onUpdate") && !top.includes("/systems/");
-    if (!foreignRace && !foreignOwnership) errors.push(error.message);
+    const foreignCreation = error.message.includes("reading 'createDocument'") && stack.includes("#handleCreateDocuments") && !stack.includes("/systems/");
+    if (!foreignRace && !foreignCreation && !foreignOwnership) errors.push(error.message);
   });
   return errors;
 }

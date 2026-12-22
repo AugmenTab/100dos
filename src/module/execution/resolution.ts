@@ -10,6 +10,7 @@ import {
 import type { AttackExecution } from "./attack-execution.js";
 import type { Zone } from "./area.js";
 import type { FinalArea } from "./area-use.js";
+import type { Contribution } from "../contribution.js";
 import type { DeliverySource, PendingDelivery } from "./deliveries.js";
 
 // ── What a use resolved, kept for what comes next (19.5–19.6 review) ────
@@ -137,6 +138,37 @@ export type ResolvedResponses = {
 export type UseChoices = { damageType: string | null; rules: { id: string; change: "enable" | "disable" }[] };
 export const NO_CHOICES: UseChoices = { damageType: null, rules: [] };
 
+// 19.9: the one payload a Healing or Other use rolled for every recipient,
+// frozen as it was rolled: the formula used (an override's, with the
+// authored one it replaced), the dice and what they came to. "withheld": a
+// failed Test whose policy rolls nothing, which is not a rolled zero.
+export type PayloadKind = "healing" | "damage";
+export type RolledPayload = {
+  state: "rolled";
+  kind: PayloadKind;
+  formula: string;
+  original: string | null;
+  total: number;
+  dice: number[];
+  die: "d5" | "d10";
+  base: number;
+  pierce: number;
+  types: string[];
+  specialDamage: number;
+  // The Action's own Special Rules in force, for damage applied at a
+  // location; absent when it has none.
+  rules?: ResolvedRule[];
+};
+export type ResolvedPayload = RolledPayload | { state: "withheld"; kind: PayloadKind };
+
+// 19.10: a Conditional chosen for this use, as applied to each of its Tests:
+// its row and Item (never looked up again), its source's name and its value.
+export type AppliedConditional = { key: string; itemId: string; label: string; value: number };
+
+export function appliedConditionals(contributions: readonly Contribution[]): AppliedConditional[] {
+  return contributions.flatMap(({ key, itemId, label, value }) => (key && itemId ? [{ key, itemId, label, value }] : []));
+}
+
 export type ResolutionSnapshot = {
   version: typeof RESOLUTION_VERSION;
   execution: string;
@@ -152,13 +184,32 @@ export type ResolutionSnapshot = {
   pending: ResolvedPending[];
   responses: ResolvedResponses;
   use: UseChoices;
-  // 19.7; absent on older cards (no automated responses).
+  // 19.7; absent on older cards (no automated responses), and (19.9) on a
+  // Healing or Other use without an initiating Test.
   opposition?: ResolvedOpposition;
+  // 19.9, a Healing or Other use only: its payload (null: the Action has
+  // none) and whether its target is explicitly Self. Absent on older cards,
+  // which offer no application.
+  payload?: ResolvedPayload | null;
+  self?: boolean;
+  // Whether a Healing or Other use had any target, kept whatever this
+  // copy's audience may see of them: with none listed, only a use that had
+  // none is open to whoever responds. Never who, or how many. Absent on
+  // older cards, whose list is all there is to go by.
+  targeted?: boolean;
+  // Its initiating Test as named at the time ("Medicine (INT)").
+  testLabel?: string;
+  // Absent when none was chosen, and on older cards.
+  conditionals?: AppliedConditional[];
 };
 
 export type ResolutionInput = {
+  conditionals?: AppliedConditional[];
   use?: UseChoices;
   opposition?: ResolvedOpposition;
+  payload?: ResolvedPayload | null;
+  self?: boolean;
+  testLabel?: string;
   execution: string;
   order: number;
   kind: ResolutionSnapshot["kind"];
@@ -282,9 +333,14 @@ export function attackResolution(
     pending: pendingOf(input.pending),
     responses: input.responses,
     use: input.use ?? NO_CHOICES,
-    ...(input.opposition ? { opposition: { critical: { ...input.opposition.critical }, characteristicModifier: input.opposition.characteristicModifier } } : {}),
+    ...oppositionOf(input),
+    ...conditionalsOf(input),
   };
 }
+
+const conditionalsOf = ({ conditionals }: ResolutionInput): { conditionals?: AppliedConditional[] } => (conditionals?.length ? { conditionals: conditionals.map((c) => ({ ...c })) } : {});
+
+const oppositionOf = ({ opposition }: ResolutionInput): { opposition?: ResolvedOpposition } => (opposition ? { opposition: { critical: { ...opposition.critical }, characteristicModifier: opposition.characteristicModifier } } : {});
 
 // A snapshot's pending deliveries, as the delivery path takes them.
 export function pendingSources(snapshot: ResolutionSnapshot): DeliverySource[] {
@@ -331,13 +387,23 @@ export function otherResolution(
     source: input.source,
     shooter: input.shooter,
     recipients: recipientsOf(refs, targets),
+    targeted: targets.length > 0,
     tests: test ? [{ test: 1, ...test, hit: test.outcome === "success", target: targets.length === 1 ? uuidOf(refs, targets[0]!) : null, location: null, hits: [] }] : [],
     areas: [],
     pending: pendingOf(input.pending),
     responses: input.responses,
     use: input.use ?? NO_CHOICES,
+    ...oppositionOf(input),
+    ...conditionalsOf(input),
+    ...(input.payload !== undefined ? { payload: input.payload && { ...input.payload } } : {}),
+    ...(input.self !== undefined ? { self: input.self } : {}),
+    ...(input.testLabel !== undefined ? { testLabel: input.testLabel } : {}),
   };
 }
+
+// Whether a Healing or Other card is open to whoever its click resolves
+// to: nobody was targeted. A list emptied for its audience isn't that.
+export const openToAnyone = (snapshot: ResolutionSnapshot): boolean => snapshot.recipients.length === 0 && !snapshot.targeted;
 
 // ── Audience ─────────────────────────────────────────────────────────────
 

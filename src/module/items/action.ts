@@ -2,6 +2,7 @@ import type { CharacteristicId } from "../characteristic.js";
 import { type DamageDie, type DamageType, isDamageDie, isDamageType } from "./damage.js";
 import { type DamageOverrides, damageOverridesErrors } from "./overrides.js";
 import { type ActionSpecialRules, specialRulesErrors } from "./special-rules.js";
+import { type FormulaScope, evaluateFormula } from "../derivation/formula.js";
 import { identityErrors } from "../identity.js";
 import { type ActionResponse, type EffectDelivery, type EvasionOverride, type FailureHandling, type TemplateDefinition, type TestOption, authoringErrors } from "./action-authoring.js";
 
@@ -662,14 +663,28 @@ export function actionsPoolUsesErrors(value: unknown, path: string, options: { q
   return errors;
 }
 
-// The numeric cost the use mechanism consumes. There is no formula
-// evaluation yet: a formula that is a plain number is that number (so a
-// cost authored as "3" costs 3); any other formula is left to its future
-// evaluation, and the stored value stands, as it always has.
-export function resolvedChargeCost(cost: ChargeCost | undefined): number {
+// The scope of an Item no prepared Actor owns: only plain arithmetic
+// resolves there.
+const NO_ACTOR: FormulaScope = new Map();
+
+// The charges a cost takes: its formula, in the owning Actor's finished
+// Characteristics scope, or the stored value when none is authored. Null
+// when that isn't a whole number of at least 0: such a cost refuses the use
+// rather than spending something else.
+export function resolvedChargeCost(cost: ChargeCost | undefined, scope: FormulaScope = NO_ACTOR): number | null {
   if (!cost) return 0;
-  const formula = cost.formula.trim();
-  return /^[+-]?\d+(\.\d+)?$/.test(formula) ? Number(formula) : cost.value;
+  const result = cost.formula.trim() === "" ? null : evaluateFormula(cost.formula, scope);
+  const amount = result === null ? cost.value : result.ok ? result.value : null;
+  return amount !== null && nonnegativeInteger(amount) ? amount : null;
+}
+
+// A pool's maximum: its formula, rounded down and never below 0, or the
+// stored maximum when none is authored. Null when the formula doesn't
+// resolve: the maximum is unknown, so nothing recharges to it.
+export function usesMaximum(uses: { max: number; formula?: string }, scope: FormulaScope = NO_ACTOR): number | null {
+  if (!uses.formula?.trim()) return uses.max;
+  const result = evaluateFormula(uses.formula, scope);
+  return result.ok ? Math.max(0, Math.floor(result.value)) : null;
 }
 
 /**

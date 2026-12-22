@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type DeliverySource, attackEvent, confirmedDeliveries, immediateDeliveries } from "./deliveries.js";
+import { type DeliverySource, attackEvent, confirmedDeliveries, immediateDeliveries, selfDeliveries, targetsSelf } from "./deliveries.js";
 import { chargesSpent, poolAllows, spendFrom } from "./spending.js";
 
 describe("chargesSpent", () => {
@@ -42,6 +42,14 @@ const delivery = (patch: Partial<DeliverySource>): DeliverySource => ({
 });
 
 describe("immediateDeliveries", () => {
+  it("gives an explicit Self's target Effects to its user, on use, on its Test and on a later event", () => {
+    expect(["Self", " self ", "Selfless", "One ally", ""].map((target) => targetsSelf({ target }))).toEqual([true, true, false, false, false]);
+    const authored = [delivery({ id: "use", trigger: "use" }), delivery({ id: "success" }), delivery({ id: "burn", trigger: "damage" })];
+    const { apply, pending } = immediateDeliveries(selfDeliveries(authored), [{ test: 1, outcome: "success", critical: false, targets: [null], rounds: [] }], [null]);
+    expect(apply.map((a) => [a.delivery.id, a.recipient, a.event])).toEqual([["use", "user", "use"], ["success", "user", "test:1"]]);
+    expect(confirmedDeliveries(pending.map((p) => p.delivery), { kind: "damage", test: 1, hit: 1, target: "patient", round: null }).map((a) => a.recipient)).toEqual(["user"]);
+    expect(authored.every((d) => d.recipient === "target")).toBe(true);
+  });
   it("applies Rally once per ally on a success, Shield to the user on use, and holds Shaken for a response", () => {
     const success = [{ test: 1, outcome: "success" as const, critical: false, targets: ["vale", "rook"], rounds: [] }];
     const rally = immediateDeliveries([delivery({})], success, ["vale", "rook"]);

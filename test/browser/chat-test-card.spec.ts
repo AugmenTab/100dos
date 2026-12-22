@@ -50,7 +50,7 @@ const NINE_EVASIONS: TestSnapshot = {
     { label: "Agility", value: 74 },
     { label: "+10", value: 10 },
   ],
-  notes: [{ source: "Eagle Eye", text: "+10 Visual." }],
+  notes: [{ key: "eagle:a", itemId: "eagle", source: "Eagle Eye", text: "Visual", modifier: 10, selected: true }],
   results: results(NINE_TARGETS, [58, 76, 64, 1, 71, 32, 100, 9, 52], 7),
 };
 
@@ -150,7 +150,7 @@ test("nine Evasions: totals, a step, and nine rows in rolling order with critica
     ["Stacking Penalty (cumulative)", "-80"],
   ]);
   // Notes once, beneath the results.
-  await expect(card.locator(".dos100-test-card-notes li")).toHaveText(["Eagle Eye · +10 Visual."]);
+  await expect(card.locator(".dos100-test-card-notes li")).toHaveText(["Eagle Eye · Visual +10"]);
   // Only a result and its degrees carry the accent: a success and its DoS
   // share one, a failure and its DoF another; the number, roll, target,
   // totals and header stay the card's own text color.
@@ -177,7 +177,7 @@ test("authored names and notes are escaped, and the header collapses the whole b
     skillName: "<img src=x onerror=alert(1)>Sneak",
     educationName: "Bart & <b>ering</b>",
     contributions: [{ label: '<script>alert("x")</script>', value: 33 }],
-    notes: [{ source: "<i>Eye</i>", text: "+10 <b>Visual</b>." }],
+    notes: [{ key: "eye:a", itemId: "eye", source: "<i>Eye</i>", text: "+10 <b>Visual</b>.", modifier: null, selected: false }],
   });
   const card = page.locator("details.dos100-test-card");
   await expect(card.locator("img, script, b, i:not(.fa-solid)")).toHaveCount(0);
@@ -203,7 +203,7 @@ for (const width of [280, 340, 420]) {
         ...NINE_EVASIONS,
         skillName: "Technology (Forerunner Slipspace Navigation)",
         educationName: "Computer Security and Cryptanalysis",
-        notes: [{ source: "Emotionally Broken", text: "−30 to Shock Tests caused by the death of a squadmate, unless Fearless." }],
+        notes: [{ key: "broken:a", itemId: "broken", modifier: -30, selected: true, source: "Emotionally Broken", text: "−30 to Shock Tests caused by the death of a squadmate, unless Fearless." }],
         results: results([-5, -15, -25], [1, 50, 100], 7),
       },
       width,

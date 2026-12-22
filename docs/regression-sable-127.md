@@ -76,6 +76,10 @@ and to read state for the assertions.
     `skill:<identifier>` (its types, its types with its selected
     Characteristic, then `skillCharacteristic:<identifier>.<id>`), from
     each reference Skill's `type` and `characteristic`. No value changed.
+  - Phase 19.10: nothing was edited. Conditional rows gained `modifier`,
+    null by default, which neither the reference nor this fixture has. The
+    comparison reads a row without it as null (`support/semantic.ts`, rule
+    5), and any other value still fails.
 
 ## What is compared
 

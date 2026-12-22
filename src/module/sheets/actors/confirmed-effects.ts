@@ -1,5 +1,6 @@
 import type { DeliveryLine } from "../../chat/action-card-view.js";
 import { type Application, type ConfirmedEvent, confirmedDeliveries } from "../../execution/deliveries.js";
+import { recipientKey } from "../../execution/recipients.js";
 import { type RecipientRef, type ResolutionSnapshot, pendingSources } from "../../execution/resolution.js";
 import { type DeliveryIdentity, type TargetRecipient, deliverEffects } from "../../execution/run-action.js";
 import { liveRecipient } from "./defender.js";
@@ -34,7 +35,7 @@ export async function deliverConfirmed(snapshot: ResolutionSnapshot, events: rea
   }
   if (applications.length === 0) return [];
   const target = (recipient: string): TargetRecipient => {
-    if (recipient !== defender.tokenUuid) return "gone";
+    if (recipient !== recipientKey(defender)) return "gone";
     const live = liveRecipient(defender);
     return live ? { actor: live.actor, name: defender.name } : "gone";
   };

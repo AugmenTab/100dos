@@ -3,8 +3,8 @@ import type { RowText } from "./attack-math.js";
 import { NO_TARGET_STATE } from "./attack-math.js";
 import { type AttackUseInput, type AttackUseState, type UseRound, assignRange, attackUseModel, defaultRow, overriddenDamage, plannedAttacks, resizeRows } from "./attack-use-model.js";
 import { overrideDuration, reapplication } from "./effect-application.js";
-import { otherPlan, payloadFormula } from "./other-use.js";
-import { needsResolution } from "../items/action-authoring.js";
+import { otherPlan, otherTest, payloadFormula } from "./other-use.js";
+import { type TestOption, needsResolution } from "../items/action-authoring.js";
 import type { EffectiveSpecialRule } from "../derivation/special-rule-evaluation.js";
 import { USE_RULES, adjustRules } from "./use-context.js";
 
@@ -93,6 +93,19 @@ describe("attackUseModel", () => {
     expect(model.rows[0]!.math!.contributions.find((c) => c.label === "round")).toBeUndefined();
   });
 
+  it("adds a chosen Conditional once to every Test: not per round of a Burst, not per switch, and a zero visibly", () => {
+    const eye = { label: "Eagle Eye", value: 10, key: "eye:a", itemId: "eye" };
+    const calm = { label: "Calm", value: 0, key: "calm:a", itemId: "calm" };
+    for (const [modeId, tests] of [["auto", 9], ["burst", 2]] as const) {
+      const targets = (conditionals: AttackUseInput["conditionals"]) => attackUseModel(input({ conditionals }), state({ modeId, situational: -5 }), text).rows.map((r) => r.math!);
+      const plain = targets([]);
+      const chosen = targets([eye, calm]);
+      expect(plain).toHaveLength(tests);
+      expect(chosen.map((m) => m.target)).toEqual(plain.map((m) => m.target + 10));
+      expect(chosen.every((m) => m.contributions.filter((c) => c.key).length === 2)).toBe(true);
+    }
+  });
+
   it("refuses an empty weapon and reports a vanished target without redirecting it", () => {
     expect(attackUseModel(input({ roundsAvailable: 0, rounds: [] }), state(), text).problems).toContain("noCapacity");
     const gone = attackUseModel(input(), state({ length: "custom", custom: 1, rows: [{ target: "ghost", distance: "", modifier: 0 }] }), text);
@@ -158,6 +171,16 @@ describe("adjustRules", () => {
 });
 
 describe("Healing and Other", () => {
+  it("adds chosen Conditionals to the initiating Test beside the Situational Modifier", () => {
+    const option: TestOption = { id: "int", basis: { type: "characteristic", characteristic: "int" }, bonus: "", critical: { success: 1, failure: 100 } };
+    const base = { value: 50, contributions: [{ label: "INT", value: 50 }] };
+    const chosen = [{ label: "Steady Hands", value: 10, key: "s:a", itemId: "s" }];
+    const test = (conditionals: typeof chosen) => otherTest(option, base, {} as Parameters<typeof otherTest>[2], -5, { bonus: "Bonus", situational: "Situational" }, conditionals);
+    expect(test([]).value).toBe(45);
+    expect(test(chosen)).toEqual({ value: 55, contributions: [...base.contributions, { label: "Situational", value: -5 }, ...chosen] });
+    expect(base.contributions).toHaveLength(1);
+  });
+
   it("honours the two failure flags independently and accepts a manual payload", () => {
     const kit = otherPlan(null, { formula: "", pierce: "" }, { consume: true, roll: false });
     expect(kit).toMatchObject({ payload: null, rollOn: { failure: false }, consumeOnFailure: true });
@@ -174,6 +197,11 @@ describe("Healing and Other", () => {
     expect(needsResolution({ type: "healing", damage: { dice: { count: "0" }, base: "" } })).toBe(false);
     expect(needsResolution({ type: "healing", damage: { dice: { count: "1" }, base: "" } })).toBe(true);
     expect(needsResolution({ type: "other", tests: [{ id: "t", basis: { type: "characteristic", characteristic: "cha" }, bonus: "", critical: { success: 1, failure: 100 } }] })).toBe(true);
+    // A response its card can offer (19.9): Resistance alone, but nothing
+    // to oppose, and no Test to resist with, leaves a use that only spends.
+    const responses = (resolution: "opposed" | "resistance", options: TestOption[]) => ({ type: "other" as const, responses: [{ id: "r", name: "Endure", resolution, options }] });
+    const tou: TestOption = { id: "tou", basis: { type: "characteristic", characteristic: "tou" }, bonus: "", critical: { success: 1, failure: 100 } };
+    expect([responses("resistance", [tou]), responses("opposed", [tou]), responses("resistance", [])].map((a) => needsResolution(a))).toEqual([true, false, false]);
   });
 });
 

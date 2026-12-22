@@ -185,11 +185,10 @@ export function cloneState(state: DefenderState): DefenderState {
   return { ...state, shields: state.shields.map((s) => ({ ...s })), locations: state.locations };
 }
 
-// One event against the state as it stands. The state is never changed.
-export function applyEvent(state: DefenderState, event: DamageEvent): { state: DefenderState; cost: EventCost } {
-  const next = cloneState(state);
+// What an event costs before anything of it is resolved: nothing.
+function unspent(state: DefenderState, event: DamageEvent): EventCost {
   const shieldBefore = totalOf(state.shields);
-  const base: EventCost = {
+  return {
     key: event.key,
     location: null,
     problem: null,
@@ -220,6 +219,34 @@ export function applyEvent(state: DefenderState, event: DamageEvent): { state: D
     nonlethal: has(event.rules, "nonlethal"),
     special: null,
   };
+}
+
+// What `loss` takes: Temporary Wounds first, then Wounds, which Nonlethal
+// never takes below 0.
+function takeWounds(state: DefenderState, loss: number, nonlethal: boolean): { temp: number; wounds: number; lost: number } {
+  const tempTaken = Math.min(Math.max(0, state.temp), loss);
+  let woundLoss = loss - tempTaken;
+  if (nonlethal) woundLoss = Math.min(woundLoss, Math.max(0, state.wounds));
+  return { temp: state.temp - tempTaken, wounds: state.wounds - woundLoss, lost: tempTaken + woundLoss };
+}
+
+// Damage applied to Wounds directly (19.9): past every Energy Shield and
+// all DR, at no location, so Pierce doesn't matter and nothing is Special
+// Damage.
+export function applyDirect(state: DefenderState, event: DamageEvent): { state: DefenderState; cost: EventCost } {
+  const base = unspent(state, event);
+  const { temp, wounds, lost } = takeWounds(state, event.damage, base.nonlethal);
+  return {
+    state: { ...cloneState(state), temp, wounds },
+    cost: { ...base, pierce: 0, bodyDamage: event.damage, tempAfter: temp, woundsAfter: wounds, woundsLost: lost },
+  };
+}
+
+// One event against the state as it stands. The state is never changed.
+export function applyEvent(state: DefenderState, event: DamageEvent): { state: DefenderState; cost: EventCost } {
+  const next = cloneState(state);
+  const base = unspent(state, event);
+  const shieldBefore = base.shieldBefore;
 
   // 1. Where it lands, before anything is spent: an unresolved location
   // stops the event whole, never half-applied.
@@ -272,14 +299,9 @@ export function applyEvent(state: DefenderState, event: DamageEvent): { state: D
   const armor = track - location.toughness - location.mythic;
   const dr = (event.ignoresArmor ? 0 : armor) + (headshot ? 0 : location.toughness) + location.mythic;
   const effectiveDr = Math.max(0, dr - bodyPierce);
-  let loss = Math.max(0, body - effectiveDr);
-  const nonlethal = has(event.rules, "nonlethal");
-  const tempTaken = Math.min(Math.max(0, state.temp), loss);
-  let woundLoss = loss - tempTaken;
-  if (nonlethal) woundLoss = Math.min(woundLoss, Math.max(0, state.wounds));
-  loss = tempTaken + woundLoss;
-  next.temp = state.temp - tempTaken;
-  next.wounds = state.wounds - woundLoss;
+  const { temp, wounds, lost: loss } = takeWounds(state, Math.max(0, body - effectiveDr), base.nonlethal);
+  next.temp = temp;
+  next.wounds = wounds;
 
   // 4. Special Damage.
   let special: SpecialDamage | null = null;
@@ -315,7 +337,6 @@ export function applyEvent(state: DefenderState, event: DamageEvent): { state: D
       tempAfter: next.temp,
       woundsAfter: next.wounds,
       woundsLost: loss,
-      nonlethal,
       special,
     },
   };

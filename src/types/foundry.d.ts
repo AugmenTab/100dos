@@ -377,6 +377,8 @@ declare namespace foundry {
     function hasProperty(object: object, key: string): boolean;
     function setProperty(object: object, key: string, value: unknown): boolean;
     function getProperty(object: object, key: string): unknown;
+    // Dotted keys, at any depth, into nested objects.
+    function expandObject(object: object): Record<string, unknown>;
     // A relative UUID (".id") resolves against `relative`, a Document;
     // null when it can't be resolved.
     function parseUuid(uuid: string, options?: { relative?: object }): { uuid: string } | null;

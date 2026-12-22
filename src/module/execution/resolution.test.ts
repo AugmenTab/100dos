@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { appliedEmbedded, emptyEmbedded, ingestConsequences } from "../embedded-objects.js";
 import { type Dice, type PlannedAttack, type PlannedRound, executeAttacks } from "./attack-execution.js";
-import { DEFAULT_CRITICAL } from "./attack-resolution.js";
+import { DEFAULT_CRITICAL, type DamageResult } from "./attack-resolution.js";
+import { resolvedPayload } from "./other-use.js";
 import type { RowMath } from "./attack-math.js";
 import type { FinalArea, Landing } from "./area-use.js";
 import type { PendingDelivery } from "./deliveries.js";
-import { type RecipientRef, attackResolution, audienceResolution, hitConsequence, otherResolution, recordedRecipient, supercombineProjection } from "./resolution.js";
+import { type RecipientRef, attackResolution, audienceResolution, hitConsequence, openToAnyone, otherResolution, recordedRecipient, supercombineProjection } from "./resolution.js";
 
 const scripted = (d100: number[]): Dice => ({ d100: async () => d100.shift()!, damage: async (count) => Array.from({ length: count }, () => 5) });
 const math = (target: number): RowMath => ({ contributions: [{ label: "WFR", value: target }], ordinary: target, target, calledPenalty: 0, blocked: null, damage: "full", automatic: false });
@@ -65,6 +66,12 @@ describe("an Attack's resolution snapshot", () => {
     expect(attackResolution({ ...input("exec1b"), use: chosen }, await volley(), () => ({ key: null, embedding: null }), null, () => null).use).toEqual(chosen);
     // It survives the trip through a message flag.
     expect(JSON.parse(JSON.stringify(snapshot))).toEqual(snapshot);
+    // The Conditionals applied, by row, source name and value; none reads
+    // as an older card does.
+    const conditionals = [{ key: "eye:a", itemId: "eye", label: "Eagle Eye", value: 10 }];
+    expect(attackResolution({ ...input("exec1d"), conditionals }, await volley(), () => ({ key: null, embedding: null }), null, () => null).conditionals).toEqual(conditionals);
+    expect(otherResolution({ ...input("exec1e"), kind: "other", conditionals }, null, []).conditionals).toEqual(conditionals);
+    expect(attackResolution({ ...input("exec1f"), conditionals: [] }, await volley(), () => ({ key: null, embedding: null }), null, () => null)).not.toHaveProperty("conditionals");
   });
 
   it("records which children's rounds had an area, and a Called Shot's choice apart from where it fell", async () => {
@@ -164,5 +171,51 @@ describe("an Attack's resolution snapshot", () => {
   it("gives a Healing or Other use its execution id and recipients too", () => {
     const snapshot = otherResolution({ ...input("exec4"), kind: "other" }, { outcome: "success", critical: false, degrees: 2, roll: 30, tn: 55 }, ["t1", "t2"]);
     expect([snapshot.execution, snapshot.recipients.map((r) => r.tokenUuid), snapshot.tests[0]!.target]).toEqual(["exec4", ["Scene.s.Token.t1", "Scene.s.Token.t2"], null]);
+    // A use kept before its payload was: absent, never a guessed one.
+    expect("payload" in snapshot || "self" in snapshot || "opposition" in snapshot).toBe(false);
+  });
+
+  it("keeps whether anyone was targeted when its audience may see none of them, and never who", () => {
+    const hidden = new Set(["Scene.s.Token.spy"]);
+    const of = (targets: string[]) => otherResolution({ ...input("exec8"), kind: "other" }, { outcome: "success", critical: false, degrees: 2, roll: 30, tn: 55 }, targets);
+    const alone = audienceResolution(of(["spy"]), hidden);
+    expect([alone.recipients, alone.tests[0]!.target, openToAnyone(alone)]).toEqual([[], null, false]);
+    expect(JSON.stringify(alone)).not.toContain("spy");
+    // Nobody targeted is open to whoever answers, whatever is hidden; one
+    // still listed isn't. A card from before this was kept goes by its list.
+    expect([of([]), audienceResolution(of([]), hidden), audienceResolution(of(["t1", "spy"]), hidden)].map(openToAnyone)).toEqual([true, true, false]);
+    const older = of([]);
+    delete older.targeted;
+    expect(openToAnyone(older)).toBe(true);
+  });
+
+  it("freezes a Healing or Other use's payload, Self and Test bands, whole for every audience, telling none from withheld from a rolled zero", () => {
+    const kit = { count: 1, die: "d10" as const, base: 2, pierce: 0, specialDamage: 0, types: [] };
+    const roll = (dice: number[], base: number) => ({ dice, base, total: dice.reduce((a, b) => a + b, base), pierce: 0 }) as unknown as DamageResult;
+    const payloads = [
+      resolvedPayload(null, null, "healing", null),
+      resolvedPayload(kit, null, "healing", null),
+      resolvedPayload({ ...kit, count: 0, base: 0 }, roll([], 0), "healing", "1D10 + 2"),
+      resolvedPayload(kit, roll([10], 2), "healing", null),
+    ];
+    expect(payloads).toEqual([
+      null,
+      { state: "withheld", kind: "healing" },
+      { state: "rolled", kind: "healing", formula: "0", original: "1D10 + 2", total: 0, dice: [], die: "d10", base: 0, pierce: 0, types: [], specialDamage: 0 },
+      { state: "rolled", kind: "healing", formula: "1D10 + 2", original: null, total: 12, dice: [10], die: "d10", base: 2, pierce: 0, types: [], specialDamage: 0 },
+    ]);
+    // Damage keeps its Action's Special Rules as they were, copied.
+    const rule = { id: "kinetic", value: 2 };
+    const ruled = resolvedPayload(kit, roll([10], 2), "damage", null, [rule]);
+    rule.value = 9;
+    expect(ruled).toMatchObject({ kind: "damage", rules: [{ id: "kinetic", value: 2 }] });
+    const opposition = { critical: { success: 5, failure: 96 }, characteristicModifier: 5 };
+    for (const payload of [...payloads, ruled]) {
+      const snapshot = otherResolution({ ...input("exec7"), kind: "other", payload, self: true, opposition, testLabel: "Medicine (INT)" }, null, ["t1", "spy"]);
+      expect(snapshot).toMatchObject({ payload, self: true, opposition, testLabel: "Medicine (INT)" });
+      const posted = JSON.parse(JSON.stringify(audienceResolution(snapshot, new Set(["Scene.s.Token.spy"])))) as typeof snapshot;
+      expect(posted).toMatchObject({ payload, self: true, opposition, recipients: [{ tokenUuid: "Scene.s.Token.t1" }] });
+      expect(JSON.stringify(posted)).not.toContain("spy");
+    }
   });
 });

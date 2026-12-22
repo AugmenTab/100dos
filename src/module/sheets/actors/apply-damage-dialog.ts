@@ -57,7 +57,7 @@ function warn(key: string, data?: Record<string, string>): void {
 
 // Who can take damage here now: the recorded token's Actor, owned by this
 // user, a character with prepared defenses.
-function recipient(ref: RecipientRef, quiet = false): { token: { uuid: string; hidden?: boolean }; actor: Actor } | null {
+export function recipient(ref: RecipientRef, quiet = false): { token: { uuid: string; hidden?: boolean } | null; actor: Actor } | null {
   const live = liveRecipient(ref);
   if (!live) {
     if (!quiet) warn("gone");
@@ -76,32 +76,30 @@ function recipient(ref: RecipientRef, quiet = false): { token: { uuid: string; h
 
 // ── Writes, each checked ────────────────────────────────────────────────
 
-function writeShields(actor: Actor, edits: DamageWrites["shields"]): Promise<ShieldWrite> {
+export function writeShields(actor: Actor, edits: DamageWrites["shields"]): Promise<ShieldWrite> {
   const primary = (actor.toObject().system as { energyShields: { primarySourceId: string | null } }).energyShields.primarySourceId;
   return manageEnergyShields(actor, { shownPrimary: primary, primary: null, edits: edits.map((s) => ({ itemId: s.itemId, field: "integrity" as const, from: s.from, to: s.to })) });
 }
 
 // Wounds and Temporary Wounds in one update, each expected as read: true
-// only when the stored values read back are the ones written (an update a
-// hook cancelled, or one Foundry refused, resolves without them).
-async function writeWounds(actor: Actor, writes: Pick<DamageWrites, "wounds" | "temp">): Promise<boolean> {
+// only when the stored values read back are the ones written, false only
+// when nothing was (an update a hook cancelled resolves without them).
+// Anything between, or an update that rejects, may have written: it throws.
+export async function writeWounds(actor: Actor, writes: Pick<DamageWrites, "wounds" | "temp">): Promise<boolean> {
   const read = () => {
     const wounds = (actor.toObject().system as { wounds: { value: number; temp?: number | null } }).wounds;
     return { value: wounds.value, temp: Math.max(0, wounds.temp ?? 0) };
   };
   const before = read();
   if ((writes.wounds && before.value !== writes.wounds.from) || (writes.temp && before.temp !== writes.temp.from)) return false;
-  try {
-    await actor.update({
-      ...(writes.wounds ? { "system.wounds.value": writes.wounds.to } : {}),
-      ...(writes.temp ? { "system.wounds.temp": writes.temp.to } : {}),
-    });
-  } catch (error) {
-    console.error("100DOS | Wounds update failed", error);
-    return false;
-  }
+  await actor.update({
+    ...(writes.wounds ? { "system.wounds.value": writes.wounds.to } : {}),
+    ...(writes.temp ? { "system.wounds.temp": writes.temp.to } : {}),
+  });
   const after = read();
-  return (!writes.wounds || after.value === writes.wounds.to) && (!writes.temp || after.temp === writes.temp.to);
+  if ((!writes.wounds || after.value === writes.wounds.to) && (!writes.temp || after.temp === writes.temp.to)) return true;
+  if (after.value === before.value && after.temp === before.temp) return false;
+  throw new Error("Wounds were written, but not as sent");
 }
 
 // The Foundry side of one run, against the recipient's Actor.

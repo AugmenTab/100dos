@@ -3,7 +3,8 @@ import { type PoolBox, type TakenCell, roundAbbr, shieldBox, takenCell, woundsBo
 import type { DerivationText } from "../derivation/labels.js";
 import type { DefenderState } from "./damage-engine.js";
 import type { RecipientRef, ResolutionSnapshot } from "./resolution.js";
-import { type DefenderView, type PlannedResponse, type ResponseMethod, type RowDraft, planResponses, project, rowFacts } from "./responses.js";
+import type { NoteRow } from "../test-resolution/conditionals.js";
+import { type DefenderView, type PlannedResponse, type ResponseMethod, type RowDraft, methodTarget, planResponses, project, rowFacts } from "./responses.js";
 
 // ── What the response dialog shows (Phase 19.7) ────────────────────────
 //
@@ -26,6 +27,8 @@ export type ResponseViewInput = {
   defender: DefenderView;
   methods: DisplayMethod[];
   drafts: RowDraft[];
+  // The Conditionals of every method the rows use, each once.
+  notes: NoteRow[];
   situational: number;
   open: number | null;
   mode: string;
@@ -73,6 +76,7 @@ export type ResponseView = {
   testUsing: Option[] | null;
   educations: Option[] | null;
   situational: number;
+  notes: NoteRow[];
   picker: boolean;
   columns: { round: string; tn: string };
   rows: ResponseRowView[];
@@ -112,6 +116,7 @@ function tnCell(plan: PlannedResponse, method: DisplayMethod, situational: numbe
   const rows: [string, string][] = [
     ...method.contributions.map((c): [string, string] => [c.label, signed(c.value)]),
     [text.localize(`${P}.situational`), signed(situational)],
+    ...(method.conditionals ?? []).map((c): [string, string] => [c.label, signed(c.value)]),
     [text.localize(`${P}.responseModifier`), signed(modifier)],
     [text.localize(`${P}.penalty`), penalty],
   ];
@@ -221,7 +226,10 @@ export function responseView(input: ResponseViewInput, text: DerivationText): Re
     subtitle: text.format(`${P}.subtitle`, { method: input.methods.map((m) => `${m.label} (${m.short})`).join(" / ") }),
     itemName: snapshot.source.itemName,
     sourceLine: [snapshot.shooter?.name, snapshot.source.actionName].filter(Boolean).join(" · "),
-    bases: input.methods.map((m) => ({ value: m.value === null ? "—" : String(m.value), label: `${m.label} · ${m.short}`, tip: tooltip([`${m.label} · ${m.short}`, m.value === null ? "—" : String(m.value)], m.contributions.map((c) => [c.label, signed(c.value)])) })),
+    bases: input.methods.map((m) => {
+      const value = String(methodTarget(m) ?? "—");
+      return { value, label: `${m.label} · ${m.short}`, tip: tooltip([`${m.label} · ${m.short}`, value], [...m.contributions, ...(m.conditionals ?? [])].map((c) => [c.label, signed(c.value)])) };
+    }),
     defenders: input.defenders.map((d) => ({ value: d.ref.tokenUuid, label: d.label, selected: d.ref.tokenUuid === me })),
     bulk: picker
       ? { options: [{ value: "mixed", label: text.localize(`${P}.mixed`), selected: common === null, disabled: true }, ...input.methods.map((m) => ({ value: m.id, label: `${m.label} · ${m.short}`, selected: common === m.id }))] }
@@ -229,6 +237,7 @@ export function responseView(input: ResponseViewInput, text: DerivationText): Re
     testUsing: picker ? null : input.testUsing,
     educations: input.educations,
     situational,
+    notes: input.notes,
     picker,
     columns: { round: text.localize(`${P}.columns.${picker ? "response" : "round"}`), tn: picker ? text.localize(`${P}.columns.testTn`) : text.format(`${P}.columns.tn`, { method: input.methods[0]?.label ?? "" }) },
     rows,

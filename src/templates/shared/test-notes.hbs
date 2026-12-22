@@ -1,0 +1,7 @@
+{{!-- A Test's Conditionals, as list items (test-resolution/conditionals.ts,
+     NoteRow): one with a Modifier is a checkbox whose whole row toggles it
+     for this use alone; one without is a reminder. The Test dialog, which
+     updates in place, builds the same rows in sheets/test-notes.ts. --}}
+{{#each notes}}
+  <li>{{#if this.value}}<label><input type="checkbox" name="conditional" value="{{this.key}}"{{#if this.selected}} checked{{/if}}{{#if ../disabled}} disabled{{/if}} /><span><strong>{{this.source}}</strong>{{#if this.text}} · {{this.text}}{{/if}}</span><span data-note-value>{{this.value}}</span></label>{{else}}<strong>{{this.source}}</strong> · {{this.text}}{{/if}}</li>
+{{/each}}

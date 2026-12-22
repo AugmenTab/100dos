@@ -136,14 +136,15 @@ type ChangeData = {
 };
 ```
 
-`ConditionalChangeData` represents changes that apply only under conditions the system cannot evaluate programmatically. These are descriptive rather than computed — shown to the player as a reminder rather than applied automatically.
+`ConditionalChangeData` represents changes that apply only under conditions the system cannot evaluate programmatically. These are never applied automatically. One without a `modifier` is a reminder; one with a `modifier` (a whole signed number, zero included) can be chosen by the player for one Test, which then adds it (see "Tests and Test cards"). The number is authored in its own field and never read out of the text.
 
 ```ts
 type ConditionalChangeData = {
   id: string;
   enabled: boolean;
   target: string;
-  value: string;  // freeform description, e.g. "+2 when attacking from elevation"
+  value: string;  // when it applies, e.g. "Attacking from elevation"
+  modifier: number | null;  // null: a reminder
   source: ChangeSourceRef;
 };
 
@@ -943,11 +944,12 @@ same graph and resolution.
 
 **Conditional Notes.** `system.conditionalNotes` is rebuilt every run:
 contributing Items' enabled notes by target, each keeping its Change id,
-text, target, owning Item id and source label. Nothing applies them.
+text, Modifier, target, owning Item id and source label. No derived value
+includes them.
 `notesFor(index, targets)` returns the notes for a Test's applicable
 keys, in key order, once per owning Item and Change (two Items with the
-same text are two notes). A future Test keeps its notes as an immutable
-snapshot on its chat message.
+same text are two notes). A Test offers them (see "Tests and Test
+cards") and keeps what was applied on its chat message.
 
 **Composition** (`derivation/composition.ts`). With a Race selected, its
 ordinary lineup and Mythic profile are the character's, whole: nothing
@@ -2661,11 +2663,22 @@ model.
   Characteristic Test or the Skill's Test target computed by the same
   `skillTestFor` the sheet uses (Fatigue, Changes and load included),
   plus the Education's +5 or +10, with every contribution and the
-  applicable Conditional Notes.
+  applicable Conditionals, which are never part of the base.
+- **Conditionals** (`test-resolution/conditionals.ts`, pure). One with a
+  Modifier is a choice; one without is a reminder. Each is identified by
+  its Item and row, never its text. A chosen one is a Contribution of its
+  own, labelled by its source alone, added after the Situational Modifier
+  and outside Mythic mitigation, once per Test. Nothing is chosen when a
+  Test, use or response opens (nor by Shift + Click), and
+  `standingConditionals` drops a choice the Test no longer takes, so
+  changing back doesn't restore it. Every form shares the same rows
+  (`templates/shared/test-notes.hbs`; `sheets/test-notes.ts` for the Test
+  dialog, which updates in place).
 - **Resolution** (`test-resolution/resolve.ts`, pure). The base and the
   player's choices become targets and contributions; with the rolled
   faces, a `TestSnapshot` (version 1): what was tested, every choice,
-  every row's roll, target, outcome, degrees and margin, and the notes.
+  every row's roll, target, outcome, degrees and margin, and the notes
+  with which were chosen.
 - **Dialog** (`sheets/actors/test-dialog.ts`, a `PromptDialog`, with its
   model in `test-resolution/dialog-model.ts`). Rendered once, then updated
   in place from a fresh model on every edit, so a half-typed sign or a
@@ -2700,6 +2713,17 @@ The sheet's value buttons carry `data-action="rollTest"` with the entry's
 kind and identifier, one delegated handler, the breakdown tooltip with a
 Click / Shift + Click line, and an accessible description. Shift + Click
 uses the same model with the entry's defaults and is guarded per entry.
+
+Action uses and responses take the same choices. An Attack offers its
+initiating Test's Conditionals and those of `allAttacks`, `weaponAttacks`
+and its own type (`attackInputs`), adding each once to every Test of the
+use: a Burst's shared Test once, never per round. In a response each
+method carries the chosen ones that apply to its own Test
+(`ResponseMethod.conditionals`), so a mixed Evade and Parry sequence adds
+each only where it belongs. What was applied is frozen with the roll (key,
+Item id, label, value): on `ResolutionSnapshot.conditionals`, on each
+`ResponseAttempt`, and in a named response's contributions. Cards read
+that, never the Item. Healing and damage amounts are unaffected.
 
 Limits: whispered content still reaches every client's message data, as
 it does for any native roll. The crit threshold settings don't apply to

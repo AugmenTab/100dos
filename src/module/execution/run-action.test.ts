@@ -82,7 +82,7 @@ describe("spending a resource", () => {
     const itemSystem = { actions: { uses: { per: "unlimited", value: 0 }, items: { act: { uses: { value: charges } } } }, ammunition: { type: "cell", magazineId: "mag" } };
     const item = Object.assign(doc({ system: itemSystem }), { name: "Lance", system: structuredClone(itemSystem) });
     const items = new Map<string, unknown>([["mag", mag]]);
-    const action = { type: "rangedAttack", uses: { per: "day", value: charges, itemCost: { value: 0, perAttack: false }, actionCost: { value: 1, perAttack: false } } };
+    const action = { type: "rangedAttack", uses: { per: "day", value: charges, itemCost: { value: 0, formula: "", perAttack: false }, actionCost: { value: 0, formula: "1", perAttack: false } } };
     const source = { actionId: "act", action, item, actor: { items: { get: (id: string) => items.get(id) } } } as unknown as UseSource;
     return { source, mag, item, items, action };
   }
@@ -106,6 +106,7 @@ describe("spending a resource", () => {
     expect(mag.updates).toBe(1);
   });
 
+  // The fixture's cost is authored as the sheet writes it, in its formula.
   it("does the same for a charge spent while another use rolled", async () => {
     const { source, item, action } = use(0, 4);
     const basis = spendBasis(source);

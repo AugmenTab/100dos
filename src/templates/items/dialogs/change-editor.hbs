@@ -18,6 +18,10 @@
     <button type="button" data-action="selectTarget">{{targetLabel}}</button>
   </div>
   {{#unless (eq kind "change")}}
+    <div class="dos100-form-group">
+      <label for="change-editor-modifier">{{localize "DOS100.item.changeEditor.modifier"}}</label>
+      <input type="number" step="1" id="change-editor-modifier" name="modifier" value="{{modifier}}" />
+    </div>
     <label for="change-editor-value">{{localize "DOS100.item.changeEditor.notes"}}</label>
     <textarea id="change-editor-value" name="value" rows="5">{{value}}</textarea>
   {{/unless}}

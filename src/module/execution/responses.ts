@@ -4,7 +4,9 @@ import { type DamageType, isDamageType } from "../items/damage.js";
 import { type CriticalBands, DEFAULT_CRITICAL, resolveAttackTest, reversedDigits } from "./attack-resolution.js";
 import { type DamageEvent, type DefenderState, type EventCost, resolveSequence } from "./damage-engine.js";
 import type { ConfirmedEvent } from "./deliveries.js";
-import type { RecipientRef, ResolutionSnapshot, ResolvedHit, ResolvedTest } from "./resolution.js";
+import type { Contribution } from "../contribution.js";
+import { contributionTotal } from "../test-resolution/conditionals.js";
+import { type AppliedConditional, type RecipientRef, type ResolutionSnapshot, type ResolvedHit, type ResolvedTest, appliedConditionals } from "./resolution.js";
 
 // ── Responding to an Attack (Phase 19.7) ───────────────────────────────
 //
@@ -43,9 +45,16 @@ export type ResponseMethod = {
   // doesn't resolve now.
   value: number | null;
   contributions: { label: string; value: number }[];
+  // The Conditionals chosen for this response that apply to its Test
+  // (19.10), beside `value`: once on each Test made with it.
+  conditionals?: Contribution[];
   characteristicModifier: number | null;
   critical: CriticalBands;
 };
+
+// The method's prepared Test with its chosen Conditionals.
+export const methodTarget = (method: Pick<ResponseMethod, "value" | "conditionals">): number | null =>
+  method.value === null ? null : method.value + contributionTotal(method.conditionals ?? []);
 
 // The responses an execution's frozen rules allow, in button order: Evade
 // (Evasion with AGI) and Parry (Evasion with WFM) where its Attack type and
@@ -367,7 +376,8 @@ export function planResponses(drafts: readonly RowDraft[], methods: ReadonlyMap<
     const method = methods.get(draft.method);
     if (!method) continue;
     const penalty = responsePenalty(method.kind, prior);
-    const base = method.value === null ? null : method.value + situational + draft.responseModifier;
+    const target = methodTarget(method);
+    const base = target === null ? null : target + situational + draft.responseModifier;
     out.push({ test: draft.test, method, low: base === null ? null : base + penalty.low, high: base === null ? null : base + penalty.high, penalty });
     prior.push({ kind: method.kind, won: null });
   }
@@ -442,6 +452,8 @@ export type ResponseAttempt = {
   situational: number;
   modifier: number;
   penalty: number;
+  // The chosen Conditionals in `tn`, as applied; absent when none was.
+  conditionals?: AppliedConditional[];
   tn: number;
   roll: number;
   success: boolean;
@@ -506,9 +518,11 @@ export async function rollResponses(
     if (!facts) continue;
     const method = draft.selected ? methods.get(draft.method) : undefined;
     let attempt: ResponseAttempt | null = null;
-    if (method && method.value !== null) {
+    const target = method ? methodTarget(method) : null;
+    if (method && method.value !== null && target !== null) {
       const penalty = responsePenalty(method.kind, prior).high;
-      const tn = method.value + situational + draft.responseModifier + penalty;
+      const tn = target + situational + draft.responseModifier + penalty;
+      const conditionals = appliedConditionals(method.conditionals ?? []);
       const roll = await dice.d100();
       const judged = resolveAttackTest(roll, { ordinary: tn, target: tn, called: false }, method.critical, method.characteristicModifier);
       const side: Side = { success: judged.outcome === "success", critical: judged.critical, degrees: judged.degrees, modifier: method.characteristicModifier };
@@ -527,6 +541,7 @@ export async function rollResponses(
         situational,
         modifier: draft.responseModifier,
         penalty,
+        ...(conditionals.length ? { conditionals } : {}),
         tn,
         roll,
         success: side.success,

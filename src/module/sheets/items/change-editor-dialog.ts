@@ -18,6 +18,7 @@ import {
   resolveConditionalNoteTargetLabel,
   type ConditionalNoteTargetCategoryId,
 } from "../../conditional-note-targets.js";
+import { parseModifierInput } from "../../test-resolution/conditionals.js";
 import { PromptDialog } from "../prompt-dialog.js";
 
 export class ChangeTargetPickerDialog extends PromptDialog<ChangeTarget | null> {
@@ -148,6 +149,8 @@ export class ChangeEditorDialog extends PromptDialog<ChangeData | ConditionalCha
   #mode: ChangeMode;
   #formula: string;
   #value: string;
+  // The Modifier field as typed, so a draft survives the Target picker.
+  #modifier: string;
   #actor: ActorContext;
 
   static async promptChange(
@@ -185,6 +188,7 @@ export class ChangeEditorDialog extends PromptDialog<ChangeData | ConditionalCha
     this.#mode = (data as ChangeData).mode ?? "add";
     this.#formula = (data as ChangeData).formula ?? "";
     this.#value = (data as ConditionalChangeData).value ?? "";
+    this.#modifier = String((data as ConditionalChangeData).modifier ?? "");
     this.#actor = actor;
   }
 
@@ -217,7 +221,12 @@ export class ChangeEditorDialog extends PromptDialog<ChangeData | ConditionalCha
       mode: this.#mode,
       formula: this.#formula,
       value: this.#value,
+      modifier: this.#modifier,
     };
+  }
+
+  get #modifierField(): HTMLInputElement | null {
+    return this.element.querySelector<HTMLInputElement>('input[name="modifier"]');
   }
 
   private _captureFormValues(): void {
@@ -229,6 +238,8 @@ export class ChangeEditorDialog extends PromptDialog<ChangeData | ConditionalCha
     } else {
       const valueEl = this.element.querySelector<HTMLTextAreaElement>('textarea[name="value"]');
       if (valueEl) this.#value = valueEl.value;
+      const modifierEl = this.#modifierField;
+      if (modifierEl) this.#modifier = modifierEl.value;
     }
   }
 
@@ -248,6 +259,16 @@ export class ChangeEditorDialog extends PromptDialog<ChangeData | ConditionalCha
 
   protected async _onSaveAndClose(_event: PointerEvent, _target: HTMLElement): Promise<void> {
     this._captureFormValues();
+    // A fraction or a formula is refused where it was typed; text a number
+    // input can't read at all comes back blank, and is refused too.
+    const field = this.#modifierField;
+    const modifier = field?.validity.badInput ? "invalid" : parseModifierInput(this.#modifier);
+    field?.setCustomValidity(modifier === "invalid" ? game.i18n.localize("DOS100.item.changeEditor.modifierInvalid") : "");
+    if (modifier === "invalid") {
+      field?.reportValidity();
+      field?.addEventListener("input", () => field.setCustomValidity(""), { once: true });
+      return;
+    }
     if (!this.#target) return;
     const result: ChangeData | ConditionalChangeData =
       this.#kind === "change"
@@ -264,6 +285,7 @@ export class ChangeEditorDialog extends PromptDialog<ChangeData | ConditionalCha
             enabled: this.#enabled,
             target: this.#target as ConditionalNoteTarget,
             value: this.#value,
+            modifier,
             source: this.#source,
           };
     await this.settle(result);

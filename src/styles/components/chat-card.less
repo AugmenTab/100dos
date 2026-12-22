@@ -247,6 +247,40 @@
     tbody tr:last-child td {
       border-bottom: none;
     }
+
+    /* A response's sides one above the other (19.9): names at the left,
+       every figure under its heading, and what decided it marked by weight
+       and underline as well as shade. */
+    &[data-compare] {
+      th,
+      th:nth-child(4),
+      td:nth-child(4) {
+        text-align: right;
+      }
+
+      td:nth-child(5) {
+        font-weight: 400;
+      }
+
+      th:first-child {
+        max-width: 7rem;
+        text-align: left;
+        overflow-wrap: anywhere;
+      }
+
+      tbody th {
+        font-size: var(--font-size-12, 0.75rem);
+        text-transform: none;
+        opacity: 1;
+      }
+
+      [data-decisive] {
+        font-weight: 700;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+        background: color-mix(in srgb, currentColor 10%, transparent);
+      }
+    }
   }
 
   .dos100-test-card-notes {
@@ -530,6 +564,35 @@
     overflow-wrap: anywhere;
   }
 
+  /* A Conditional with a Modifier: the whole row is its checkbox's label,
+     the value apart at the end. */
+  .dos100-test-notes label {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+
+    > span:not([data-note-value]) {
+      min-width: 0;
+    }
+
+    /* Never broken between its digits by the row's own wrapping. */
+    > [data-note-value] {
+      flex: none;
+      margin-left: auto;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    &:has(:checked) {
+      color: #f1c58d;
+    }
+
+    &:has(:disabled) {
+      cursor: default;
+    }
+  }
+
   .dos100-test-sequence {
     margin-top: 0.25rem;
     font-variant-numeric: tabular-nums;
@@ -744,6 +807,20 @@
         display: flex;
         gap: 0.75rem;
         font-weight: 700;
+      }
+    }
+
+    /* Apply Healing's recipients: one per line, however many. */
+    &[data-healing-recipients] {
+      grid-template-columns: 1fr;
+
+      > div + div {
+        border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+        border-left: none;
+      }
+
+      strong {
+        overflow-wrap: anywhere;
       }
     }
   }

@@ -25,6 +25,7 @@ import {
 import type { TestEntry } from "../../test-resolution/selection.js";
 import { bindFocusTooltips } from "../../tooltip-focus.js";
 import { PromptDialog } from "../prompt-dialog.js";
+import { syncTestNotes, toggledConditional } from "../test-notes.js";
 import {
   canTest,
   testActorView,
@@ -172,6 +173,9 @@ export class TestDialog extends PromptDialog<boolean> {
       void this.close();
     });
     bindFocusTooltips(form);
+    // The notes take their in-place form before anyone focuses one.
+    const notes = form.querySelector<HTMLUListElement>("[data-test-notes]");
+    if (notes && this.#model) syncTestNotes(notes, this.#model.notes);
     if (this.#hooks.length === 0) {
       const refresh = (document: unknown) => this.#onDocumentChange(document);
       for (const hook of [
@@ -220,7 +224,12 @@ export class TestDialog extends PromptDialog<boolean> {
   }
 
   #targetsKey(model: TestDialogModel | null): string | null {
-    return model?.resolved ? model.targets.join(",") : null;
+    if (!model?.resolved) return null;
+    // Which Conditionals are in force as well as what they come to.
+    const chosen = model.notes.filter((note) => note.selected);
+    return [...model.targets, ...chosen.map((n) => `${n.key}${n.value}`)].join(
+      ",",
+    );
   }
 
   #onIdentityChange(): void {
@@ -248,7 +257,8 @@ export class TestDialog extends PromptDialog<boolean> {
     this.#state = changeDialogState(view, this.#entry, state, {});
     const cleared =
       this.#state.education !== state.education ||
-      this.#state.characteristic !== state.characteristic;
+      this.#state.characteristic !== state.characteristic ||
+      this.#state.conditionals.length !== state.conditionals.length;
     this.#sync();
     if (cleared || (this.#model?.invalid === "selection" && before !== null))
       this.#notice(game.i18n.localize(`${P}.notice.stale`));
@@ -280,6 +290,12 @@ export class TestDialog extends PromptDialog<boolean> {
       case "difficulty":
         if (DIFFICULTIES.some((d) => d.key === target.value))
           patch.difficulty = target.value as DifficultyKey;
+        break;
+      case "conditional":
+        patch.conditionals = toggledConditional(
+          this.#state.conditionals,
+          target as HTMLInputElement,
+        );
         break;
       case "applyMythic":
         patch.applyMythic = (target as HTMLInputElement).checked;
@@ -394,16 +410,7 @@ export class TestDialog extends PromptDialog<boolean> {
     setText("[data-test-caption]", model.caption);
     setText("[data-test-basis]", model.basis);
     const notes = query<HTMLUListElement>("[data-test-notes]");
-    if (notes) {
-      notes.replaceChildren(
-        ...model.notes.map((note) => {
-          const item = document.createElement("li");
-          item.textContent = note;
-          return item;
-        }),
-      );
-      notes.hidden = model.notes.length === 0;
-    }
+    if (notes) syncTestNotes(notes, model.notes);
     const mythic = query<HTMLElement>("[data-test-mythic]");
     if (mythic) mythic.hidden = model.mythicLabel === null;
     setText("[data-test-mythic-label]", model.mythicLabel ?? "");

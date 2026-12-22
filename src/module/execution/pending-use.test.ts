@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { APPLIED_KEPT, LEDGER_KEPT, type StepResults, type StepRun, alreadyApplied, applicationKey, ledgerOf, markApplied, nextLedger, paidAt, runSteps, sameValue, spendCheck, spendHolds, unfinishedSteps } from "./pending-use.js";
+import { APPLIED_KEPT, LEDGER_KEPT, type StepResults, type StepRun, alreadyApplied, applicationKey, keepWrite, ledgerOf, markApplied, nextLedger, paidAt, readWrite, runSteps, sameValue, spendCheck, spendHolds, unfinishedSteps } from "./pending-use.js";
 
 type Record_ = { id: string; steps: StepResults };
 
@@ -73,6 +73,13 @@ describe("runSteps", () => {
     const sequence = { "system.storage": { sequence: [{ round: "a", quantity: 3 }], snapshots: {} } };
     expect(spendCheck({ "system.storage": { snapshots: {}, sequence: [{ quantity: 3, round: "a" }] } }, sequence, empty, "exec")).toBe("write");
     expect(sameValue([1, 2], { 0: 1, 1: 2 })).toBe(false);
+  });
+
+  it("keeps a write's dotted paths whole through storage, so a use resumed before it spent still spends", () => {
+    const before = { "system.actions.items.act.uses.value": 4, "system.storage": { sequence: [], snapshots: {} }, "system.carried": undefined };
+    const resumed = readWrite(JSON.parse(JSON.stringify(keepWrite(before))));
+    expect(resumed).toEqual({ "system.actions.items.act.uses.value": 4, "system.storage": { sequence: [], snapshots: {} } });
+    expect(spendCheck({ ...resumed }, resumed, ledgerOf(null), "exec")).toBe("write");
   });
 
   it("keeps a spend ledger that names who wrote each revision", () => {
