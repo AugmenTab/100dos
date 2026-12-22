@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { appliedEmbedded, emptyEmbedded, ingestConsequences } from "../embedded-objects.js";
 import { type Dice, type PlannedAttack, type PlannedRound, executeAttacks } from "./attack-execution.js";
-import { DEFAULT_CRITICAL } from "./attack-resolution.js";
+import { DEFAULT_CRITICAL, type DamageResult } from "./attack-resolution.js";
+import { resolvedPayload } from "./other-use.js";
 import type { RowMath } from "./attack-math.js";
 import type { FinalArea, Landing } from "./area-use.js";
 import type { PendingDelivery } from "./deliveries.js";
@@ -164,5 +165,32 @@ describe("an Attack's resolution snapshot", () => {
   it("gives a Healing or Other use its execution id and recipients too", () => {
     const snapshot = otherResolution({ ...input("exec4"), kind: "other" }, { outcome: "success", critical: false, degrees: 2, roll: 30, tn: 55 }, ["t1", "t2"]);
     expect([snapshot.execution, snapshot.recipients.map((r) => r.tokenUuid), snapshot.tests[0]!.target]).toEqual(["exec4", ["Scene.s.Token.t1", "Scene.s.Token.t2"], null]);
+    // A use kept before its payload was: absent, never a guessed one.
+    expect("payload" in snapshot || "self" in snapshot || "opposition" in snapshot).toBe(false);
+  });
+
+  it("freezes a Healing or Other use's payload, Self and Test bands, whole for every audience, telling none from withheld from a rolled zero", () => {
+    const kit = { count: 1, die: "d10" as const, base: 2, pierce: 0, specialDamage: 0, types: [] };
+    const roll = (dice: number[], base: number) => ({ dice, base, total: dice.reduce((a, b) => a + b, base), pierce: 0 }) as unknown as DamageResult;
+    const payloads = [
+      resolvedPayload(null, null, "healing", null),
+      resolvedPayload(kit, null, "healing", null),
+      resolvedPayload({ ...kit, count: 0, base: 0 }, roll([], 0), "healing", "1D10 + 2"),
+      resolvedPayload(kit, roll([10], 2), "healing", null),
+    ];
+    expect(payloads).toEqual([
+      null,
+      { state: "withheld", kind: "healing" },
+      { state: "rolled", kind: "healing", formula: "0", original: "1D10 + 2", total: 0, dice: [], die: "d10", base: 0, pierce: 0, types: [], specialDamage: 0 },
+      { state: "rolled", kind: "healing", formula: "1D10 + 2", original: null, total: 12, dice: [10], die: "d10", base: 2, pierce: 0, types: [], specialDamage: 0 },
+    ]);
+    const opposition = { critical: { success: 5, failure: 96 }, characteristicModifier: 5 };
+    for (const payload of payloads) {
+      const snapshot = otherResolution({ ...input("exec7"), kind: "other", payload, self: true, opposition }, null, ["t1", "spy"]);
+      expect(snapshot).toMatchObject({ payload, self: true, opposition });
+      const posted = JSON.parse(JSON.stringify(audienceResolution(snapshot, new Set(["Scene.s.Token.spy"])))) as typeof snapshot;
+      expect(posted).toMatchObject({ payload, self: true, opposition, recipients: [{ tokenUuid: "Scene.s.Token.t1" }] });
+      expect(JSON.stringify(posted)).not.toContain("spy");
+    }
   });
 });

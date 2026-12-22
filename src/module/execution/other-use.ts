@@ -4,6 +4,8 @@ import { type FormulaScope, evaluateFormula } from "../derivation/formula.js";
 import type { ActionDamage } from "../items/action.js";
 import type { FailureHandling, TestOption } from "../items/action-authoring.js";
 import type { RoundDamage } from "./attack-execution.js";
+import type { DamageResult } from "./attack-resolution.js";
+import type { PayloadKind, ResolvedPayload } from "./resolution.js";
 import { overriddenDamage } from "./attack-use-model.js";
 
 // ── Healing and Other uses (Phase 19.5) ─────────────────────────────────
@@ -50,6 +52,14 @@ export function payloadFormula(damage: RoundDamage): string {
   const dice = damage.count > 0 ? `${damage.count}${damage.die.toUpperCase()}` : "";
   if (!dice) return String(damage.base);
   return damage.base === 0 ? dice : `${dice} ${damage.base < 0 ? "−" : "+"} ${Math.abs(damage.base)}`;
+}
+
+// The payload as the card's snapshot keeps it (19.9): what was rolled, or
+// that a failed Test withheld it; null for an Action without one.
+export function resolvedPayload(payload: RoundDamage | null, rolled: DamageResult | null, kind: PayloadKind, original: string | null): ResolvedPayload | null {
+  if (!payload) return null;
+  if (!rolled) return { state: "withheld", kind };
+  return { state: "rolled", kind, formula: payloadFormula(payload), original, total: rolled.total, dice: [...rolled.dice], die: payload.die, base: rolled.base, pierce: rolled.pierce, types: [...payload.types], specialDamage: payload.specialDamage };
 }
 
 export type OtherPlan = {

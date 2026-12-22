@@ -137,6 +137,26 @@ export type ResolvedResponses = {
 export type UseChoices = { damageType: string | null; rules: { id: string; change: "enable" | "disable" }[] };
 export const NO_CHOICES: UseChoices = { damageType: null, rules: [] };
 
+// 19.9: the one payload a Healing or Other use rolled for every recipient,
+// frozen as it was rolled: the formula used (an override's, with the
+// authored one it replaced), the dice and what they came to. "withheld": a
+// failed Test whose policy rolls nothing, which is not a rolled zero.
+export type PayloadKind = "healing" | "damage";
+export type RolledPayload = {
+  state: "rolled";
+  kind: PayloadKind;
+  formula: string;
+  original: string | null;
+  total: number;
+  dice: number[];
+  die: "d5" | "d10";
+  base: number;
+  pierce: number;
+  types: string[];
+  specialDamage: number;
+};
+export type ResolvedPayload = RolledPayload | { state: "withheld"; kind: PayloadKind };
+
 export type ResolutionSnapshot = {
   version: typeof RESOLUTION_VERSION;
   execution: string;
@@ -152,13 +172,21 @@ export type ResolutionSnapshot = {
   pending: ResolvedPending[];
   responses: ResolvedResponses;
   use: UseChoices;
-  // 19.7; absent on older cards (no automated responses).
+  // 19.7; absent on older cards (no automated responses), and (19.9) on a
+  // Healing or Other use without an initiating Test.
   opposition?: ResolvedOpposition;
+  // 19.9, a Healing or Other use only: its payload (null: the Action has
+  // none) and whether its target is explicitly Self. Absent on older cards,
+  // which offer no application.
+  payload?: ResolvedPayload | null;
+  self?: boolean;
 };
 
 export type ResolutionInput = {
   use?: UseChoices;
   opposition?: ResolvedOpposition;
+  payload?: ResolvedPayload | null;
+  self?: boolean;
   execution: string;
   order: number;
   kind: ResolutionSnapshot["kind"];
@@ -282,9 +310,11 @@ export function attackResolution(
     pending: pendingOf(input.pending),
     responses: input.responses,
     use: input.use ?? NO_CHOICES,
-    ...(input.opposition ? { opposition: { critical: { ...input.opposition.critical }, characteristicModifier: input.opposition.characteristicModifier } } : {}),
+    ...oppositionOf(input),
   };
 }
+
+const oppositionOf = ({ opposition }: ResolutionInput): { opposition?: ResolvedOpposition } => (opposition ? { opposition: { critical: { ...opposition.critical }, characteristicModifier: opposition.characteristicModifier } } : {});
 
 // A snapshot's pending deliveries, as the delivery path takes them.
 export function pendingSources(snapshot: ResolutionSnapshot): DeliverySource[] {
@@ -336,6 +366,9 @@ export function otherResolution(
     pending: pendingOf(input.pending),
     responses: input.responses,
     use: input.use ?? NO_CHOICES,
+    ...oppositionOf(input),
+    ...(input.payload !== undefined ? { payload: input.payload && { ...input.payload } } : {}),
+    ...(input.self !== undefined ? { self: input.self } : {}),
   };
 }
 

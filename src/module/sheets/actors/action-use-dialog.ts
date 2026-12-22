@@ -18,7 +18,7 @@ import { damageResult, resolveAttackTest, DIE_FACES } from "../../execution/atta
 import { type AttackUseModel, type AttackUseState, assignRange, attackUseModel, defaultRow, overriddenDamage, plannedAttacks, resizeRows } from "../../execution/attack-use-model.js";
 import type { DeliverySource, TestEvent } from "../../execution/deliveries.js";
 import { type ActionLength, affordTests } from "../../execution/firing-plan.js";
-import { otherPlan, otherTest, payloadDamage, payloadFormula } from "../../execution/other-use.js";
+import { otherPlan, otherTest, payloadDamage, payloadFormula, resolvedPayload } from "../../execution/other-use.js";
 import { type Spend, cardMeta, nativeDice, releasable, resolutionBase, spendBasis, spendFor } from "../../execution/run-action.js";
 import type { RecipientRef } from "../../execution/resolution.js";
 import { type HitPlan, type LandingPlan, type PendingUse, type RecordedArea, type RecordedOther, completeUse, directedLanding, pendingUseFor, reserveUse, savePendingUse } from "./use-record.js";
@@ -1580,8 +1580,17 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       recipients: targets.map((t) => ({ id: t.id, name: t.name, img: t.img, distance: t.measured, state: null })),
       self: /^\s*self\s*$/i.test(source.action.target),
     };
+    const base = this.#recordBase(source, foundry.utils.randomID(), "other", dice.rolls, spend, meta, [], sources, targets);
     return {
-      ...this.#recordBase(source, foundry.utils.randomID(), "other", dice.rolls, spend, meta, [], sources, targets),
+      ...base,
+      // What the card's controls apply and oppose (19.9), frozen with the
+      // use: its payload as rolled, explicit Self, and the Test's bands.
+      resolution: {
+        ...base.resolution,
+        payload: resolvedPayload(plan.payload, payloadResult, healing ? "healing" : "damage", overridden && authored ? payloadFormula(authored) : null),
+        self: card.self,
+        ...(option ? { opposition: { critical: { ...option.critical }, characteristicModifier: resolved?.base?.characteristicModifier ?? null } } : {}),
+      },
       stage: "commit",
       attack: null,
       other: {
