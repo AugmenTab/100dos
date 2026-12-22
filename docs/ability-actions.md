@@ -186,6 +186,10 @@ Every path first refuses a use its resources can't cover.
   target's own anatomy. A critical hit lets the attacker choose.
   Healing and Other cards show the Test only when there was one, and one
   shared amount for every recipient.
+- **Self.** A Healing or Other Action whose target is Self is for its user,
+  with or without a token. The dialog names them, and its target Effects go
+  to them, on use, on its Test and on any later event. Whoever is targeted
+  at the time is ignored.
 
 `src/module/execution/` is the pure model (planning, Test math,
 resolution, spending, deliveries). `src/module/sheets/actors/action-use-dialog.ts`
@@ -290,7 +294,10 @@ to the same dialog. There is still only one roller and one card.
   but not where the hit fell on that target (called label, location or
   anatomy). A card posted on a retry also leaves out a token hidden since
   the recipients were frozen. What it leaves out goes to the GMs on a
-  whispered companion card.
+  whispered companion card. If every target of a Healing or Other use is
+  hidden, the public card doesn't say that no token was targeted, and
+  offers nobody a response or Apply Damage: those are on the companion.
+  Its shared Apply Healing stays.
 - **What the card keeps.** Every Action card stores a versioned resolution
   snapshot: each Test and hit in order, with its roll, TN, location,
   round, damage and embedding rules. It also keeps the recipients by
