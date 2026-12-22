@@ -158,16 +158,20 @@ test("a Launcher miss scatters 10 m right, is reviewed, moved and restored, and 
     // rolled use is held in the dialog (never fresh dice), saved again with
     // the same execution and dice on Confirm, and the reference is
     // reconciled apart. Their logged stops are provoked here on purpose.
-    await page.evaluate(() => {
+    await page.evaluate((actorId) => {
       Hooks.once("preUpdateUser", () => false);
-      Hooks.once("preUpdateActor", () => false);
+      const id = Hooks.on("preUpdateActor", (actor) => {
+        if (actor.id !== actorId) return;
+        Hooks.off("preUpdateActor", id);
+        return false;
+      });
       const holder = window as unknown as { originalError?: typeof console.error };
       holder.originalError = console.error;
       console.error = (...args: unknown[]) => {
         if (/^100DOS \| Couldn't (keep or reserve the use at keep|reference a kept use)/.test(String(args[0]))) return;
         holder.originalError!(...args);
       };
-    });
+    }, ids.actorId);
     await dialog.locator("[data-use-roll]").click();
 
     // The review: rolled, waiting only on the landing; nothing is kept yet.

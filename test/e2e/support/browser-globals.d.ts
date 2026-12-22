@@ -132,6 +132,7 @@ declare function fromUuidSync(uuid: string): E2EItemDocument | null;
 interface E2EUserDocument {
   readonly id: string;
   readonly name: string;
+  update(data: object): Promise<unknown>;
 }
 
 declare const User: {
@@ -140,7 +141,7 @@ declare const User: {
 
 declare const CONST: {
   USER_ROLES: { GAMEMASTER: number; PLAYER: number };
-  DOCUMENT_OWNERSHIP_LEVELS: { OWNER: number };
+  DOCUMENT_OWNERSHIP_LEVELS: { OBSERVER: number; OWNER: number };
 };
 
 // The system's inventory API (game.dos100.inventory), typed only as far
@@ -252,7 +253,7 @@ declare const game: {
   packs: { get(id: string): E2ECompendium | undefined };
   settings: { get(scope: string, key: string): unknown; set(scope: string, key: string, value: unknown): Promise<unknown> };
   user?: { id: string; isGM: boolean; name: string; getFlag(scope: string, key: string): unknown; unsetFlag(scope: string, key: string): Promise<unknown> };
-  users: E2EUserDocument[];
+  users: E2EUserDocument[] & { get(id: string): E2EUserDocument | undefined };
   actors: {
     filter(fn: (actor: E2EActorDocument) => boolean): E2EActorDocument[];
     get(id: string): E2EActorDocument | undefined;
@@ -289,6 +290,7 @@ interface E2EChatMessage {
   readonly author: { id: string };
   // Rolls evaluated into the message (none for an inert card).
   readonly rolls: { total?: number }[];
+  toObject(): object;
   readonly flags: Record<string, unknown>;
   update(data: Record<string, unknown>, options?: { recursive?: boolean }): Promise<unknown>;
   delete(): Promise<unknown>;
@@ -346,10 +348,13 @@ declare const Scene: {
 // Core's hooks, for a test to watch a document's creation being attempted.
 declare const Hooks: {
   on(hook: "preCreateChatMessage" | "createChatMessage", fn: (message: E2EChatMessage) => void): number;
+  // Before an Actor update (false refuses it). This client also writes for
+  // other lanes, so a refusal is for one Actor by id, never the next update.
+  on(hook: "preUpdateActor", fn: (actor: { id: string }) => boolean | void): number;
   // Returning false from a pre-hook refuses the creation.
   once(hook: "preCreateChatMessage", fn: (message: E2EChatMessage) => boolean | void): number;
   // After a message is created; and before a User update (false refuses it).
-  once(hook: "createChatMessage" | "preUpdateUser" | "preUpdateActor", fn: () => boolean | void): number;
+  once(hook: "createChatMessage" | "preUpdateUser", fn: () => boolean | void): number;
   off(hook: string, id: number): void;
 };
 
