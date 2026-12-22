@@ -891,12 +891,25 @@
         "notPc": "Only a character takes damage automatically: apply {name}'s by hand."
       },
       "consequence": {
-        "needle": "Needle lodged · {location}",
-        "spike": "Spike embedded · {location}",
-        "arrow": "Arrow embedded · {location}",
-        "supercombine": "Supercombine · {damage} Damage",
-        "effect": "{effect} · {state}"
-      }
+        "label": "Consequences",
+        "lodged": "{kind} lodges",
+        "notLodged": "No {kind} · {reason}",
+        "reason": {
+          "intercepted": "intercepted by Energy Shields",
+          "insufficientDamage": "fewer than 4 Wounds lost",
+          "miss": "missed",
+          "invalidThreshold": "no valid threshold",
+          "unconfirmed": "not yet known",
+          "noRule": "—"
+        },
+        "duplicate": "{kind} already recorded for this hit",
+        "contingent": "Contingent · Supercombine {dice}D10 · ignores Armor · Blast 1 m · rolled when applied",
+        "supercombine": "Supercombine · {weapon} · #{test}",
+        "effects": "Effects on hit or damage apply when confirmed."
+      },
+      "area": "Area",
+      "excludedTip": "Excluded · not applied",
+      "zeroTip": "Applied · costs nothing"
     },
     "actionUse": {
       "area": {
