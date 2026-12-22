@@ -414,6 +414,29 @@
     }
   }
 
+  /* 19.7–19.8: one compact row of a recipient's responses, then Apply
+     Damage (wider, quieter), under its target heading. Added when the
+     card renders, only for the recipient's owners. */
+  .dos100-action-card-controls {
+    display: flex;
+    gap: 0.25rem;
+    margin: 0.125rem 0 0.25rem;
+
+    > button {
+      flex: 1 1 0;
+      min-width: 0;
+      min-height: 1.5rem;
+      padding: 0.125rem 0.25rem;
+      font-size: var(--font-size-12, 0.75rem);
+      line-height: 1.2;
+    }
+
+    > [data-apply-damage] {
+      flex-grow: 1.65;
+      background: transparent;
+    }
+  }
+
   .dos100-action-card-details {
     margin-top: 0.375rem;
     border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent);
@@ -427,6 +450,31 @@
 
     > p {
       margin: 0.25rem 0;
+    }
+  }
+}
+
+/* A response card (templates/chat/response-card.hbs): each attempted
+   response a disclosure whose summary is a grid row; its explanation in
+   the notes' aside style. */
+.dos100-response-card {
+  .dos100-response-card-row {
+    > summary {
+      grid-template-columns: 9% 18% 11% 11% 15% 30% 6%;
+      cursor: pointer;
+      list-style: none;
+
+      &::-webkit-details-marker {
+        display: none;
+      }
+    }
+
+    &:not([open]) > summary > i {
+      transform: rotate(-90deg);
+    }
+
+    > .dos100-test-card-notes > p {
+      margin: 0.125rem 0;
     }
   }
 }
@@ -594,6 +642,92 @@
 
     > [data-use-summary] {
       margin-right: auto;
+    }
+  }
+}
+
+/* The response and Apply Damage dialogs (Phases 19.7–19.8) build on the
+   Action Use dialog: a base TN per method, results in the Test card's
+   accents (and always in words), hypothetical figures in italics, and the
+   projected outcomes side by side, stacked when narrow. */
+.dos100-response {
+  --dos100-test-success: color-mix(in oklab, var(--color-level-success, #26b231) 45%, var(--color-text-primary, #191813));
+  --dos100-test-failure: color-mix(in oklab, var(--color-level-error, #d72828) 45%, var(--color-text-primary, #191813));
+
+  font-variant-numeric: tabular-nums;
+
+  .dos100-test-target > output {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+
+    > small {
+      font-size: var(--font-size-10, 0.625rem);
+      font-weight: 400;
+    }
+  }
+
+  [data-result="hit"],
+  [data-result="crit"] {
+    color: var(--dos100-test-success);
+    font-weight: 600;
+  }
+
+  [data-result="miss"] {
+    color: var(--dos100-test-failure);
+    font-weight: 600;
+  }
+
+  [data-possible],
+  td em {
+    font-style: italic;
+    opacity: 0.85;
+  }
+
+  tr[data-selected] > td:first-child {
+    box-shadow: inset 3px 0 var(--color-warm-2, #c45000);
+  }
+
+  .dense-table .dos100-button-row {
+    flex-wrap: nowrap;
+    gap: 0.125rem;
+  }
+
+  .dense-table-detail-region > label {
+    display: inline-flex;
+    flex-direction: column;
+    min-width: 7rem;
+  }
+
+  [data-response-line] > span + span::before {
+    content: " / ";
+  }
+
+  .dos100-response-scenarios {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+    border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+
+    > div {
+      display: flex;
+      flex-direction: column;
+      gap: 0.125rem;
+      min-width: 0;
+      padding: 0.375rem 0.625rem;
+
+      + div {
+        border-left: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+      }
+
+      &:first-child {
+        background: color-mix(in srgb, currentColor 6%, transparent);
+      }
+
+      > span {
+        display: flex;
+        gap: 0.75rem;
+        font-weight: 700;
+      }
     }
   }
 }

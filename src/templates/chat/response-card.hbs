@@ -1,0 +1,64 @@
+{{!-- A response card (chat/response-card-view.ts, Phase 19.7): one
+     defender's responses to an Attack, beside its native Rolls. The
+     Action card's header folds the whole card; each attempted response
+     expands for its arithmetic, the opposing roll and why it won or lost.
+     Apply Damage (19.8) opens the same form as the Attack card's, from
+     this result. --}}
+<details class="dos100-chat-card dos100-test-card dos100-action-card dos100-response-card" open data-test-card data-response-card>
+  <summary>
+    <span class="dos100-test-card-die" aria-hidden="true"><i class="fa-solid fa-person-running" inert></i></span>
+    <span>
+      <span class="eyebrow-label">{{hero}}</span>
+      <strong>{{title}}</strong>
+    </span>
+    <i class="fa-solid fa-chevron-down" inert></i>
+  </summary>
+  <div>
+    <div class="dos100-action-card-facts">
+      <strong>{{eyebrow}}</strong>
+      {{#if mode}}<span>{{mode}}</span>{{/if}}
+    </div>
+    <p class="dos100-action-card-line"><span>{{by}}</span></p>
+    <div class="dos100-action-card-grid dos100-action-card-head" role="row">
+      <span>{{labels.index}}</span><span>{{labels.test}}</span><span>{{labels.tn}}</span><span>{{labels.roll}}</span><span>{{labels.degrees}}</span><span>{{labels.result}}</span><span></span>
+    </div>
+    {{#each rows}}
+      <details class="dos100-response-card-row" data-response-row="{{this.index}}" data-outcome="{{this.outcome}}">
+        <summary class="dos100-action-card-grid">
+          <span data-card-index>{{this.index}}{{#if this.adjusted}}*{{/if}}</span>
+          <span>{{this.method}}</span>
+          <span tabindex="0" data-test-tooltip data-tooltip-html="{{this.tn.tip}}">{{this.tn.text}}</span>
+          <span>{{this.roll}}</span>
+          <span data-test-accent>{{this.degrees}}</span>
+          <span data-test-accent>{{this.result}}</span>
+          <i class="fa-solid fa-chevron-down" inert></i>
+        </summary>
+        <div class="dos100-test-card-notes">
+          {{#each this.lines}}<p>{{this}}</p>{{/each}}
+          <p><em>{{this.why}}</em></p>
+          {{#if this.payload}}<p>{{this.payload}}</p>{{/if}}
+        </div>
+      </details>
+    {{/each}}
+    {{#if adjustedNote}}<p class="dos100-action-card-round">{{adjustedNote}}</p>{{/if}}
+    {{#if unopposed.length}}
+      <div class="dos100-action-card-target" data-response-unopposed><strong>{{unopposedLabel}}</strong><span>{{#each unopposed}}{{#if @index}}, {{/if}}{{this}}{{/each}}</span></div>
+    {{/if}}
+    {{#if missed}}<p class="dos100-action-card-round" data-response-missed>{{missed}}</p>{{/if}}
+    <p class="dos100-action-card-testname" data-response-remain>{{remain}}</p>
+    {{#if incoming.length}}
+      <details class="dos100-action-card-details" data-response-incoming>
+        <summary>{{incomingLabel}} · <small>{{beforeDefenses}}</small></summary>
+        {{#each incoming}}<p><strong>{{this.label}}</strong> · {{this.text}}</p>{{/each}}
+      </details>
+    {{/if}}
+    {{#if deliveries.length}}
+      <ul class="dos100-test-card-notes" data-card-deliveries>
+        {{#each deliveries}}
+          <li data-delivery-state="{{this.state}}"><strong>{{this.name}}</strong> · {{this.detail}} · <em>{{this.stateLabel}}</em></li>
+        {{/each}}
+      </ul>
+    {{/if}}
+    <div class="dos100-button-row" data-response-actions></div>
+  </div>
+</details>
