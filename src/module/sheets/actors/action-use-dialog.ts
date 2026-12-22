@@ -17,7 +17,7 @@ import { executeAttacks, type RoundDamage } from "../../execution/attack-executi
 import type { RowText } from "../../execution/attack-math.js";
 import { damageResult, resolveAttackTest, DIE_FACES } from "../../execution/attack-resolution.js";
 import { type AttackUseModel, type AttackUseState, assignRange, attackUseModel, defaultRow, overriddenDamage, plannedAttacks, resizeRows } from "../../execution/attack-use-model.js";
-import type { DeliverySource, TestEvent } from "../../execution/deliveries.js";
+import { type DeliverySource, type TestEvent, selfDeliveries, targetsSelf } from "../../execution/deliveries.js";
 import { type ActionLength, affordTests } from "../../execution/firing-plan.js";
 import { type OtherTest, otherPlan, otherTest, payloadDamage, payloadFormula, resolvedPayload } from "../../execution/other-use.js";
 import { type Spend, cardMeta, nativeDice, releasable, resolutionBase, spendBasis, spendFor } from "../../execution/run-action.js";
@@ -819,7 +819,8 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const authored = source.action.damage ? payloadDamage(source.action.damage, derivation.characteristics.scope) : null;
     const plan = otherPlan(authored, { formula: this.#state.attack.damageOverride, pierce: this.#state.attack.pierceOverride }, effectiveOnFailure(source.action));
     const healing = source.action.type === "healing";
-    const targets = userTargets(speakerToken(source.actor));
+    // Explicit Self names who uses it, whoever is targeted.
+    const recipients = targetsSelf(source.action) ? [this.#shooterRef(source).name] : userTargets(speakerToken(source.actor)).map((t) => t.name);
     const problems: string[] = [];
     if (option && test?.value === null) problems.push(game.i18n.localize(`${P}.problem.unresolved`));
     if (plan.payload === "invalid") problems.push(game.i18n.localize(`${P}.problem.invalidFormula`));
@@ -840,7 +841,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       problems,
       warnings: [],
       rows: [],
-      recipients: targets.length ? targets.map((t) => t.name).join(" · ") : game.i18n.localize(`${P}.noRecipients`),
+      recipients: recipients.length ? recipients.join(" · ") : game.i18n.localize(`${P}.noRecipients`),
       payload: authored || source.action.damage
         ? {
             summary: authored ? game.i18n.format(`${P}.${healing ? "healingSummary" : "damageSummary"}`, { formula: payloadFormula(authored), pierce: String(authored.pierce) }) : game.i18n.localize(`${P}.payloadUnresolved`),
@@ -1588,11 +1589,15 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       payloadResult = damageResult({ dice: values, die: plan.payload.die, base: plan.payload.base, pierce: plan.payload.pierce, specialDamage: 0, diceMinimum: null, critical: false, earlyHalves: 0, band: "full", pierceOverride: null });
     }
     if (this.#cancelled) return "stopped";
-    const targets = userTargets(speakerToken(source.actor));
+    // Explicit Self never reads the targeted tokens: its recipient is the
+    // user, in its Test, its Effects and what the card keeps.
+    const self = targetsSelf(source.action);
+    const targets = self ? [] : userTargets(speakerToken(source.actor));
     // One use happened, tested or not: an untested use is one performed,
     // successful use, so a fixed cost is spent once.
     const spend = spendFor(basis, { tests: 1, succeeded: success ? 1 : 0 }, 0, false);
-    const sources: DeliverySource[] = effectiveDeliveries(source.action).map((d) => ({ ...d, origin: "action", source: source.action.name, round: null }));
+    const authoredSources: DeliverySource[] = effectiveDeliveries(source.action).map((d) => ({ ...d, origin: "action", source: source.action.name, round: null }));
+    const sources = self ? selfDeliveries(authoredSources) : authoredSources;
     const ids = targets.map((t) => t.id);
     const events: TestEvent[] = result ? [{ test: 1, outcome: result.outcome, critical: result.critical, targets: ids.length ? ids : [null], rounds: [] }] : [];
     const healing = source.action.type === "healing";
@@ -1606,7 +1611,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
           : { rolled: false, healing }
         : null,
       recipients: targets.map((t) => ({ id: t.id, name: t.name, img: t.img, distance: t.measured, state: null })),
-      self: /^\s*self\s*$/i.test(source.action.target),
+      self,
     };
     const base = this.#recordBase(source, foundry.utils.randomID(), "other", dice.rolls, spend, meta, [], sources, targets);
     const rules = healing

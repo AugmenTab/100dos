@@ -81,6 +81,12 @@ function recipientOf(delivery: DeliverySource, target: string | null): Applicati
   return delivery.recipient === "user" ? "user" : target;
 }
 
+// An explicit Self (19.9): the Action's target is its user, so whatever
+// goes to the target goes to the user, now and on any later event, with or
+// without a token. Whoever happens to be targeted is no part of it.
+export const targetsSelf = (action: { target: string }): boolean => /^\s*self\s*$/i.test(action.target);
+export const selfDeliveries = (deliveries: readonly DeliverySource[]): DeliverySource[] => deliveries.map((d) => ({ ...d, recipient: "user" }));
+
 // What applies now, from the use and its completed Tests (`targets` are
 // the use's distinct recipients, in order: [null] for none), and what
 // waits for later events. A round's own delivery reaches only who that
