@@ -1,6 +1,6 @@
 import type { DeliveryLine } from "../../chat/action-card-view.js";
-import { type Application, type ConfirmedEvent, type DeliverySource, confirmedDeliveries } from "../../execution/deliveries.js";
-import type { RecipientRef, ResolutionSnapshot } from "../../execution/resolution.js";
+import { type Application, type ConfirmedEvent, confirmedDeliveries } from "../../execution/deliveries.js";
+import { type RecipientRef, type ResolutionSnapshot, pendingSources } from "../../execution/resolution.js";
 import { type DeliveryIdentity, type TargetRecipient, deliverEffects } from "../../execution/run-action.js";
 import { liveRecipient } from "./defender.js";
 
@@ -11,21 +11,6 @@ import { liveRecipient } from "./defender.js";
 // delivery path (same identity, application marks and reapplication), so
 // a retried event never applies twice. The user is the snapshot's Actor
 // if it still exists; a target is the defender, re-resolved from its token.
-
-// The snapshot's pending deliveries, as the delivery path takes them.
-export function pendingSources(snapshot: ResolutionSnapshot): DeliverySource[] {
-  return snapshot.pending.map((p) => ({
-    id: p.deliveryId,
-    effect: { uuid: p.effect.uuid, name: p.effect.name, img: "" },
-    recipient: p.recipient,
-    trigger: p.trigger as DeliverySource["trigger"],
-    responseId: p.responseId,
-    duration: p.duration,
-    origin: p.origin,
-    source: p.source,
-    round: p.round,
-  }));
-}
 
 function identityOf(snapshot: ResolutionSnapshot): DeliveryIdentity {
   const actor = fromUuidSync(snapshot.source.actorUuid) as Actor | null;

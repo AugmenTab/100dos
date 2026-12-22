@@ -889,7 +889,8 @@
         "partial": "Some damage for {name} was written before an error: {done}. Not written: {outstanding}. Check the sheet before applying again.",
         "failed": "The damage couldn't be applied: nothing was written.",
         "unknown": "Applying {name}'s damage stopped at an error, perhaps partway through {outstanding}. Check the sheet before applying again.",
-        "special": "Supercombine Special Damage, not kept on the card: {items}.",
+        "special": "Supercombine Special Damage, not shown on a card: {items}.",
+        "hidden": "For the GM only, hidden from players: {items}.",
         "notPc": "Only a character takes damage automatically: apply {name}'s by hand.",
         "attention": "{name}'s damage was applied. Needs the GM: {items}.",
         "source": "That card is no longer in the chat log: nothing was written."
@@ -906,11 +907,13 @@
         "ofDetonation": "{step} · Supercombine #{key}",
         "effects": "Effects",
         "blast": "Supercombine Blast · {names}",
+        "blastDue": "Supercombine Blast on anyone within 1 m of {name} (check each by hand)",
+        "blastShields": "{name}'s Shield Integrity",
+        "blastWounds": "{name}'s Wounds",
         "manual": "{name} (by hand)",
         "failed": "{name} (failed)",
-        "partial": "{name} (Shield Integrity only)",
-        "special": "Special Damage · {name} {where} {location}: {severity}",
-        "unrecorded": "not kept on the card"
+        "partial": "{name} (Wounds not written; Shield Integrity was)",
+        "special": "Special Damage · {name} {where} {location}: {severity} (rolled {roll})"
       },
       "adjudicate": {
         "label": "For the GM",

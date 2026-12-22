@@ -442,9 +442,14 @@ automatically, and the form says to resolve it by hand.
   Special Damage it actually caused, which the reviewed form couldn't
   know: on the detonation, on a later row of the same run (`#1.2`), or on
   a Blast recipient, each with location and severity. It follows the
-  card's audience, and a hidden Blast recipient's entry shows only to a
-  GM; nothing is posted to the chat log. If that record can't be kept,
-  the applying user is told the results instead.
+  card's audience; nothing is posted to the chat log. Once no Attack card
+  the viewer can see remains, a response card shows its defender's lines
+  instead. If the record can't be kept, or no card is left to show it,
+  the applying user is told in a warning that stays until dismissed.
+- **Hidden Blast recipients.** The record is on the recipient's Actor,
+  which its owners can read, so a hidden token's result is never written
+  there. Only a GM's Blast catches hidden tokens, and that GM alone is
+  told the result, in a warning that stays until dismissed.
 - **Checked writes.** Each write's own result is checked: an executor's
   outcome, a Wounds update read back (one a hook cancelled or Foundry
   refused counts as failed), an ingestion's result; an operation that
@@ -453,10 +458,12 @@ automatically, and the form says to resolve it by hand.
   steps, so a failure between them still reports the shields. The first
   failure stops everything after it. A run that threw before anything
   was confirmed written is never offered again either. The warning names
-  what was written and what wasn't, the form closes and never replays
-  what landed; check the sheet before applying again. Effects that end
-  manual or failed (one aimed at an Actor this user can't change, say)
-  are named after an applied run.
+  what was written and what wasn't, with each Blast recipient by its own
+  result (applied, Shield Integrity only, by hand, failed) and any
+  Effects still owed; the form closes and never replays what landed;
+  check the sheet before applying again. Effects that end manual or
+  failed (one aimed at an Actor this user can't change, say) are named
+  after an applied run.
 - **A response card on its own.** A response card keeps the Attack's
   frozen facts it needs (its own Tests and defender only, as the Attack's
   card showed them), so its Apply Damage works after the Attack's card is

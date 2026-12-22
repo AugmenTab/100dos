@@ -286,6 +286,21 @@ export function attackResolution(
   };
 }
 
+// A snapshot's pending deliveries, as the delivery path takes them.
+export function pendingSources(snapshot: ResolutionSnapshot): DeliverySource[] {
+  return snapshot.pending.map((p) => ({
+    id: p.deliveryId,
+    effect: { uuid: p.effect.uuid, name: p.effect.name, img: "" },
+    recipient: p.recipient,
+    trigger: p.trigger as DeliverySource["trigger"],
+    responseId: p.responseId,
+    duration: p.duration,
+    origin: p.origin,
+    source: p.source,
+    round: p.round,
+  }));
+}
+
 function pendingOf(pending: readonly PendingDelivery[]): ResolvedPending[] {
   return pending.map(({ delivery, reason }) => ({
     deliveryId: delivery.id,

@@ -1,10 +1,11 @@
 import { gameText } from "../derivation/foundry-adapter.js";
 import { stored as storedEmbedded } from "../embedded-commit.js";
+import type { SupercombineCardRow } from "../embedded-objects.js";
 import { supercombineLine } from "../execution/apply-damage-view.js";
 import { type RecipientRef, type ResolutionSnapshot, supercombineProjection } from "../execution/resolution.js";
 import { legalMethods } from "../execution/responses.js";
 import type { ActionCardFlag } from "../execution/run-action.js";
-import { ApplyDamageDialog } from "../sheets/actors/apply-damage-dialog.js";
+import { ApplyDamageDialog, attackCardShown } from "../sheets/actors/apply-damage-dialog.js";
 import { liveRecipient, methodLabel } from "../sheets/actors/defender.js";
 import { type Message, ResponseDialog, chatMessages } from "../sheets/actors/response-dialog.js";
 import type { ResponseCardFlag } from "./response-card-view.js";
@@ -181,9 +182,12 @@ export function addResponseControls(message: ChatMessage, html: HTMLElement): vo
 // beside that hit's own damage and never merged into it: the weapon, X D10
 // and, once applied, the dice as rolled. Read live from the recipient, so
 // it follows this card's own audience (a withheld recipient only on the
-// GMs' companion).
+// GMs' companion, beneath its heading there). Once no Attack card this
+// user can see remains, a surviving response card shows its defender's.
 export function addSupercombines(message: ChatMessage, html: HTMLElement): void {
-  const flag = ((message as Message).flags?.[game.system.id] as Flags | undefined)?.actionCard;
+  const flags = (message as Message).flags?.[game.system.id] as (Flags & { responseCard?: ResponseCardFlag }) | undefined;
+  if (flags?.responseCard) return addResponseSupercombines(flags.responseCard, html);
+  const flag = flags?.actionCard;
   if (!flag || flag.version !== 2 || flag.resolution.kind !== "attack") return;
   const card = html.querySelector<HTMLElement>("[data-action-card='attack']");
   if (!card) return;
@@ -193,18 +197,30 @@ export function addSupercombines(message: ChatMessage, html: HTMLElement): void 
     if (!actor) continue;
     for (const row of supercombineProjection(snapshot, ref.tokenUuid, storedEmbedded(actor).events)) {
       const anchor = card.querySelector(`[data-card-row="${row.testIndex}"]`);
-      if (!anchor) continue;
-      const child = supercombineAnchor(anchor, row.hitIndex);
-      const line = document.createElement("p");
-      line.className = "dos100-action-card-round";
-      line.dataset.cardSupercombine = row.eventId;
-      line.textContent = supercombineLine(row, ref.name, gameText(), visibleToken);
-      child.after(line);
+      const child = anchor ? supercombineAnchor(anchor, row.hitIndex) : card.querySelector(`[data-card-hidden="${ref.tokenUuid}"]`);
+      child?.after(supercombineElement(row, ref, !anchor));
     }
   }
 }
 
-// A Blast recipient's result shows to a GM, or for a token not hidden.
+function addResponseSupercombines(flag: ResponseCardFlag, html: HTMLElement): void {
+  const actions = html.querySelector("[data-response-card] [data-response-actions]");
+  const actor = liveRecipient(flag.defender)?.actor;
+  if (!flag.snapshot || !actions || !actor || attackCardShown(flag.snapshot.execution, flag.defender.tokenUuid)) return;
+  for (const row of supercombineProjection(flag.snapshot, flag.defender.tokenUuid, storedEmbedded(actor).events)) actions.before(supercombineElement(row, flag.defender, true));
+}
+
+// `keyed`: it isn't beneath its triggering child, so it names it.
+function supercombineElement(row: SupercombineCardRow, ref: RecipientRef, keyed: boolean): HTMLElement {
+  const line = document.createElement("p");
+  line.className = "dos100-action-card-round";
+  line.dataset.cardSupercombine = row.eventId;
+  line.textContent = `${keyed ? `#${row.testIndex}.${row.hitIndex} · ` : ""}${supercombineLine(row, ref.name, gameText(), visibleToken)}`;
+  return line;
+}
+
+// A Blast recipient's result shows to a GM, or for a token not hidden now
+// (one hidden when it was caught is never recorded at all).
 function visibleToken(tokenUuid: string | null): boolean {
   if (game.user?.isGM || tokenUuid === null) return true;
   const token = fromUuidSync(tokenUuid) as { hidden?: boolean } | null;
@@ -225,17 +241,27 @@ function supercombineAnchor(row: Element, hit: number): Element {
   return el;
 }
 
-// Re-renders the Attack cards a recipient's recorded Supercombines belong
-// to when that recipient's events change.
+// Re-renders the Attack and response cards a recipient's recorded
+// Supercombines belong to when that recipient's events change.
 export function refreshSupercombines(actor: Actor, changes: Record<string, unknown>): void {
   const events = foundry.utils.getProperty(changes, "system.embedded.events") ?? foundry.utils.getProperty(changes, "system.embedded");
   if (events === undefined) return;
   const stored = storedEmbedded(actor).events;
   const executions = new Set(Object.values(stored).map((e) => e.trigger.executionId));
   if (!executions.size) return;
-  const sys = game.system.id;
+  refreshCards((flags) => executions.has(flags.actionCard?.execution ?? flags.responseCard?.source.execution ?? ""));
+}
+
+// An Attack card deleted: its responses' cards take over its lines.
+export function refreshOrphanedResponses(deleted: ChatMessage): void {
+  const execution = (deleted.flags?.[game.system.id] as Flags | undefined)?.actionCard?.execution;
+  if (execution) refreshCards((flags) => flags.responseCard?.source.execution === execution);
+}
+
+function refreshCards(matches: (flags: Flags & { responseCard?: ResponseCardFlag }) => boolean): void {
+  const chat = (ui as unknown as { chat?: { updateMessage(m: unknown): Promise<unknown> } }).chat;
   for (const message of chatMessages()?.contents ?? []) {
-    const flag = (message.flags[sys] as Flags | undefined)?.actionCard;
-    if (flag && executions.has(flag.execution)) void (ui as unknown as { chat?: { updateMessage(m: unknown): Promise<unknown> } }).chat?.updateMessage(message);
+    const flags = message.flags[game.system.id] as (Flags & { responseCard?: ResponseCardFlag }) | undefined;
+    if (flags && matches(flags)) void chat?.updateMessage(message);
   }
 }

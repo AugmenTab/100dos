@@ -86,7 +86,8 @@ declare function fromUuidSync<T = unknown>(uuid: string): T | null;
 
 declare const ui: {
   notifications?: {
-    warn(message: string): void;
+    // `permanent`: stays until dismissed.
+    warn(message: string, options?: { permanent?: boolean }): void;
     error(message: string): void;
     info(message: string): void;
     clear(): void;

@@ -1,8 +1,10 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { DeliveryLine } from "../chat/action-card-view.js";
 import { type EmbeddedObject, type EmbeddedState, appliedEmbedded, emptyEmbedded, ingestConsequences, needleGroupKey, supercombineCardRows } from "../embedded-objects.js";
 import { attackDamageRows, damageConsequences, initialDamageDrafts, planDamage, previewEmbedded } from "./apply-damage.js";
 import { type BlastOutcome, type DamagePorts, type ShieldWrite, damageLane, resolveDetonation, runDamage, supercombineCaught } from "./apply-damage-run.js";
+import { damageWarnings } from "./apply-damage-report.js";
 import { supercombineLine } from "./apply-damage-view.js";
 import { serially } from "./run-action.js";
 import type { DefenderState } from "./damage-engine.js";
@@ -106,7 +108,111 @@ function input(snapshot: ResolutionSnapshot, state: DefenderState, embedded: Emb
 // Keys and values, so a line's content can be asserted without the strings.
 const TEXT = { localize: (key: string) => key.split(".").pop()!, format: (key: string, data: Record<string, string>) => `${key.split(".").pop()}(${Object.values(data).join(",")})`, number: String };
 
-const MARINE_BLAST: BlastOutcome = { name: "Marine", tokenUuid: "Scene.s.Token.marine", state: "applied", special: { location: "Left Arm", severity: 9 } };
+const MARINE_BLAST: BlastOutcome = { name: "Marine", tokenUuid: "Scene.s.Token.marine", hidden: false, state: "applied", special: { location: "Left Arm", severity: 9 } };
+
+// The warnings as worded, from the shipped strings.
+const en = JSON.parse(readFileSync("src/lang/en.json", "utf8")) as unknown;
+const worded = (key: string): string => {
+  const found = key.split(".").reduce<unknown>((at, part) => (at as Record<string, unknown> | undefined)?.[part], en);
+  if (typeof found !== "string") throw new Error(`No string for ${key}`);
+  return found;
+};
+const ENGLISH = { localize: worded, format: (key: string, data: Record<string, string>) => worded(key).replace(/\{(\w+)\}/g, (_m, name: string) => data[name]!), number: String };
+
+describe("a hidden Blast recipient's result is never stored where players read it", () => {
+  it("only the visible bystander's reaches the recipient's data and card; the hidden one's is told to the GM applying it", async () => {
+    const { snapshot, embedded } = needleBurst();
+    const ghost: BlastOutcome = { name: "Ghost", tokenUuid: "Scene.s.Token.ghost", hidden: true, state: "applied", special: { location: "Head", severity: 13 } };
+    const f = fake(bare(), embedded, { dice: [4, 4], blast: [ghost, MARINE_BLAST] });
+    const run = await runDamage(input(snapshot, bare(), embedded), f.ports);
+    // The document Sable's owners receive.
+    const stored = JSON.stringify(f.embedded);
+    expect(stored).toContain("Marine");
+    expect(stored).not.toMatch(/ghost|"severity":13/i);
+    const [row] = supercombineCardRows(f.embedded.events, snapshot.execution);
+    expect(supercombineLine(row!, "Sable-127", ENGLISH, () => true)).not.toContain("Ghost");
+    expect(damageWarnings(run, "Sable-127", true, ENGLISH)).toEqual([{ message: "For the GM only, hidden from players: Special Damage · Ghost #1.1 Supercombine Head: 13 (rolled 8).", permanent: true }]);
+  });
+
+  it("with only a hidden result, nothing is recorded at all", async () => {
+    const { snapshot, embedded } = needleBurst();
+    const f = fake({ ...bare(), wounds: 60, woundsMax: 60 }, embedded, { dice: [4, 4], blast: [{ ...MARINE_BLAST, hidden: true }] });
+    const run = await runDamage(input(snapshot, { ...bare(), wounds: 60, woundsMax: 60 }, embedded), f.ports);
+    expect(run.special.map((s) => [s.name, s.recorded])).toContainEqual(["Marine", false]);
+    expect(JSON.stringify(f.embedded)).not.toContain("Marine");
+  });
+});
+
+describe("the warning after a later stage fails", () => {
+  const blast: BlastOutcome[] = [
+    { ...MARINE_BLAST, name: "Ann", special: null },
+    { ...MARINE_BLAST, name: "Ben", state: "partial", special: null },
+    { ...MARINE_BLAST, name: "Cal", state: "manual", special: null },
+    { ...MARINE_BLAST, name: "Dee", state: "failed", special: null },
+  ];
+
+  async function failed(lodgedEffect: boolean) {
+    const { snapshot, embedded } = needleBurst();
+    if (lodgedEffect) snapshot.pending = [{ deliveryId: "d", effect: { uuid: "Item.x", name: "Marked" }, recipient: "target", trigger: "hit", responseId: null, duration: null, origin: "action", source: "", round: null } as unknown as ResolutionSnapshot["pending"][number]];
+    // #1.1 and the detonation write; #1.2's Wounds are refused.
+    const f = fake(bare(), embedded, { dice: [4, 4], blast, wounds: (n) => n !== 2 });
+    return runDamage(input(snapshot, bare(), embedded), f.ports);
+  }
+
+  it("tells applied, partly written, manual and failed Blast recipients apart, and Effects still owed", async () => {
+    const run = await failed(true);
+    expect(run.outcome).toBe("partial");
+    expect(damageWarnings(run, "Sable-127", true, ENGLISH)).toEqual([
+      {
+        message:
+          "Some damage for Sable-127 was written before an error: Wounds, lodged objects, the Supercombine rolled #1.1 (8), Wounds · Supercombine #1.1, Supercombine Blast · Ann, Supercombine Blast · Ben's Shield Integrity. " +
+          "Not written: Wounds, Effects, Supercombine Blast · Ben's Wounds, Supercombine Blast · Cal (by hand), Supercombine Blast · Dee (failed). Check the sheet before applying again.",
+        permanent: false,
+      },
+    ]);
+  });
+
+  it("owes no Effects when the Attack has none, and a Blast nobody was written to isn't done", async () => {
+    expect((await failed(false)).outstanding).toEqual(["wounds"]);
+    const { snapshot, embedded } = needleBurst();
+    const f = fake(bare(), embedded, { dice: [4, 4], blast: [blast[2]!], wounds: (n) => n !== 2 });
+    const run = await runDamage(input(snapshot, bare(), embedded), f.ports);
+    expect(run.committed.some((s) => s.kind === "blast")).toBe(false);
+  });
+
+  it("names a Blast never resolved, whether the detonation before it failed or it threw itself", async () => {
+    const { snapshot, embedded } = needleBurst();
+    const due = "Supercombine Blast on anyone within 1 m of Sable-127 (check each by hand)";
+    const refused = fake(bare(), embedded, { dice: [4, 4], wounds: (n) => n !== 1 });
+    const [warning] = damageWarnings(await runDamage(input(snapshot, bare(), embedded), refused.ports), "Sable-127", true, ENGLISH);
+    expect(warning!.message).toContain(`Not written: the Supercombine on Sable-127 (resolve by hand), ${due}, #1.2.`);
+    const threw = fake(bare(), embedded, { dice: [4, 4] });
+    threw.ports.blast = async () => {
+      throw new Error("no Scene");
+    };
+    const [thrown] = damageWarnings(await runDamage(input(snapshot, bare(), embedded), threw.ports), "Sable-127", true, ENGLISH);
+    expect(thrown!.message).toContain(`Not written: ${due}, #1.2.`);
+  });
+
+  it("still keeps the Special Damage already caused for the card", async () => {
+    const { snapshot, embedded } = needleBurst();
+    const f = fake(bare(), embedded, { dice: [4, 4], blast: [MARINE_BLAST], wounds: (n) => n !== 2 });
+    const run = await runDamage(input(snapshot, bare(), embedded), f.ports);
+    expect(run.outcome).toBe("partial");
+    expect(supercombineCardRows(f.embedded.events, snapshot.execution)[0]!.results.map((r) => r.name)).toEqual(["Marine"]);
+  });
+});
+
+describe("Special Damage with no card left to show it", () => {
+  it("is told to whoever applied it, with the roll, location and severity; nothing extra while a card shows it", async () => {
+    const { snapshot, embedded } = needleBurst();
+    const f = fake(bare(), embedded, { dice: [4, 4] });
+    const run = await runDamage(input(snapshot, bare(), embedded), f.ports);
+    expect(run.special.every((s) => s.recorded)).toBe(true);
+    expect(damageWarnings(run, "Sable-127", true, ENGLISH)).toEqual([]);
+    expect(damageWarnings(run, "Sable-127", false, ENGLISH)).toEqual([{ message: "Supercombine Special Damage, not shown on a card: Special Damage · Sable-127 #1.2 Torso: 6 (rolled 8).", permanent: true }]);
+  });
+});
 
 describe("a Supercombine resolves at its triggering child", () => {
   it("detonation 8 after #1.1, then #1.2 from the state it left: Special Damage falls on #1.2, and reaches the GM on the card", async () => {
@@ -206,7 +312,7 @@ describe("every write's result is checked", () => {
     expect(run.outcome).toBe("partial");
     // The dice are kept (rolled once), the detonation's damage isn't written.
     expect(run.committed.map((s) => s.kind)).toEqual(["wounds", "lodged", "supercombine"]);
-    expect(run.outstanding).toEqual(["detonation", "#1.2"]);
+    expect(run.outstanding).toEqual(["detonation", "blast", "#1.2"]);
     expect(f.state.wounds).toBe(39);
   });
 
@@ -223,7 +329,7 @@ describe("every write's result is checked", () => {
     const run = await runDamage(input(t.snapshot, state, t.embedded), f.ports);
     expect(run.outcome).toBe("partial");
     expect(run.committed.at(-1)).toEqual({ kind: "shields", stage: 0, detonation: { test: 1, hit: 1 } });
-    expect(run.outstanding).toEqual(["detonation", "#1.2"]);
+    expect(run.outstanding).toEqual(["detonation", "blast", "#1.2"]);
   });
 
   it("Effects the delivery left manual or failed are reported with an applied run", async () => {
@@ -247,7 +353,7 @@ describe("an operation that throws fails its own step, keeping what was written"
     };
     const run = await runDamage(input(snapshot, bare(), embedded), f.ports);
     expect(f.log).toEqual(["wounds 12→11", "lodge lodged"]);
-    expect(run).toMatchObject({ outcome: "partial", attempted: true, outstanding: ["supercombine", "#1.2"] });
+    expect(run).toMatchObject({ outcome: "partial", attempted: true, outstanding: ["supercombine", "blast", "#1.2"] });
     expect(run.committed.map((s) => s.kind)).toEqual(["wounds", "lodged"]);
   });
 
@@ -295,7 +401,7 @@ describe("a detonation that doesn't resolve is never counted as applied", () => 
       return result;
     };
     const run = await runDamage(input(snapshot, bare(), embedded), f.ports);
-    expect(run).toMatchObject({ outcome: "partial", outstanding: ["detonation", "#1.2"] });
+    expect(run).toMatchObject({ outcome: "partial", outstanding: ["detonation", "blast", "#1.2"] });
     expect(run.committed.map((s) => s.kind)).toEqual(["wounds", "lodged", "supercombine"]);
     expect(f.state.wounds).toBe(11);
   });

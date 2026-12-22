@@ -16,8 +16,9 @@ import {
   supercombineEvent,
 } from "./apply-damage.js";
 import { type Area, type Candidate, coverage } from "./area.js";
-import { type DefenderState, type EventCost, type SequenceResult, resolveSequence, sameResult } from "./damage-engine.js";import type { ConfirmedEvent } from "./deliveries.js";
-import type { ResolutionSnapshot } from "./resolution.js";
+import { type DefenderState, type EventCost, type SequenceResult, resolveSequence, sameResult } from "./damage-engine.js";
+import { type ConfirmedEvent, confirmedDeliveries } from "./deliveries.js";
+import { type ResolutionSnapshot, pendingSources } from "./resolution.js";
 import { serially } from "./run-action.js";
 
 // ── Applying damage, step by step (Phase 19.8) ─────────────────────────
@@ -41,7 +42,9 @@ import { serially } from "./run-action.js";
 // that doesn't resolve (no location, no usable DR) is never counted as
 // applied. Effects that end manual or failed are reported, never hidden.
 // The Special Damage a detonation actually caused (which the reviewed form
-// couldn't know) is kept on its event for the card.
+// couldn't know) is kept on its event for the card, a failed run's
+// included: except a hidden Blast recipient's, which is never written to
+// the recipient (its owners read that Actor) and only reported.
 //
 // Runs are one at a time in this client (damageLane): a Blast enters
 // another Actor's lane while holding the recipient's, so two runs must
@@ -53,8 +56,10 @@ export type Trigger = { test: number; hit: number };
 
 export type SpecialAt = { location: string | null; severity: number };
 
-// `partial`: its shields were written, its Wounds weren't.
-export type BlastOutcome = { name: string; tokenUuid: string | null; state: "applied" | "partial" | "manual" | "failed"; special: SpecialAt | null };
+// `partial`: its shields were written, its Wounds weren't. `hidden`: its
+// token is hidden from players, so nothing about it may be stored where
+// they can read it.
+export type BlastOutcome = { name: string; tokenUuid: string | null; hidden: boolean; state: "applied" | "partial" | "manual" | "failed"; special: SpecialAt | null };
 
 export type DamagePorts = {
   // The recipient as stored now; null when gone or no longer a character.
@@ -97,13 +102,15 @@ export type Step =
   | { kind: "effects" };
 
 // Special Damage a Supercombine caused: on the recipient (`key` the row it
-// fell on, null for the detonation itself) or a Blast recipient.
-export type ContingentSpecial = SupercombineResult & { eventId: string; trigger: Trigger; recorded: boolean };
+// fell on, null for the detonation itself) or a Blast recipient; with the
+// dice that caused it. `hidden`: a hidden Blast recipient's, never recorded.
+export type ContingentSpecial = SupercombineResult & { eventId: string; trigger: Trigger; dice: number[]; hidden: boolean; recorded: boolean };
 
 export type RunReport = {
   outcome: "applied" | "stale" | "nothing" | "location" | "gone" | "partial" | "failed";
   committed: Step[];
-  // What the failure left undone: the step that failed, then the rest.
+  // What the failure left undone: the step that failed, a triggered Blast
+  // never resolved ("blast"), the later rows, then Effects still owed. Blast recipients left over are in `blast`.
   outstanding: string[];
   // Whether any write was attempted: a run that threw partway may have
   // written without saying so, and is never offered again.
@@ -143,9 +150,35 @@ export async function runDamage(input: RunInput, ports: DamagePorts): Promise<Ru
   // The step under way, for a failure that throws.
   let active = { step: "read", stage: 0 };
   let later: string[][] = [];
-  // What is left once something fails: that step, then every later stage.
-  const fail = (failed: string, stage: number) =>
-    report(committed.length ? "partial" : "failed", { committed, outstanding: [failed, ...later.slice(stage + 1).flat()], attempted, blast, costs, special });
+  // The confirmed events the selection would deliver Effects for.
+  let owed: ConfirmedEvent[] = [];
+  let kept = false;
+  // A triggered Supercombine whose Blast hasn't been resolved yet.
+  let blastDue = false;
+  // What each Supercombine caused, kept once on its event for the card. A
+  // record that fails is reported with the run, never stopping it.
+  const keep = async () => {
+    if (kept) return;
+    kept = true;
+    for (const eventId of new Set(special.map((s) => s.eventId))) {
+      const mine = special.filter((s) => s.eventId === eventId && !s.hidden);
+      if (!mine.length) continue;
+      try {
+        const ok = await ports.record(eventId, mine.map(({ name, tokenUuid, key, location, severity }) => ({ name, tokenUuid, key, location, severity })));
+        for (const s of mine) s.recorded = ok;
+      } catch (error) {
+        console.error("100DOS | Supercombine results not recorded", error);
+      }
+    }
+  };
+  // What is left once something fails: that step, every later stage, and
+  // any Effect the selection would still have delivered.
+  const fail = async (failed: string, stage: number) => {
+    await keep();
+    const sources = pendingSources(input.snapshot);
+    const effects = failed !== "effects" && owed.some((e) => confirmedDeliveries(sources, e).length > 0);
+    return report(committed.length ? "partial" : "failed", { committed, outstanding: [failed, ...(blastDue && failed !== "blast" ? ["blast"] : []), ...later.slice(stage + 1).flat(), ...(effects ? ["effects"] : [])], attempted, blast, costs, special });
+  };
   const write = <T>(step: string, stage: number, fn: () => Promise<T>): Promise<T> => {
     active = { step, stage };
     attempted = true;
@@ -164,9 +197,10 @@ export async function runDamage(input: RunInput, ports: DamagePorts): Promise<Ru
 
     const stages = damageStages(plan.selected, preview);
     later = stages.map((s) => s.map((r) => `#${r.label}`));
+    owed = damageEvents(plan, input.recipient);
     const applied: { plan: DamagePlan }[] = [];
     // The detonation the rows of this stage follow, if any.
-    let after: { eventId: string; trigger: Trigger } | null = null;
+    let after: { eventId: string; trigger: Trigger; dice: number[] } | null = null;
 
     for (const [index, rows] of stages.entries()) {
       active = { step: "read", stage: index };
@@ -188,10 +222,11 @@ export async function runDamage(input: RunInput, ports: DamagePorts): Promise<Ru
       }
       costs.push(...stagePlan.result.costs);
       applied.push({ plan: stagePlan });
+      owed.push(...damageEvents(stagePlan, input.recipient));
       // Special Damage on a row only the detonation before it made possible.
       if (after) for (const cost of stagePlan.result.costs) {
         const at = specialAt(cost);
-        if (at) special.push({ eventId: after.eventId, trigger: after.trigger, name: input.name, tokenUuid: input.recipient, key: cost.key, ...at, recorded: false });
+        if (at) special.push({ ...after, name: input.name, tokenUuid: input.recipient, key: cost.key, ...at, hidden: false, recorded: false });
       }
       const stageConsequences = damageConsequences(input.snapshot, stagePlan, input.recipient, input.anatomySource, input.messageId);
       let triggered: string[] = [];
@@ -202,10 +237,12 @@ export async function runDamage(input: RunInput, ports: DamagePorts): Promise<Ru
         committed.push({ kind: "lodged", stage: index });
       }
       for (const [n, eventId] of triggered.entries()) {
+        blastDue = true;
         const roll = await write("supercombine", index, () => ports.detonate(eventId));
         if (!roll) return fail("supercombine", index);
         committed.push({ kind: "supercombine", eventId, test: roll.trigger.test, hit: roll.trigger.hit, total: roll.dice.reduce((a, b) => a + b, 0) });
-        after = { eventId, trigger: roll.trigger };
+        const cause = { eventId, trigger: roll.trigger, dice: [...roll.dice] };
+        after = cause;
         active = { step: "detonation", stage: index };
         const now = ports.read();
         if (!now) return fail("read", index);
@@ -222,28 +259,18 @@ export async function runDamage(input: RunInput, ports: DamagePorts): Promise<Ru
         }
         costs.push(detonation.cost);
         const own = specialAt(detonation.cost);
-        if (own) special.push({ eventId, trigger: roll.trigger, name: input.name, tokenUuid: input.recipient, key: null, ...own, recorded: false });
+        if (own) special.push({ ...cause, name: input.name, tokenUuid: input.recipient, key: null, ...own, hidden: false, recorded: false });
         const caught = await write("blast", index, () => ports.blast(eventId, roll.dice));
-        if (caught.length) {
-          blast.push(...caught);
-          committed.push({ kind: "blast", eventId, outcomes: caught });
-          for (const b of caught) if ((b.state === "applied" || b.state === "partial") && b.special) special.push({ eventId, trigger: roll.trigger, name: b.name, tokenUuid: b.tokenUuid, key: null, ...b.special, recorded: false });
-        }
+        blastDue = false;
+        blast.push(...caught);
+        // Only who it was written to counts as done.
+        const written = caught.filter((b) => b.state === "applied" || b.state === "partial");
+        if (written.length) committed.push({ kind: "blast", eventId, outcomes: written });
+        for (const b of written) if (b.special) special.push({ ...cause, name: b.name, tokenUuid: b.tokenUuid, key: null, ...b.special, hidden: b.hidden, recorded: false });
       }
     }
 
-    // What each Supercombine caused, kept on its event for the card: a
-    // record that fails is reported with the run, never stopping it.
-    for (const eventId of new Set(special.map((s) => s.eventId))) {
-      const mine = special.filter((s) => s.eventId === eventId);
-      const results = mine.map(({ name, tokenUuid, key, location, severity }) => ({ name, tokenUuid, key, location, severity }));
-      active = { step: "effects", stage: stages.length - 1 };
-      const kept = await ports.record(eventId, results).catch((error: unknown) => {
-        console.error("100DOS | Supercombine results not recorded", error);
-        return false;
-      });
-      for (const s of mine) s.recorded = kept;
-    }
+    await keep();
 
     const events = applied.flatMap((a) => damageEvents(a.plan, input.recipient));
     const lines = events.length ? await write("effects", stages.length - 1, () => ports.deliver(events)) : [];

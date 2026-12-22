@@ -1,4 +1,3 @@
-import type { DeliveryLine } from "../../chat/action-card-view.js";
 import type { ResponseCardFlag } from "../../chat/response-card-view.js";
 import { gameText } from "../../derivation/foundry-adapter.js";
 import { stored as storedEmbedded, ingestEmbeddedConsequences, recordDetonation, recordSupercombineResults } from "../../embedded-commit.js";
@@ -15,11 +14,12 @@ import {
   previewEmbedded,
   responseDamageRows,
 } from "../../execution/apply-damage.js";
-import { type BlastOutcome, type ContingentSpecial, type DamagePorts, type RunReport, type ShieldWrite, type Step, damageLane, resolveDetonation, runDamage, supercombineCaught } from "../../execution/apply-damage-run.js";
+import { type BlastOutcome, type DamagePorts, type RunReport, type ShieldWrite, damageLane, resolveDetonation, runDamage, supercombineCaught } from "../../execution/apply-damage-run.js";
+import { damageWarnings } from "../../execution/apply-damage-report.js";
 import { damageView } from "../../execution/apply-damage-view.js";
 import type { SequenceResult } from "../../execution/damage-engine.js";
 import type { RecipientRef, ResolutionSnapshot } from "../../execution/resolution.js";
-import { serially } from "../../execution/run-action.js";
+import { type ActionCardFlag, serially } from "../../execution/run-action.js";
 import { bindFocusTooltips } from "../../tooltip-focus.js";
 import { PromptDialog } from "../prompt-dialog.js";
 import { candidates, sceneFrame } from "./area-placement.js";
@@ -152,13 +152,14 @@ async function blastAround(ref: RecipientRef, actor: Actor, eventId: string, dic
   const out: BlastOutcome[] = [];
   for (const candidate of supercombineCaught(candidates(frame, token.id))) {
     const other: RecipientRef = { tokenUuid: candidate.tokenUuid, actorUuid: candidate.actorUuid, name: candidate.name };
-    const outcome = (state: BlastOutcome["state"], special: BlastOutcome["special"] = null): BlastOutcome => ({ name: candidate.name, tokenUuid: candidate.tokenUuid, state, special });
+    const outcome = (state: BlastOutcome["state"], special: BlastOutcome["special"] = null): BlastOutcome => ({ name: candidate.name, tokenUuid: candidate.tokenUuid, hidden: candidate.hidden, state, special });
     const live = liveRecipient(other);
     // The same Actor through another token is the recipient: never twice.
     if (!live || live.actor.uuid === actor.uuid || !live.actor.isOwner || live.actor.type !== "pc") {
       out.push(outcome("manual"));
       continue;
     }
+    let shielded = false;
     try {
       out.push(
         await serially(live.actor.uuid, async () => {
@@ -170,14 +171,15 @@ async function blastAround(ref: RecipientRef, actor: Actor, eventId: string, dic
           if (writes.shields.length) {
             const result = await writeShields(live.actor, writes.shields);
             if (result !== "applied" && result !== "unchanged") return outcome("failed");
+            shielded = true;
           }
-          if ((writes.wounds || writes.temp) && !(await writeWounds(live.actor, writes))) return outcome(writes.shields.length ? "partial" : "failed");
+          if ((writes.wounds || writes.temp) && !(await writeWounds(live.actor, writes))) return outcome(shielded ? "partial" : "failed");
           return outcome("applied", special);
         }),
       );
     } catch (error) {
       console.error("100DOS | Supercombine Blast failed", error);
-      out.push(outcome("failed"));
+      out.push(outcome(shielded ? "partial" : "failed"));
     }
   }
   return out;
@@ -185,37 +187,13 @@ async function blastAround(ref: RecipientRef, actor: Actor, eventId: string, dic
 
 // ── Reporting ───────────────────────────────────────────────────────────
 
-function stepText(step: Step): string {
-  const l = (key: string) => game.i18n.localize(`${D}.step.${key}`);
-  switch (step.kind) {
-    case "supercombine":
-      return `${l("rolled")} #${step.test}.${step.hit} (${step.total})`;
-    case "blast":
-      return game.i18n.format(`${D}.step.blast`, { names: step.outcomes.map((o) => o.name).join(", ") });
-    case "shields":
-    case "wounds":
-      return step.detonation ? game.i18n.format(`${D}.step.ofDetonation`, { step: l(step.kind), key: `${step.detonation.test}.${step.detonation.hit}` }) : l(step.kind);
-    default:
-      return l(step.kind);
-  }
-}
-
-function outstandingText(item: string, name: string): string {
-  return item.startsWith("#") ? item : game.i18n.format(`${D}.step.${item}`, { name });
-}
-
-function specialText(s: ContingentSpecial): string {
-  const where = s.key === null ? `#${s.trigger.test}.${s.trigger.hit} ${game.i18n.localize(`${D}.consequence.detonation`)}` : `#${s.key}`;
-  return game.i18n.format(`${D}.step.special`, { name: s.name, where, location: s.location ?? "—", severity: String(s.severity) });
-}
-
-// Effects and Blast recipients the run left for the GM.
-function attentionText(lines: readonly DeliveryLine[], blast: readonly BlastOutcome[]): string[] {
-  const state = (s: string) => (s === "failed" ? "failed" : s === "partial" ? "partial" : "manual");
-  return [
-    ...lines.map((l) => game.i18n.format(`${D}.step.${state(l.state)}`, { name: l.name })),
-    ...blast.filter((b) => b.state !== "applied").map((b) => game.i18n.format(`${D}.step.${state(b.state)}`, { name: b.name })),
-  ];
+// Whether an Attack card this user can see still presents the execution on
+// this recipient: where its Supercombine lines show.
+export function attackCardShown(execution: string, tokenUuid: string): boolean {
+  return (chatMessages()?.contents ?? []).some((m) => {
+    const card = (m.flags[game.system.id] as { actionCard?: ActionCardFlag } | undefined)?.actionCard;
+    return card?.version === 2 && card.execution === execution && (m as { visible?: boolean }).visible !== false && card.resolution.recipients.some((r) => r.tokenUuid === tokenUuid);
+  });
 }
 
 type Reviewed = { result: SequenceResult; embedded: EmbeddedPreview[] };
@@ -438,20 +416,18 @@ export class ApplyDamageDialog extends PromptDialog<boolean> {
 
   #report(run: RunReport): void {
     const name = this.#route.ref.name;
-    // Special Damage a Supercombine caused that the card doesn't keep.
-    const unkept = run.special.filter((s) => !s.recorded).map(specialText);
-    if (unkept.length) warn("special", { items: unkept.join(", ") });
+    // Whether what a Supercombine caused shows on a card: the Attack's, or
+    // once that's gone the surviving response's.
+    const { snapshot, ref } = this.#route;
+    const shown = attackCardShown(snapshot.execution, ref.tokenUuid) || (this.#route.kind === "response" && !!this.#route.flag.snapshot && !!chatMessages()?.get(this.#route.messageId));
+    for (const w of damageWarnings(run, name, shown, gameText())) ui.notifications?.warn(w.message, { permanent: w.permanent });
     switch (run.outcome) {
-      case "applied": {
-        const items = attentionText(run.attention, run.blast);
-        if (items.length) warn("attention", { name, items: items.join(", ") });
-        return;
-      }
+      case "applied":
       case "partial":
-        return warn("partial", { name, done: run.committed.map(stepText).join(", "), outstanding: run.outstanding.map((o) => outstandingText(o, name)).join(", ") });
+        return;
       case "failed":
-        if (run.attempted) return warn("unknown", { name, outstanding: run.outstanding.map((o) => outstandingText(o, name)).join(", ") });
-        return warn("failed");
+        if (!run.attempted) warn("failed");
+        return;
       case "stale":
         return warn("stale", { name });
       case "nothing":

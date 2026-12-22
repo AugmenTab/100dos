@@ -67,7 +67,7 @@ import * as planners from "./inventory/planners.js";
 import { snapshotAmmunition } from "./items/ammunition-snapshot.js";
 import { copyTree, deleteContainer, duplicateTree, moveToContainer } from "./items/container-operations.js";
 import { bindFocusTooltips } from "./tooltip-focus.js";
-import { addCardControls, addResponseControls, addSupercombines, refreshSupercombines } from "./chat/card-controls.js";
+import { addCardControls, addResponseControls, addSupercombines, refreshOrphanedResponses, refreshSupercombines } from "./chat/card-controls.js";
 import { ingestEmbeddedConsequences, submitEmbeddedPlan } from "./embedded-commit.js";
 
 const containerOperations = { copyTree, deleteContainer, duplicateTree, moveToContainer };
@@ -242,6 +242,7 @@ Hooks.once("init", (): void => {
     bindFocusTooltips(html);
   });
   Hooks.on("updateActor", (actor, changes) => refreshSupercombines(actor as Actor, changes as Record<string, unknown>));
+  Hooks.on("deleteChatMessage", (message) => refreshOrphanedResponses(message as ChatMessage));
 
   game.settings.register(game.system.id, "debugMode", {
     name: "DOS100.setting.debugMode.name",
