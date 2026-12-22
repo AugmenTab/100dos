@@ -3,7 +3,7 @@ import { resolveAttackTest } from "./attack-resolution.js";
 import type { ConfirmedEvent } from "./deliveries.js";
 import { recipientKey } from "./recipients.js";
 import type { RecipientRef, ResolutionSnapshot } from "./resolution.js";
-import { type OppositionReason, type ResponseDice, type ResponseMethod, type Side, oppose } from "./responses.js";
+import { type OppositionReason, type ResponseDice, type ResponseMethod, type Side, methodTarget, oppose } from "./responses.js";
 
 // ── Responding to a Healing or Other use (Phase 19.9) ──────────────────
 //
@@ -72,12 +72,13 @@ export function namedMethods(snapshot: ResolutionSnapshot): { id: string; name: 
     .map((r) => ({ id: r.id, name: r.name, resolution: r.resolution }));
 }
 
-// The response's target number: the prepared Test with its bonus, and the
-// Situational Modifier.
-export function namedTarget(method: Pick<ResponseMethod, "value" | "contributions">, situational: number, label: string): { tn: number | null; contributions: Contribution[] } {
-  if (method.value === null) return { tn: null, contributions: [] };
-  const contributions = [...method.contributions, ...(situational !== 0 ? [{ label, value: situational }] : [])];
-  return { tn: method.value + situational, contributions };
+// The response's target number: the prepared Test with its bonus, the
+// Situational Modifier and the chosen Conditionals.
+export function namedTarget(method: Pick<ResponseMethod, "value" | "contributions" | "conditionals">, situational: number, label: string): { tn: number | null; contributions: Contribution[] } {
+  const target = methodTarget(method);
+  if (target === null) return { tn: null, contributions: [] };
+  const contributions = [...method.contributions, ...(situational !== 0 ? [{ label, value: situational }] : []), ...(method.conditionals ?? [])];
+  return { tn: target + situational, contributions };
 }
 
 // One Test, rolled once.

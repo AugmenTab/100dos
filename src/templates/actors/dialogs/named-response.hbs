@@ -44,9 +44,7 @@
   </div>
 
   {{#if view.notes.length}}
-    <ul class="dos100-test-notes" data-response-notes>
-      {{#each view.notes}}<li><strong>{{this.source}}</strong> · {{this.text}}</li>{{/each}}
-    </ul>
+    <ul class="dos100-test-notes" data-response-notes>{{> "systems/100dos/templates/shared/test-notes.hbs" notes=view.notes disabled=view.locked}}</ul>
   {{/if}}
   {{#if view.problem}}<p class="dos100-hint" role="status" data-response-notice>{{view.problem}}</p>{{/if}}
 

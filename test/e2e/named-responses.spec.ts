@@ -53,7 +53,7 @@ async function setup(page: Page, lane: number): Promise<Ids> {
       },
     ]);
     const body = async (name: string, extra: object, items: object[] = []) => (await Actor.create({ name, type: "pc", flags: { [systemId]: { e2eFixture: "bystander", e2eLane: lane } }, system: extra, items: [human, ...items] } as unknown as Record<string, unknown>))!;
-    const sable = await body("Sable-127", { wounds: { value: 40, temp: 3, upgrades: 0 } }, [{ name: "Harness", type: "gear", system: { equipped: true, energyShield: { stacking: "exclusive", integrity: 60, rechargeDelay: 2, rechargeRate: 5 } } }]);
+    const sable = await body("Sable-127", { wounds: { value: 40, temp: 3, upgrades: 0 } }, [{ name: "Harness", type: "gear", system: { equipped: true, energyShield: { stacking: "exclusive", integrity: 60, rechargeDelay: 2, rechargeRate: 5 } } }, { name: "Iron Nerve", type: "trait", system: { active: true, changes: { conditional: [{ id: "nerve", enabled: true, target: "crgTests", value: "Against fear", modifier: 10, source: { id: "", name: "" } }] } } }]);
     const ghost = await body("Ghost", { wounds: { value: 10, temp: 0, upgrades: 0 } });
     await game.dos100.energyShields.settled(sable);
     await sable.update({ "system.wounds.value": 43, [`system.energyShields.sources.${sable.items.getName("Harness")!.id}.integrity`]: 6 });
@@ -80,7 +80,7 @@ const point = (page: Page, sceneId: string, targets: string[], controlled: strin
   }, { sceneId, targets, controlled });
 
 type Card = { id: string; content: string; whisper: number; flags: Record<string, unknown> };
-type Attempt = { outcome: string; reason: string; responder: { roll: number } };
+type Attempt = { outcome: string; reason: string; responder: { roll: number; tn: number }; contributions: { label: string; value: number }[] };
 type Flags = { actionCard?: { actorUuid: string; withheld?: true }; namedResponse?: { responder: { name: string }; attempt: Attempt; snapshot: { source: { actorUuid: string } } } };
 
 const flagsOf = (m: Card) => (m.flags[SYSTEM_ID] ?? {}) as Flags;
@@ -172,6 +172,11 @@ test("named responses post their own immutable cards, and their damage applies o
     // provoked here on purpose): the form keeps the roll and only posts it
     // again. Its own card, Poisoned once.
     await press(page, on(page, dread.id).getByRole("button", { name: "Courage" }));
+    const nerve = respond.getByRole("checkbox", { name: "Iron Nerve" });
+    await nerve.focus();
+    await page.keyboard.press("Space");
+    await expect(respond.locator("[data-response-base]")).toHaveText("80TN");
+    await expect(nerve).toBeFocused();
     await fixDice(page, [[100, 95], [100, 2]]);
     await page.evaluate(() => {
       Hooks.once("preCreateChatMessage", () => false);
@@ -184,6 +189,8 @@ test("named responses post their own immutable cards, and their damage applies o
     await press(page, respond.locator("[data-response-roll]"));
     await expect(respond.locator("[data-response-roll]")).toHaveText("Post Result");
     await expect(respond.getByLabel("Situational Modifier")).toBeDisabled();
+    await expect(nerve).toBeChecked();
+    await expect(nerve).toBeDisabled();
     expect(await responses(page, ids)).toHaveLength(1);
     await page.evaluate(() => {
       console.error = (window as unknown as { originalError: typeof console.error }).originalError;
@@ -192,7 +199,7 @@ test("named responses post their own immutable cards, and their damage applies o
     await expect.poll(async () => (await responses(page, ids)).length).toBe(2);
     await expect.poll(() => effectsOn(page, ids.sableId)).toEqual(["Poisoned", "Shaken"]);
     const lost = (await responses(page, ids)).find((m) => m.id !== won.id)!;
-    expect(flagsOf(lost).namedResponse!.attempt).toMatchObject({ outcome: "lost", responder: { roll: 95 } });
+    expect(flagsOf(lost).namedResponse!.attempt).toMatchObject({ outcome: "lost", responder: { roll: 95, tn: 80 }, contributions: [{ value: 70 }, { label: "Iron Nerve", value: 10 }] });
 
     // Nothing was spent again, and neither earlier message changed.
     expect(await charges()).toBe(spent);

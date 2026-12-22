@@ -2,12 +2,15 @@ import { contributionRows, tooltip } from "../../chat/action-card-view.js";
 import { namedCardView, namedFormView, untriggeredLines } from "../../chat/named-response-view.js";
 import { TEST_MESSAGE_MODES, type TestMessageMode, initialTestMessageMode } from "../../chat/test-card.js";
 import { type CharacteristicId, isCharacteristicId } from "../../characteristic.js";
+import type { Contribution } from "../../contribution.js";
 import { gameText } from "../../derivation/foundry-adapter.js";
 import { type NamedAttempt, type NamedResponseFlag, initiatorSide, namedEvent, namedMethods, namedSnapshot, namedTarget, rollNamed } from "../../execution/named-response.js";
 import { recipientKey } from "../../execution/recipients.js";
 import type { RecipientRef, ResolutionSnapshot } from "../../execution/resolution.js";
 import { bindFocusTooltips } from "../../tooltip-focus.js";
+import { noteRows, standingConditionals } from "../../test-resolution/conditionals.js";
 import { PromptDialog } from "../prompt-dialog.js";
+import { toggledConditional } from "../test-notes.js";
 import { chatRecipients } from "./chat-recipients.js";
 import { deliverConfirmed } from "./confirmed-effects.js";
 import { type DefenderMethod, type MethodChoice, defenderMethods, liveRecipient } from "./defender.js";
@@ -48,6 +51,8 @@ export class NamedResponseDialog extends PromptDialog<boolean> {
   #chosen: string | null;
   #choice: MethodChoice = { characteristic: null, education: null, option: null };
   #situational = 0;
+  // The Conditionals chosen for this response, by key.
+  #conditionals: string[] = [];
   #mode: TestMessageMode = initialTestMessageMode();
   // The Test as last shown: a click rolls exactly it.
   #shown: string | null = null;
@@ -110,15 +115,21 @@ export class NamedResponseDialog extends PromptDialog<boolean> {
   }
 
   // The response as this responder's Test now.
-  #test(): { method: DefenderMethod; tn: number | null; contributions: { label: string; value: number }[]; signature: string } | null {
+  #test(): { method: DefenderMethod; tn: number | null; contributions: Contribution[]; signature: string } | null {
     const live = this.#ref ? liveRecipient(this.#ref) : null;
     if (!live) return null;
     const id = `named:${this.#response.id}`;
-    const method = defenderMethods(this.#snapshot, live.actor, new Map([[id, this.#choice]])).find((m) => m.id === id);
+    const method = defenderMethods(this.#snapshot, live.actor, new Map([[id, this.#choice]]), this.#conditionals).find((m) => m.id === id);
     if (!method) return null;
     const { tn, contributions } = namedTarget(method, this.#situational, game.i18n.localize("DOS100.response.situational"));
     const signature = JSON.stringify([this.#chosen, method.option?.id ?? null, method.test?.characteristic ?? null, method.test?.education ?? null, tn, contributions, method.characteristicModifier, method.critical]);
     return { method, tn, contributions, signature };
+  }
+
+  // Drops each choice the Test no longer takes, for good.
+  #pruneConditionals(): void {
+    if (this.#rolled || this.#conditionals.length === 0) return;
+    this.#conditionals = standingConditionals(this.#test()?.method.notes ?? [], this.#conditionals);
   }
 
   // "Willpower (INT)", or a Characteristic alone, as it is tested.
@@ -147,7 +158,7 @@ export class NamedResponseDialog extends PromptDialog<boolean> {
               using: method.options.map((o) => ({ value: o.id, label: optionLabel(o), selected: o.id === method.option?.id })),
               characteristics: (method.test?.characteristics ?? []).map((c) => ({ value: c, label: c.toUpperCase(), selected: c === method.test?.characteristic })),
               educations: educations.length ? [{ value: "", label: game.i18n.localize("DOS100.response.noEducation"), selected: !method.test?.education }, ...educations.map((e) => ({ value: e.identifier, label: e.name, selected: e.identifier === method.test?.education }))] : [],
-              notes: (method.test?.base?.notes ?? []).map((n) => ({ source: n.source, text: n.text })),
+              notes: noteRows(method.notes, this.#conditionals),
             }
           : null,
         situational: this.#situational,
@@ -161,6 +172,7 @@ export class NamedResponseDialog extends PromptDialog<boolean> {
   }
 
   override async _prepareContext(_options: Record<string, unknown>): Promise<Record<string, unknown>> {
+    this.#pruneConditionals();
     return { dialogId: this.id, view: this.#viewModel() };
   }
 
@@ -185,7 +197,9 @@ export class NamedResponseDialog extends PromptDialog<boolean> {
         if (this.#busy || !this.rendered) return;
         const actor = this.#ref ? liveRecipient(this.#ref)?.actor : null;
         const parent = (document as { parent?: unknown } | null)?.parent;
-        if (actor && (document === actor || parent === actor)) void this.render();
+        if (!actor || (document !== actor && parent !== actor)) return;
+        this.#pruneConditionals();
+        void this.render();
       };
       for (const hook of ["updateActor", "createItem", "updateItem", "deleteItem"]) this.#hooks.push([hook, Hooks.on(hook, refresh)]);
       const gone = () => {
@@ -208,6 +222,11 @@ export class NamedResponseDialog extends PromptDialog<boolean> {
       case "responder":
         this.#chosen = el.value || null;
         this.#choice = { characteristic: null, education: null, option: null };
+        this.#conditionals = [];
+        break;
+      case "conditional":
+        this.#conditionals = toggledConditional(this.#conditionals, el as HTMLInputElement);
+        this.#focus = `[name="conditional"][value="${CSS.escape(el.value)}"]`;
         break;
       case "using":
         this.#choice = { characteristic: null, education: null, option: el.value };
@@ -230,6 +249,7 @@ export class NamedResponseDialog extends PromptDialog<boolean> {
         return;
     }
     if (el.id) this.#focus = `#${CSS.escape(el.id)}`;
+    this.#pruneConditionals();
     void this.render();
   }
 

@@ -51,6 +51,9 @@ describe("the responses a non-Attack card allows", () => {
   it("adds the Situational Modifier once, and leaves an unresolved Test without a target number", () => {
     expect(namedTarget(courage(5), -10, "Situational")).toEqual({ tn: 50, contributions: [{ label: "CRG", value: 60 }, { label: "Situational", value: -10 }] });
     expect(namedTarget({ value: null, contributions: [] }, 10, "Situational").tn).toBeNull();
+    // A chosen Conditional is its own line, kept with its row.
+    const nerve = { label: "Iron Nerve", value: 10, key: "nerve:a", itemId: "nerve" };
+    expect(namedTarget({ ...courage(5), conditionals: [nerve] }, -10, "Situational")).toEqual({ tn: 60, contributions: [{ label: "CRG", value: 60 }, { label: "Situational", value: -10 }, nerve] });
   });
 });
 

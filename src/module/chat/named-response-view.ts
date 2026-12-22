@@ -3,6 +3,7 @@ import { type NamedAttempt, type NamedResponseFlag, type TestedSide, responseSuc
 import { DELIVERY_TRIGGERS } from "../items/action-authoring.js";
 import { rolledDamage } from "../execution/payload-damage.js";
 import type { RecipientRef, ResolutionSnapshot } from "../execution/resolution.js";
+import type { NoteRow } from "../test-resolution/conditionals.js";
 import { formatRoll } from "../test-resolution/rules.js";
 import { type DeliveryLine, type Inspect, contributionRows, tooltip } from "./action-card-view.js";
 import { signedNumber } from "./test-card-view.js";
@@ -141,7 +142,7 @@ export type NamedFormInput = {
   candidates: readonly { key: string; ref: RecipientRef }[];
   chosen: string | null;
   // The responder's Test as prepared now, or null when none is eligible.
-  test: { tn: number | null; tip: string; using: Option[]; characteristics: Option[]; educations: Option[]; notes: { source: string; text: string }[] } | null;
+  test: { tn: number | null; tip: string; using: Option[]; characteristics: Option[]; educations: Option[]; notes: NoteRow[] } | null;
   situational: number;
   modes: Option[];
   initiator: TestedSide | null;
@@ -161,7 +162,7 @@ export type NamedFormView = {
   characteristics: Option[] | null;
   educations: Option[] | null;
   situational: number;
-  notes: { source: string; text: string }[];
+  notes: NoteRow[];
   problem: string | null;
   modes: Option[];
   locked: boolean;

@@ -82,21 +82,29 @@ test("a decided-by-Degrees card needs no Mod; a double failure names no winner; 
 
 test("the response form: the saved result, a live TN, choices only where there are some, and an explained missing Test", async ({ page }) => {
   const one = [{ value: "a", label: "CRG", selected: true }];
+  const notes = [{ key: "nerve:a", source: "Iron Nerve", text: "Against fear", value: "+10", selected: true }, { key: "eagle:a", source: "Eagle Eye", text: "Visual", value: null, selected: false }];
   const candidates = ["Sable-127", "Vale"].map((name) => ({ key: name, ref: ref(name) }));
   const form = (patch: object = {}) =>
     show(page, "actors/dialogs/named-response.hbs", {
       dialogId: "d",
-      view: namedFormView({ snapshot, response: { id: "courage", name: "Courage", resolution: "opposed" }, candidates: candidates.slice(0, 1), chosen: "Sable-127", test: { tn: 60, tip: "tip", using: one, characteristics: one, educations: [], notes: [{ source: "Eagle Eye", text: "Visual" }] }, situational: 0, modes: one, initiator: initiatorSide(snapshot), rolled: false, busy: false, ...patch }, text),
+      view: namedFormView({ snapshot, response: { id: "courage", name: "Courage", resolution: "opposed" }, candidates: candidates.slice(0, 1), chosen: "Sable-127", test: { tn: 60, tip: "tip", using: one, characteristics: one, educations: [], notes }, situational: 0, modes: one, initiator: initiatorSide(snapshot), rolled: false, busy: false, ...patch }, text),
     }, "dos100 foundation-dialog", 420);
   await form();
   await expect(page.locator(".dos100-test-target")).toContainText("Dread Voice · Corporal Hayes");
   await expect(page.locator("[data-response-source]")).toHaveText("Spellcasting (INT) · 41 / 70 · 2 DoS · Damage 17 · On Failure · Poisoned");
   await expect(page.locator("[data-response-base]")).toHaveText("60TN");
-  await expect(page.locator("[data-response-notes] li")).toHaveText("Eagle Eye · Visual");
+  await expect(page.locator("[data-response-notes] li")).toHaveText(["Iron Nerve · Against fear+10", "Eagle Eye · Visual"]);
+  const nerve = page.getByRole("checkbox", { name: "Iron Nerve" });
+  await expect(nerve).toBeChecked();
+  await expect(nerve).toBeEnabled();
   await expect(page.locator("select[name='using'], select[name='characteristic'], select[name='education']")).toHaveCount(0);
   const roll = page.getByRole("button", { name: "Roll Test" });
   await expect(roll).toBeEnabled();
   await expect(roll.locator("i")).toHaveCount(0);
+  // Rolled: what was chosen stands.
+  await form({ rolled: true });
+  await expect(nerve).toBeChecked();
+  await expect(nerve).toBeDisabled();
   await form({ candidates, chosen: null, test: null });
   await expect(page.getByLabel("Responding As")).toHaveValue("");
   await expect(roll).toBeDisabled();
