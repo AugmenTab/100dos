@@ -129,7 +129,9 @@
     </div>
   </div>
 
-  {{#each view.testNotes}}<p class="dos100-hint" data-use-test-note>{{this}}</p>{{/each}}
+  {{#if view.testNotes}}
+    <ul class="dos100-test-notes" data-test-notes>{{> "systems/100dos/templates/shared/test-notes.hbs" notes=view.testNotes}}</ul>
+  {{/if}}
 
   {{#if view.wield}}
     <details class="dos100-action-use-section" data-use-wield{{#if view.wield.open}} open{{/if}}>

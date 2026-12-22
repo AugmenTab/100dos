@@ -10,6 +10,7 @@ import {
 import type { AttackExecution } from "./attack-execution.js";
 import type { Zone } from "./area.js";
 import type { FinalArea } from "./area-use.js";
+import type { Contribution } from "../contribution.js";
 import type { DeliverySource, PendingDelivery } from "./deliveries.js";
 
 // ── What a use resolved, kept for what comes next (19.5–19.6 review) ────
@@ -160,6 +161,14 @@ export type RolledPayload = {
 };
 export type ResolvedPayload = RolledPayload | { state: "withheld"; kind: PayloadKind };
 
+// 19.10: a Conditional chosen for this use, as applied to each of its Tests:
+// its row and Item (never looked up again), its source's name and its value.
+export type AppliedConditional = { key: string; itemId: string; label: string; value: number };
+
+export function appliedConditionals(contributions: readonly Contribution[]): AppliedConditional[] {
+  return contributions.flatMap(({ key, itemId, label, value }) => (key && itemId ? [{ key, itemId, label, value }] : []));
+}
+
 export type ResolutionSnapshot = {
   version: typeof RESOLUTION_VERSION;
   execution: string;
@@ -185,9 +194,12 @@ export type ResolutionSnapshot = {
   self?: boolean;
   // Its initiating Test as named at the time ("Medicine (INT)").
   testLabel?: string;
+  // Absent when none was chosen, and on older cards.
+  conditionals?: AppliedConditional[];
 };
 
 export type ResolutionInput = {
+  conditionals?: AppliedConditional[];
   use?: UseChoices;
   opposition?: ResolvedOpposition;
   payload?: ResolvedPayload | null;
@@ -317,8 +329,11 @@ export function attackResolution(
     responses: input.responses,
     use: input.use ?? NO_CHOICES,
     ...oppositionOf(input),
+    ...conditionalsOf(input),
   };
 }
+
+const conditionalsOf = ({ conditionals }: ResolutionInput): { conditionals?: AppliedConditional[] } => (conditionals?.length ? { conditionals: conditionals.map((c) => ({ ...c })) } : {});
 
 const oppositionOf = ({ opposition }: ResolutionInput): { opposition?: ResolvedOpposition } => (opposition ? { opposition: { critical: { ...opposition.critical }, characteristicModifier: opposition.characteristicModifier } } : {});
 
@@ -373,6 +388,7 @@ export function otherResolution(
     responses: input.responses,
     use: input.use ?? NO_CHOICES,
     ...oppositionOf(input),
+    ...conditionalsOf(input),
     ...(input.payload !== undefined ? { payload: input.payload && { ...input.payload } } : {}),
     ...(input.self !== undefined ? { self: input.self } : {}),
     ...(input.testLabel !== undefined ? { testLabel: input.testLabel } : {}),

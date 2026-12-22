@@ -19,8 +19,9 @@ export type OtherTest = { value: number | null; contributions: Contribution[] };
 
 // The chosen option's target: its base as the 19.2 resolver prepared it
 // (the Characteristic, or the Skill with the allowed Characteristic chosen
-// and any Education), plus its bonus and the Situational Modifier.
-export function otherTest(option: TestOption, base: { value: number | null; contributions: Contribution[] } | null, stage: CharacteristicStage, situational: number, labels: { bonus: string; situational: string }): OtherTest {
+// and any Education), plus its bonus, the Situational Modifier and the
+// Conditionals chosen for this use.
+export function otherTest(option: TestOption, base: { value: number | null; contributions: Contribution[] } | null, stage: CharacteristicStage, situational: number, labels: { bonus: string; situational: string }, conditionals: readonly Contribution[] = []): OtherTest {
   if (!base || base.value === null) return { value: null, contributions: [] };
   const contributions = [...base.contributions];
   const bonus = option.bonus.trim();
@@ -30,6 +31,7 @@ export function otherTest(option: TestOption, base: { value: number | null; cont
     if (result.value !== 0) contributions.push({ label: labels.bonus, value: result.value });
   }
   if (situational !== 0) contributions.push({ label: labels.situational, value: situational });
+  contributions.push(...conditionals);
   return { value: contributions.reduce((sum, c) => sum + c.value, 0), contributions };
 }
 

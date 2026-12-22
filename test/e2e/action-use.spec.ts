@@ -12,7 +12,7 @@ import { openPcSheet } from "./support/pc-sheet.js";
 const RIFLE_ACTION = "fireAuto00000001";
 const KIT_ACTION = "treatWounds00001";
 
-type Card = { content: string; rolls: number; flag: { actorUuid: string; itemUuid: string; actionId: string } };
+type Card = { content: string; rolls: number; flag: { actorUuid: string; itemUuid: string; actionId: string; resolution?: { conditionals?: { label: string; value: number }[]; tests: { tn: number }[] } } };
 
 async function cards(page: Page, actorId: string): Promise<Card[]> {
   return page.evaluate(
@@ -41,6 +41,19 @@ async function setup(page: Page, lane: number) {
     // By name: a batch's results needn't come back in the order given.
     const effect = (await actor.createEmbeddedDocuments("Item", [
       { name: "Human", type: "race", system: { active: true, baseCharacteristics: lineup, baseSize: "normal", bodyLocations: body } },
+      {
+        name: "Eagle Eye",
+        type: "ability",
+        system: {
+          changes: {
+            conditional: [
+              { id: "aim", enabled: true, target: "rangedAttacks", value: "When the shot is lined up", modifier: 10, source: { id: "", name: "" } },
+              { id: "hands", enabled: true, target: "intTests", value: "", modifier: -10, source: { id: "", name: "" } },
+              { id: "calm", enabled: true, target: "intTests", value: "Stay calm.", modifier: null, source: { id: "", name: "" } },
+            ],
+          },
+        },
+      },
       { name: "Stimmed", type: "effect", system: { duration: { kind: "counted", formula: "", value: 1, unit: "round", expiration: null, event: null, remaining: 1 } } },
     ])).find((i) => i.name === "Stimmed");
     await actor.createEmbeddedDocuments("Item", [
@@ -74,7 +87,7 @@ async function setup(page: Page, lane: number) {
             items: {
               [kitAction]: {
                 id: kitAction, name: "Treat Wounds", type: "healing", activation: { type: "full", cost: null }, uses: { ...uses(3), actionCost: { value: 1, formula: "", perAttack: false } },
-                tests: [{ id: "int", basis: { type: "characteristic", characteristic: "int" }, bonus: "", critical: { success: 1, failure: 100 } }],
+                tests: [{ id: "int", basis: { type: "characteristic", characteristic: "int" }, bonus: "", critical: { success: 1, failure: 100 } }, { id: "cha", basis: { type: "characteristic", characteristic: "cha" }, bonus: "", critical: { success: 1, failure: 100 } }],
                 damage: { dice: { count: "1", die: "d10" }, base: "2", pierce: "0", types: [], specialDamageBonus: "" },
                 deliveries: [{ id: "stim", effect: { uuid: effect!.uuid, name: "Stimmed", img: effect!.img }, recipient: "user", trigger: "use", responseId: null, duration: { choice: "minute", amount: "2", expiration: null, anchor: null } }],
                 onFailure: { consume: true, roll: false },
@@ -154,11 +167,23 @@ test("Attacks and Healing are used through one dialog: plan, cancel, roll once, 
   // Roll: three Tests fired, three rounds and three charges spent, one
   // card of native Rolls (a d100 and the damage for each Test).
   await use(page, actorId, ids.rifle, RIFLE_ACTION);
+  // With a Conditional on ranged Attacks chosen from the keyboard: +10 once
+  // on each of the three Tests, named by its source.
   await expect(dialog).toHaveCount(1);
+  const eagle = dialog.getByRole("checkbox", { name: "Eagle Eye" });
+  await expect(eagle).not.toBeChecked();
+  await eagle.focus();
+  await page.keyboard.press("Space");
+  await expect(form.locator("[data-use-row] [data-test-tooltip]")).toHaveText(["40", "40", "40"]);
+  await expect(eagle).toBeFocused();
+  expect(await tn.getAttribute("data-tooltip-html")).toMatch(/Eagle Eye.*\+10/);
+  expect(await tn.getAttribute("data-tooltip-html")).not.toContain("lined up");
   await dialog.locator("[data-use-roll]").click();
   await expect(dialog).toHaveCount(0);
   await expect.poll(async () => (await cards(page, actorId)).length).toBe(1);
   const [attack] = await cards(page, actorId);
+  expect(attack!.flag.resolution).toMatchObject({ conditionals: [{ label: "Eagle Eye", value: 10 }], tests: [{ tn: 40 }, { tn: 40 }, { tn: 40 }] });
+  expect(attack!.content).toContain("Eagle Eye: When the shot is lined up +10");
   expect(attack!.rolls).toBe(6);
   expect(attack!.flag).toMatchObject({ actionId: RIFLE_ACTION });
   expect(attack!.content.match(/data-card-row=/g)).toHaveLength(3);
@@ -168,6 +193,8 @@ test("Attacks and Healing are used through one dialog: plan, cancel, roll once, 
   // Only two charges are left: the plan shortens to two Tests and says so.
   await use(page, actorId, ids.rifle, RIFLE_ACTION);
   await expect(dialog.locator("[data-use-row]")).toHaveCount(2);
+  // The next use starts with none chosen.
+  await expect(eagle).not.toBeChecked();
   await expect(dialog).toContainText("Reduced from 3 to 2 Tests · Action charges.");
   await dialog.locator("[data-action='cancelDialog']").click();
 
@@ -189,7 +216,19 @@ test("Attacks and Healing are used through one dialog: plan, cancel, roll once, 
       await use(page, actorId, ids.kit, KIT_ACTION);
       const other = dialog.locator("form[data-action-use='other']");
       await expect(other).toHaveCount(1);
-      await expect(other.locator(".dos100-test-target output")).toHaveText("50");
+      const target = other.locator(".dos100-test-target output");
+      await expect(target).toHaveText("50");
+      // −10 chosen, then lost to a Charisma Test: back on Intelligence it
+      // stays off.
+      await expect(other.locator("[data-test-notes] li")).toHaveCount(2);
+      await eagle.check();
+      await expect(target).toHaveText("40");
+      await other.locator("select[name='testId']").selectOption("cha");
+      await expect(target).toHaveText("40");
+      await expect(eagle).toHaveCount(0);
+      await other.locator("select[name='testId']").selectOption("int");
+      await expect(target).toHaveText("50");
+      await expect(eagle).not.toBeChecked();
       await other.locator("[data-use-roll]").click();
       await expect(dialog).toHaveCount(0);
     }

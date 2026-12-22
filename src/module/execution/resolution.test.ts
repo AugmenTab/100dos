@@ -66,6 +66,12 @@ describe("an Attack's resolution snapshot", () => {
     expect(attackResolution({ ...input("exec1b"), use: chosen }, await volley(), () => ({ key: null, embedding: null }), null, () => null).use).toEqual(chosen);
     // It survives the trip through a message flag.
     expect(JSON.parse(JSON.stringify(snapshot))).toEqual(snapshot);
+    // The Conditionals applied, by row, source name and value; none reads
+    // as an older card does.
+    const conditionals = [{ key: "eye:a", itemId: "eye", label: "Eagle Eye", value: 10 }];
+    expect(attackResolution({ ...input("exec1d"), conditionals }, await volley(), () => ({ key: null, embedding: null }), null, () => null).conditionals).toEqual(conditionals);
+    expect(otherResolution({ ...input("exec1e"), kind: "other", conditionals }, null, []).conditionals).toEqual(conditionals);
+    expect(attackResolution({ ...input("exec1f"), conditionals: [] }, await volley(), () => ({ key: null, embedding: null }), null, () => null)).not.toHaveProperty("conditionals");
   });
 
   it("records which children's rounds had an area, and a Called Shot's choice apart from where it fell", async () => {
