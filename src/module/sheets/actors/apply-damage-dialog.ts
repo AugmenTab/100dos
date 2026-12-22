@@ -1,54 +1,57 @@
+import type { DeliveryLine } from "../../chat/action-card-view.js";
 import type { ResponseCardFlag } from "../../chat/response-card-view.js";
 import { gameText } from "../../derivation/foundry-adapter.js";
-import { stored as storedEmbedded, ingestEmbeddedConsequences } from "../../embedded-commit.js";
+import { stored as storedEmbedded, ingestEmbeddedConsequences, recordDetonation } from "../../embedded-commit.js";
 import { manageEnergyShields } from "../../energy-shield-reconciler.js";
 import {
   type DamageDraft,
-  type DamagePlan,
   type DamageRow,
+  type DamageWrites,
   type EmbeddedPreview,
   attackDamageRows,
   damageConsequences,
-  damageEvents,
   damageWrites,
   initialDamageDrafts,
   planDamage,
   previewEmbedded,
   responseDamageRows,
-  sameEmbedded,
   supercombineEvent,
 } from "../../execution/apply-damage.js";
+import { type BlastOutcome, type DamagePorts, type RunReport, type ShieldWrite, type Step, runDamage, supercombineCaught } from "../../execution/apply-damage-run.js";
 import { damageView } from "../../execution/apply-damage-view.js";
-import { type SequenceResult, resolveSequence, sameResult } from "../../execution/damage-engine.js";
+import { type SequenceResult, resolveSequence } from "../../execution/damage-engine.js";
 import type { RecipientRef, ResolutionSnapshot } from "../../execution/resolution.js";
 import { serially } from "../../execution/run-action.js";
 import { bindFocusTooltips } from "../../tooltip-focus.js";
 import { PromptDialog } from "../prompt-dialog.js";
+import { candidates, sceneFrame } from "./area-placement.js";
 import { deliverConfirmed } from "./confirmed-effects.js";
 import { defenderView, liveRecipient } from "./defender.js";
-import { type Message, chatMessages, responseMode } from "./response-dialog.js";
+import { chatMessages } from "./response-dialog.js";
 
 // ── Apply Damage (Phase 19.8) ──────────────────────────────────────────
 //
 // One recipient's damage, from the Attack card (no defense assumed) or a
 // response card (after defenses), reviewed in one form: the selection is
 // the only confirmation. Every edit recomputes from the recipient's
-// current defenses. One click re-reads everything in the recipient's write
-// lane, recomputes from the same selection, and writes only if the result
-// is what was reviewed; otherwise nothing is written, a warning says so and
-// the form refreshes for another look. Shields go through the Energy
-// Shield executor (each source expected as read), Wounds in one Actor
-// update, then lodged objects, confirmed Effects and any Supercombine.
+// current defenses. One click runs the reviewed selection in the
+// recipient's write lane (execution/apply-damage-run.ts): it writes only if
+// the result is what was reviewed, checks every write's own result, stops
+// at the first failure and says what was and wasn't written.
 //
-// Alpha: no shared Applied history. Reopening either card starts again from
-// that card's facts against current defenses and can apply damage again.
+// A response card carries the frozen facts it needs, so it applies on its
+// own after its Attack card is gone. Alpha: no shared Applied history.
+// Reopening either card starts again from that card's facts against
+// current defenses and can apply damage again.
 
 const D = "DOS100.damage";
 export const APPLY_DAMAGE_TEMPLATE = "systems/100dos/templates/actors/dialogs/apply-damage.hbs";
 
+// `messageId` is the card the form was opened from; `sourceId` the
+// Attack's message (provenance only: it may be gone).
 export type DamageRoute =
   | { kind: "attack"; messageId: string; snapshot: ResolutionSnapshot; ref: RecipientRef }
-  | { kind: "response"; messageId: string; snapshot: ResolutionSnapshot; ref: RecipientRef; flag: ResponseCardFlag };
+  | { kind: "response"; messageId: string; sourceId: string; snapshot: ResolutionSnapshot; ref: RecipientRef; flag: ResponseCardFlag };
 
 function warn(key: string, data?: Record<string, string>): void {
   ui.notifications?.warn(data ? game.i18n.format(`${D}.warning.${key}`, data) : game.i18n.localize(`${D}.warning.${key}`));
@@ -71,6 +74,128 @@ function recipient(ref: RecipientRef, quiet = false): { token: { uuid: string; h
     return null;
   }
   return live;
+}
+
+// ── Writes, each checked ────────────────────────────────────────────────
+
+function writeShields(actor: Actor, edits: DamageWrites["shields"]): Promise<ShieldWrite> {
+  const primary = (actor.toObject().system as { energyShields: { primarySourceId: string | null } }).energyShields.primarySourceId;
+  return manageEnergyShields(actor, { shownPrimary: primary, primary: null, edits: edits.map((s) => ({ itemId: s.itemId, field: "integrity" as const, from: s.from, to: s.to })) });
+}
+
+// Wounds and Temporary Wounds in one update, each expected as read: true
+// only when the stored values read back are the ones written (an update a
+// hook cancelled, or one Foundry refused, resolves without them).
+async function writeWounds(actor: Actor, writes: Pick<DamageWrites, "wounds" | "temp">): Promise<boolean> {
+  const read = () => {
+    const wounds = (actor.toObject().system as { wounds: { value: number; temp?: number | null } }).wounds;
+    return { value: wounds.value, temp: Math.max(0, wounds.temp ?? 0) };
+  };
+  const before = read();
+  if ((writes.wounds && before.value !== writes.wounds.from) || (writes.temp && before.temp !== writes.temp.from)) return false;
+  try {
+    await actor.update({
+      ...(writes.wounds ? { "system.wounds.value": writes.wounds.to } : {}),
+      ...(writes.temp ? { "system.wounds.temp": writes.temp.to } : {}),
+    });
+  } catch (error) {
+    console.error("100DOS | Wounds update failed", error);
+    return false;
+  }
+  const after = read();
+  return (!writes.wounds || after.value === writes.wounds.to) && (!writes.temp || after.temp === writes.temp.to);
+}
+
+// The Foundry side of one run, against the recipient's Actor.
+function foundryPorts(route: DamageRoute, actor: Actor): DamagePorts {
+  const ref = route.ref;
+  return {
+    read: () => {
+      const live = liveRecipient(ref)?.actor;
+      const view = live ? defenderView(ref, live) : null;
+      return live && view ? { state: view.state, embedded: storedEmbedded(live) } : null;
+    },
+    shields: (edits) => writeShields(actor, edits),
+    wounds: (writes) => writeWounds(actor, writes),
+    lodge: async (consequences) => {
+      const result = await ingestEmbeddedConsequences(actor, consequences);
+      return result.ok ? { ok: true, outcomes: result.value.outcomes } : { ok: false };
+    },
+    detonate: async (eventId) => {
+      const event = storedEmbedded(actor).events[eventId];
+      if (!event) return null;
+      const trigger = { test: event.trigger.testIndex, hit: event.trigger.hitIndex };
+      if (event.roll) return { dice: [...event.roll.dice], trigger };
+      const roll = await new Roll(`${event.dice}d10`).evaluate();
+      const dice = roll.dice.flatMap((d) => d.results.map((r) => r.result));
+      const recorded = await recordDetonation(actor, eventId, dice);
+      if (!recorded.ok) return null;
+      const kept = storedEmbedded(actor).events[eventId]?.roll;
+      return kept ? { dice: [...kept.dice], trigger } : null;
+    },
+    blast: (eventId, dice) => blastAround(ref, actor, eventId, dice),
+    deliver: (events) => deliverConfirmed(route.snapshot, events, ref),
+  };
+}
+
+// Whoever else a detonation's Blast (1 m) catches around the recipient's
+// token, by token centre on its Scene (hidden tokens only for a GM). Each
+// is resolved from its own current state where this user owns a character
+// there (its own write lane); anyone else is left for the GM.
+async function blastAround(ref: RecipientRef, actor: Actor, eventId: string, dice: readonly number[]): Promise<BlastOutcome[]> {
+  const token = fromUuidSync(ref.tokenUuid) as { id: string; parent?: { id: string } | null } | null;
+  const frame = token?.parent ? sceneFrame(token.parent.id) : null;
+  if (!token || !frame) return [];
+  const event = storedEmbedded(actor).events[eventId];
+  const trigger = { test: event?.trigger.testIndex ?? 0, hit: event?.trigger.hitIndex ?? 0 };
+  const out: BlastOutcome[] = [];
+  for (const candidate of supercombineCaught(candidates(frame, token.id))) {
+    const other: RecipientRef = { tokenUuid: candidate.tokenUuid, actorUuid: candidate.actorUuid, name: candidate.name };
+    const live = liveRecipient(other);
+    // The same Actor through another token is the recipient: never twice.
+    if (!live || live.actor.uuid === actor.uuid || !live.actor.isOwner || live.actor.type !== "pc") {
+      out.push({ name: candidate.name, state: "manual" });
+      continue;
+    }
+    const ok = await serially(live.actor.uuid, async () => {
+      const view = defenderView(other, live.actor);
+      if (!view) return false;
+      const writes = damageWrites(resolveSequence(view.state, [supercombineEvent(trigger, 0, dice)]));
+      if (writes.shields.length) {
+        const result = await writeShields(live.actor, writes.shields);
+        if (result !== "applied" && result !== "unchanged") return false;
+      }
+      return !(writes.wounds || writes.temp) || writeWounds(live.actor, writes);
+    });
+    out.push({ name: candidate.name, state: ok ? "applied" : "failed" });
+  }
+  return out;
+}
+
+// ── Reporting ───────────────────────────────────────────────────────────
+
+function stepText(step: Step): string {
+  const l = (key: string) => game.i18n.localize(`${D}.step.${key}`);
+  switch (step.kind) {
+    case "supercombine":
+      return `${l("supercombine")} #${step.test}.${step.hit} (${step.total})`;
+    case "blast":
+      return game.i18n.format(`${D}.step.blast`, { names: step.outcomes.map((o) => o.name).join(", ") });
+    default:
+      return l(step.kind);
+  }
+}
+
+function outstandingText(item: string, name: string): string {
+  return item.startsWith("#") ? item : game.i18n.format(`${D}.step.${item}`, { name });
+}
+
+// Effects and Blast recipients the run left for the GM.
+function attentionText(lines: readonly DeliveryLine[], blast: readonly BlastOutcome[]): string[] {
+  return [
+    ...lines.map((l) => game.i18n.format(`${D}.step.${l.state === "failed" ? "failed" : "manual"}`, { name: l.name })),
+    ...blast.filter((b) => b.state !== "applied").map((b) => game.i18n.format(`${D}.step.${b.state === "failed" ? "failed" : "manual"}`, { name: b.name })),
+  ];
 }
 
 type Reviewed = { result: SequenceResult; embedded: EmbeddedPreview[] };
@@ -123,6 +248,11 @@ export class ApplyDamageDialog extends PromptDialog<boolean> {
     return game.i18n.format(`${D}.title`, { name: this.#route.ref.name });
   }
 
+  // The Attack's message, as provenance for lodged objects.
+  get #sourceId(): string {
+    return this.#route.kind === "attack" ? this.#route.messageId : this.#route.sourceId;
+  }
+
   // This route's rows on the recipient as they are now: the same keys, so
   // the drafts carry over when defenses or anatomy change.
   #rows(actor?: Actor): DamageRow[] | null {
@@ -132,23 +262,23 @@ export class ApplyDamageDialog extends PromptDialog<boolean> {
     return this.#route.kind === "attack" ? attackDamageRows(this.#route.snapshot, view) : responseDamageRows(this.#route.snapshot, this.#route.flag.rows);
   }
 
-  #plan(actor: Actor): { plan: DamagePlan; embedded: EmbeddedPreview[]; rows: DamageRow[] } | null {
-    const view = defenderView(this.#route.ref, actor);
-    const rows = this.#rows(actor);
-    if (!view || !rows) return null;
-    const plan = planDamage(view.state, rows, this.#drafts);
-    const consequences = damageConsequences(this.#route.snapshot, plan, this.#route.ref.tokenUuid, this.#route.messageId);
-    return { plan, rows, embedded: consequences.length ? previewEmbedded(storedEmbedded(actor), consequences) : [] };
-  }
-
   #viewModel() {
     const live = liveRecipient(this.#route.ref);
     const view = live ? defenderView(this.#route.ref, live.actor) : null;
-    const planned = live ? this.#plan(live.actor) : null;
-    if (!view || !planned) return null;
+    const rows = live ? this.#rows(live.actor) : null;
+    if (!live || !view || !rows) return null;
+    const plan = planDamage(view.state, rows, this.#drafts);
+    const consequences = damageConsequences(this.#route.snapshot, plan, this.#route.ref.tokenUuid, view.anatomySource ?? null, this.#sourceId);
+    const embedded = consequences.length ? previewEmbedded(storedEmbedded(live.actor), consequences) : [];
     // What the user is looking at is what a click must still find.
-    this.#reviewed = { result: planned.plan.result, embedded: planned.embedded };
-    return damageView({ defender: view, rows: planned.rows, drafts: this.#drafts, open: this.#expanded, origin: this.#route.kind, action: this.#route.snapshot.source.actionName, embedded: planned.embedded }, gameText());
+    this.#reviewed = { result: plan.result, embedded };
+    const unplaced = this.#route.kind === "attack" ? this.#unplaced(view) : this.#route.flag.rows.flatMap((r) => (r.facts.unplaced?.length ? [r.test] : []));
+    return damageView({ defender: view, rows, drafts: this.#drafts, open: this.#expanded, origin: this.#route.kind, action: this.#route.snapshot.source.actionName, embedded, unplaced }, gameText());
+  }
+
+  // Tests whose area wasn't placed (nobody reached automatically).
+  #unplaced(view: NonNullable<ReturnType<typeof defenderView>>): number[] {
+    return this.#route.snapshot.tests.filter((t) => t.target === view.ref.tokenUuid && t.hits.some((h) => h.area && !this.#route.snapshot.areas.some((a) => a.test === t.test && a.hit === h.hit))).map((t) => t.test);
   }
 
   override async _prepareContext(_options: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -183,6 +313,7 @@ export class ApplyDamageDialog extends PromptDialog<boolean> {
         if (document === actor || parent === actor) void this.render();
       };
       for (const hook of ["updateActor", "createItem", "updateItem", "deleteItem"]) this.#hooks.push([hook, Hooks.on(hook, refresh)]);
+      // The card the form came from, or the recipient, gone.
       const gone = () => {
         if (this.#busy) return;
         if (!chatMessages()?.get(this.#route.messageId) || !liveRecipient(this.#route.ref)) void this.close();
@@ -252,111 +383,58 @@ export class ApplyDamageDialog extends PromptDialog<boolean> {
       this.#busy = false;
       return void this.render();
     }
-    const done: string[] = [];
-    let outcome: "applied" | "stale" | "invalid" | "failed" = "failed";
+    let run: RunReport;
     try {
-      outcome = await serially(live.actor.uuid, () => this.#write(live.actor, reviewed, done));
+      run = await serially(live.actor.uuid, async () => {
+        if (!chatMessages()?.get(this.#route.messageId)) return { outcome: "gone" as const, committed: [], outstanding: [], attention: [], blast: [], costs: [] };
+        const rows = this.#rows(live.actor) ?? [];
+        const view = defenderView(this.#route.ref, live.actor);
+        return runDamage(
+          { snapshot: this.#route.snapshot, rows, drafts: this.#drafts, recipient: this.#route.ref.tokenUuid, anatomySource: view?.anatomySource ?? null, messageId: this.#sourceId, reviewed },
+          foundryPorts(this.#route, live.actor),
+        );
+      });
     } catch (error) {
       console.error("100DOS | Apply Damage failed", error);
-      outcome = "failed";
+      run = { outcome: "failed", committed: [], outstanding: [], attention: [], blast: [], costs: [] };
     }
     this.#busy = false;
-    if (outcome === "applied") {
+    this.#report(run);
+    if (run.outcome === "applied") {
       this.#done = true;
       await this.settle(true);
       return;
     }
-    if (done.length) {
+    if (run.committed.length) {
       // Part of it landed: never retried from this form.
       this.#done = true;
-      warn("partial", { name: this.#route.ref.name, done: done.join(", ") });
       await this.settle(false);
       return;
     }
-    if (outcome === "stale") warn("stale", { name: this.#route.ref.name });
-    else if (outcome === "failed") warn("failed");
     void this.render();
   }
 
-  // Inside the recipient's lane: re-read, recompute from the same
-  // selection, compare with what was reviewed, then write.
-  async #write(actor: Actor, reviewed: Reviewed, done: string[]): Promise<"applied" | "stale" | "invalid" | "failed"> {
-    if (!chatMessages()?.get(this.#route.messageId)) {
-      ui.notifications?.warn(game.i18n.localize("DOS100.response.warning.source"));
-      return "invalid";
+  #report(run: RunReport): void {
+    const name = this.#route.ref.name;
+    switch (run.outcome) {
+      case "applied": {
+        const items = attentionText(run.attention, run.blast);
+        if (items.length) warn("attention", { name, items: items.join(", ") });
+        return;
+      }
+      case "partial":
+        return warn("partial", { name, done: run.committed.map(stepText).join(", "), outstanding: run.outstanding.map((o) => outstandingText(o, name)).join(", ") });
+      case "stale":
+        return warn("stale", { name });
+      case "nothing":
+        return warn("nothing");
+      case "location":
+        return warn("location");
+      case "gone":
+        return warn(chatMessages()?.get(this.#route.messageId) ? "gone" : "source");
+      default:
+        return warn("failed");
     }
-    const planned = this.#plan(actor);
-    if (!planned) return "failed";
-    const { plan, embedded } = planned;
-    if (plan.selected.length === 0) {
-      warn("nothing");
-      return "invalid";
-    }
-    if (plan.problems.length) {
-      warn("location");
-      return "invalid";
-    }
-    if (!sameResult(reviewed.result, plan.result) || !sameEmbedded(reviewed.embedded, embedded)) return "stale";
-
-    const label = (key: string) => game.i18n.localize(key);
-    const writes = damageWrites(plan.result);
-    // Every expectation is checked before the first write.
-    const system = actor.toObject().system as { wounds: { value: number; temp: number } };
-    if ((writes.wounds && system.wounds.value !== writes.wounds.from) || (writes.temp && system.wounds.temp !== writes.temp.from)) return "stale";
-    if (writes.shields.length) {
-      const primary = (actor.toObject().system as { energyShields: { primarySourceId: string | null } }).energyShields.primarySourceId;
-      const result = await manageEnergyShields(actor, { shownPrimary: primary, primary: null, edits: writes.shields.map((s) => ({ itemId: s.itemId, field: "integrity" as const, from: s.from, to: s.to })) });
-      if (result === "conflict") return "stale";
-      if (result !== "applied" && result !== "unchanged") return "failed";
-      done.push(label(`${D}.shieldIntegrity`));
-    }
-    if (writes.wounds || writes.temp) {
-      await actor.update({
-        ...(writes.wounds ? { "system.wounds.value": writes.wounds.to } : {}),
-        ...(writes.temp ? { "system.wounds.temp": writes.temp.to } : {}),
-      });
-      done.push(label(`${D}.wounds`));
-    }
-    const consequences = damageConsequences(this.#route.snapshot, plan, this.#route.ref.tokenUuid, this.#route.messageId);
-    let triggered: string[] = [];
-    if (consequences.length) {
-      const result = await ingestEmbeddedConsequences(actor, consequences);
-      if (!result.ok) throw new Error(`Embedded objects not recorded: ${result.error.reason}`);
-      triggered = result.value.outcomes.flatMap((o) => o.events);
-      if (result.value.changed) done.push(label(`${D}.consequence.label`));
-    }
-    await deliverConfirmed(this.#route.snapshot, damageEvents(plan, this.#route.ref.tokenUuid), this.#route.ref);
-    for (const [index, eventId] of triggered.entries()) await this.#detonate(actor, eventId, index, done);
-    return "applied";
-  }
-
-  // A Supercombine the application triggered: its X D10 rolled once, shown
-  // with its triggering hit, then applied from the state as it now stands
-  // (ignoring Armor, Blast 1 m at the least armored location).
-  async #detonate(actor: Actor, eventId: string, index: number, done: string[]): Promise<void> {
-    const event = storedEmbedded(actor).events[eventId];
-    const view = defenderView(this.#route.ref, actor);
-    if (!event || !view) return;
-    const roll = await new Roll(`${event.dice}d10`).evaluate();
-    const dice = roll.dice.flatMap((d) => d.results.map((r) => r.result));
-    const trigger = { test: event.trigger.testIndex, hit: event.trigger.hitIndex };
-    const source = chatMessages()?.get(this.#route.messageId) as Message | undefined;
-    const mode = responseMode(source ?? { whisper: [], blind: false }, !!liveRecipient(this.#route.ref)?.token.hidden, "public");
-    const flavor = game.i18n.format(`${D}.consequence.supercombine`, { weapon: event.weapon, test: `${trigger.test}.${trigger.hit}` });
-    await ChatMessage.implementation.create({ author: game.user?.id, speaker: ChatMessage.implementation.getSpeaker({ actor }), flavor, content: "", rolls: [roll] }, { messageMode: mode });
-    const result = resolveSequence(view.state, [supercombineEvent(trigger, index, dice)]);
-    const writes = damageWrites(result);
-    if (writes.shields.length) {
-      const primary = (actor.toObject().system as { energyShields: { primarySourceId: string | null } }).energyShields.primarySourceId;
-      await manageEnergyShields(actor, { shownPrimary: primary, primary: null, edits: writes.shields.map((s) => ({ itemId: s.itemId, field: "integrity" as const, from: s.from, to: s.to })) });
-    }
-    if (writes.wounds || writes.temp) {
-      await actor.update({
-        ...(writes.wounds ? { "system.wounds.value": writes.wounds.to } : {}),
-        ...(writes.temp ? { "system.wounds.temp": writes.temp.to } : {}),
-      });
-    }
-    done.push(flavor);
   }
 
   override async close(options?: Record<string, unknown>): Promise<this> {

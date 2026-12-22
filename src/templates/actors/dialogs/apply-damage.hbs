@@ -75,6 +75,7 @@
                     <div data-damage-calc>{{#each this.expansion.lines}}<div><span>{{this.[0]}}</span><b>{{this.[1]}}</b></div>{{/each}}</div>
                     {{#if this.expansion.consequences.length}}<p class="dos100-hint" data-response-line data-damage-consequences>{{#each this.expansion.consequences}}<span>{{this}}</span>{{/each}}</p>{{/if}}
                     {{#each this.expansion.contingent}}<p class="dos100-hint" data-damage-contingent>{{this}}</p>{{/each}}
+                    {{#each this.expansion.adjudicate}}<p class="dos100-hint" data-damage-adjudicate>{{this}}</p>{{/each}}
                   </div>
                 </td>
               </tr>

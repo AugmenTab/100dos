@@ -44,17 +44,23 @@ export function defenderState(actor: Actor): DefenderState | null {
         const d = dr[location.key];
         if (!d) return [];
         const part = (key: string) => d.piercing.contributions.find((c) => c.key === key)?.value ?? 0;
-        return [{ key: location.key, label: location.label, type: location.type, universal: d.value, piercing: d.piercing.value, slashing: d.slashing.value, bludgeoning: d.bludgeoning.value, toughness: part("toughnessModifier"), mythic: part("mythicToughness") }];
+        return [{ key: location.key, label: location.label, type: location.type, universal: d.value, piercing: d.piercing.value, slashing: d.slashing.value, bludgeoning: d.bludgeoning.value, toughness: part("toughnessModifier"), mythic: part("mythicToughness"), natural: part("naturalArmor") + part("naturalArmorHalved") }];
       })
     : [];
   const wounds = system.wounds as { value: number; max: number | null; temp?: number | null };
-  return { shields: pools, wounds: wounds.value, woundsMax: wounds.max ?? null, temp: Math.max(0, wounds.temp ?? 0), locations };
+  const hardHead = Array.from(actor.items).some((item) => item.type === "trait" && (item.system as { identifier?: string }).identifier === HARD_HEAD);
+  return { shields: pools, wounds: wounds.value, woundsMax: wounds.max ?? null, temp: Math.max(0, wounds.temp ?? 0), locations, hardHead };
 }
+
+// The Hard-Head Soldier Type Trait, by the identifier a Trait named
+// "Hard-Head" takes (documents/item.ts: camel case of its name).
+export const HARD_HEAD = "hardHead";
 
 export function defenderView(ref: RecipientRef, actor: Actor): DefenderView | null {
   const state = defenderState(actor);
   if (!state) return null;
-  return { ref, state, anatomy: (actor as Dos100Actor).derivation?.composition.anatomy?.locations ?? null };
+  const anatomy = (actor as Dos100Actor).derivation?.composition.anatomy ?? null;
+  return { ref, state, anatomy: anatomy?.locations ?? null, anatomySource: anatomy?.source.itemId ?? null };
 }
 
 // ── The defender's legal responses ──────────────────────────────────────

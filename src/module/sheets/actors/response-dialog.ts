@@ -1,11 +1,10 @@
 import type { DeliveryLine } from "../../chat/action-card-view.js";
-import { type ResponseCardFlag, responseCardView, responseSource } from "../../chat/response-card-view.js";
+import { type ResponseCardFlag, responseCardView, responseSnapshot, responseSource } from "../../chat/response-card-view.js";
 import { TEST_MESSAGE_MODES, type TestMessageMode, initialTestMessageMode } from "../../chat/test-card.js";
 import { gameText } from "../../derivation/foundry-adapter.js";
-import type { ConfirmedEvent } from "../../execution/deliveries.js";
 import type { RecipientRef, ResolutionSnapshot } from "../../execution/resolution.js";
 import { type DisplayMethod, responseView } from "../../execution/response-use-view.js";
-import { type ResponseDice, type RowDraft, initialDrafts, rollResponses, rowFacts } from "../../execution/responses.js";
+import { type ResponseDice, type RowDraft, initialDrafts, responseEvents, rollResponses, rowFacts } from "../../execution/responses.js";
 import type { TestOption } from "../../items/action-authoring.js";
 import { bindFocusTooltips } from "../../tooltip-focus.js";
 import { PromptDialog } from "../prompt-dialog.js";
@@ -337,19 +336,20 @@ export class ResponseDialog extends PromptDialog<boolean> {
       const facts = this.#drafts.map((d) => rowFacts(this.#snapshot, d, view));
       const { dice, rolls } = nativeResponseDice();
       const rows = await rollResponses(this.#snapshot, facts, this.#drafts, byId, this.#situational, dice);
-      const events: ConfirmedEvent[] = rows.flatMap((r) => (r.attempt ? [{ kind: "response" as const, responseId: r.attempt.responseId, success: r.attempt.opposition.won, target: this.#ref.tokenUuid }] : []));
-      const deliveries = await deliverConfirmed(this.#snapshot, events, this.#ref);
+      const id = foundry.utils.randomID();
+      const deliveries = await deliverConfirmed(this.#snapshot, responseEvents(rows, this.#ref.tokenUuid, id), this.#ref);
       const mode = responseMode(message, !!live.token.hidden, this.#mode);
       const names = Object.fromEntries([...this.#snapshot.recipients, this.#ref].map((r) => [r.tokenUuid, r.name]));
       const flag: ResponseCardFlag = {
         version: 1,
-        id: foundry.utils.randomID(),
+        id,
         source: responseSource(message.id, this.#snapshot),
         defender: this.#ref,
         mode,
         situational: this.#situational,
         names,
         rows,
+        snapshot: responseSnapshot(this.#snapshot, this.#ref, rows),
       };
       await postResponseCard(flag, rolls, live, mode, this.#snapshot.opposition?.characteristicModifier ?? null, deliveries);
       this.#busy = false;

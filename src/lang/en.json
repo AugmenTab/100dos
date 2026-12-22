@@ -886,10 +886,33 @@
         "location": "Choose a hit location for every selected attack.",
         "permission": "You can't change {name}.",
         "gone": "That recipient's token is no longer on its Scene: nothing was written.",
-        "partial": "Some damage for {name} was written before an error: {done}. The rest wasn't. Check the sheet before applying again.",
+        "partial": "Some damage for {name} was written before an error: {done}. Not written: {outstanding}. Check the sheet before applying again.",
         "failed": "The damage couldn't be applied: nothing was written.",
-        "notPc": "Only a character takes damage automatically: apply {name}'s by hand."
+        "notPc": "Only a character takes damage automatically: apply {name}'s by hand.",
+        "attention": "{name}'s damage was applied. Needs the GM: {items}.",
+        "source": "That card is no longer in the chat log: nothing was written."
       },
+      "step": {
+        "read": "reading {name} again",
+        "location": "an unresolved hit location",
+        "shields": "Shield Integrity",
+        "wounds": "Wounds",
+        "lodged": "lodged objects",
+        "supercombine": "the Supercombine",
+        "effects": "Effects",
+        "blast": "Supercombine Blast · {names}",
+        "manual": "{name} (by hand)",
+        "failed": "{name} (failed)"
+      },
+      "adjudicate": {
+        "label": "For the GM",
+        "hardlight": "Hardlight · {dice} at maximum: +1D10 each (rolling on) not rolled",
+        "naturalArmor": "Headshot · halves base Natural Armor ({value} counted here): not applied",
+        "hardHead": "Hard-Head · keeps half the TOU Mod ({value}) against Headshot: not applied",
+        "notice": "#{key} · {text}"
+      },
+      "unplaced": "#{test}: an area wasn't placed, so nobody was reached automatically. Resolve it by hand.",
+      "after": "Rows after #{key} are recalculated from the state the Supercombine leaves.",
       "consequence": {
         "label": "Consequences",
         "lodged": "{kind} lodges",
@@ -904,8 +927,10 @@
         },
         "duplicate": "{kind} already recorded for this hit",
         "contingent": "Contingent · Supercombine {dice}D10 · ignores Armor · Blast 1 m · rolled when applied",
-        "supercombine": "Supercombine · {weapon} · #{test}",
-        "effects": "Effects on hit or damage apply when confirmed."
+        "card": "Supercombine · {name} · {weapon} · {formula}",
+        "rolled": "{dice} = {total}",
+        "pending": "rolled when applied",
+        "rules": "Blast 1 m · ignores Armor"
       },
       "area": "Area",
       "excludedTip": "Excluded · not applied",

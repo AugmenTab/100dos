@@ -48,6 +48,9 @@ export type LocationDefense = {
   bludgeoning: number | null;
   toughness: number;
   mythic: number;
+  // Natural Armor counted in this location's DR (already halved under
+  // Armor), for what a Headshot would halve: shown, not applied.
+  natural?: number;
 };
 
 export type DefenderState = {
@@ -57,6 +60,9 @@ export type DefenderState = {
   temp: number;
   // Main locations in anatomy order.
   locations: LocationDefense[];
+  // The Hard-Head Trait (keeps half the TOU Mod against Headshot): shown
+  // for the GM to adjudicate, not applied.
+  hardHead?: boolean;
 };
 
 export type EventRules = Readonly<Record<string, number | true>>;

@@ -1,4 +1,5 @@
-import type { RecipientRef, ResolutionSnapshot } from "../execution/resolution.js";
+import { stored as storedEmbedded } from "../embedded-commit.js";
+import { type RecipientRef, type ResolutionSnapshot, supercombineProjection } from "../execution/resolution.js";
 import { legalMethods } from "../execution/responses.js";
 import type { ActionCardFlag } from "../execution/run-action.js";
 import { ApplyDamageDialog } from "../sheets/actors/apply-damage-dialog.js";
@@ -152,19 +153,81 @@ export function addCardControls(message: ChatMessage, html: HTMLElement): void {
 }
 
 // A response card's own Apply Damage, for the defender's owners: that
-// response's corrected facts, against the source Attack's snapshot.
+// response's corrected facts, against the frozen facts the card keeps (a
+// card from before it kept them reads its source Attack's, while there).
 export function addResponseControls(message: ChatMessage, html: HTMLElement): void {
   const sys = game.system.id;
   const flag = ((message as Message).flags?.[sys] as { responseCard?: ResponseCardFlag } | undefined)?.responseCard;
   const actions = html.querySelector<HTMLElement>("[data-response-card] [data-response-actions]");
   if (!flag || flag.version !== 1 || !actions || !owned(flag.defender)) return;
-  const source = chatMessages()?.get(flag.source.messageId);
-  const snapshot = source ? ((source.flags[sys] as Flags | undefined)?.actionCard?.resolution ?? null) : null;
+  const source = flag.snapshot ? null : chatMessages()?.get(flag.source.messageId);
+  const snapshot = flag.snapshot ?? (source ? ((source.flags[sys] as Flags | undefined)?.actionCard?.resolution ?? null) : null);
   if (!snapshot || !flag.rows.some((r) => r.facts.events.length)) return;
   const button = applyDamageButton(flag.defender);
   actions.append(button);
   button.addEventListener("click", (event) => {
     event.preventDefault();
-    void ApplyDamageDialog.open({ kind: "response", messageId: flag.source.messageId, snapshot, ref: flag.defender, flag });
+    void ApplyDamageDialog.open({ kind: "response", messageId: (message as Message).id, sourceId: flag.source.messageId, snapshot, ref: flag.defender, flag });
   });
+}
+
+// ── A Supercombine at its triggering child (Phase 19.8) ─────────────────
+//
+// The card's existing consequence presentation (supercombineProjection):
+// for each recipient this card shows, a detonation recorded on that
+// recipient appears beneath the exact Test (and child) that triggered it,
+// beside that hit's own damage and never merged into it: the weapon, X D10
+// and, once applied, the dice as rolled. Read live from the recipient, so
+// it follows this card's own audience (a withheld recipient only on the
+// GMs' companion).
+export function addSupercombines(message: ChatMessage, html: HTMLElement): void {
+  const flag = ((message as Message).flags?.[game.system.id] as Flags | undefined)?.actionCard;
+  if (!flag || flag.version !== 2 || flag.resolution.kind !== "attack") return;
+  const card = html.querySelector<HTMLElement>("[data-action-card='attack']");
+  if (!card) return;
+  const snapshot = flag.resolution;
+  for (const ref of snapshot.recipients) {
+    const actor = liveRecipient(ref)?.actor;
+    if (!actor) continue;
+    for (const row of supercombineProjection(snapshot, ref.tokenUuid, storedEmbedded(actor).events)) {
+      const anchor = card.querySelector(`[data-card-row="${row.testIndex}"]`);
+      if (!anchor) continue;
+      const child = supercombineAnchor(anchor, row.hitIndex);
+      const line = document.createElement("p");
+      line.className = "dos100-action-card-round";
+      line.dataset.cardSupercombine = row.eventId;
+      const rolled = row.roll ? game.i18n.format("DOS100.damage.consequence.rolled", { dice: row.roll.dice.join(" + "), total: String(row.roll.total) }) : game.i18n.localize("DOS100.damage.consequence.pending");
+      line.textContent = [game.i18n.format("DOS100.damage.consequence.card", { name: ref.name, weapon: row.weapon, formula: row.formula.toUpperCase() }), rolled, game.i18n.localize("DOS100.damage.consequence.rules")].join(" · ");
+      child.after(line);
+    }
+  }
+}
+
+// After the Test's row, or its child's row (and any note under it).
+function supercombineAnchor(row: Element, hit: number): Element {
+  let el: Element = row;
+  for (let next = row.nextElementSibling; next && !next.matches("[data-card-row], [data-card-target]"); next = next.nextElementSibling) {
+    if (next.matches(`[data-card-child="${hit}"]`)) {
+      el = next;
+      const note = next.nextElementSibling;
+      if (note?.matches("p.dos100-action-card-round:not([data-card-supercombine])")) el = note;
+      return el;
+    }
+  }
+  return el;
+}
+
+// Re-renders the Attack cards a recipient's recorded Supercombines belong
+// to when that recipient's events change.
+export function refreshSupercombines(actor: Actor, changes: Record<string, unknown>): void {
+  const events = foundry.utils.getProperty(changes, "system.embedded.events") ?? foundry.utils.getProperty(changes, "system.embedded");
+  if (events === undefined) return;
+  const stored = storedEmbedded(actor).events;
+  const executions = new Set(Object.values(stored).map((e) => e.trigger.executionId));
+  if (!executions.size) return;
+  const sys = game.system.id;
+  for (const message of chatMessages()?.contents ?? []) {
+    const flag = (message.flags[sys] as Flags | undefined)?.actionCard;
+    if (flag && executions.has(flag.execution)) void (ui as unknown as { chat?: { updateMessage(m: unknown): Promise<unknown> } }).chat?.updateMessage(message);
+  }
 }

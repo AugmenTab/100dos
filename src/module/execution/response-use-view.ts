@@ -210,6 +210,8 @@ export function responseView(input: ResponseViewInput, text: DerivationText): Re
     ...rows.filter((r, i) => r.location.choose && (drafts[i]!.selected || facts[i]?.own)).map((r) => text.format(`${P}.notice.location`, { test: String(r.test) })),
     ...input.methods.filter((m) => m.value === null && selected.some((d) => d.method === m.id)).map((m) => text.format(`${P}.notice.unavailable`, { method: m.label, name })),
     rows.some((r) => r.result.adjusted || r.redirected) ? text.localize(`${P}.notice.adjusted`) : null,
+    // An area never placed reached nobody automatically.
+    ...facts.flatMap((f, i) => (f && f.unplaced.length && drafts[i]!.target === me ? [text.format("DOS100.damage.unplaced", { test: String(f.test.test) })] : [])),
   ].filter((s): s is string => !!s);
   if (!notices.length) notices.push(text.localize(`${P}.notice.penalty`));
   const common = drafts.every((d) => d.method === drafts[0]?.method) ? drafts[0]?.method : null;

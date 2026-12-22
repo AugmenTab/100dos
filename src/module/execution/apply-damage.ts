@@ -1,8 +1,8 @@
-import { type ConsequenceOutcome, type EmbeddedConsequence, type EmbeddedState, ingestConsequences } from "../embedded-objects.js";
+import { type ConsequenceOutcome, type EmbeddedConsequence, type EmbeddedState, appliedEmbedded, consequenceKey, ingestConsequences } from "../embedded-objects.js";
 import { type DamageEvent, type DefenderState, type EventCost, type SequenceResult, resolveSequence } from "./damage-engine.js";
 import type { ConfirmedEvent } from "./deliveries.js";
-import { type ResolutionSnapshot, hitConsequence } from "./resolution.js";
-import { type DefenderView, type ResponseOutcome, type RespondedRow, type RowDraft, type RowLocation, rowFacts } from "./responses.js";
+import { type ResolutionSnapshot, appliedConsequence } from "./resolution.js";
+import { type DefenderView, type ResponseOutcome, type RespondedRow, type RowDraft, type RowFacts, type RowLocation, eventLands, rowFacts } from "./responses.js";
 
 // ── Apply Damage (Phase 19.8), pure ─────────────────────────────────────
 //
@@ -16,7 +16,8 @@ import { type DefenderView, type ResponseOutcome, type RespondedRow, type RowDra
 // card the rows are that response's corrected facts: attempted defenses
 // (even successful), misses and unopposed hits, only what still lands
 // checked. Either way each damage-bearing child (hit, area part) is its own
-// row in firing order, never merged.
+// row in the Test's original child order, never merged, and another
+// recipient's child is never one of them.
 
 export type DamageStatus = ResponseOutcome | "area";
 
@@ -45,19 +46,20 @@ const labelled = (rows: Omit<DamageRow, "label">[]): DamageRow[] => {
   return rows.map((row) => ({ ...row, label: perTest.get(row.test)! > 1 ? `${row.test}.${row.part ?? row.hit}` : String(row.test) }));
 };
 
-function rowsOf(snapshot: ResolutionSnapshot, test: number, events: readonly DamageEvent[], location: RowLocation, status: DamageStatus, checked: boolean): Omit<DamageRow, "label">[] {
-  const resolved = snapshot.tests.find((t) => t.test === test);
-  return events.map((event) => {
-    const hit = resolved?.hits.find((h) => h.hit === event.hit);
+// One row per event. An area part's status is "area" when the Test itself
+// missed (its coverage stands regardless); a direct child's is the Test's.
+function rowsOf(snapshot: ResolutionSnapshot, facts: RowFacts, status: (event: DamageEvent) => DamageStatus, checked: (event: DamageEvent) => boolean): Omit<DamageRow, "label">[] {
+  return facts.events.map((event) => {
+    const hit = facts.test.hits.find((h) => h.hit === event.hit);
     return {
       key: event.key,
-      test,
+      test: facts.test.test,
       hit: event.hit,
       part: event.part,
-      status,
-      checked,
+      status: status(event),
+      checked: checked(event),
       event,
-      location: event.location === "leastArmored" ? { key: null, label: null, source: "blast" } : location,
+      location: event.location === "leastArmored" ? { key: null, label: null, source: "blast" } : facts.location,
       fixed: event.location === "leastArmored",
       round: hit ? { name: hit.round.name, standard: hit.round.standard, position: hit.round.position } : null,
     };
@@ -73,15 +75,16 @@ export function attackDamageRows(snapshot: ResolutionSnapshot, defender: Defende
     const draft: RowDraft = { test: test.test, selected: false, method: "", target: test.target, location: null, attackModifier: 0, responseModifier: 0 };
     const facts = rowFacts(snapshot, draft, defender);
     if (!facts || facts.exposure === null || facts.events.length === 0) continue;
-    const status: DamageStatus = facts.exposure === "area" && !facts.corrected.hit ? "area" : facts.corrected.hit ? "hit" : "miss";
-    out.push(...rowsOf(snapshot, test.test, facts.events, facts.location, status, facts.own));
+    const hit = facts.corrected.hit;
+    out.push(...rowsOf(snapshot, facts, (e) => (e.zone !== null && !hit ? "area" : hit ? "hit" : "miss"), (e) => eventLands(facts, e)));
   }
   return labelled(out);
 }
 
-// From a response card: its rows as the response left them.
+// From a response card: its rows as the response left them; within a row
+// that still lands, a direct child the corrected Test missed doesn't.
 export function responseDamageRows(snapshot: ResolutionSnapshot, rows: readonly RespondedRow[]): DamageRow[] {
-  return labelled(rows.flatMap((r) => rowsOf(snapshot, r.test, r.facts.events, r.facts.location, r.outcome, r.lands)));
+  return labelled(rows.flatMap((r) => rowsOf(snapshot, r.facts, () => r.outcome, (e) => r.lands && eventLands(r.facts, e))));
 }
 
 export const initialDamageDrafts = (rows: readonly DamageRow[]): DamageDraft[] => rows.map((r) => ({ key: r.key, selected: r.checked, location: null }));
@@ -128,36 +131,35 @@ export function damageEvents(plan: DamagePlan, target: string): ConfirmedEvent[]
   });
 }
 
-// Each applied hit's embedded-object consequence, once per hit: an area
-// hit's parts are one contribution, intercepted only if every part was,
-// with the Wounds all its parts took.
-export function damageConsequences(snapshot: ResolutionSnapshot, plan: DamagePlan, recipient: string, messageId: string | null): EmbeddedConsequence[] {
-  const byHit = new Map<string, { test: number; hit: number; intercepted: boolean; wounds: number }>();
-  for (const { row, cost } of applied(plan)) {
-    const key = `${row.test}.${row.hit}`;
-    const prior = byHit.get(key);
-    byHit.set(key, { test: row.test, hit: row.hit, intercepted: (prior?.intercepted ?? true) && cost.intercepted, wounds: (prior?.wounds ?? 0) + cost.woundsLost });
-  }
-  return [...byHit.values()].flatMap((h) => {
-    const consequence = hitConsequence(snapshot, { test: h.test, hit: h.hit, recipient, status: "confirmed", hitConfirmed: true, shieldIntercepted: h.intercepted, woundDamage: h.wounds, messageId });
-    return consequence ? [consequence] : [];
+export type RowConsequence = { row: string; consequence: EmbeddedConsequence };
+
+// Each applied row's embedded-object consequence, on the recipient it
+// reached: its own child and area part, the location it actually struck
+// on the recipient's current anatomy (a corrected one included), its own
+// interception and the Wounds it alone took. Never summed across parts.
+export function damageConsequences(snapshot: ResolutionSnapshot, plan: DamagePlan, recipient: string, anatomySource: string | null, messageId: string | null): RowConsequence[] {
+  return applied(plan).flatMap(({ row, cost }) => {
+    const location = cost.location && anatomySource ? { sourceItemId: anatomySource, locationId: cost.location.key, label: cost.location.label } : null;
+    const consequence = appliedConsequence(snapshot, { test: row.test, hit: row.hit, part: row.part, recipient, location, shieldIntercepted: cost.intercepted, woundDamage: cost.woundsLost, messageId });
+    return consequence ? [{ row: row.key, consequence }] : [];
   });
 }
 
-export type EmbeddedPreview = { key: string; test: number; hit: number; outcome: ConsequenceOutcome; supercombines: { dice: number; weapon: string }[] };
+export type EmbeddedPreview = { row: string; key: string; test: number; hit: number; outcome: ConsequenceOutcome; supercombines: { dice: number; weapon: string }[] };
 
 // What lodging would do, from the recipient's current records, without
-// consuming anything: per hit its outcome and any Supercombine it would
+// consuming anything: per row its outcome and any Supercombine it would
 // trigger (rolled only when applied, so its damage is contingent).
-export function previewEmbedded(state: EmbeddedState, consequences: readonly EmbeddedConsequence[]): EmbeddedPreview[] {
-  const change = ingestConsequences(state, consequences);
+export function previewEmbedded(state: EmbeddedState, consequences: readonly RowConsequence[]): EmbeddedPreview[] {
+  const change = ingestConsequences(state, consequences.map((c) => c.consequence));
   return change.outcomes.flatMap((outcome) => {
-    const consequence = consequences.find((c) => `${c.provenance.executionId}/${c.provenance.testIndex}/${c.provenance.hitIndex}` === outcome.key);
-    if (!consequence || outcome.outcome === "none") return [];
+    const found = consequences.find((c) => consequenceKey(c.consequence.provenance) === outcome.key);
+    if (!found || outcome.outcome === "none") return [];
     return [{
+      row: found.row,
       key: outcome.key,
-      test: consequence.provenance.testIndex,
-      hit: consequence.provenance.hitIndex,
+      test: found.consequence.provenance.testIndex,
+      hit: found.consequence.provenance.hitIndex,
       outcome,
       supercombines: outcome.events.map((id) => ({ dice: change.events[id]!.dice, weapon: change.events[id]!.weapon })),
     }];
@@ -167,8 +169,29 @@ export function previewEmbedded(state: EmbeddedState, consequences: readonly Emb
 // Whether what was reviewed still holds: the same costs per hit and pools
 // (sameResult), and the same embedded outcomes, Supercombines included.
 export function sameEmbedded(a: readonly EmbeddedPreview[], b: readonly EmbeddedPreview[]): boolean {
-  const shape = (p: readonly EmbeddedPreview[]) => JSON.stringify(p.map((x) => [x.key, x.outcome.outcome, x.outcome.reason, x.outcome.kind, x.supercombines.map((s) => s.dice)]));
+  const shape = (p: readonly EmbeddedPreview[]) => JSON.stringify(p.map((x) => [x.row, x.key, x.outcome.outcome, x.outcome.reason, x.outcome.kind, x.supercombines.map((s) => s.dice)]));
   return shape(a) === shape(b);
+}
+
+// ── Supercombine: where the sequence pauses ─────────────────────────────
+
+// The selected rows split at each row whose lodging triggers a
+// Supercombine: that row ends a stage, its detonation is rolled and
+// resolved, and the next stage starts from the state it actually left.
+export function damageStages(selected: readonly DamageRow[], preview: readonly EmbeddedPreview[]): DamageRow[][] {
+  const triggers = new Set(preview.filter((p) => p.supercombines.length > 0).map((p) => p.row));
+  const stages: DamageRow[][] = [[]];
+  for (const row of selected) {
+    stages[stages.length - 1]!.push(row);
+    if (triggers.has(row.key)) stages.push([]);
+  }
+  return stages.filter((s) => s.length > 0);
+}
+
+// The embedded state a stage's lodging would leave, for previewing the
+// next stage from it (pure).
+export function afterLodging(state: EmbeddedState, consequences: readonly RowConsequence[]): EmbeddedState {
+  return appliedEmbedded(state, ingestConsequences(state, consequences.map((c) => c.consequence)));
 }
 
 // A Supercombine's detonation as a damage event: its X D10 as rolled,
@@ -211,4 +234,25 @@ export function damageWrites(result: SequenceResult): DamageWrites {
     wounds: result.end.wounds !== result.start.wounds ? { from: result.start.wounds, to: result.end.wounds } : null,
     temp: result.end.temp !== result.start.temp ? { from: result.start.temp, to: result.end.temp } : null,
   };
+}
+
+// ── For the GM to adjudicate (not applied) ──────────────────────────────
+
+export type Adjudication = { kind: "hardlight"; dice: number } | { kind: "naturalArmor"; natural: number } | { kind: "hardHead"; toughness: number };
+
+// Rules with data on the event or the recipient that this calculation
+// doesn't apply, only where they affect this hit: Hardlight on a die that
+// rolled its maximum (its extra D10 wasn't rolled), and a Headshot that
+// struck the Head of a recipient with Natural Armor there (halved by a
+// Headshot) or with Hard-Head (keeps half the TOU Mod).
+export function adjudications(event: DamageEvent, cost: EventCost | null, state: DefenderState): Adjudication[] {
+  const out: Adjudication[] = [];
+  const maxima = event.dice.filter((d) => d === event.faces).length;
+  if (event.rules["hardlight"] !== undefined && maxima > 0) out.push({ kind: "hardlight", dice: maxima });
+  if (cost?.headshot && cost.location) {
+    const at = state.locations.find((l) => l.key === cost.location!.key);
+    if (at?.natural) out.push({ kind: "naturalArmor", natural: at.natural });
+    if (state.hardHead && at) out.push({ kind: "hardHead", toughness: at.toughness });
+  }
+  return out;
 }

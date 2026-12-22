@@ -53,6 +53,10 @@ export type ResolvedHit = {
   die?: "d5" | "d10";
   rules?: ResolvedRule[];
   kinetic?: number | null;
+  // Whether the child's round had an area to place: with no final area it
+  // reached nobody automatically, unlike a direct child. Absent on older
+  // cards (read as direct).
+  area?: boolean;
 };
 
 export type ResolvedTest = {
@@ -76,6 +80,10 @@ export type ResolvedTest = {
   called?: boolean;
   automatic?: boolean;
   digits?: string | null;
+  // The Called Shot's chosen location, kept apart from where the roll fell
+  // (a fallback's location is the digits'), so a corrected result can move
+  // between them. Absent on older cards and where the target is withheld.
+  calledAt?: { label: string; key: string | null; anatomy: string | null } | null;
 };
 
 // 19.7: the attacker's side of an opposition, frozen: the Test option's
@@ -196,7 +204,7 @@ const uuidOf = (refs: ReadonlyMap<string, RecipientRef>, id: string | null) => (
 export function attackResolution(
   input: ResolutionInput,
   execution: AttackExecution,
-  round: (test: number, hit: number) => { key: string | null; embedding: EmbeddingRules | null; rules?: ResolvedRule[] },
+  round: (test: number, hit: number) => { key: string | null; embedding: EmbeddingRules | null; rules?: ResolvedRule[]; area?: boolean },
   areas: readonly FinalArea[] | null,
   anatomy: (tokenId: string | null) => string | null,
   regions: (test: number, hit: number, part: number) => string[] = () => [],
@@ -235,12 +243,14 @@ export function attackResolution(
           die: h.die,
           rules: (planned.rules ?? []).map((r) => ({ ...r })),
           kinetic: h.kinetic ?? null,
+          ...(planned.area !== undefined ? { area: planned.area } : {}),
         };
       }),
       ordinary: row.ordinary,
       called: row.calledLocation !== null,
       automatic: r.automatic,
       digits: r.location?.kind === "reversed" ? r.location.digits : null,
+      calledAt: row.calledLocation ? { label: row.calledLocation, key: row.calledKey ?? null, anatomy: row.calledKey ? anatomy(id) : null } : null,
     };
   });
   const resolvedAreas: ResolvedArea[] = (areas ?? []).map((a) => ({
@@ -326,7 +336,7 @@ export function audienceResolution(snapshot: ResolutionSnapshot, hidden: Readonl
   return {
     ...snapshot,
     recipients: snapshot.recipients.filter((r) => !hidden.has(r.tokenUuid)),
-    tests: snapshot.tests.map((t) => (isHidden(t.target) ? { ...t, target: null, location: t.location?.kind === "reversed" ? t.location : null } : t)),
+    tests: snapshot.tests.map((t) => (isHidden(t.target) ? { ...t, target: null, location: t.location?.kind === "reversed" ? t.location : null, calledAt: null } : t)),
     areas: snapshot.areas.map((a) => ({ ...a, recipients: a.recipients.filter((r) => !hidden.has(r.target)) })),
   };
 }
@@ -367,20 +377,57 @@ export function hitConsequence(snapshot: ResolutionSnapshot, confirmed: Confirme
   const location: EmbeddedLocation | null = onTarget && (at?.kind === "resolved" || at?.kind === "called") && at.key && at.anatomy
     ? { sourceItemId: at.anatomy, locationId: at.key, label: at.label }
     : null;
+  return consequenceOf(snapshot, test, hit, null, confirmed, location);
+}
+
+function consequenceOf(
+  snapshot: ResolutionSnapshot,
+  test: ResolvedTest,
+  hit: ResolvedHit,
+  part: number | null,
+  facts: Pick<ConfirmedHit, "status" | "hitConfirmed" | "shieldIntercepted" | "woundDamage" | "messageId">,
+  location: EmbeddedLocation | null,
+): EmbeddedConsequence {
   return {
-    provenance: { executionId: snapshot.execution, testIndex: test.test, hitIndex: hit.hit, roundId: hit.round.key, messageId: confirmed.messageId },
+    provenance: { executionId: snapshot.execution, testIndex: test.test, hitIndex: hit.hit, ...(part !== null ? { partIndex: part } : {}), roundId: hit.round.key, messageId: facts.messageId },
     order: snapshot.order,
-    status: confirmed.status,
-    hit: confirmed.hitConfirmed,
-    rules: hit.embedding,
+    status: facts.status,
+    hit: facts.hitConfirmed,
+    rules: hit.embedding!,
     quantity: 1,
-    shieldIntercepted: confirmed.shieldIntercepted,
-    woundDamage: confirmed.woundDamage,
+    shieldIntercepted: facts.shieldIntercepted,
+    woundDamage: facts.woundDamage,
     damage: hit.damage ? String(hit.damage.base) : "",
     location,
     source: { instance: snapshot.source.itemUuid, itemUuid: snapshot.source.itemUuid, label: snapshot.source.itemName },
     shooter: snapshot.shooter ? { actorUuid: snapshot.shooter.actorUuid, tokenUuid: snapshot.shooter.tokenUuid, label: snapshot.shooter.name } : null,
   };
+}
+
+// One applied damage event on the recipient it actually reached (19.8):
+// the effective recipient, area part and location the Apply Damage form
+// established, not the Test's original target or recorded location. A
+// direct child may have been redirected to the recipient; an area part
+// must be one whose final coverage caught them. Each part is its own
+// contribution (its own Wounds, its own key), never summed with another.
+export type AppliedHit = {
+  test: number;
+  hit: number;
+  part: number | null;
+  recipient: string;
+  // Where it struck, on the recipient's current anatomy.
+  location: EmbeddedLocation | null;
+  shieldIntercepted: boolean;
+  woundDamage: number;
+  messageId: string | null;
+};
+
+export function appliedConsequence(snapshot: ResolutionSnapshot, applied: AppliedHit): EmbeddedConsequence | null {
+  const test = snapshot.tests.find((t) => t.test === applied.test);
+  const hit = test?.hits.find((h) => h.hit === applied.hit);
+  if (!test || !hit || !hit.embedding || !recipientIn(snapshot, applied.recipient)) return null;
+  if (applied.part !== null && !snapshot.areas.some((a) => a.test === test.test && a.hit === hit.hit && a.part === applied.part && a.recipients.some((r) => r.target === applied.recipient))) return null;
+  return consequenceOf(snapshot, test, hit, applied.part, { status: "confirmed", hitConfirmed: true, shieldIntercepted: applied.shieldIntercepted, woundDamage: applied.woundDamage, messageId: applied.messageId }, applied.location);
 }
 
 // A confirmed Supercombine shown on the card's exact Test and hit, beside

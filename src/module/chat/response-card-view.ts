@@ -37,10 +37,32 @@ export type ResponseCardFlag = {
   // Names of the tokens the rows mention (original and corrected targets).
   names: Record<string, string>;
   rows: RespondedRow[];
+  // The Attack's frozen facts this response needs to apply its damage on
+  // its own (responseSnapshot). Absent on a card from before it was kept.
+  snapshot?: ResolutionSnapshot;
 };
 
 export function responseSource(messageId: string, snapshot: ResolutionSnapshot): ResponseSource {
   return { messageId, execution: snapshot.execution, ...snapshot.source, shooter: snapshot.shooter?.name ?? null };
+}
+
+// What a response card keeps of its Attack's snapshot: the Attack's card
+// as the response saw it (the same audience, never more), reduced to the
+// Tests it covers and to its defender: no other recipient, no other
+// target's location, no area's other recipients or Regions. Its source,
+// shooter, rounds, rules and pending deliveries stay, so Apply Damage
+// works after the Attack's message is gone, without reading the weapon.
+export function responseSnapshot(snapshot: ResolutionSnapshot, defender: RecipientRef, rows: readonly RespondedRow[]): ResolutionSnapshot {
+  const covered = new Set(rows.map((r) => r.test));
+  const me = defender.tokenUuid;
+  return {
+    ...snapshot,
+    recipients: snapshot.recipients.filter((r) => r.tokenUuid === me),
+    tests: snapshot.tests
+      .filter((t) => covered.has(t.test))
+      .map((t) => (t.target === me ? t : { ...t, target: null, location: t.location?.kind === "reversed" ? t.location : null, calledAt: t.calledAt ? { label: t.calledAt.label, key: null, anatomy: null } : null })),
+    areas: snapshot.areas.filter((a) => covered.has(a.test)).map((a) => ({ ...a, recipients: a.recipients.filter((r) => r.target === me), regions: [] })),
+  };
 }
 
 export type ResponseCardRow = {

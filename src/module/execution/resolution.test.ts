@@ -67,6 +67,17 @@ describe("an Attack's resolution snapshot", () => {
     expect(JSON.parse(JSON.stringify(snapshot))).toEqual(snapshot);
   });
 
+  it("records which children's rounds had an area, and a Called Shot's choice apart from where it fell", async () => {
+    const called = { ...test(0, "t1"), calledLocation: "Head", calledKey: "head" } as PlannedAttack;
+    const execution = await executeAttacks([called], { critical: DEFAULT_CRITICAL, characteristicModifier: 4, rollOnMiss: true, earlyHalves: 0, drop: null }, scripted([21]));
+    const snapshot = attackResolution(input("exec1c"), execution, (_t, h) => ({ key: null, embedding: null, area: h === 0 }), null, () => "race1");
+    expect(snapshot.tests[0]!.hits.map((h) => h.area)).toEqual([true]);
+    // The label is what a re-judged called success reads on the recipient.
+    expect(snapshot.tests[0]!.calledAt).toMatchObject({ label: "Head" });
+    // A withheld target keeps none of it.
+    expect(audienceResolution(snapshot, new Set(["Scene.s.Token.t1"])).tests[0]!.calledAt).toBeNull();
+  });
+
   it("leaves a hidden token out of the public copy, everywhere, and keeps the whole for the GMs", async () => {
     const landing = { test: 1, hit: 1, succeeded: true, area: { kind: "radii", blast: 6, kill: 2, sector: null }, damage: 14, aim: { x: 1, y: 1 }, final: { x: 1, y: 1 }, scatter: null, moved: false, limit: null, limited: null } as unknown as Landing;
     const area: FinalArea = { landing, placement: { origin: { x: 1, y: 1 }, direction: 0 }, recipients: [{ id: "t1", zone: "kill", distance: 0, amount: 28 }, { id: "spy", zone: "blast", distance: 3, amount: 14 }] };

@@ -3,6 +3,7 @@ import { EVASION_RESPONSE_ID } from "../items/action-authoring.js";
 import { type DamageType, isDamageType } from "../items/damage.js";
 import { type CriticalBands, DEFAULT_CRITICAL, resolveAttackTest, reversedDigits } from "./attack-resolution.js";
 import { type DamageEvent, type DefenderState, type EventCost, resolveSequence } from "./damage-engine.js";
+import type { ConfirmedEvent } from "./deliveries.js";
 import type { RecipientRef, ResolutionSnapshot, ResolvedHit, ResolvedTest } from "./resolution.js";
 
 // ── Responding to an Attack (Phase 19.7) ───────────────────────────────
@@ -131,7 +132,11 @@ export type LocationSource = "recorded" | "digits" | "called" | "chosen" | "blas
 
 export type RowLocation = { key: string | null; label: string | null; source: LocationSource };
 
-export type AttackFacts = { hit: boolean; critical: boolean; degrees: number; tn: number; fallback: boolean };
+// `tn` is the target the result was judged against (the ordinary target on
+// a Called Shot's fallback); `location` how its location is decided: the
+// called one, the attacker's choice (a critical hit), the roll's reversed
+// digits, or none (a miss).
+export type AttackFacts = { hit: boolean; critical: boolean; degrees: number; tn: number; fallback: boolean; location: "called" | "choose" | "reversed" | null };
 
 export type RowFacts = {
   test: ResolvedTest;
@@ -139,14 +144,22 @@ export type RowFacts = {
   corrected: AttackFacts & { target: string | null };
   adjusted: boolean;
   redirected: boolean;
-  // How the row reaches the defender as corrected: a direct target, an
-  // area's final coverage, or not at all.
+  // How the row reaches the defender as corrected: an area's final
+  // coverage (which stands without a hit), as the direct target, or not at
+  // all. `direct` also when an area caught them too.
   exposure: "direct" | "area" | null;
+  direct: boolean;
   // Reaches the defender as it stands (an unopposed hit if not responded to).
   own: boolean;
-  // What it costs the defender if it lands, in firing order (hits, then
-  // area parts); empty when no damage was rolled.
+  // What it costs the defender, in the Test's original child order: each
+  // direct child aimed at them, each area part that caught them. Another
+  // recipient's child is never here. Empty when no damage was rolled.
   events: DamageEvent[];
+  // Children whose round had an area that was never placed: no final
+  // coverage, so nobody is assumed reached (resolved by hand).
+  unplaced: number[];
+  // The children that reach the defender (damage rolled or not), in order.
+  reached: number[];
   location: RowLocation;
   damage: { total: number | null; pierce: number | null };
   // The area's zone for the defender, when an area reaches them.
@@ -157,6 +170,8 @@ export type DefenderView = {
   ref: RecipientRef;
   state: DefenderState;
   anatomy: Readonly<Record<string, AnatomyLocation>> | null;
+  // The anatomy's source Item, for a lodged object's location.
+  anatomySource?: string | null;
 };
 
 const FACES: Record<string, number> = { d5: 5, d10: 10 };
@@ -186,20 +201,44 @@ export function damageEvent(test: ResolvedTest, hit: ResolvedHit, place: { locat
   };
 }
 
+// How the recorded location was decided, as AttackFacts names it.
+function recordedKind(test: ResolvedTest): AttackFacts["location"] {
+  const at = test.location;
+  if (!test.hit) return null;
+  if (at?.kind === "called") return "called";
+  if (at?.kind === "choose") return "choose";
+  return "reversed";
+}
+
 // The Test re-judged from its original roll against the corrected target
 // number, keeping its critical bands, Called Shot fallback and automatic
-// result. Uncorrected, the recorded facts stand exactly.
+// result. Uncorrected, the recorded result stands exactly; only whether it
+// was a Called Shot's fallback (and so its effective target) is read again.
 export function correctedFacts(snapshot: ResolutionSnapshot, test: ResolvedTest, modifier: number): AttackFacts {
-  if (modifier === 0) return { hit: test.hit, critical: test.critical, degrees: test.degrees, tn: test.tn, fallback: false };
   const bands = snapshot.opposition?.critical ?? DEFAULT_CRITICAL;
-  const result = resolveAttackTest(test.roll, { ordinary: (test.ordinary ?? test.tn) + modifier, target: test.tn + modifier, called: !!test.called }, bands, snapshot.opposition?.characteristicModifier ?? null, !!test.automatic);
-  return { hit: result.hit, critical: result.critical, degrees: result.degrees, tn: test.tn + modifier, fallback: result.fallback };
+  const ordinary = test.ordinary ?? test.tn;
+  const judged = resolveAttackTest(test.roll, { ordinary: ordinary + modifier, target: test.tn + modifier, called: !!test.called }, bands, snapshot.opposition?.characteristicModifier ?? null, !!test.automatic);
+  if (modifier === 0) {
+    const location = recordedKind(test);
+    const fallback = !!test.called && test.hit && location === "reversed" && judged.fallback;
+    return { hit: test.hit, critical: test.critical, degrees: test.degrees, tn: fallback ? ordinary : test.tn, fallback, location };
+  }
+  return { hit: judged.hit, critical: judged.critical, degrees: judged.degrees, tn: judged.target, fallback: judged.fallback, location: judged.location?.kind ?? null };
+}
+
+// A Called Shot's chosen location, kept apart from where the roll fell (an
+// older card has it only while the recorded location is the called one).
+function calledLabel(test: ResolvedTest): string | null {
+  if (test.calledAt) return test.calledAt.label;
+  return test.location?.kind === "called" ? test.location.label : null;
 }
 
 // Where a row lands on the defender: a location chosen in the dialog; the
-// recorded one when the target is unchanged; else the roll's reversed
-// digits (or a Called Shot's label) read on the defender's own anatomy.
-// A critical hit's location is the attacker's choice: chosen here.
+// recorded one when the target is unchanged and the (corrected) result
+// still decides its location the same way; else by how the corrected
+// result decides it: the attacker's choice for a critical hit, the called
+// label for a called success, otherwise the roll's reversed digits, each
+// read on the defender's own anatomy.
 function rowLocation(test: ResolvedTest, draft: RowDraft, facts: AttackFacts, defender: DefenderView): RowLocation {
   const known = (key: string | null | undefined) => (key ? (defender.state.locations.find((l) => l.key === key) ?? null) : null);
   if (draft.location) {
@@ -208,15 +247,16 @@ function rowLocation(test: ResolvedTest, draft: RowDraft, facts: AttackFacts, de
   }
   const same = draft.target === test.target;
   const at = test.location;
-  if (same && at && (at.kind === "resolved" || at.kind === "called") && known(at.key)) {
+  if (same && at && (at.kind === "resolved" || at.kind === "called") && facts.location === recordedKind(test) && known(at.key)) {
     const found = known(at.key)!;
     return { key: found.key, label: found.label, source: at.kind === "resolved" ? "recorded" : "called" };
   }
-  if (facts.critical && facts.hit) return { key: null, label: null, source: "choose" };
-  if (test.called && !facts.fallback && at?.kind === "called") {
-    const key = locationKeyOf(defender.anatomy, at.label);
+  if (facts.location === "choose") return { key: null, label: null, source: "choose" };
+  const called = calledLabel(test);
+  if (called && (facts.location === "called" || (facts.location === null && test.called))) {
+    const key = locationKeyOf(defender.anatomy, called);
     const found = known(key);
-    return found ? { key: found.key, label: found.label, source: "called" } : { key: null, label: at.label, source: "manual" };
+    return found ? { key: found.key, label: found.label, source: "called" } : { key: null, label: called, source: "manual" };
   }
   const digits = test.digits ?? (at?.kind === "reversed" ? at.digits : reversedDigits(test.roll));
   const read = resolveHitLocation(defender.anatomy, digits);
@@ -224,47 +264,70 @@ function rowLocation(test: ResolvedTest, draft: RowDraft, facts: AttackFacts, de
   return found ? { key: found.key, label: found.label, source: "digits" } : { key: null, label: null, source: "manual" };
 }
 
-const hasArea = (snapshot: ResolutionSnapshot, test: number, hit: number) => snapshot.areas.some((a) => a.test === test && a.hit === hit);
-
+// Each child in the Test's original order: one with a final area reaches
+// whoever that area's coverage caught, each part once at its zone's amount
+// (Blast and Kill strike the least armored location); one whose round had
+// an area that was never placed reaches nobody automatically; any other
+// child reaches the Test's (corrected) target. Two deliberate redirects,
+// both explicit in the draft: the row's corrected target, or selecting a
+// row aimed at someone else that no area of it brought to the defender
+// (the dialog's "takes these if the responses fail"). A row an area
+// caught them in never takes on another target's direct children.
 export function rowFacts(snapshot: ResolutionSnapshot, draft: RowDraft, defender: DefenderView): RowFacts | null {
   const test = snapshot.tests.find((t) => t.test === draft.test);
   if (!test) return null;
   const me = defender.ref.tokenUuid;
   const corrected = correctedFacts(snapshot, test, draft.attackModifier);
   const location = rowLocation(test, draft, corrected, defender);
-  const direct = test.hits.filter((h) => !hasArea(snapshot, test.test, h.hit));
+  const caughtMe = snapshot.areas.some((a) => a.test === test.test && a.recipients.some((r) => r.target === me));
+  const aimedAtMe = draft.target === me || (draft.selected && !caughtMe);
   const events: DamageEvent[] = [];
+  const unplaced: number[] = [];
+  const reached: number[] = [];
   let zone: RowFacts["zone"] = null;
-  // Hits without an area reach the defender as the corrected target.
-  for (const hit of direct) {
+  let covered = false;
+  let direct = false;
+  for (const hit of test.hits) {
+    const areas = snapshot.areas.filter((a) => a.test === test.test && a.hit === hit.hit).sort((a, b) => a.part - b.part);
+    if (areas.length) {
+      for (const area of areas) {
+        const mine = area.recipients.find((r) => r.target === me);
+        if (!mine) continue;
+        covered = true;
+        zone = mine.zone;
+        if (!reached.includes(hit.hit)) reached.push(hit.hit);
+        const explosive = mine.zone === "kill" || mine.zone === "blast";
+        const e = damageEvent(test, hit, { location: explosive ? "leastArmored" : location.key, zone: mine.zone, amount: mine.amount, part: area.part });
+        if (e) events.push(e);
+      }
+      continue;
+    }
+    if (hit.area) {
+      unplaced.push(hit.hit);
+      continue;
+    }
+    if (!aimedAtMe) continue;
+    direct = true;
+    reached.push(hit.hit);
     const e = damageEvent(test, hit, { location: location.key, zone: null, amount: null, part: null });
     if (e) events.push(e);
   }
-  // Hits with an area reach whoever its final coverage caught, each part
-  // once, at its zone's amount; Blast and Kill strike the least armored.
-  let covered = false;
-  for (const area of snapshot.areas.filter((a) => a.test === test.test)) {
-    const mine = area.recipients.find((r) => r.target === me);
-    if (!mine) continue;
-    covered = true;
-    zone = mine.zone;
-    const hit = test.hits.find((h) => h.hit === area.hit);
-    if (!hit) continue;
-    const explosive = mine.zone === "kill" || mine.zone === "blast";
-    const e = damageEvent(test, hit, { location: explosive ? "leastArmored" : location.key, zone: mine.zone, amount: mine.amount, part: area.part });
-    if (e) events.push(e);
-  }
-  const onMe = draft.target === me && direct.length > 0;
-  const exposure: RowFacts["exposure"] = covered ? "area" : onMe ? "direct" : null;
+  // A direct exposure only as the row's target; one taken on by selection
+  // isn't the defender's own (it lands only if the response fails).
+  if (draft.target !== me) direct = false;
+  const exposure: RowFacts["exposure"] = covered ? "area" : direct ? "direct" : null;
   return {
     test,
-    original: { target: test.target, hit: test.hit, critical: test.critical, degrees: test.degrees, tn: test.tn, fallback: false },
+    original: { target: test.target, hit: test.hit, critical: test.critical, degrees: test.degrees, tn: test.tn, fallback: false, location: recordedKind(test) },
     corrected: { ...corrected, target: draft.target },
     adjusted: draft.attackModifier !== 0,
     redirected: draft.target !== test.target,
     exposure,
-    own: covered || (onMe && corrected.hit),
+    direct,
+    own: covered || (direct && corrected.hit),
     events,
+    unplaced,
+    reached,
     location: covered && events.every((e) => e.location === "leastArmored") ? { key: null, label: null, source: "blast" } : location,
     damage: {
       total: events.length ? events.reduce((sum, e) => sum + e.damage, 0) : null,
@@ -276,6 +339,12 @@ export function rowFacts(snapshot: ResolutionSnapshot, draft: RowDraft, defender
 
 // Whether a row starts selected: the defender's own hits and exposures.
 export const defaultSelected = (facts: RowFacts): boolean => facts.own;
+
+// Whether one of a row's events reaches the defender as it stands: an area
+// part always (its coverage needs no hit), a direct child only on a hit.
+export const eventLands = (facts: RowFacts, event: DamageEvent): boolean => event.zone !== null || facts.corrected.hit;
+
+export const landingEvents = (facts: RowFacts): DamageEvent[] => facts.events.filter((e) => eventLands(facts, e));
 
 // The rows a defender sees: every executed Test in firing order.
 export function initialDrafts(snapshot: ResolutionSnapshot, defender: DefenderView, method: string): RowDraft[] {
@@ -340,15 +409,20 @@ export function project(state: DefenderState, rows: readonly (RowFacts | null)[]
   const taken = rows.map((facts, i) => {
     if (!facts) return null;
     const draft = drafts[i]!;
+    // A selected row is taken on if its response fails (a miss included,
+    // as the dialog's "fail only" note says); an unselected one costs only
+    // what actually lands.
+    // Its Taken cell shows every event (a miss as a hypothetical "~").
+    const events = draft.selected ? facts.events : landingEvents(facts);
     const cost = facts.events.length ? resolveSequence(succeed, facts.events) : null;
     if (draft.selected || facts.own) {
-      fail = resolveSequence(fail, facts.events).end;
+      fail = resolveSequence(fail, events).end;
       failRows.push(facts.test.test);
     }
-    if (facts.own && !draft.selected && cost) {
-      succeed = cost.end;
+    if (facts.own && !draft.selected) {
+      if (events.length) succeed = resolveSequence(succeed, events).end;
       succeedRows.push(facts.test.test);
-    } else if (facts.own && !draft.selected) succeedRows.push(facts.test.test);
+    }
     return cost ? takenOf(cost.costs, !facts.own) : null;
   });
   return { current: state, fail, succeed, failRows, succeedRows, taken };
@@ -399,6 +473,17 @@ const outcomeOf = (facts: RowFacts, attempt: ResponseAttempt | null): { outcome:
   if (!attempt.opposition.won) return { outcome: "hit", lands: true };
   return { outcome: attempt.kind === "evade" ? "evaded" : attempt.kind === "parry" ? "parried" : "avoided", lands: false };
 };
+
+// The confirmed response events a response card establishes: one per
+// attempt, scoped to its Test and the rounds of that Test's children that
+// reached the responder, identified by the card and Test (`card`).
+export function responseEvents(rows: readonly RespondedRow[], target: string, card: string): ConfirmedEvent[] {
+  return rows.flatMap((r) => {
+    if (!r.attempt) return [];
+    const rounds = (r.facts.reached ?? []).map((h) => r.facts.test.hits.find((x) => x.hit === h)?.round.position ?? null);
+    return [{ kind: "response" as const, responseId: r.attempt.responseId, success: r.attempt.opposition.won, target, test: r.test, rounds, attempt: `${card}.${r.test}` }];
+  });
+}
 
 // The selected rows in firing order, each rolled once with the penalties
 // its actual predecessors earned; every other row on the defender kept as

@@ -105,10 +105,27 @@ describe("immediateDeliveries", () => {
     expect(immediateDeliveries([delivery({ origin: "round", round: 1 })], [empty], []).apply).toEqual([]);
   });
 
+  const responded = (responseId: string, success: boolean, rounds: (number | null)[] = [null], attempt = "card.1") => ({ kind: "response" as const, responseId, success, target: "vale", test: 1, rounds, attempt });
+
   it("applies a confirmed response result only to deliveries linked to it", () => {
     const linked = delivery({ trigger: "responseFailure", responseId: "courage" });
-    expect(confirmedDeliveries([linked], { kind: "response", responseId: "courage", success: false, target: "vale" })).toHaveLength(1);
-    expect(confirmedDeliveries([linked], { kind: "response", responseId: "courage", success: true, target: "vale" })).toEqual([]);
-    expect(confirmedDeliveries([linked], { kind: "response", responseId: "other", success: false, target: "vale" })).toEqual([]);
+    expect(confirmedDeliveries([linked], responded("courage", false))).toHaveLength(1);
+    expect(confirmedDeliveries([linked], responded("courage", true))).toEqual([]);
+    expect(confirmedDeliveries([linked], responded("other", false))).toEqual([]);
+  });
+
+  it("a round's response delivery applies only for an attempt against that round, and two attempts never share an event", () => {
+    // A round-2-only failure delivery: a failed Evade against round 1 doesn't match.
+    const roundTwo = delivery({ trigger: "responseFailure", responseId: "evasion", origin: "round", round: 2 });
+    expect(confirmedDeliveries([roundTwo], responded("evasion", false, [1]))).toEqual([]);
+    expect(confirmedDeliveries([roundTwo], responded("evasion", false, [1, 2]))).toHaveLength(1);
+    // The Action's own response delivery applies to any round.
+    const action = delivery({ trigger: "responseFailure", responseId: "evasion" });
+    expect(confirmedDeliveries([action], responded("evasion", false, [1]))).toHaveLength(1);
+    // Two same-method attempts (Tests 1 and 2, different rounds): two events; a retry of one is the same.
+    const first = confirmedDeliveries([action], responded("evasion", false, [1], "card.1"))[0]!.event;
+    const second = confirmedDeliveries([action], responded("evasion", false, [2], "card.2"))[0]!.event;
+    expect(first).not.toBe(second);
+    expect(confirmedDeliveries([action], responded("evasion", false, [1], "card.1"))[0]!.event).toBe(first);
   });
 });

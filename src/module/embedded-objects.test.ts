@@ -138,6 +138,18 @@ describe("ingestConsequences", () => {
     expect(retry.outcomes.map((o) => o.outcome)).toEqual(["duplicate", "duplicate"]);
     expect(retry.set).toEqual({});
     expect(retry.events).toEqual({});
+
+    // Its dice are kept once (19.8): shown on the card; a second roll changes nothing.
+    const eventId = Object.keys(change.events)[0]!;
+    const rolled = planEmbedded(after, { kind: "detonate", eventId, dice: [3, 4, 5, 6, 7] });
+    expect(rolled.ok).toBe(true);
+    const kept = apply(after, (rolled as { ok: true; change: ReturnType<typeof ingestConsequences> }).change);
+    expect(embeddedLanded(kept, (rolled as { ok: true; change: ReturnType<typeof ingestConsequences> }).change)).toBe(true);
+    expect(supercombineCardRows(kept.events, "e3")[0]!.roll).toEqual({ dice: [3, 4, 5, 6, 7], total: 25 });
+    const again = planEmbedded(kept, { kind: "detonate", eventId, dice: [1, 1, 1, 1, 1] });
+    expect(again.ok && again.change.events).toEqual({});
+    expect(planEmbedded(after, { kind: "detonate", eventId, dice: [3, 4] }).ok).toBe(false);
+    expect(planEmbedded(after, { kind: "detonate", eventId: "missing", dice: [1] })).toEqual({ ok: false, reason: "notFound" });
     expect(embeddedUpdate(after, retry, () => null)).toBeNull();
   });
 
@@ -154,6 +166,12 @@ describe("ingestConsequences", () => {
     const change = ingestConsequences(seeded(), [needleHit("e5", 0, 0, { source: NEEDLER_B, shooter: GRUNT_B })]);
     expect(change.events).toEqual({});
     expect(needleGroups(apply(seeded(), change)).map((g) => g.count)).toEqual([4, 3]);
+  });
+
+  it("keys an area part on its own, in part order, without changing a direct hit's key", () => {
+    const part = (n: number) => needleHit("e9", 1, 1, { provenance: { ...provenance("e9", 1, 1), partIndex: n } });
+    const change = ingestConsequences(emptyEmbedded(), [part(2), needleHit("e9", 1, 1), part(1)]);
+    expect(change.outcomes.map((o) => o.key)).toEqual(["e9/1/1", "e9/1/1/1", "e9/1/1/2"]);
   });
 
   it("does not lodge intercepted Needles and keeps unresolved ones pending", () => {

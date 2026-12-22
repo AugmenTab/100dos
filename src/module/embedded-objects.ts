@@ -43,8 +43,10 @@ export type EmbeddedSource = { instance: string; itemUuid: string | null; label:
 export type EmbeddedShooter = { actorUuid: string | null; tokenUuid: string | null; label: string };
 
 // Where an Attack's contribution came from: the execution, its initiating
-// Test and the hit (child) within it, and the actual round when known.
-export type EmbeddedProvenance = { executionId: string; testIndex: number; hitIndex: number; roundId: string | null; messageId: string | null };
+// Test and the hit (child) within it, the area part when an area's
+// coverage delivered it (each part is its own contribution), and the
+// actual round when known.
+export type EmbeddedProvenance = { executionId: string; testIndex: number; hitIndex: number; partIndex?: number | null; roundId: string | null; messageId: string | null };
 
 export type EmbeddedObject = {
   kind: EmbeddedObjectKind;
@@ -80,6 +82,9 @@ export type SupercombineEvent = {
   ignoresArmor: true;
   trigger: EmbeddedProvenance;
   consumed: { objectId: string; quantity: number; location: string; provenance: EmbeddedProvenance | null }[];
+  // The X D10 as rolled when the detonation was applied (19.8): rolled
+  // once, kept here, shown on the Attack card at the triggering child.
+  roll?: { dice: number[]; total: number };
 };
 
 export type EmbeddedState = {
@@ -118,8 +123,10 @@ export function needleGroupKey(instance: string): string {
   return recordKey("g", instance);
 }
 
+// A direct hit's key is unchanged from 19.3; an area part's adds its part.
 export function consequenceKey(provenance: EmbeddedProvenance): string {
-  return `${provenance.executionId}/${provenance.testIndex}/${provenance.hitIndex}`;
+  const part = provenance.partIndex ?? null;
+  return `${provenance.executionId}/${provenance.testIndex}/${provenance.hitIndex}${part !== null ? `/${part}` : ""}`;
 }
 
 // ── Reading ──────────────────────────────────────────────────────────────
@@ -251,7 +258,10 @@ export type EmbeddedPlan =
   | { kind: "edit"; id: string; expected: EmbeddedObject; draft: EmbeddedDraft }
   | { kind: "remove"; id: string; expected: EmbeddedObject }
   | { kind: "clearGroup"; group: string; expectedIds: string[] }
-  | { kind: "ingest"; consequences: EmbeddedConsequence[] };
+  | { kind: "ingest"; consequences: EmbeddedConsequence[] }
+  // A Supercombine's X D10 as rolled, kept on its event: once. A retry
+  // finds the dice already there and changes nothing.
+  | { kind: "detonate"; eventId: string; dice: number[] };
 
 export type EmbeddedChange = {
   set: Record<string, EmbeddedObject>;
@@ -330,6 +340,15 @@ export function planEmbedded(state: EmbeddedState, plan: EmbeddedPlan): Embedded
     }
     case "ingest":
       return { ok: true, change: ingestConsequences(state, plan.consequences) };
+    case "detonate": {
+      const event = state.events[plan.eventId];
+      if (!event) return { ok: false, reason: "notFound" };
+      const change = noChange(state);
+      if (event.roll) return { ok: true, change };
+      if (plan.dice.length !== event.dice || !plan.dice.every((d) => Number.isSafeInteger(d) && d >= 1 && d <= 10)) return { ok: false, reason: "invalid", problems: [] };
+      change.events[plan.eventId] = { ...event, roll: { dice: [...plan.dice], total: plan.dice.reduce((a, b) => a + b, 0) } };
+      return { ok: true, change };
+    }
   }
 }
 
@@ -390,7 +409,7 @@ export type ConsequenceOutcome = {
 };
 
 const compareConsequences = (a: EmbeddedConsequence, b: EmbeddedConsequence) =>
-  a.order - b.order || a.provenance.testIndex - b.provenance.testIndex || a.provenance.hitIndex - b.provenance.hitIndex;
+  a.order - b.order || a.provenance.testIndex - b.provenance.testIndex || a.provenance.hitIndex - b.provenance.hitIndex || (a.provenance.partIndex ?? 0) - (b.provenance.partIndex ?? 0);
 
 // Spike and Arrow need at least this much damage to Wounds.
 export const MINIMUM_LODGING_DAMAGE = 4;
@@ -486,7 +505,8 @@ export function ingestConsequences(state: EmbeddedState, consequences: readonly 
       location: consequence.location,
       source: consequence.source,
       shooter: consequence.shooter,
-      provenance: consequence.provenance,
+      // As the schema stores it: a direct hit's part is null.
+      provenance: { ...consequence.provenance, partIndex: consequence.provenance.partIndex ?? null },
       notes: "",
     };
     working[id] = object;
@@ -583,7 +603,7 @@ export function embeddedLanded(state: EmbeddedState, change: EmbeddedChange): bo
   return (
     Object.entries(change.set).every(([id, object]) => same(state.objects[id], object)) &&
     change.remove.every((id) => !(id in state.objects)) &&
-    Object.keys(change.events).every((id) => id in state.events) &&
+    Object.entries(change.events).every(([id, event]) => same(state.events[id], event)) &&
     change.ingested.every((key) => state.ingested.includes(key))
   );
 }
@@ -597,11 +617,14 @@ export type SupercombineCardRow = {
   executionId: string;
   testIndex: number;
   hitIndex: number;
+  partIndex: number | null;
   weapon: string;
   formula: string;
   blast: number;
   ignoresArmor: true;
   consumed: number;
+  // The dice as rolled, once applied; null until then.
+  roll: { dice: number[]; total: number } | null;
 };
 
 export function supercombineCardRows(events: Record<string, SupercombineEvent>, executionId: string): SupercombineCardRow[] {
@@ -612,13 +635,15 @@ export function supercombineCardRows(events: Record<string, SupercombineEvent>, 
       executionId,
       testIndex: event.trigger.testIndex,
       hitIndex: event.trigger.hitIndex,
+      partIndex: event.trigger.partIndex ?? null,
       weapon: event.weapon,
       formula: `${event.dice}d10`,
       blast: event.blast,
       ignoresArmor: true as const,
       consumed: event.consumed.reduce((sum, entry) => sum + entry.quantity, 0),
+      roll: event.roll ? { dice: [...event.roll.dice], total: event.roll.total } : null,
     }))
-    .sort((a, b) => a.testIndex - b.testIndex || a.hitIndex - b.hitIndex || a.eventId.localeCompare(b.eventId));
+    .sort((a, b) => a.testIndex - b.testIndex || a.hitIndex - b.hitIndex || (a.partIndex ?? 0) - (b.partIndex ?? 0) || a.eventId.localeCompare(b.eventId));
 }
 
 // ── Schema ───────────────────────────────────────────────────────────────
@@ -640,6 +665,7 @@ export function embeddedField(): foundry.data.fields.SchemaField {
         executionId: new StringField({ required: true, blank: false }),
         testIndex: new NumberField({ required: true, nullable: false, integer: true, min: 0, initial: 0 }),
         hitIndex: new NumberField({ required: true, nullable: false, integer: true, min: 0, initial: 0 }),
+        partIndex: new NumberField({ required: false, nullable: true, integer: true, min: 1, initial: null }),
         roundId: new StringField({ required: true, nullable: true, initial: null }),
         messageId: new StringField({ required: true, nullable: true, initial: null }),
       },
