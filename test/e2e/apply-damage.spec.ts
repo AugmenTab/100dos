@@ -95,9 +95,35 @@ test("Apply Damage from the Attack and a response card: reviewed costs written o
     await expect(form.locator("input[name='damageSelect']:checked")).toHaveCount(1);
     await expect(form.locator("tr[data-damage-row='3.1'] input[name='damageSelect']")).toBeChecked();
     await expect(form.locator("[data-damage-pool='1'] span")).toContainText("15 → -5");
+
+    // A Wounds update a hook cancels resolves without writing: reported as
+    // nothing written, never as applied, and the form stays to try again.
+    await page.evaluate(() => {
+      Hooks.once("preUpdateActor", () => false);
+    });
+    await form.locator("[data-damage-apply]").click();
+    await expect(page.locator("#notifications .notification.warning", { hasText: "nothing was written" })).toHaveCount(1);
+    await expect(form).toHaveCount(1);
+    expect(await sableState(page, ids.sableId)).toEqual({ wounds: 15, temp: 0, shields: [0] });
     await form.locator("form").press("Escape");
     await expect(form).toHaveCount(0);
-    expect(await sableState(page, ids.sableId)).toEqual({ wounds: 15, temp: 0, shields: [0] });
+
+    // The response card applies on its own: Sable's owning Player, after
+    // the Attack's card is deleted and the page reloaded.
+    await page.evaluate(async ({ sableId, userId, attackId }) => {
+      await game.actors.get(sableId)!.update({ [`ownership.${userId}`]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER });
+      await game.messages.get(attackId)!.delete();
+    }, { sableId: ids.sableId, userId: player.userId, attackId: attack.id });
+    await player.reload();
+    const playerForm = player.page.locator(".dos100-apply-damage-window");
+    const playerApply = player.page.locator(`#chat [data-message-id="${response.id}"] [data-response-actions] button[data-apply-damage]`);
+    await expect(playerApply).toHaveCount(1);
+    await press(player.page, playerApply);
+    await expect(playerForm.locator("tr[data-damage-row='3.1'] input[name='damageSelect']")).toBeChecked();
+    await expect(playerForm.locator("[data-damage-pool='1'] span")).toContainText("15 → -5");
+    await playerForm.locator("[data-damage-apply]").click();
+    await expect(playerForm).toHaveCount(0);
+    await expect.poll(() => sableState(page, ids.sableId)).toEqual({ wounds: -5, temp: 0, shields: [0] });
   } finally {
     await teardownAttack(page, ids.sceneId);
     await player.close();

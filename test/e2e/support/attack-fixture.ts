@@ -115,6 +115,11 @@ export const sableState = (page: Page, sableId: string) =>
 // misses (4 + 4 + 8 = 16), 15 hits (6 + 6 + 8 = 20), each read on the
 // human anatomy as the Torso. Returns the Attack card's message.
 export async function fireAtSable(page: Page, ids: AttackFixture): Promise<Flagged> {
+  // The card's controls are pressed in the chat log: show it, whatever
+  // tab an earlier spec in this worker left open.
+  await page.evaluate(async () => {
+    await ui.sidebar.changeTab("chat", "primary");
+  });
   await page.evaluate(({ sceneId }) => {
     const document = game.scenes.get(sceneId)!.tokens.getName("Sable-127")! as unknown as { actor: unknown };
     const user = game.user as unknown as { targets: unknown };
