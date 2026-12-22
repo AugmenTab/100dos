@@ -51,10 +51,11 @@
             <th scope="col">{{localize "DOS100.item.table.actions"}}</th>
             <th scope="col">{{localize "DOS100.item.table.uses"}}</th>
             <th scope="col">
-              {{!-- TODO: not wired up yet — no Add-Ability flow exists. --}}
               <button
                 type="button"
                 class="icon-button"
+                data-action="createOwnedItem"
+                data-type="ability"
                 aria-label="{{localize "DOS100.features.abilities.add"}}"
               ><i class="fa-solid fa-plus" inert></i></button>
             </th>
@@ -84,10 +85,11 @@
             <th scope="col">{{localize "DOS100.item.table.actions"}}</th>
             <th scope="col">{{localize "DOS100.item.table.uses"}}</th>
             <th scope="col">
-              {{!-- TODO: not wired up yet — no Add-Trait flow exists. --}}
               <button
                 type="button"
                 class="icon-button"
+                data-action="createOwnedItem"
+                data-type="trait"
                 aria-label="{{localize "DOS100.features.traits.add"}}"
               ><i class="fa-solid fa-plus" inert></i></button>
             </th>
@@ -117,10 +119,12 @@
             <th scope="col">{{localize "DOS100.item.table.actions"}}</th>
             <th scope="col">{{localize "DOS100.item.table.uses"}}</th>
             <th scope="col">
-              {{!-- TODO: not wired up yet — no Miscellaneous Item type/source exists. --}}
+              {{!-- TODO: no Miscellaneous Item type exists yet. --}}
               <button
                 type="button"
                 class="icon-button"
+                disabled
+                data-tooltip="{{localize "DOS100.item.table.noType"}}"
                 aria-label="{{localize "DOS100.features.miscellaneous.add"}}"
               ><i class="fa-solid fa-plus" inert></i></button>
             </th>

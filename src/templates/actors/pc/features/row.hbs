@@ -6,14 +6,7 @@
     </div>
   </td>
   <td>
-    {{#if this.hasActions}}
-      {{!-- TODO: not wired up yet — no roll resolution exists. --}}
-      <button
-        type="button"
-        class="icon-button"
-        aria-label="{{localize "DOS100.item.table.useActions" name=this.item.name}}"
-      ><i class="fa-solid fa-dice-d10" inert></i></button>
-    {{/if}}
+    {{> "systems/100dos/templates/shared/use-action-button.hbs" itemId=this.item.id name=this.item.name use=this.use}}
   </td>
   <td>
     {{#if this.uses}}

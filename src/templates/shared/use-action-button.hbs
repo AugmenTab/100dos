@@ -1,0 +1,6 @@
+{{!-- A table row's Use Actions control (quick-use-context.ts rowUse). Takes
+     itemId, name and use: its one usable Action, or why it can't be used
+     from here. Nothing at all for an Item with none. --}}
+{{#if use}}
+  <button type="button" class="icon-button" data-action="useItemAction" data-item-id="{{itemId}}" data-action-id="{{use.actionId}}" aria-label="{{localize "DOS100.item.table.useActions" name=name}}"{{#if use.reason}} disabled data-tooltip="{{localize use.reason}}"{{/if}}><i class="fa-solid fa-dice-d10" inert></i></button>
+{{/if}}

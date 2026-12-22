@@ -73,7 +73,7 @@ import { independentItemCopy } from "../../items/grant-relationships.js";
 import { PHYSICAL_ITEM_TYPES } from "../../items/physical-item.js";
 import { containerInventoryRows, rootInventoryItems } from "./container-inventory-context.js";
 import { derivationNotices } from "./derivation-notices.js";
-import { quickUseRows } from "./quick-use-context.js";
+import { type RowUse, quickUseRows, rowUse, usableActionIds } from "./quick-use-context.js";
 import { duplicateTree, hasTreeToCopy, moveToContainer, placeDroppedItem } from "../../items/container-operations.js";
 import { deleteItem } from "../delete-item.js";
 import { shieldDashboard } from "../energy-shield-context.js";
@@ -143,16 +143,15 @@ type ActiveStatusRow = { id: StatusId; label: string; img: string; sources: Acti
 // One row in any Actions-bearing Item table — Effects' Linked/Permanent/
 // Temporary tables, the Dashboard's Active Effect Items list, and
 // Features' Templates/Abilities/Traits/Miscellaneous tables all share
-// this shape. TODO: the Actions column is a single inert rollable icon,
-// not a per-Action button list — nothing to resolve yet, so there's
-// nothing to identify a specific Action by. uses is null unless the Item
+// this shape. use is the Actions column's one control (rowUse), null with
+// nothing to use. uses is null unless the Item
 // has Actions AND a non-unlimited shared Uses pool. Left as {value, max}
 // rather than a pre-formatted string so the template can format both
 // through localizeNumber, matching every other numeric display (Skills,
 // Educations, ledgers).
 type ItemActionsRow = {
   item: Dos100Item;
-  hasActions: boolean;
+  use: RowUse | null;
   uses: { value: number; max: number } | null;
 };
 
@@ -176,6 +175,8 @@ export type CompositionSelector = {
 // Item types the sheet can create blank (and open for editing) from an Add
 // control, and the localized default name each gets.
 const CREATABLE_ITEM_NAMES: Record<string, string> = {
+  ability: "DOS100.features.abilities.newName",
+  trait: "DOS100.features.traits.newName",
   template: "DOS100.features.templates.newName",
   race: "DOS100.pc.dashboard.identity.race.newName",
   soldierType: "DOS100.pc.dashboard.identity.soldierType.newName",
@@ -225,7 +226,8 @@ export class PcActorSheet extends Dos100ActorSheet {
   static override DEFAULT_OPTIONS = {
     actions: {
       useQuickItem: PcActorSheet.prototype.onUseQuickItem,
-      rollAttack: PcActorSheet.prototype.onRollAttack,
+      rollAttack: PcActorSheet.prototype.onUseItemAction,
+      useItemAction: PcActorSheet.prototype.onUseItemAction,
       togglePinnedSkill: PcActorSheet.prototype.onTogglePinnedSkill,
       createSkill: PcActorSheet.prototype.onCreateSkill,
       editSkill: PcActorSheet.prototype.onEditSkill,
@@ -1031,13 +1033,13 @@ export class PcActorSheet extends Dos100ActorSheet {
   // Actions of their own (their linked children do), so they read as none.
   private itemActionsRow(item: Dos100Item): ItemActionsRow {
     const actions = (item.system as { actions?: Actions }).actions;
-    if (!actions) return { item, hasActions: false, uses: null };
+    if (!actions) return { item, use: null, uses: null };
     const hasActions = Object.keys(actions.items).length > 0;
     const uses =
       hasActions && actions.uses.per !== "unlimited"
         ? { value: actions.uses.value, max: actions.uses.max }
         : null;
-    return { item, hasActions, uses };
+    return { item, use: rowUse(actions.items), uses };
   }
 
   // Alphabetized rows for an Item type with no Actions structure at all
@@ -1136,18 +1138,17 @@ export class PcActorSheet extends Dos100ActorSheet {
     next?.focus();
   }
 
-  // A pinned Effect's quick-use click toggles `active` rather than
-  // invoking an Action. Ordinary Items fall through to the existing
-  // single-Action path. TODO: only
-  // single-Action Items are wired up so far; the first (only) action id is
-  // used directly. Multi-Action selection is a future workflow.
-  // A Combat Attack row: the same Action use as every other entry point.
-  private async onRollAttack(_event: PointerEvent, target: HTMLElement): Promise<void> {
+  // One named Action, from a Combat Attack row or an Item row's Use
+  // Actions control: the same Action use as every other entry point.
+  private async onUseItemAction(_event: PointerEvent, target: HTMLElement): Promise<void> {
     const { itemId, actionId } = target.dataset;
     const item = itemId ? this.actor.items.get(itemId) : undefined;
     if (item && actionId) await (item as Dos100Item).useAction(actionId);
   }
 
+  // A pinned Effect's quick-use click toggles `active` rather than
+  // invoking an Action. Any other Item uses its first Action that isn't
+  // passive. TODO: multi-Action selection is a future workflow.
   private async onUseQuickItem(event: PointerEvent, target: HTMLElement): Promise<void> {
     const itemId = target.dataset.itemId;
     const item = itemId ? this.actor.items.get(itemId) : undefined;
@@ -1159,8 +1160,8 @@ export class PcActorSheet extends Dos100ActorSheet {
       return;
     }
 
-    const actions = (item.system as { actions?: { items: Record<string, unknown> } }).actions;
-    const actionId = actions ? Object.keys(actions.items)[0] : undefined;
+    const actions = (item.system as { actions?: Actions }).actions;
+    const actionId = actions ? usableActionIds(actions.items)[0] : undefined;
     if (!actionId) return;
     await (item as Dos100Item).useAction(actionId);
   }

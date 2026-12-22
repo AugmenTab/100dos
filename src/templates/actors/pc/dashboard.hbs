@@ -311,16 +311,16 @@
 
       <div class="simple-stat-table" role="group" aria-label="{{localize "DOS100.initiative"}}">
         {{!-- The roll is the header's d10 control alone, like every other
-             roll control; the label isn't clickable. TODO: not wired up yet —
-             no roll system exists to trigger an Initiative roll. --}}
+             roll control; the label isn't clickable. Combat Tracker
+             automation is deferred, so it is disabled and says so. --}}
         <h3 class="stat-table-header-control">
           <span aria-hidden="true">{{localize "DOS100.initiative"}}</span>
           <button
             type="button"
             class="icon-button"
-            data-action="rollInitiative"
+            disabled
             aria-label="{{localize "DOS100.pc.dashboard.rollInitiative"}}"
-            data-tooltip="{{localize "DOS100.pc.dashboard.rollInitiative"}}"
+            data-tooltip="{{localize "DOS100.pc.dashboard.rollInitiativeUnavailable"}}"
           ><i class="fa-solid fa-dice-d10" inert></i></button>
         </h3>
         <div>
@@ -421,14 +421,7 @@
                 {{> "systems/100dos/templates/shared/item-image-button.hbs" itemId=this.item.id name=this.item.name img=this.item.img}}
                 <span>{{this.item.name}}</span>
                 <span>
-                  {{#if this.hasActions}}
-                    {{!-- TODO: not wired up yet — no roll resolution exists. --}}
-                    <button
-                      type="button"
-                      class="icon-button"
-                      aria-label="{{localize "DOS100.item.table.useActions" name=this.item.name}}"
-                    ><i class="fa-solid fa-dice-d10" inert></i></button>
-                  {{/if}}
+                  {{> "systems/100dos/templates/shared/use-action-button.hbs" itemId=this.item.id name=this.item.name use=this.use}}
                 </span>
                 <span>
                   {{#if this.uses}}

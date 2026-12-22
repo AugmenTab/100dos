@@ -1413,7 +1413,9 @@
         "edit": "Edit {name}",
         "duplicate": "Duplicate {name}",
         "delete": "Delete {name}",
-        "useActions": "Use Actions: {name}"
+        "useActions": "Use Actions: {name}",
+        "useSeveral": "This has several Actions. Attacks are used from the Combat tab; choosing another one isn't available yet.",
+        "noType": "Not available yet."
       },
       "tabs": {
         "description": "Description",
@@ -2720,7 +2722,8 @@
     "effects": {
       "statuses": {
         "label": "Statuses",
-        "journal": "View Rules for {name}"
+        "journal": "View Rules for {name}",
+        "journalUnavailable": "Rules entries aren't available yet."
       },
       "linked": {
         "label": "Linked",
@@ -2755,12 +2758,14 @@
       "abilities": {
         "label": "Abilities",
         "empty": "No Abilities recorded yet.",
-        "add": "Add Ability"
+        "add": "Add Ability",
+        "newName": "New Ability"
       },
       "traits": {
         "label": "Traits",
         "empty": "No Traits recorded yet.",
-        "add": "Add Trait"
+        "add": "Add Trait",
+        "newName": "New Trait"
       },
       "miscellaneous": {
         "label": "Miscellaneous",
@@ -3091,6 +3096,7 @@
           "noHealing": "Choose a healing option."
         },
         "rollInitiative": "Roll Initiative",
+        "rollInitiativeUnavailable": "Rolling Initiative from the sheet isn't available yet.",
         "quickUse": {
           "label": "Pinned Attacks & Abilities",
           "empty": "No pinned items",
