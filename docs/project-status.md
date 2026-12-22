@@ -341,6 +341,7 @@ The audit of the whole Actor, Item, Action and chat surface found:
 | A use closed before its spend was written always reported a conflict when resumed. | Fixed; `pending-use.test.ts`, `test/e2e/action-use.spec.ts`. |
 | A charge cost authored as a formula was checked, then spent as 0. | Fixed; `run-action.test.ts`, `test/e2e/action-use.spec.ts`. |
 | A maximum authored as a formula was never evaluated, so Rest and encounter recovery restored nothing. | Fixed; `gear.test.ts`, `test/e2e/pc-sheet-dashboard.spec.ts`. |
+| Damage whose Wounds update was refused outright said it might have been partly written, and closed its form. | Fixed; `apply-damage-run.test.ts`, `payload-damage.test.ts`, `test/e2e/apply-damage.spec.ts`. |
 | Row controls on Features, Effects and active Effects, and Add Ability and Add Trait, did nothing. | Fixed; `quick-use-context.test.ts`, `test/browser/pc-sheet-composition.spec.ts`. |
 | Initiative's roll, the Status rules icons and the Miscellaneous Add controls have nothing behind them. | Deferred; disabled, saying so. |
 | An Item with several usable Actions can't be used from its row (Quick Use takes the first that isn't passive). | Deferred: its other Actions have no control on the sheet yet, and the row's is disabled, saying so. |

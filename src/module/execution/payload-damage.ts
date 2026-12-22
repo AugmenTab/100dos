@@ -163,7 +163,11 @@ export async function runPayloadDamage(
     if (writes.wounds || writes.temp) {
       step = "wounds";
       attempted = true;
-      if (!(await ports.wounds(writes))) return fail("wounds");
+      if (!(await ports.wounds(writes))) {
+        // Refused with nothing before it: nothing was written at all.
+        if (committed.length === 0) attempted = false;
+        return fail("wounds");
+      }
       committed.push({ kind: "wounds", stage: 0 });
     }
     costs = plan.result.costs;

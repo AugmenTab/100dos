@@ -106,8 +106,8 @@ test("Apply Damage from the Attack and a response card: reviewed costs written o
       });
     }, ids.sableId);
     await form.locator("[data-damage-apply]").click();
-    await expect(page.locator("#notifications .notification.warning", { hasText: "nothing was written" })).toHaveCount(1);
-    await expect(form).toHaveCount(1);
+    await expect(page.locator("#notifications .notification.warning", { hasText: "The damage couldn't be applied: nothing was written." })).toHaveCount(1);
+    await expect(form.locator("[data-damage-apply]")).toBeEnabled();
     expect(await sableState(page, ids.sableId)).toEqual({ wounds: 15, temp: 0, shields: [0] });
     await form.locator("form").press("Escape");
     await expect(form).toHaveCount(0);

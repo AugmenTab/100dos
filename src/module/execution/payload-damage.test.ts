@@ -132,5 +132,12 @@ describe("applying it", () => {
     const first = world();
     vi.mocked(first.ports.shields).mockResolvedValue("failed");
     expect(await first.run(located)).toMatchObject({ outcome: "failed", committed: [], outstanding: ["shields", "wounds", "effects"] });
+    // Wounds refused outright, with no shields before them: nothing was
+    // written. One that throws may have been.
+    const refused = world();
+    vi.mocked(refused.ports.wounds).mockResolvedValue(false);
+    expect(await refused.run({})).toMatchObject({ outcome: "failed", committed: [], attempted: false });
+    vi.mocked(refused.ports.wounds).mockRejectedValue(new Error("update rejected"));
+    expect(await refused.run({})).toMatchObject({ outcome: "failed", committed: [], attempted: true });
   });
 });

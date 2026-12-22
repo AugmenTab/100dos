@@ -82,8 +82,9 @@ export function writeShields(actor: Actor, edits: DamageWrites["shields"]): Prom
 }
 
 // Wounds and Temporary Wounds in one update, each expected as read: true
-// only when the stored values read back are the ones written (an update a
-// hook cancelled, or one Foundry refused, resolves without them).
+// only when the stored values read back are the ones written, false only
+// when nothing was (an update a hook cancelled resolves without them).
+// Anything between, or an update that rejects, may have written: it throws.
 export async function writeWounds(actor: Actor, writes: Pick<DamageWrites, "wounds" | "temp">): Promise<boolean> {
   const read = () => {
     const wounds = (actor.toObject().system as { wounds: { value: number; temp?: number | null } }).wounds;
@@ -91,17 +92,14 @@ export async function writeWounds(actor: Actor, writes: Pick<DamageWrites, "woun
   };
   const before = read();
   if ((writes.wounds && before.value !== writes.wounds.from) || (writes.temp && before.temp !== writes.temp.from)) return false;
-  try {
-    await actor.update({
-      ...(writes.wounds ? { "system.wounds.value": writes.wounds.to } : {}),
-      ...(writes.temp ? { "system.wounds.temp": writes.temp.to } : {}),
-    });
-  } catch (error) {
-    console.error("100DOS | Wounds update failed", error);
-    return false;
-  }
+  await actor.update({
+    ...(writes.wounds ? { "system.wounds.value": writes.wounds.to } : {}),
+    ...(writes.temp ? { "system.wounds.temp": writes.temp.to } : {}),
+  });
   const after = read();
-  return (!writes.wounds || after.value === writes.wounds.to) && (!writes.temp || after.temp === writes.temp.to);
+  if ((!writes.wounds || after.value === writes.wounds.to) && (!writes.temp || after.temp === writes.temp.to)) return true;
+  if (after.value === before.value && after.temp === before.temp) return false;
+  throw new Error("Wounds were written, but not as sent");
 }
 
 // The Foundry side of one run, against the recipient's Actor.
