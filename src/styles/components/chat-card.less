@@ -663,6 +663,12 @@
     > .dos100-form-group {
       flex-direction: column;
       align-items: stretch;
+
+      // Stacked, a control keeps its own height: a zero basis would
+      // squeeze a select below its neighbors.
+      > * {
+        flex: none;
+      }
     }
   }
 

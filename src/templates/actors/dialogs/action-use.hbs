@@ -226,17 +226,28 @@
 
   {{#if view.rows.length}}
     <h3 class="pc-section-heading">{{localize "DOS100.actionUse.targets"}} <span class="dos100-hint">{{view.assigned}}</span></h3>
-    <div class="dos100-button-row" data-use-bulk>
-      <label>{{localize "DOS100.actionUse.calledShot"}}
-        <select name="calledGlobal">{{selectOptions view.globalCalls selected=view.calledGlobal}}</select>
-      </label>
+    <div class="dos100-action-use-grid" data-use-bulk>
+      <div class="dos100-form-group">
+        <label for="{{dialogId}}-called">{{localize "DOS100.actionUse.calledShot"}}</label>
+        <select id="{{dialogId}}-called" name="calledGlobal">{{selectOptions view.globalCalls selected=view.calledGlobal}}</select>
+      </div>
       {{#if view.targetButtons.length}}
-        <span>{{localize "DOS100.actionUse.assign"}}</span>
-        <select name="from" aria-label="{{localize "DOS100.actionUse.from"}}">{{selectOptions view.testNumbers selected=state.from}}</select>
-        <select name="through" aria-label="{{localize "DOS100.actionUse.through"}}">{{selectOptions view.testNumbers selected=state.through}}</select>
-        {{#each view.targetButtons}}<button type="button" data-assign="{{this.id}}">{{this.label}}</button>{{/each}}
+        <div class="dos100-form-group">
+          <label for="{{dialogId}}-from">{{localize "DOS100.actionUse.from"}}</label>
+          <select id="{{dialogId}}-from" name="from">{{selectOptions view.testNumbers selected=state.from}}</select>
+        </div>
+        <div class="dos100-form-group">
+          <label for="{{dialogId}}-through">{{localize "DOS100.actionUse.through"}}</label>
+          <select id="{{dialogId}}-through" name="through">{{selectOptions view.testNumbers selected=state.through}}</select>
+        </div>
       {{/if}}
     </div>
+    {{#if view.targetButtons.length}}
+      <div class="dos100-button-row" role="group" aria-label="{{localize "DOS100.actionUse.assign"}}">
+        <span>{{localize "DOS100.actionUse.assign"}}</span>
+        {{#each view.targetButtons}}<button type="button" data-assign="{{this.id}}">{{this.label}}</button>{{/each}}
+      </div>
+    {{/if}}
     <div class="dense-table-wrap">
       <table class="dense-table" data-use-rows>
         <thead>

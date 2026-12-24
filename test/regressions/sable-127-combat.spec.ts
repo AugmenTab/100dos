@@ -109,6 +109,8 @@ test("Rattlesnake: ordinary, APHE and the 4 AP + 1 Tracer pattern resolve per sh
   const open = async (length: "Half Action" | "Full Action" = "Half Action") => {
     const dialog = await openUse(page, "shooter", IDS.rifle, IDS.fire);
     await dialog.locator("select[name='length']").selectOption({ label: length });
+    // Assign Tests covers every Test until a shorter range is chosen.
+    await expect(dialog.locator("select[name='through']")).toHaveValue(String((await dialog.locator("select[name='target']").count()) - 1));
     await fill(dialog.locator("input[name='distance'][data-row='0']"), "40");
     return dialog;
   };

@@ -33,6 +33,13 @@ describe("the response card's view", () => {
     expect(view.incoming.map((i) => i.label)).toEqual(["#3 · Left Arm", "#4 · Head", "#6 · Torso", "#9 · Head"]);
   });
 
+  it("reads a won resistance as the success it is, though its damage lands", async () => {
+    const f = await flag();
+    const [first] = f.rows;
+    const view = responseCardView({ ...f, rows: [{ ...first!, outcome: "resisted", lands: true }, { ...first!, outcome: "unresisted", lands: true }] }, 5, "Public", text);
+    expect(view.rows.map((r) => r.outcome)).toEqual(["success", "failure"]);
+  });
+
   it("names each applied Conditional's source and value in the arithmetic and the target number's tooltip", async () => {
     const chosen = [{ label: "Quick", value: 10, key: "quick:a", itemId: "quick" }];
     const [first] = responseCardView(JSON.parse(JSON.stringify(await flag({ ...method("evade", 74), conditionals: chosen }))) as ResponseCardFlag, 5, "Public", text).rows;

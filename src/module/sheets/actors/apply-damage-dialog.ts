@@ -231,7 +231,7 @@ export class ApplyDamageDialog extends PromptDialog<boolean> {
 
   static override DEFAULT_OPTIONS = {
     classes: ["dos100", "foundation-dialog", "dos100-apply-damage-window"],
-    position: { width: 760 },
+    position: { width: 820 },
     window: { resizable: true },
   };
 

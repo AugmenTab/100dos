@@ -28,6 +28,13 @@ test("a highlighted range explains itself; a measured one has nothing to explain
   await expect(ranges.nth(1)).not.toHaveAttribute("data-tooltip");
 });
 
+test("the Targets fields are labeled, and Assign Tests names what its buttons do", async ({ page }) => {
+  const row = { target: "a", targetOptions: [], tags: [], tn: { tip: "", label: "", text: "53" }, rounds: "", rangeLabel: "Range", group: 0, index: 0, number: 1, distance: "10", manual: false, rangeTip: null };
+  await page.setContent(dialog({ rows: [row], globalCalls: [], testNumbers: [{ value: "0", label: "1" }], targetButtons: [{ id: "", label: "Clear" }, { id: "a", label: "Finch" }] }));
+  for (const name of ["Called Shot", "From Test", "Through Test"]) await expect(page.getByLabel(name, { exact: true })).toHaveCount(1);
+  await expect(page.getByRole("group", { name: "Assign Tests" }).getByRole("button")).toHaveText(["Clear", "Finch"]);
+});
+
 test("Quick Use's chooser lists each usable Action with its own control", async ({ page }) => {
   await page.setContent(renderPage("actors/dialogs/action-choice.hbs", { choices: [{ id: "a", name: "Knife Attack", typeKey: "DOS100.action.type.meleeAttack" }, { id: "b", name: "Thrown Attack", typeKey: "DOS100.action.type.thrownAttack" }] }));
   await expect(page.locator("[data-choice]")).toHaveCount(2);

@@ -152,7 +152,8 @@ export function responseCardView(flag: ResponseCardFlag, attackModifier: number 
       tn: { text: String(a.tn), tip: tooltip([a.label, String(a.tn)], [[text.localize("DOS100.response.tn"), String(a.base)], [text.localize("DOS100.response.situational"), signed(a.situational)], ...conditionals.map((c): [string, string] => [c.label, signedModifier(c.value)]), [text.localize("DOS100.response.responseModifier"), signed(a.modifier)], [text.localize("DOS100.response.penalty"), signed(a.penalty)]]) },
       roll: pad(a.roll),
       degrees: dox(text, a.success, a.degrees),
-      outcome: row.lands ? "failure" : "success",
+      // A resistance won still takes the damage: the attempt succeeded.
+      outcome: row.lands && row.outcome !== "resisted" ? "failure" : "success",
       result: `${text.localize(`${P}.outcome.${row.outcome}`)} · ${text.localize(`${P}.test.${testKey}`)}`,
       adjusted: f.adjusted || f.redirected,
       lines,

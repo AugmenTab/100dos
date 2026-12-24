@@ -61,7 +61,8 @@ export type ActionUseState = {
   arms: string[];
   open: Set<number>;
   from: number;
-  through: number;
+  // null: the last Test, whatever the count, until the user picks one.
+  through: number | null;
   grip: Grip;
 };
 
@@ -223,7 +224,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       arms: [],
       open: new Set(),
       from: 0,
-      through: 0,
+      through: null,
       grip: "solid",
     };
     // A use already rolled resumes where it stopped: never a fresh roll.
@@ -502,6 +503,12 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     };
   }
 
+  // Assign Tests' end of range: the user's choice while such a Test exists.
+  #through(count: number): string {
+    const last = Math.max(0, count - 1);
+    return String(Math.min(this.#state.through ?? last, last));
+  }
+
   #aimKey(): string {
     const a = this.#aim;
     const own = [...this.#slotAims].map(([k, s]) => `${k}@${s.point.x},${s.point.y},${s.direction}`).join(",");
@@ -522,7 +529,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const view = this.#review ? this.#reviewView(this.#review) : source ? (ATTACK_ACTION_TYPES.has(source.action.type) ? this.#attackView(source) : this.#otherView(source)) : null;
     return {
       dialogId: this.id,
-      state: { ...this.#state, hands: String(this.#state.hands), from: String(this.#state.from), through: String(this.#state.through) },
+      state: { ...this.#state, hands: String(this.#state.hands), from: String(this.#state.from), through: this.#through((view as { testNumbers?: readonly unknown[] } | null)?.testNumbers?.length ?? 0) },
       view,
       // The payload's section stays as the user left it across renders.
       payloadOpen: this.#payloadOpen,
@@ -1293,7 +1300,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       const count = source ? (this.#attack(source)?.model.rows.length ?? 0) : 0;
       const prior = resizeRows(a.rows, count, userTargets(source ? speakerToken(source.actor) : null));
       // Aimed rows keep their aim's range (or its correction).
-      a.rows = assignRange(prior, this.#state.from, this.#state.through, button.dataset.assign || null).map((r, i) => (this.#aimed.has(i) ? { ...r, distance: prior[i]?.distance ?? r.distance } : r));
+      a.rows = assignRange(prior, this.#state.from, Number(this.#through(prior.length)), button.dataset.assign || null).map((r, i) => (this.#aimed.has(i) ? { ...r, distance: prior[i]?.distance ?? r.distance } : r));
     } else if (button.dataset.toggleRow !== undefined) {
       const i = Number(button.dataset.toggleRow);
       if (this.#state.open.has(i)) this.#state.open.delete(i);
