@@ -582,7 +582,8 @@ export class ActionUseDialog extends PromptDialog<boolean> {
 
     const targetName = (id: string | null) => (id ? (input.targets.find((t) => t.id === id)?.name ?? game.i18n.localize(`${P}.missingTarget`)) : game.i18n.localize(`${P}.noToken`));
     const targetOptions = [{ value: "", label: game.i18n.localize(`${P}.noToken`) }, ...input.targets.map((t) => ({ value: t.id, label: t.name }))];
-    const split = model.rows.some((r) => r.group > 0);
+    // Only a Custom count can be a group of neither half.
+    const split = this.#state.attack.length !== "custom" || model.rows.some((r) => r.group > 0);
     const locationsOf = (id: string | null) => (id && input.targets.find((t) => t.id === id)?.locations) || input.genericLocations;
     const allLocations = [...new Set([...input.genericLocations, ...input.targets.flatMap((t) => t.locations ?? [])])];
     const random = game.i18n.localize(`${P}.random`);

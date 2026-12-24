@@ -220,6 +220,8 @@ test("Rattlesnake: a Tracer/AP pattern feeds Tracer first, and every form names 
     await openAction(page, combat, IDS.rattlesnake, IDS.fire);
     await half(page);
     await expect(dialogOf(page).locator("[data-use-supply]")).toHaveText(supply);
+    await expect(dialogOf(page)).toContainText("First Half Action");
+    await expect(dialogOf(page)).not.toContainText("Custom Group");
     return roll(page, combat, Array(3).fill([[100, 50], [10, 2], [10, 3], [10, 5]]).flat() as [number, number][]);
   };
   const first = await fire("Rounds 30 → 27");

@@ -133,6 +133,7 @@ npx playwright test --project=regressions sable-127-combat
 |---|---|
 | Baseline | 35 Items; load 223.75 kg, felt 3.75; value 54.4 cR; Characteristics, Shield, Wounds, DR; Magazines A–D; pins; Combat's groups; Validate Actor; a reload |
 | Rattlesnake | APHE 4D10 + 6 / P8 with no Blast; AP ×4, Tracer from Magazine D, 30 → 27 → 24; Traced, Temporary, +5 on ranged Attacks at its bearer only, replaced and not stacked, deleted when ended |
+| Rattlesnake, Tracer first | Magazine D as Tracer, AP ×4: T/AP/AP, then AP/AP/T, 30 → 27 → 24; Apply Damage names each round T or AP |
 | Toothpick | the Quick Use question; 63 twice, 2D10 + 20 / P13; both defenses failed 125 → 66; Evade at 84 then Parry at 53, mixed; None, Half and Full |
 | Thrown knife | 53, −10 for Dual Wielding and −5 when braced; 25% Handle Strike on both sides of its chance: 31 damage, P13 Piercing or P0 Bludgeoning, on the card and in Apply Damage; no longer carried |
 | M9 Frag | 23 and Kill 46, once each; 2.5 m Scatter reviewed, moved and restored; 30 to everyone in the Blast |
@@ -147,7 +148,9 @@ rest is as authored, with these differences in the tests:
 
 - Magazines C and D were saved empty. The spec loads them, 30 APHE and AP
   ×4, Tracer ×1, through the inventory's own refill, from loose rounds
-  given to each copy.
+  given to each copy. The owner later turned Magazine D's order around:
+  "Rattlesnake, Tracer first" loads Tracer ×1, AP ×4 instead, and every
+  other case keeps the first order.
 - The knife was authored with Full Strength on both damage and Pierce. The
   rulebook gives Half on Pierce, and the owner ruled for the book: outside
   the Baseline, both its Actions use Full and Half (5 + 8 = P13).

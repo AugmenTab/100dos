@@ -347,7 +347,7 @@ The audit of the whole Actor, Item, Action and chat surface found:
 | Row controls on Features, Effects and active Effects, and Add Ability and Add Trait, did nothing. | Fixed; `quick-use-context.test.ts`, `test/browser/pc-sheet-composition.spec.ts`. |
 | Initiative's roll, the Status rules icons and the Miscellaneous Add controls have nothing behind them. | Deferred; disabled, saying so. |
 | An Item with several usable Actions can't be used from its row (Quick Use takes the first that isn't passive). | Fixed (pre-alpha stabilization): both ask which; `quick-use-context.test.ts`, `test/regressions/sable-127-combat.spec.ts`. |
-| Effect durations and their formulas. | Manual: the count is edited by hand and nothing expires by itself. A Temporary Effect brought to 0, or switched off, is deleted. |
+| Effect durations and their formulas. | A formula is worked out for the Effect's Actor (pre-alpha remediation); the count is then edited by hand and nothing expires by itself. A Temporary Effect brought to 0, or switched off, is deleted. |
 | Luck spent, burnt or recovered. | Manual: recorded on the Dashboard and Basics; a use spends only authored costs. |
 | Encounter recovery, linked and unlinked tokens, hidden recipients, deleted sources, stale forms, double submission, resumed uses, a Characteristic of 0. | Verified; the live specs for each flow and `player-plays-session.sim.ts`, with an unlinked target's response and damage and a Test at 0 also checked by hand. |
 
@@ -426,8 +426,9 @@ In rough order of how much they block:
 - The Bleedout, Consciousness and Respiration controls, with their
   episode rules, and eleven derived medical statistics with Changes
   targets and threshold warnings.
-- Medical Effects: an urgent flag, treatment text and a Body Location,
-  plus duration kinds (counted, formula, indefinite, until treated, until
+- Medical Effects: an urgent flag, treatment text and a Body Location
+  (no longer authored on the Effect sheet since 2026-12-24; stored data and
+  the Medical tab are unchanged), plus duration kinds (counted, formula, indefinite, until treated, until
   an event). Effects and the controls grant Statuses. Each Status is one
   membership with many sources, shown per source on the Dashboard and
   token HUD.
@@ -705,8 +706,9 @@ should be derived, with no derivation anywhere in `src/`.
   model; see docs/architecture.md, "NPC and Vehicle".
 - ~~**Uses maximum.**~~ `uses.formula` and charge-cost formulas are evaluated
   for the owning Actor, in use, Rest and encounter recovery.
-- **Effect duration.** `duration.formula` is shown for the table to roll,
-  never evaluated, and nothing expires an Effect by itself.
+- **Effect duration.** A Duration formula is worked out for the Actor that
+  has the Effect, or the one it is delivered to. Dice and functions are
+  still for the table to roll, and nothing expires an Effect by itself.
 - **Recharge for `hour` and `minute`.** Rest restores the day's uses; there
   is no game-clock hook.
 

@@ -149,6 +149,8 @@ test("Attacks and Healing are used through one dialog: plan, cancel, roll once, 
   await expect(form.locator("[data-use-row]")).toHaveCount(3);
   await expect(form.locator("[data-use-row='0'] td").nth(3)).toContainText("#1");
   await expect(form.locator("[data-use-supply]")).toHaveText("Rounds 10 → 7");
+  await expect(form).toContainText("First Half Action");
+  await expect(form).toContainText("Second Half Action");
   // WFR 50, −20 for the established Weapon Training this Actor lacks.
   const tn = form.locator("[data-use-row='0'] [data-test-tooltip]");
   await expect(tn).toHaveText("30");
@@ -160,6 +162,7 @@ test("Attacks and Healing are used through one dialog: plan, cancel, roll once, 
   await form.locator("input[name='custom']").fill("2");
   await form.locator("input[name='custom']").press("Tab");
   await expect(form.locator("[data-use-row]")).toHaveCount(2);
+  await expect(form).toContainText("Custom Group");
   await form.locator("input[name='distance'][data-row='0']").fill("2");
   await form.locator("input[name='distance'][data-row='0']").press("Tab");
   // Point Blank +20 at 2 m (and Close +5 under an optimal minimum, if any).

@@ -467,7 +467,9 @@ describes any anatomy (a centaur's four legs, a tail) without a fixed
 slot list. Regions display in Body Location order
 (`orderedArmorProtections`). The standard humanoid profile (Head, Torso,
 two Arms, two Legs) is an optional shortcut on an empty profile, never a
-default.
+default. Race and Soldier Type offer the same body while they have no Body
+Locations, with the rulebook's hit ranges (p. 41); both come from
+`STANDARD_HUMANOID` (`body-location.ts`).
 
 **Hardpoints.** `weaponHardpoints` is one Item-wide capacity.
 Permutation Hardpoints are per region, and the Item's total is derived
@@ -2336,23 +2338,18 @@ both stable keys (`sourceItemId`, `locationId`; `effect-location.ts`). A
 world or compendium Effect never holds an Actor's ids (`Dos100Item`
 clears a specific location on an unowned creation); the location is bound
 on the owned copy. A link the current anatomy doesn't have stays, shown
-unavailable, until someone reassigns it, and is never matched to another
-limb by label or position. Repeated labels read numbered in anatomy order
+unavailable, and is never matched to another limb by label or position. Repeated labels read numbered in anatomy order
 ("Leg 1", "Leg 2"); a blank label reads as its category. Existing Items
 default to non-medical.
 
-The Effect sheet's location selector writes only if the link it showed is
-still stored and the choice is None, Whole Body or a location of the
-Actor's anatomy now, by both keys (`planLocationWrite`). A sheet left open
-while the anatomy changed therefore can't bind a former limb, even one
-whose location id the new source reuses; the refusal says why and the
-sheet re-renders with the current choices. A stored unavailable link is
-kept until something else is chosen.
+The Effect sheet has no fields for any of it (removed 2026-12-24): how an
+Effect is treated or ends goes in its Description. What is stored is kept,
+and the Medical tab still reads it and still creates medical Effects;
+what replaces that is for after the alpha.
 
 The keys are unique only on their Actor. An Effect dropped on another
 Actor's sheet (`Dos100ActorSheet._onDropItem`) leaves a specific location
-behind (`clearCopiedLocation`), with a notification to choose it on the
-new character, since the same keys there could name a different limb.
+behind (`clearCopiedLocation`), with a notification, since the same keys there could name a different limb.
 None and Whole Body copy as they are; a whole Actor's duplicate keeps
 its Effects' links, as its anatomy is the same copy.
 
@@ -2360,7 +2357,7 @@ An Effect's duration (`items/effect-duration.ts`) has a kind:
 
 | Kind | Fields used | Reads as |
 | --- | --- | --- |
-| `counted` | formula, value, unit, optional turn boundary | the occurrence's `remaining`, else `value`, else the formula unevaluated, else Unknown |
+| `counted` | formula, value, unit, optional turn boundary | the occurrence's `remaining`, else `value`, else the formula's count for the Actor that has the Effect, else the formula as written, else Unknown |
 | `event` | Start of Turn, End of Turn or End of Combat | "Until End of Combat" |
 | `indefinite` | — | Indefinite |
 | `treatment` | — | Until treated |
@@ -2369,8 +2366,19 @@ Units are Half Actions, Turns, Rounds, Minutes, Hours and Days. A blank
 count (`null`) is unknown and 0 is a count of zero; neither is
 substituted for the other. `remaining` is edited on an owned Effect and
 never rewrites the formula or the configured value. Changing the kind
-hides the other kinds' fields without clearing them. Nothing evaluates a
-formula, applies stacking, ticks, expires or deletes in the alpha.
+hides the other kinds' fields without clearing them.
+
+The sheet authors one **Duration**: a whole number from 0, stored as
+`value`, or a formula the evaluator takes (see "Formulas"), stored as
+`formula`; entering either clears the other, and anything else is refused.
+A formula is worked out in the scope of the Actor that has the Effect,
+rounded down and never below 0. A delivery works it out once, from the
+recipient, and records the count as `remaining`, keeping the formula; a
+delivery's own amount is treated the same way. Older data isn't rewritten:
+a `value` stored beside a different `formula` is what applies, as before,
+and a formula the evaluator doesn't take (dice, `max()`) reads as written
+for the table to roll. The field says which. Nothing ticks or expires by
+itself.
 
 ### Statuses: one membership, many sources
 
