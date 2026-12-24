@@ -42,7 +42,7 @@ export default defineConfig({
       name: "world-migration",
       testDir: "test/e2e",
       testMatch: "**/world-migration.spec.ts",
-      dependencies: ["chromium", "simulations", "regressions", "regressions-canvas"],
+      dependencies: ["chromium", "simulations", "regressions", "regressions-combat", "regressions-canvas"],
       use: { ...devices["Desktop Chrome"] },
     },
     {
@@ -72,10 +72,22 @@ export default defineConfig({
       name: "regressions",
       testDir: "test/regressions",
       testMatch: "**/*.spec.ts",
+      testIgnore: "**/*-combat.spec.ts",
       use: {
         ...devices["Desktop Chrome"],
         viewport: { width: 1920, height: 1080 },
       },
+    },
+    {
+      // Sable's combat regression creates and deletes whole Actors for each
+      // case. A client that is loading the world meanwhile can lose their
+      // Items for good and then throws on each update to them (see
+      // test/e2e/support/session.ts), so nothing else loads beside it.
+      name: "regressions-combat",
+      testDir: "test/regressions",
+      testMatch: "**/*-combat.spec.ts",
+      dependencies: ["chromium", "simulations", "regressions"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1920, height: 1080 } },
     },
     {
       // The Sable combat checks that need a drawn canvas. Activating a
@@ -84,7 +96,7 @@ export default defineConfig({
       name: "regressions-canvas",
       testDir: "test/regressions",
       testMatch: "**/*.canvas.ts",
-      dependencies: ["chromium", "simulations", "regressions"],
+      dependencies: ["chromium", "simulations", "regressions", "regressions-combat"],
       use: { ...devices["Desktop Chrome"] },
     },
   ],

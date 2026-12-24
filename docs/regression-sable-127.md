@@ -168,7 +168,7 @@ Sable against two independent copies of herself, with the Items she was
 tested with. `sable-127.canvas.ts` covers what needs a drawn Scene.
 
 ```bash
-npx playwright test --no-deps --project=regressions sable-127-combat
+npx playwright test --no-deps --project=regressions-combat
 npx playwright test --no-deps --project=regressions-canvas
 ```
 
