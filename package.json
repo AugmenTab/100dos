@@ -1,6 +1,6 @@
 {
   "name": "100dos",
-  "version": "0.0.1",
+  "version": "0.1.0-alpha.1",
   "description": "A Foundry VTT implementation for the 100DOS TTRPG system.",
   "scripts": {
     "build": "vite build",

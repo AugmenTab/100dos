@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "./support/diagnostics.js";
 import { deleteFixtureAbility, resetFixtures } from "./support/fixtures.js";
 import { getActorSnapshot, getItemSnapshot } from "./support/state.js";
@@ -44,6 +45,22 @@ async function renderAbilitySheet(
     { actorId, itemId },
   );
 }
+
+test("Foundry accepts the built manifest whole, at the package's version", async ({ foundryPage: page }) => {
+  const { version } = JSON.parse(readFileSync("package.json", "utf8")) as { version: string };
+  const manifest = JSON.parse(readFileSync("static/system.json", "utf8")) as { version: string; documentTypes: Record<string, object> };
+  const served = await page.evaluate(async () => {
+    const source = (await (await fetch("systems/100dos/system.json")).json()) as { version: string };
+    // Strict: an invalid field throws, and nothing falls back. Blank URLs
+    // aren't set until there is a release, and read as absent.
+    const { BaseSystem } = (foundry as unknown as { packages: { BaseSystem: new (data: object, options: object) => { version: string; toObject(): Record<string, unknown> } } }).packages;
+    const read = new BaseSystem(source, { strict: true });
+    const system = (game as unknown as { system: { version: string; documentTypes: Record<string, object> } }).system;
+    return { source: source.version, read: read.version, running: system.version, types: Object.fromEntries(Object.entries(system.documentTypes).map(([name, types]) => [name, Object.keys(types).filter((type) => type !== "base")])) };
+  });
+  expect([manifest.version, served.source, served.read, served.running]).toEqual(Array(4).fill(version));
+  for (const [name, types] of Object.entries(manifest.documentTypes)) expect([...served.types[name]!].sort()).toEqual(Object.keys(types).sort());
+});
 
 test("a new Scene starts with one-metre squares", async ({ foundryPage: page }) => {
   // From the manifest alone: nothing here names a grid.
