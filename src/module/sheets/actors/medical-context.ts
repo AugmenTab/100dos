@@ -28,6 +28,8 @@ export type MedicalEffectInput = {
   // As stored, and whether it contributes now (on, and not held off by an
   // inactive granting Item).
   active: boolean;
+  // Temporary: switching it off ends and removes it.
+  ends?: boolean;
   effective: boolean;
   urgent: boolean;
   treatment: string;
@@ -211,6 +213,7 @@ export type MedicalEffectRow = {
   name: string;
   img: string;
   active: boolean;
+  ends: boolean;
   effective: boolean;
   urgent: boolean;
   location: string;
@@ -292,6 +295,7 @@ export function medicalContext(input: MedicalInput, text: MedicalText): MedicalC
       name: effect.name,
       img: effect.img,
       active: effect.active,
+      ends: effect.ends === true,
       effective: effect.effective,
       urgent: effect.urgent,
       location,

@@ -9,6 +9,7 @@ import type { GearData } from "../items/gear.js";
 import { type GearStacking, exhaustionAdjustment, gearJointErrors, stackingConversionError } from "../items/gear-stacking.js";
 import { displayName } from "../display-name.js";
 import { type EffectData, grantedStatuses } from "../items/effect.js";
+import { type EffectOwnership, effectEnded, effectOwnership } from "../effect-ownership.js";
 import { ensureItemTracker, hasItemTracker, itemTrackerCreateData } from "../actor-statuses.js";
 import { CHARACTERISTIC_IDS } from "../characteristic.js";
 import { uniqueIdentifier } from "../identifier.js";
@@ -163,6 +164,25 @@ export class Dos100Item extends Item {
       supplementItemIds: parent.getFlag(sysId, "supplementItemIds") as string[] | undefined,
     };
     return isReciprocalGrant(this.id, id, parent.id, lists) ? parent : null;
+  }
+
+  // Whose an owned Effect is (effect-ownership.ts); null for anything else.
+  get effectOwnership(): EffectOwnership | null {
+    if (this.type !== "effect" || !this.actor) return null;
+    return effectOwnership({
+      linked: this.grantingItem !== null,
+      deleteOnExpire: (this.system as EffectData).deleteOnExpire,
+      delivered: Boolean(this.getFlag(game.system.id, "delivered")),
+    });
+  }
+
+  // Whether an update just ended this Effect: a temporary one is then
+  // deleted, with whatever it granted, rather than kept switched off.
+  private _endedBy(data: object): boolean {
+    const ownership = this.effectOwnership;
+    if (!ownership) return false;
+    const written = (data as { system?: { active?: boolean; duration?: { remaining?: number | null } } }).system;
+    return effectEnded(ownership, { active: written?.active, remaining: written?.duration?.remaining }, (this.system as EffectData).duration);
   }
 
   // A world or compendium Item can hold no instantiated links: they name
@@ -430,6 +450,10 @@ export class Dos100Item extends Item {
     // An Effect given its first Status grants gets its tracker.
     if (this.type === "effect" && foundry.utils.hasProperty(data, "system.statuses")) void ensureItemTracker(this);
     if (!this.actor) return;
+    if (this._endedBy(data)) {
+      trackShieldCascade(this.actor, this.delete());
+      return;
+    }
     this._propagateActivation(data);
   }
 

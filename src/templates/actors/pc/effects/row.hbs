@@ -36,7 +36,8 @@
       data-action="toggleEffectActive"
       data-item-id="{{this.item.id}}"
       {{checked this.item.system.active}}
-      aria-label="{{localize "DOS100.effects.table.toggleActive" name=this.item.name}}"
+      aria-label="{{#if (and this.ends this.item.system.active)}}{{localize "DOS100.effects.table.end" name=this.item.name}}{{else}}{{localize "DOS100.effects.table.toggleActive" name=this.item.name}}{{/if}}"
+      {{#if (and this.ends this.item.system.active)}}data-tooltip="{{localize "DOS100.effects.table.endHint"}}"{{/if}}
     />
   </td>
   <td>

@@ -5,10 +5,11 @@ import type { EffectDuration, StackingRule } from "../items/effect.js";
 //
 // A delivery creates its Effect Item on the recipient, active, with the
 // delivery's duration override (or the Effect's own), and records where
-// it came from. Reapplying the same delivered Effect to the same
-// recipient follows the Effect's own stacking rule: Replace restarts its
-// duration; Extend adds to a counted duration of the same unit (and
-// replaces otherwise). Pure: the Foundry write is in run-action.ts.
+// it came from. Delivering the same Effect to the same recipient again,
+// from the same source or another, follows the Effect's own stacking rule:
+// Replace restarts its duration; Extend adds to a counted duration of the
+// same unit (and replaces otherwise). Either way there is one of it.
+// Pure: the Foundry write is in run-action.ts.
 
 export function overrideDuration(own: EffectDuration, override: DeliveryDuration): EffectDuration {
   switch (override.choice) {

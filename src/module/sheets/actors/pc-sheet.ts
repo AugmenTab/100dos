@@ -153,6 +153,8 @@ type ItemActionsRow = {
   item: Dos100Item;
   use: RowUse | null;
   uses: { value: number; max: number | null } | null;
+  // A temporary Effect: switching it off ends and removes it.
+  ends?: boolean;
 };
 
 // The Dashboard's independent, exclusive selectors, in display order.
@@ -934,15 +936,6 @@ export class PcActorSheet extends Dos100ActorSheet {
     return { kind: source.kind, label, itemId: source.kind === "item" ? source.itemId : null, remaining: source.remaining };
   }
 
-  // An Effect Item's lifecycle group — derived, never a stored category
-  // field. Linked takes precedence over deleteOnExpire, using the existing
-  // grant/source relationship (Dos100Item#grantingItem) rather than a new
-  // field.
-  private effectGroup(item: Dos100Item): "linked" | "permanent" | "temporary" {
-    if (item.grantingItem !== null) return "linked";
-    return (item.system as EffectData).deleteOnExpire ? "temporary" : "permanent";
-  }
-
   // The (already alphabetized) Effect Items split into their lifecycle
   // groups, plus the Dashboard's currently-active subset across all groups
   // — one pass over the Effects rather than one scan per table.
@@ -960,8 +953,9 @@ export class PcActorSheet extends Dos100ActorSheet {
       active: [],
     };
     for (const item of effects) {
-      const row = this.itemActionsRow(item);
-      rows[this.effectGroup(item)].push(row);
+      const ownership = item.effectOwnership ?? "permanent";
+      const row = { ...this.itemActionsRow(item), ends: ownership === "temporary" };
+      rows[ownership].push(row);
       if (contributing.has(item.id)) rows.active.push(row);
     }
     return rows;
@@ -1880,7 +1874,7 @@ export class PcActorSheet extends Dos100ActorSheet {
   // Permanent/Temporary Effects each get their own manual Add control —
   // the group determines the created Effect's initial deleteOnExpire,
   // which is what actually drives its table placement on the next render
-  // (see effectGroup() above). Medical's Add makes a medical Effect (a
+  // (effect-ownership.ts). Medical's Add makes a medical Effect (a
   // permanent one, like any other until authored otherwise), active, since
   // it records something happening, and opens it for authoring.
   private async onCreateEffect(event: PointerEvent, target: HTMLElement): Promise<void> {
@@ -1929,6 +1923,7 @@ export class PcActorSheet extends Dos100ActorSheet {
               name: item.name,
               img: item.img,
               active: data.active,
+              ends: item.effectOwnership === "temporary",
               effective: contributing.has(item.id),
               urgent: data.medical.urgent,
               treatment: data.medical.treatment,
