@@ -256,6 +256,13 @@ test("a Weapon Action's range, Firing Modes and Outcomes persist, and an incompa
   await tab("targeting");
   await expect(editor.locator("[data-inherited-range]")).toHaveText("Reach 2");
   expect((await action())["range"]).toEqual({ type: "weapon" });
+  // Only a strength-driven Attack offers Strength, on its damage and on
+  // its Pierce separately.
+  await tab("damage");
+  for (const [part, scale, stored] of [["base", "half", { base: "half", pierce: "none" }], ["pierce", "full", { base: "half", pierce: "full" }]] as const) {
+    await editor.locator(`select[name="damage.strength.${part}"]`).selectOption(scale);
+    await expect.poll(async () => (await action())["damage"]).toMatchObject({ strength: stored });
+  }
 
   // A type that can't inherit the Weapon's range normalizes it to None,
   // and the Weapon option is no longer offered.

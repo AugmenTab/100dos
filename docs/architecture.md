@@ -1310,12 +1310,13 @@ possession from readiness; a depleted Item's Attacks aren't offered.
   - handedness and Action cost;
   - the target and its inbound and defense modifiers;
   - the swimming penalty;
-  - every kind of damage (including Mythic STR on melee damage) and
-    damage Changes;
+  - every kind of damage and damage Changes;
   - critical results, Degrees and the zero-Characteristic rule.
 
-Damage and inbound-Attack Change targets are therefore deliberately left
-unconsumed (listed in `pendingTargets`). An execution captures the notes
+Damage Change targets are therefore deliberately left unconsumed (listed
+in `pendingTargets`). A target's inbound-Attack Changes are read when an
+Attack's Test is aimed at it. The Strength an Attack asks for (None, Half
+or Full, on Base Damage and on Pierce) is part of its projection. An execution captures the notes
 and Contribution labels it used as an immutable snapshot on its chat
 message. Existing `useAction` resource spending is unchanged.
 

@@ -100,7 +100,14 @@ How it behaves:
   Half Actions, Turns, Rounds, Minutes, Hours or Days; Indefinite; End of
   Combat). Turn and Round overrides also say when they expire and on
   whose turn. Reapplying uses the Effect's own stacking rule. Drop an
-  Effect on the Effects tab, or choose one in the dialog.
+  Effect on the Effects tab to add it, On Hit for an Attack, then edit its
+  row. An override's amount is a whole number, or a formula kept as
+  written for the table to roll.
+- **Strength** (melee, natural and thrown Attacks): None, Half or Full of
+  the Strength Modifier plus Mythic Strength, added to Base Damage and to
+  Pierce separately. Half rounds down. None is the default, and nothing is
+  added to an Attack that doesn't ask for it: a formula that already names
+  Strength should keep None.
 - A change that would strand a delivered Effect is refused: removing a
   linked response, disabling a linked Evasion, turning off Deals Damage
   under an On Damage Effect. Changing the type offers to move the
@@ -167,9 +174,18 @@ Every path first refuses a use its resources can't cover.
 - **Overrides.** Damage (`2d10+3`, a flat number, or a deliberate `0`) and
   Pierce apply to this use only, and are never saved to the Action. When
   the damage allows several types, the use deals one: the type chosen, or
-  the first allowed. An on/off Special Rule (Nonlethal for an unarmed
-  strike, say) can be enabled or disabled for this use. The card and its
-  snapshot record both. The next use starts from the authored values.
+  the first allowed. **Attack Overrides** opens the editor Ammunition and
+  Magazines use, for this use alone: its Overrides apply after the
+  Action's, the Magazine's and the round's, are listed in the dialog, and
+  can be removed there. The card and its snapshot record them. The next
+  use starts from the authored values.
+- **Inbound Changes.** A target's own `inbound` Attack Changes (Traced's
+  +5 to ranged Attacks against it) count on each Test aimed at that
+  target, and on no other. Exact timing (whose turn, which Attack) is
+  adjudicated by the table.
+- **Range.** A range set by hand, or taken from an aim, says so in its
+  tooltip. A Long or Extreme band, a target beyond reach and a target past
+  the throw's distance are each named, with the distance.
 - **Roll.** The dialog first checks the plan against the Actor as it is
   now. If anything changed, it shows the new plan and waits. It then rolls
   native dice once and spends only what was performed: rounds fired (even
@@ -179,6 +195,8 @@ Every path first refuses a use its resources can't cover.
   pending on the card. If you lack permission on the recipient, the card
   says so instead of claiming the Effect was applied.
 - **The card.** One message with the speaker and visibility you chose.
+  Each hit says what it was: its Outcome (Handle Strike), round or Action,
+  its damage type and its Pierce, as Apply Damage then shows.
   Attack rows are grouped by target in order of first appearance, and each
   keeps its original Test number. Attack Details gives the resolution
   order. A missed Called Shot that still beats the ordinary TN by 20 is an
@@ -201,8 +219,8 @@ An Attack with an area (Blast and Kill, or its template's Circle, Cone,
 Ray or Rectangle), or one whose misses scatter, adds an **Area** section
 to the same dialog. There is still only one roller and one card.
 
-- **Aim.** Choose Place Template. The dialog minimizes and a local preview
-  follows the pointer. It snaps to the grid; hold Alt to place freely.
+- **Aim.** Choose Place Template. Every open window minimizes, and comes
+  back afterwards, while a local preview follows the pointer. It snaps to the grid; hold Alt to place freely.
   Turn a directional shape with the wheel or Q / E (5°, or 15° with
   Shift), and move the aim with the arrow keys. Every control also has a
   button. Left-click or Enter accepts; right-click or Escape cancels and
@@ -247,7 +265,10 @@ to the same dialog. There is still only one roller and one card.
 - **Review.** When anything scattered, the dialog becomes Review Impact.
   For each landing it shows the roll, any limit and the final recipients,
   read from the Scene as it is now. Move Impact corrects a landing, on the
-  canvas or by metres toward a bearing. Restore Roll puts it back. Neither
+  canvas or by metres toward a bearing. Restore Roll puts it back. On the
+  board, this user alone sees the aim, the displacement, the final area
+  and who it catches, redrawn with each correction, with the other windows
+  out of the way. Neither
   rerolls nor spends again. Confirm Impact finishes the use and freezes
   who was caught. Closing the review never confirms it: the rolled use is
   kept, and opening the Action again resumes the same review.
@@ -280,14 +301,19 @@ to the same dialog. There is still only one roller and one card.
   delivered or placed twice, even after a reload. Effects reach the
   recorded token on its own Scene; a token that is gone is left to
   resolve by hand.
-- **What stays.** Each confirmed area becomes a Region on the Scene (Blast
-  and Kill together), linked to the use, its Test, its hit and its part.
-  Regions stay until deleted, and their visibility follows the roll mode:
+- **What stays.** Each confirmed area becomes a Region on the Scene, and a
+  Kill radius one of its own over the Blast, darker, so both show without
+  being selected. Each is linked to the use, its Test, its hit and its
+  part. They are ordinary Regions: delete them with Foundry's Region
+  Controls (Measured Template mode, select, Delete). They stay until then,
+  and their visibility follows the roll mode:
   a blind roll shows them to the GM only. The card's Areas section freezes
   the aim, the Scatter, any correction, and each recipient's zone,
   distance and amount (Kill doubles the rolled total, never Pierce). Later
   token moves or Region deletions don't change it. Damage is applied only
-  through Apply Damage (below), never by the card itself.
+  through Apply Damage (below), never by the card itself. Each recipient
+  has its token's image and its own controls; pointing at its row
+  highlights its token.
 - **Hidden tokens.** A public card never names a hidden token, whether an
   area caught it or a Test targeted it: not in its rows, firing order,
   areas, deliveries or stored data. A Test aimed at one keeps its roll,
@@ -618,4 +644,4 @@ item.rechargeUpdates(period: UsagePeriod | "encounter"): Record<string, number> 
 
 All three are no-ops on Item types outside `ACTIONS_ITEM_TYPES`.
 
-On the sheet, `useAction` is reached from the Dashboard's pinned quick-use buttons, the Use Actions control on Features, Effects and active-Effect rows, and the Combat tab. Choosing among several Actions isn't built: a row with more than one usable Action has its control disabled, saying so, and a quick-use button uses the first. Passive Actions are never used, so neither counts them. An Effect's quick-use button toggles the Effect's `active` state instead.
+On the sheet, `useAction` is reached from the Dashboard's pinned quick-use buttons, the Use Actions control on Features, Effects and active-Effect rows, and the Combat tab. An Item with several usable Actions asks which, whether from Quick Use or its row; dismissing the question uses none. Passive Actions are never used, so they aren't offered. An Effect's quick-use button toggles the Effect's `active` state instead.

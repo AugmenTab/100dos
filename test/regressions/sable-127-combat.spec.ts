@@ -427,10 +427,27 @@ test("Flashbang: a failed Shield Eyes blinds and deafens that recipient alone; a
   await apply(page);
   await expect.poll(() => condition(page, combat, B)).toMatchObject({ ...flashed, shield: 117 });
 
+  // Another, dealing nothing: a failed response still delivers.
+  await page.evaluate(async ({ actor, item }) => { await game.actors.get(actor)!.items.get(item)!.update({ "system.carried": true, "system.equipped": true }); }, { actor: combat.actors[SHOOTER]!, item: IDS.flash });
+  await openAction(page, combat, IDS.flash, IDS.flashThrow);
+  await dialogOf(page).locator("input[name='aimRange']").fill("40");
+  await dialogOf(page).locator("input[name='aimRange']").press("Tab");
+  await dialogOf(page).locator("details[data-use-payload] > summary").click();
+  await dialogOf(page).locator("input[name='damageOverride']").fill("0");
+  await dialogOf(page).locator("input[name='damageOverride']").press("Tab");
+  const harmless = await roll(page, combat, [[100, 20]]);
+  expect(harmless.flag.resolution.areas[0]!.recipients.map((r) => r.amount)).toEqual([0, 0, 0]);
+  await respond(page, harmless, combat, C, `named:${IDS.shieldEyes}`, [[100, 90]]);
+  await expect.poll(() => condition(page, combat, C)).toMatchObject({ ...flashed, shield: 121 });
+  expect(await condition(page, combat, D)).toMatchObject(none);
+
   // Reloaded, B still has one Effect with its fixed duration.
   await page.reload();
   await waitForGameReady(page);
   await page.evaluate(() => game.dos100.inventory.testing.setExecutorUser(game.user!.id));
   expect(await condition(page, combat, B)).toMatchObject(flashed);
   expect(await page.evaluate((id) => (game.actors.get(id)!.items.find((i) => i.name === "Flashbanged")!.system as unknown as { duration: object }).duration, combat.actors[B]!)).toMatchObject({ kind: "counted", unit: "halfAction", value: 3, remaining: 3 });
+  // Its last Half Action spent by hand: gone, and its statuses with it.
+  await page.evaluate(async (id) => { await game.actors.get(id)!.items.find((i) => i.name === "Flashbanged")!.update({ "system.duration.remaining": 0 }); }, combat.actors[B]!);
+  await expect.poll(() => condition(page, combat, B)).toMatchObject(none);
 });

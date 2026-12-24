@@ -346,8 +346,8 @@ The audit of the whole Actor, Item, Action and chat surface found:
 | A public Healing or Other card whose only target was hidden read as untargeted, so anyone could answer it or take its damage. | Fixed; `resolution.test.ts`, `test/browser/chat-action-card.spec.ts`, `test/e2e/named-responses.spec.ts`. |
 | Row controls on Features, Effects and active Effects, and Add Ability and Add Trait, did nothing. | Fixed; `quick-use-context.test.ts`, `test/browser/pc-sheet-composition.spec.ts`. |
 | Initiative's roll, the Status rules icons and the Miscellaneous Add controls have nothing behind them. | Deferred; disabled, saying so. |
-| An Item with several usable Actions can't be used from its row (Quick Use takes the first that isn't passive). | Deferred: its other Actions have no control on the sheet yet, and the row's is disabled, saying so. |
-| Effect durations, their formulas and Delete on Expire. | Manual: the count is edited by hand, nothing expires. |
+| An Item with several usable Actions can't be used from its row (Quick Use takes the first that isn't passive). | Fixed (pre-alpha stabilization): both ask which; `quick-use-context.test.ts`, `test/regressions/sable-127-combat.spec.ts`. |
+| Effect durations and their formulas. | Manual: the count is edited by hand and nothing expires by itself. A Temporary Effect brought to 0, or switched off, is deleted. |
 | Luck spent, burnt or recovered. | Manual: recorded on the Dashboard and Basics; a use spends only authored costs. |
 | Encounter recovery, linked and unlinked tokens, hidden recipients, deleted sources, stale forms, double submission, resumed uses, a Characteristic of 0. | Verified; the live specs for each flow and `player-plays-session.sim.ts`, with an unlinked target's response and damage and a Test at 0 also checked by hand. |
 
@@ -568,8 +568,8 @@ and posts one card (docs/ability-actions.md).
   anything to roll, choose or confirm, else spending its resources at once
   as one checked update. Costs and maxima authored as formulas are
   evaluated for the owning Actor; one that doesn't resolve refuses the use.
-  The Dashboard's Quick Use takes the first Action that isn't passive, and
-  a pinned Item whose Actions are unavailable stays listed, dimmed, with
+  The Dashboard's Quick Use asks which of several Actions to use, and a
+  pinned Item whose Actions are unavailable stays listed, dimmed, with
   the reason in its tooltip.
 - Encounter recharge runs on `combatStart` and `deleteCombat`, GM-only,
   with one batched update per Actor.
@@ -698,16 +698,15 @@ should be derived, with no derivation anywhere in `src/`.
 - **Attack targets** (Phase 12): the static part of each Attack Test is
   derived into `actor.derivation.attacks`, and since Phase 17 projected
   with damage, Pierce, range, firing modes, Special Rules, the next round
-  and Magazine and ammunition overrides, shown on the Combat tab. Inbound
-  modifiers and everything situational stay execution inputs (see
+  and Magazine and ammunition overrides, shown on the Combat tab. A
+  target's inbound Changes are read in execution, and everything situational stay execution inputs (see
   docs/architecture.md, "The execution contract").
 - **NPC and Vehicle preparation.** Both are still shells with no data
   model; see docs/architecture.md, "NPC and Vehicle".
 - ~~**Uses maximum.**~~ `uses.formula` and charge-cost formulas are evaluated
   for the owning Actor, in use, Rest and encounter recovery.
-- **Effect duration.** `duration.formula` is never evaluated, nothing
-  expires an Effect, and `deleteOnExpire` has no effect (both have TODOs in
-  `effect.ts`).
+- **Effect duration.** `duration.formula` is shown for the table to roll,
+  never evaluated, and nothing expires an Effect by itself.
 - **Recharge for `hour` and `minute`.** Rest restores the day's uses; there
   is no game-clock hook.
 
@@ -726,7 +725,35 @@ should be derived, with no derivation anywhere in `src/`.
 
 ---
 
-## 5. Not started
+## 5. Deferred past the alpha
+
+Decided in the pre-alpha stabilization; none is a defect to fix in passing.
+
+- Stackable Weapons (a stack of grenades as one Item).
+- Finding formula paths from the breakdown tooltips.
+- A redesign of the Attack dialog's per-Test detail row.
+- Choosing template colors.
+- Filling in an Action's identifier automatically.
+- Tracer timing relative to its source, and ending Effects from the combat
+  tracker.
+- A Flashbang's full duration: distance, minimum and order of steps, the
+  partial reduction by Agility and rounding. Shield Eyes blocks the Effect
+  or doesn't; the table shortens it. Polarized visors and the six-second
+  fuse are likewise read from the Items' descriptions.
+- Scatter of complex explosive ammunition.
+
+Deleting templates needs nothing of ours: Foundry's Region Controls do it.
+
+The **Short-Range Penalty** Special Rule stays. It is authored on an
+Attack (`items/special-rules.ts`) and has one consumer, a melee Attack's
+Test (`execution/attack-math.ts`): −10 within half the Weapon's own Reach,
+and another −10 within one metre. In play only the second applies so far:
+`use-context.ts` (`bandsOf`) knows the Attack's total Reach, not the
+Weapon's share of it.
+
+---
+
+## 6. Not started
 
 From `docs/rules-reference.md`, `.local/item_types_research.md` and the
 sheet's own placeholders:
@@ -749,7 +776,7 @@ sheet's own placeholders:
 
 ---
 
-## 6. Inconsistencies and bugs found
+## 7. Inconsistencies and bugs found
 
 1. ~~**Recharge skips most Action-bearing Items.**~~ Fixed:
    `rechargeUpdates()` now covers every `ACTIONS_ITEM_TYPES` Item, matching
@@ -766,7 +793,7 @@ sheet's own placeholders:
 
 ---
 
-## 7. Suggested sequencing
+## 8. Suggested sequencing
 
 The calculation and execution this section once ordered (derivation, the
 d100 Test, formulas, Changes, combat execution) are built. What remains:

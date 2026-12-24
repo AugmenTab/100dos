@@ -116,6 +116,53 @@ and to read state for the assertions.
 All of it is asserted once the character is built, again after the sheet is
 closed and reopened, and again after a full client reload.
 
+## Combat
+
+`test/regressions/sable-127-combat.spec.ts` puts copies of Sable-127, each
+an Actor of its own, on a Scene of one-metre squares, with the equipment
+the owner made for her. The dice are fixed through the suite's usual
+`CONFIG.Dice.randomUniform`; what each case expects is worked out in the
+spec from the authored figures and the rules. Every case builds its Actors,
+tokens, ammunition, shields, Regions and cards afresh and removes them.
+
+```bash
+npx playwright test --project=regressions sable-127-combat
+```
+
+| Case | What it holds |
+|---|---|
+| Baseline | 35 Items; load 223.75 kg, felt 3.75; value 54.4 cR; Characteristics, Shield, Wounds, DR; Magazines A–D; pins; Combat's groups; Validate Actor; a reload |
+| Rattlesnake | APHE 4D10 + 6 / P8 with no Blast; AP ×4, Tracer from Magazine D, 30 → 27 → 24; Traced, Temporary, +5 on ranged Attacks at its bearer only, replaced and not stacked, deleted when ended |
+| Toothpick | the Quick Use question; 63 twice, 2D10 + 20 / P21; both defenses failed 125 → 66; Evade at 84 then Parry at 53, mixed; None, Half and Full |
+| Thrown knife | 53, −10 for Dual Wielding and −5 when braced; 25% Handle Strike on both sides of its chance: 31 damage, P21 Piercing or P0 Bludgeoning, on the card and in Apply Damage; no longer carried |
+| M9 Frag | 23 and Kill 46, once each; 2.5 m Scatter reviewed, moved and restored; 30 to everyone in the Blast |
+| Flashbang | failed Shield Eyes blinds and deafens that recipient alone; success, Evade and plain damage don't; a reload; ended at 0 |
+
+`fixtures/sable-127/combat-items.json` holds that equipment, read from a
+copy of the owner's development world with every id kept: the 8 Items she
+had that `reference.json` lacks (`actor`), the Flashbang her unlinked token
+carried (`token`), and the world Ammunition and Effects those name
+(`world`). Dropped: user ids, `_stats` and the record of past spends. The
+rest is as authored, with these differences in the tests:
+
+- Magazines C and D were saved empty. The spec loads them, 30 APHE and AP
+  ×4, Tracer ×1, through the inventory's own refill, from loose rounds
+  given to each copy.
+- The Flashbang's authored delivery is On Hit with the Effect's own
+  duration. That test alone, and saying so, makes it On Response Failure
+  of Shield Eyes for a fixed 3 Half Actions, and carries the grenade again.
+- The reference has no hit-location ranges, so a direct hit's location is
+  chosen in Apply Damage, as at the table.
+
+A response's Effects apply when the response is rolled; a hit's or
+damage's, with Apply Damage. The Attack's card and a response card each
+apply damage when asked: using both applies it twice, and Apply Damage
+shows the current Shield and Wounds each time. A Resistance that succeeds
+blocks its Effect, not the damage.
+
+What only a drawn board shows (the preview, the two rings, hovering, the
+review) has no canvas here. It was checked by hand on a real canvas.
+
 ## Normalization
 
 `test/regressions/support/semantic.ts` normalizes both sides before

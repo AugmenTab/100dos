@@ -959,7 +959,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const restore = await clearBoard(this);
     if (this.#review !== review || !this.rendered) return restore();
     this.#restoreBoard = restore;
-    const left = document.querySelector("#ui-left")?.getBoundingClientRect().right ?? 0;
+    const left = document.querySelector("#scene-controls")?.getBoundingClientRect().right ?? 0;
     this.setPosition({ left });
     centreBeside(context.frame, (review.landings.find((l) => l.scatter) ?? review.landings[0])!.final, this.element);
   }

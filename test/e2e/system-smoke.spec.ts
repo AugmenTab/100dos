@@ -45,6 +45,16 @@ async function renderAbilitySheet(
   );
 }
 
+test("a new Scene starts with one-metre squares", async ({ foundryPage: page }) => {
+  // From the manifest alone: nothing here names a grid.
+  expect(await page.evaluate(async () => {
+    const scene = (await Scene.create({ name: "[E2E] New Scene" }))!;
+    const { distance, units } = (scene as unknown as { grid: { distance: number; units: string } }).grid;
+    await scene.delete();
+    return { distance, units };
+  })).toEqual({ distance: 1, units: "m" });
+});
+
 test("PC name persists through the sheet", async ({ foundryPage: page, fixtureLane }) => {
   const { actorId } = await resetFixtures(page, fixtureLane);
 
