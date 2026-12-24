@@ -1314,7 +1314,8 @@ possession from readiness; a depleted Item's Attacks aren't offered.
     damage Changes;
   - critical results, Degrees and the zero-Characteristic rule.
 
-Damage and inbound-Attack Change targets are therefore deliberately left
+Inbound-Attack Changes are read at execution, from the Test's target
+(`inboundAttackContributions`). Damage Change targets are deliberately left
 unconsumed (listed in `pendingTargets`). An execution captures the notes
 and Contribution labels it used as an immutable snapshot on its chat
 message. Existing `useAction` resource spending is unchanged.
