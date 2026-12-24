@@ -3,7 +3,7 @@ import type { Contribution } from "../contribution.js";
 import type { Dos100Actor } from "../documents/actor.js";
 import type { DerivationLabels } from "../derivation/labels.js";
 import type { ProjectedAttack, ProjectedDamage } from "../derivation/attack-projection.js";
-import { attackTestFor } from "../derivation/attacks.js";
+import { attackTestFor, inboundAttack } from "../derivation/attacks.js";
 import type { Resolved } from "../derivation/numeric-override.js";
 import type { EffectiveSpecialRule } from "../derivation/special-rule-evaluation.js";
 import { orderedBodyLocations } from "../body-location.js";
@@ -104,10 +104,22 @@ function measured(from: TokenDocument | null, to: TokenDocument): number | null 
   return Number.isFinite(distance) ? Math.round(distance * 10) / 10 : null;
 }
 
+// Each target with what its own Changes add to this Attack: read from its
+// Actor as it is now, like everything else a preview or submission uses.
+function withInbound(targets: readonly UseTarget[], source: UseSource, labels: DerivationLabels): UseTarget[] {
+  const actors = new Map(targetedTokens().map(({ document, actor }) => [document.id!, actor as Dos100Actor | null]));
+  return targets.map((target) => {
+    const derivation = actors.get(target.id)?.derivation;
+    if (!derivation) return target;
+    return { ...target, inbound: inboundAttack({ changes: derivation.collection.changes, scope: derivation.characteristics.scope }, { type: source.action.type, weapon: source.item.type === "weapon" }, labels) };
+  });
+}
+
+const targetedTokens = () => Array.from(live.game.user?.targets ?? []);
+
 // The user's targeted tokens, in targeting order.
 export function userTargets(from: TokenDocument | null): UseTarget[] {
-  const targets = Array.from(live.game.user?.targets ?? []);
-  return targets.map(({ document, actor }) => ({
+  return targetedTokens().map(({ document, actor }) => ({
     id: document.id!,
     name: document.name ?? actor?.name ?? "",
     img: (document as unknown as { texture?: { src?: string } }).texture?.src ?? actor?.img ?? null,
@@ -415,7 +427,7 @@ export function attackInputs(
       limitToMax: isWeapon && (source.item.system as WeaponData).classification?.type === "chemicalSprayer",
       melee,
       drawback: { strengthModifier: strength.modifier, mythicStrength: strength.mythic },
-      targets,
+      targets: withInbound(targets, source, labels),
       genericLocations: text.locations,
     },
   };

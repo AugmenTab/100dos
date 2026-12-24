@@ -6,7 +6,7 @@ import type { ActorCollection } from "./collect.js";
 import { applyChanges, changesFor } from "./changes.js";
 import type { CharacteristicStage } from "./characteristics.js";
 import type { Diagnostics } from "./diagnostics.js";
-import { evaluateFormula } from "./formula.js";
+import { type FormulaScope, evaluateFormula } from "./formula.js";
 import type { DerivationLabels } from "./labels.js";
 import { type PreparedTest, type SkillStage, type SkillTestContext, skillTestFor } from "./skills.js";
 import type { CharacteristicId } from "../characteristic.js";
@@ -27,8 +27,10 @@ import type { ActorSkillsSource } from "../skill.js";
 //
 // Everything that depends on the moment of the Attack stays out: aim,
 // range band, recoil, cover, the target and its inbound modifiers, firing
-// mode and burst choice, handedness, Action cost, and all damage
-// (including Mythic STR on melee damage, p.8). Those are execution inputs.
+// mode and burst choice, handedness, Action cost, and all damage changes.
+// Those are execution inputs. The target's inbound Attack Changes are
+// resolved here too (inboundAttack), for execution to add to the Tests
+// aimed at it.
 //
 // `equipped` separates possession from readiness: an unequipped Weapon's
 // Attacks are prepared too, so a sheet can show them as not in hand.
@@ -56,6 +58,29 @@ const TYPE_TARGET: Partial<Record<ActionType, AttackFamily>> = {
 };
 
 export const ATTACK_STAGE_TARGETS: readonly string[] = ["allAttacks", "weaponAttacks", ...Object.values(TYPE_TARGET)];
+
+const INBOUND_TARGET: Partial<Record<ActionType, ChangeTarget>> = {
+  meleeAttack: "inboundMeleeAttacks",
+  naturalAttack: "inboundNaturalAttacks",
+  rangedAttack: "inboundRangedAttacks",
+  thrownAttack: "inboundThrownAttacks",
+};
+
+// Consumed when an Attack is executed against the Actor, not by any stage
+// of its own preparation.
+export const INBOUND_ATTACK_TARGETS: readonly ChangeTarget[] = ["allInboundAttacks", "inboundWeaponAttacks", ...Object.values(INBOUND_TARGET)];
+
+// What an Actor's own Changes do to one Attack made against it (a Tracer's
+// Traced: +5 to ranged Attacks against its target): the modifiers for
+// every inbound key that covers the Attack, each Change once, evaluated
+// with the target's own Characteristics.
+export function inboundAttack(target: { changes: ActorCollection["changes"]; scope: FormulaScope }, attack: { type: ActionType; weapon: boolean }, labels: DerivationLabels): Contribution[] {
+  const own = INBOUND_TARGET[attack.type];
+  if (!own) return [];
+  const changes = changesFor(target.changes, ["allInboundAttacks", ...(attack.weapon ? (["inboundWeaponAttacks"] as const) : []), own]);
+  // A Change that can't be read is already reported on the target itself.
+  return applyChanges({ value: 0, contributions: [] }, changes, { scope: target.scope, labels: labels.changes, diagnostics: [], integer: true }).contributions;
+}
 
 // A Skill's prepared Test with the first Characteristic both it and the
 // Action allow (its own selection when allowed), or null: never one the

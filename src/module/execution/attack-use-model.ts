@@ -35,6 +35,8 @@ export type UseTarget = {
   anatomySource?: string | null;
   tokenUuid?: string | null;
   actorUuid?: string | null;
+  // What the target's own inbound Attack Changes add to this Attack.
+  inbound?: Contribution[];
 };
 
 // `key`: the round's loaded definition (its own deliveries), or null.
@@ -231,7 +233,7 @@ export function attackUseModel(input: AttackUseInput, state: AttackUseState, tex
       : rowMath(
           {
             family: input.family,
-            prepared: [...input.base.contributions, ...input.adjustments, ...(input.conditionals ?? [])],
+            prepared: [...input.base.contributions, ...input.adjustments, ...(target?.inbound ?? []), ...(input.conditionals ?? [])],
             firingBonus,
             situational: state.situational,
             attackModifier: row.modifier,

@@ -205,6 +205,18 @@ describe("Healing and Other", () => {
   });
 });
 
+describe("a target's inbound Attack Changes", () => {
+  it("count on the Tests aimed at that target only, and join its breakdown", () => {
+    const [human, centaur] = input().targets;
+    const traced = { label: "Traced", value: 5 };
+    const model = attackUseModel(input({ targets: [{ ...human!, inbound: [traced] }, centaur!] }), state({ rows: assignRange(resizeRows([], 9, input().targets), 4, 8, "centaur") }), text);
+    const plain = attackUseModel(input(), state({ rows: assignRange(resizeRows([], 9, input().targets), 4, 8, "centaur") }), text);
+    expect(model.rows.map((r, i) => r.math!.target - plain.rows[i]!.math!.target)).toEqual([5, 5, 5, 5, 0, 0, 0, 0, 0]);
+    expect(model.rows[0]!.math!.contributions).toContainEqual(traced);
+    expect(model.rows[4]!.math!.contributions).not.toContainEqual(traced);
+  });
+});
+
 describe("delivered Effect reapplication", () => {
   const own = { kind: "counted" as const, formula: "", value: 3, unit: "round" as const, expiration: null, event: null, remaining: 3 };
   it("overrides the duration and follows Replace or Extend", () => {
