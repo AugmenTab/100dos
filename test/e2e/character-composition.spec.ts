@@ -285,6 +285,128 @@ test("Race and Soldier Type foundational editors persist through their modals, a
   await closeApp(page, sheetId);
 });
 
+// A world Race once held no Base Characteristics its owner remembered
+// authoring. Everything an owner does to one afterwards is done here
+// through the sheet, and the whole stored source compared each time: only
+// what was edited may differ.
+for (const type of ["race", "soldierType"] as const) {
+  test(`an authored world ${type} keeps its Characteristics and anatomy through every later edit, reload and copy`, async ({ foundryPage: page, fixtureLane }) => {
+    const { actorId } = await resetCompositionFixtures(page, fixtureLane);
+    const uuid = await createWorldItem(page, type, `[E2E] Kept ${type} ${fixtureLane}`);
+    const stored = (uuid: string) => page.evaluate(async (uuid) => JSON.parse(JSON.stringify(((await fromUuid(uuid)) as E2EItemDocument).toObject().system)) as Record<string, unknown>, uuid);
+    // The sheet, opened anew on its Details tab.
+    const open = async () => {
+      const id = await page.evaluate(async (uuid) => {
+        const item = (await fromUuid(uuid)) as E2EItemDocument;
+        await (item.sheet as unknown as { render(options: object): Promise<unknown> }).render({ force: true });
+        return (item.sheet as unknown as { id: string }).id;
+      }, uuid);
+      const sheet = page.locator(`[id="${id}"]`);
+      await openTab(sheet, "details");
+      return { id, sheet };
+    };
+    const lineup = Object.fromEntries(CHARACTERISTIC_IDS.map((id, i) => [id, Number(LINEUP[i])]));
+    try {
+      let { id, sheet } = await open();
+      await details(sheet).locator('button[data-action="editBaseCharacteristics"]').click();
+      const characteristics = page.locator(".base-characteristics-dialog");
+      for (const [i, c] of CHARACTERISTIC_IDS.entries()) {
+        // A Soldier Type's are each optional: present first.
+        const present = characteristics.locator(`input[data-present-for="${c}"]`);
+        if (!(await present.isChecked())) await present.check();
+        await characteristics.locator(`input[name="${c}"]`).fill(LINEUP[i]!);
+      }
+      await characteristics.locator('button[data-action="saveAndClose"]').click();
+      await expect(characteristics).toHaveCount(0);
+
+      // One click fills an empty anatomy with the rulebook's ranges, and
+      // is then no longer offered.
+      await details(sheet).getByRole("button", { name: "Add Standard Humanoid Body Locations" }).click();
+      await expect(details(sheet).locator("tr[data-body-location-id]")).toHaveCount(6);
+      await expect(details(sheet).locator('[data-action="addHumanoidLocations"]')).toHaveCount(0);
+      const rows = details(sheet).locator("tr[data-body-location-id]");
+      await expect(rows.locator("td:nth-child(5)")).toHaveText(["01–10", "61–00", "11–20", "21–30", "31–45", "46–60"]);
+      const expected = await stored(uuid);
+      expect(expected["baseCharacteristics"]).toEqual(lineup);
+      expect(expected["bodyLocations"]).toEqual({
+        head: { type: "head", label: "Head", placement: "none", order: 0, hit: { from: 1, to: 10 } },
+        torso: { type: "torso", label: "Torso", placement: "none", order: 0, hit: { from: 61, to: 100 } },
+        leftArm: { type: "arm", label: "Left Arm", placement: "left", order: 0, hit: { from: 11, to: 20 } },
+        rightArm: { type: "arm", label: "Right Arm", placement: "right", order: 0, hit: { from: 21, to: 30 } },
+        leftLeg: { type: "leg", label: "Left Leg", placement: "left", order: 0, hit: { from: 31, to: 45 } },
+        rightLeg: { type: "leg", label: "Right Leg", placement: "right", order: 0, hit: { from: 46, to: 60 } },
+      });
+
+      // Each adjacent edit writes itself and nothing else.
+      const check = async (path: string, value: unknown) => {
+        const keys = path.split(".");
+        let at = expected as Record<string, unknown>;
+        for (const key of keys.slice(0, -1)) at = at[key] as Record<string, unknown>;
+        at[keys[keys.length - 1]!] = value;
+        await expect.poll(() => stored(uuid), path).toEqual(expected);
+      };
+      await details(sheet).locator('[name="system.baseSize"]').selectOption("large");
+      await check("baseSize", "large");
+      await details(sheet).locator('[name="system.xpCost"]').fill("250");
+      await details(sheet).locator('[name="system.xpCost"]').blur();
+      await check("xpCost", 250);
+      await details(sheet).locator('button[data-action="addAdvance"]').click();
+      await check("advances.str", 1);
+      await details(sheet).locator('button[data-action="editBaseMythicCharacteristics"]').click();
+      const mythic = page.locator(".base-mythic-characteristics-dialog");
+      await mythic.locator('input[data-present-for="str"]').check();
+      await mythic.locator('input[name="str"]').fill("2");
+      await mythic.locator('button[data-action="saveAndClose"]').click();
+      await expect(mythic).toHaveCount(0);
+      await check("baseMythicCharacteristics", { str: 2, tou: null, agi: null });
+      await details(sheet).locator('button[data-action="editBodyLocation"][data-identifier="torso"]').click();
+      const location = page.locator(".body-location-dialog");
+      await location.locator('input[name="label"]').fill("Chest");
+      await location.locator('button[data-action="saveAndClose"]').click();
+      await expect(location).toHaveCount(0);
+      await check("bodyLocations.torso.label", "Chest");
+      await sheet.locator('input[name="name"]').fill(`[E2E] Renamed ${type} ${fixtureLane}`);
+      await sheet.locator('input[name="name"]').blur();
+      await expect.poll(() => page.evaluate(async (uuid) => ((await fromUuid(uuid)) as E2EItemDocument).name, uuid)).toBe(`[E2E] Renamed ${type} ${fixtureLane}`);
+      expect(await stored(uuid)).toEqual(expected);
+
+      // Closed and reopened, then the whole client reloaded.
+      await closeApp(page, id);
+      await expect(page.locator(`[id="${id}"]`)).toHaveCount(0);
+      ({ id, sheet } = await open());
+      await expect(details(sheet).locator('[data-base-characteristic="crg"]')).toHaveText("45");
+      await closeApp(page, id);
+      await page.reload();
+      await page.waitForFunction(() => (globalThis as { game?: { ready?: boolean } }).game?.ready === true);
+      expect(await stored(uuid)).toEqual(expected);
+      ({ id, sheet } = await open());
+      await expect(details(sheet).locator('[data-base-characteristic="crg"]')).toHaveText("45");
+      await expect(details(sheet).locator('tr[data-body-location-id="torso"] td')).toHaveText(["Chest", "Torso", "None", "0", "61–00", ""]);
+      await closeApp(page, id);
+
+      // An Actor's own copy starts the same and derives from it. Editing
+      // the copy, or deleting its lineup, never reaches the world's Item.
+      const owned = await page.evaluate(async ({ actorId, uuid }) => {
+        const actor = game.actors.get(actorId)!;
+        await actor.deleteEmbeddedDocuments("Item", actor.items.map((i) => i.id));
+        const source = ((await fromUuid(uuid)) as E2EItemDocument).toObject() as unknown as { system: Record<string, unknown> };
+        const [copy] = await actor.createEmbeddedDocuments("Item", [{ ...source, system: { ...source.system, active: true } }]);
+        const characteristics = (actor.system as unknown as { characteristics: Record<string, { value: number }> }).characteristics;
+        const system = (item: E2EItemDocument) => JSON.parse(JSON.stringify(item.toObject().system)) as Record<string, unknown>;
+        const before = { system: system(copy!), crg: characteristics["crg"]!.value };
+        await copy!.update({ "system.baseCharacteristics": null });
+        return { before, after: system(copy!)["baseCharacteristics"] };
+      }, { actorId, uuid });
+      expect(owned.before.system).toMatchObject({ baseCharacteristics: lineup, bodyLocations: expected["bodyLocations"] as object });
+      expect(owned.before.crg).toBe(45);
+      expect(owned.after).toBeNull();
+      expect(await stored(uuid)).toEqual(expected);
+    } finally {
+      await deleteWorldItems(page, [uuid]);
+    }
+  });
+}
+
 test("dropping Races and Soldier Types records XP once, and the Dashboard selectors switch between them exclusively", async ({
   foundryPage: page,
   fixtureLane,
@@ -323,7 +445,8 @@ test("dropping Races and Soldier Types records XP once, and the Dashboard select
     await expect(dialog).toHaveCount(0);
     await expect.poll(() => activeNames(page, actorId, "race")).toEqual(["[E2E] Human"]);
     await expect.poll(() => activeNames(page, actorId, "trait")).toEqual(["[E2E] Human Trait"]);
-    expect(await xpLedger(page, actorId)).toMatchObject([{ type: "purchase", value: 100 }]);
+    // Recorded after the Race is in place, in a write of its own.
+    await expect.poll(() => xpLedger(page, actorId)).toMatchObject([{ type: "purchase", value: 100 }]);
     expect((await xpLedger(page, actorId))[0]!.description).toContain("[E2E] Human");
 
     // A second Race becomes the selection; the first is deactivated, and so

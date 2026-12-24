@@ -425,13 +425,7 @@
         "addTitle": "Add Protective Region",
         "editTitle": "Edit Protective Region",
         "humanoid": {
-          "add": "Add Standard Humanoid Regions",
-          "head": "Head",
-          "torso": "Torso",
-          "leftArm": "Left Arm",
-          "rightArm": "Right Arm",
-          "leftLeg": "Left Leg",
-          "rightLeg": "Right Leg"
+          "add": "Add Standard Humanoid Regions"
         }
       }
     },
@@ -2009,6 +2003,14 @@
           }
         }
       }
+    },
+    "humanoid": {
+      "head": "Head",
+      "torso": "Torso",
+      "leftArm": "Left Arm",
+      "rightArm": "Right Arm",
+      "leftLeg": "Left Leg",
+      "rightLeg": "Right Leg"
     },
     "energyShield": {
       "label": "Energy Shields",
@@ -4060,6 +4062,7 @@
         "edit": "Edit {name}",
         "delete": "Delete {name}",
         "remove": "Remove Body Locations",
+        "addHumanoid": "Add Standard Humanoid Body Locations",
         "empty": "No Body Locations defined yet. A complete anatomy needs at least one.",
         "identifier": "Identifier",
         "locationLabel": "Label",

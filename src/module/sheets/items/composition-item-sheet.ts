@@ -1,6 +1,6 @@
 import { type CharacteristicId, isCharacteristicId } from "../../characteristic.js";
 import { moveAdvanceUpdate, unusedAdvanceCharacteristics } from "../../advances.js";
-import { type BodyLocation } from "../../body-location.js";
+import { type BodyLocation, standardHumanoidLocations } from "../../body-location.js";
 import { AbstractItemSheet } from "./abstract-item-sheet.js";
 import { BaseCharacteristicsDialog } from "./base-characteristics-dialog.js";
 import { BaseMythicCharacteristicsDialog } from "./base-mythic-characteristics-dialog.js";
@@ -21,6 +21,7 @@ export abstract class CompositionItemSheet extends AbstractItemSheet {
       deleteBaseCharacteristics: CompositionItemSheet.prototype._onDeleteBaseCharacteristics,
       editBaseMythicCharacteristics: CompositionItemSheet.prototype._onEditBaseMythicCharacteristics,
       deleteBaseMythicCharacteristics: CompositionItemSheet.prototype._onDeleteBaseMythicCharacteristics,
+      addHumanoidLocations: CompositionItemSheet.prototype._onAddHumanoidLocations,
       addBodyLocation: CompositionItemSheet.prototype._onAddBodyLocation,
       editBodyLocation: CompositionItemSheet.prototype._onEditBodyLocation,
       deleteBodyLocation: CompositionItemSheet.prototype._onDeleteBodyLocation,
@@ -125,6 +126,13 @@ export abstract class CompositionItemSheet extends AbstractItemSheet {
     } else {
       await this.item.update({ [`system.bodyLocations.${result.identifier}`]: result.location });
     }
+  }
+
+  // Only offered with no locations yet, so it never overwrites an
+  // authored anatomy.
+  protected async _onAddHumanoidLocations(_event: PointerEvent, _target: HTMLElement): Promise<void> {
+    if (Object.keys(this.compositionSystem.bodyLocations ?? {}).length > 0) return;
+    await this.item.update({ "system.bodyLocations": standardHumanoidLocations((key) => game.i18n.localize(key)) });
   }
 
   protected async _onEditBodyLocation(_event: PointerEvent, target: HTMLElement): Promise<void> {

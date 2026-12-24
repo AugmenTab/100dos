@@ -1,5 +1,5 @@
 import { type ArmorRating, armorRatingField, universalArmorRating } from "../armor-rating.js";
-import { type BodyLocation, type BodyLocationType, bodyLocationFields, orderedBodyLocations } from "../body-location.js";
+import { type BodyLocation, type BodyLocationType, STANDARD_HUMANOID, bodyLocationFields, orderedBodyLocations } from "../body-location.js";
 
 // One physical region of an Armor Item: what part of a body it is shaped
 // for, how well it protects, and how much it can mount (its Permutation
@@ -72,19 +72,11 @@ export function duplicateArmorProtection(protection: ArmorProtection, copyLabel:
 // zero ratings, for the Protection tab's shortcut. Labels are localized by
 // the caller.
 export function standardHumanoidProtections(label: (key: string) => string): ArmorProtection[] {
-  const region = (type: BodyLocationType, placement: BodyLocation["placement"], labelKey: string): ArmorProtection => ({
+  return STANDARD_HUMANOID.map(({ type, placement, labelKey }) => ({
     location: { type, label: label(labelKey), placement, order: 0 },
     rating: { piercing: 0, slashing: 0, bludgeoning: 0 },
     permutationHardpoints: STANDARD_PERMUTATION_HARDPOINTS[type] ?? 0,
-  });
-  return [
-    region("head", "none", "DOS100.armor.protection.humanoid.head"),
-    region("torso", "none", "DOS100.armor.protection.humanoid.torso"),
-    region("arm", "left", "DOS100.armor.protection.humanoid.leftArm"),
-    region("arm", "right", "DOS100.armor.protection.humanoid.rightArm"),
-    region("leg", "left", "DOS100.armor.protection.humanoid.leftLeg"),
-    region("leg", "right", "DOS100.armor.protection.humanoid.rightLeg"),
-  ];
+  }));
 }
 
 function armorProtectionField(): foundry.data.fields.SchemaField {
