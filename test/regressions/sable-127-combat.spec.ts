@@ -203,7 +203,7 @@ test("Rattlesnake: APHE and the AP/Tracer pattern fire as loaded, and Traced hel
   await sheet.locator("header [data-action='close']").click();
 });
 
-test("Toothpick: Full Strength on damage and Pierce, chosen from Quick Use, against Evade, Parry and no defense", async ({ foundryPage: page, fixtureLane }) => {
+test("Toothpick: Full Strength on damage and Half on Pierce, chosen from Quick Use, against Evade, Parry and no defense", async ({ foundryPage: page, fixtureLane }) => {
   const combat = await setupCombat(page, fixtureLane, { [SHOOTER]: [10, 10], [B]: [12, 10] });
   await target(page, combat, [B]);
 
@@ -222,14 +222,14 @@ test("Toothpick: Full Strength on damage and Pierce, chosen from Quick Use, agai
   await expect(dialogOf(page)).toHaveCount(1);
 
   // Two melee Attacks per Half Action (WFM modifier 5, halved), at 63;
-  // 2D10 + 4 + 16 and Pierce 5 + 16.
+  // 2D10 + 4 + 16 and Pierce 5 + half of 16.
   await half(page);
   expect(await tns(page)).toEqual([63, 63]);
-  await expect(dialogOf(page)).toContainText("Damage · 2D10 + 20 · Pierce 21");
+  await expect(dialogOf(page)).toContainText("Damage · 2D10 + 20 · Pierce 13");
   // 29 and 30: 125 → 66 with both undefended.
   const dice: [number, number][] = [[100, 30], [10, 5], [10, 4], [100, 40], [10, 5], [10, 5]];
   const card = await roll(page, combat, dice);
-  expect(hitsOf(card)).toEqual([[null, 2, 29, 21], [null, 2, 30, 21]]);
+  expect(hitsOf(card)).toEqual([[null, 2, 29, 13], [null, 2, 30, 13]]);
 
   // Evade then Parry: 84, then 63 with an Evade before it at −10. The
   // first evades better than 3 DoS; the second fails.
@@ -254,7 +254,7 @@ test("Toothpick: Full Strength on damage and Pierce, chosen from Quick Use, agai
   await expect.poll(() => condition(page, combat, B)).toMatchObject({ shield: 66, wounds: 102 });
   await sheet.locator("header [data-action='close']").click();
 
-  // Half and None, separately for damage and Pierce: half of 16 is 8.
+  // Full, Half and None, separately for damage and Pierce: half of 16 is 8.
   const scaled = async (base: string, pierce: string) => {
     await page.evaluate(async ({ actor, item, action, base, pierce }) => {
       await game.actors.get(actor)!.items.get(item)!.update({ [`system.actions.items.${action}.damage`]: { base: "4", pierce: "5", strength: { base, pierce } } });
@@ -271,7 +271,7 @@ test("Toothpick: Full Strength on damage and Pierce, chosen from Quick Use, agai
 });
 
 test("Thrown knife: 25% Handle Strike decides type and Pierce, never damage, on the card and in Apply Damage", async ({ foundryPage: page, fixtureLane }) => {
-  for (const [outcome, resolved, types, pierce] of [[26, "Thrown Attack · Piercing · Pierce 21", ["piercing"], 21], [25, "Handle Strike · Bludgeoning · Pierce 0", ["bludgeoning"], 0]] as const) {
+  for (const [outcome, resolved, types, pierce] of [[26, "Thrown Attack · Piercing · Pierce 13", ["piercing"], 13], [25, "Handle Strike · Bludgeoning · Pierce 0", ["bludgeoning"], 0]] as const) {
     const combat = await setupCombat(page, fixtureLane, { [SHOOTER]: [10, 10], [B]: [30, 10] });
     await target(page, combat, [B]);
     await openAction(page, combat, IDS.knife, IDS.knifeThrow);

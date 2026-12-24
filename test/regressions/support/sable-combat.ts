@@ -29,7 +29,7 @@ export type Combat = { sceneId: string; actors: Record<string, string> };
 
 // `tokens`: each combatant's centre in metres; the first is the shooter.
 // `patch` changes equipment for this case alone, by Item id: dotted paths.
-// `asSaved`: exactly the owner's 35 Items, nothing added or loaded.
+// `asSaved`: exactly the owner's 35 Items, nothing added, loaded or corrected.
 export async function setupCombat(page: Page, lane: number, tokens: Record<string, [number, number]>, patch: Record<string, Record<string, unknown>> = {}, asSaved = false): Promise<Combat> {
   await teardownCombat(page, lane);
   return page.evaluate(async ({ reference, combat, ids, tokens, patch, asSaved, systemId, lane }) => {
@@ -60,6 +60,10 @@ export async function setupCombat(page: Page, lane: number, tokens: Record<strin
       await api.submit(shooter, plan.value, "[E2E] load");
     };
     if (!asSaved) {
+      // The rulebook's knife: + Full Strength on damage, + Half on Pierce.
+      // Authored with Full on both; the owner ruled for the book.
+      const strength = { base: "4", pierce: "5", strength: { base: "full", pierce: "half" } };
+      await shooter.items.get(ids.knife)!.update({ [`system.actions.items.${ids.knifeAttack}.damage`]: strength, [`system.actions.items.${ids.knifeThrow}.damage`]: strength });
       await load(ids.magC, [[ids.aphe, 1]]);
       await load(ids.magD, [[ids.ap, 4], [ids.tracer, 1]]);
     }
