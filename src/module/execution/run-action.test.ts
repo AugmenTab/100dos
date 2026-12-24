@@ -145,4 +145,50 @@ describe("delivering an Effect", () => {
     const made = await applyDeliveries(setup([{ id: "new" }]), [application], [], null, () => "gone", "exec");
     expect(made.map((l) => l.state)).toEqual(["applied"]);
   });
+
+  // An Actor that keeps what it is given, and the Effects a row can name.
+  function bearer() {
+    type Kept = { name: string; system: Record<string, unknown>; flags: Record<string, unknown>; getFlag(s: string, k: string): unknown; update(d: Record<string, unknown>): Promise<unknown> };
+    const kept: Kept[] = [];
+    const keep = (data: { name: string; system: Record<string, unknown>; flags: Record<string, unknown> }): Kept => {
+      const item: Kept = {
+        ...structuredClone(data),
+        getFlag: (scope, key) => getProperty(item.flags, `${scope}.${key}`),
+        update: async (changes) => {
+          for (const [k, v] of Object.entries(changes)) setProperty(item as unknown as Record<string, unknown>, k, structuredClone(v));
+          return item;
+        },
+      };
+      kept.push(item);
+      return item;
+    };
+    (globalThis as unknown as Record<string, unknown>).fromUuid = async (uuid: string) => {
+      const system = { duration, stackingRule: "replace", changes: uuid };
+      return { type: "effect", system, toObject: () => ({ _id: "fx", name: uuid, system }) };
+    };
+    const actor = { isOwner: true, name: "Vale", items: { filter: (f: (i: Kept) => boolean) => kept.filter(f) }, createEmbeddedDocuments: async (_: string, all: Parameters<typeof keep>[0][]) => all.map(keep) };
+    const deliver = async (effect: string, execution: string, from = "i", row = "d1") =>
+      (await applyDeliveries({ actor, item: { uuid: `Actor.a.Item.${from}` }, actionId: "act", action: {} } as unknown as UseSource, [{ ...application, delivery: { ...delivery, id: row, effect: { uuid: effect, name: effect } } as DeliverySource }], [], null, () => "gone", execution)).map((l) => l.state);
+    return { kept, keep, deliver, names: () => kept.map((i) => [i.name, i.system["changes"], (i.getFlag("100dos", "delivered") as { effectUuid?: string }).effectUuid]) };
+  }
+
+  it("leaves one Effect alone when its delivery row comes to name another, and replaces the same one whatever delivers it", async () => {
+    const { kept, deliver, names } = bearer();
+    expect(await deliver("Item.a", "1")).toEqual(["applied"]);
+    const first = structuredClone({ system: kept[0]!.system, flags: kept[0]!.flags });
+    expect(await deliver("Item.b", "2")).toEqual(["applied"]);
+    expect(names()).toEqual([["Item.a", "Item.a", "Item.a"], ["Item.b", "Item.b", "Item.b"]]);
+    expect({ system: kept[0]!.system, flags: kept[0]!.flags }).toEqual(first);
+    // From another Item's own row: the same Effect, still one.
+    expect(await deliver("Item.a", "3", "other", "d9")).toEqual(["applied"]);
+    expect(names()).toHaveLength(2);
+    expect(kept[0]!.getFlag("100dos", "delivered")).toMatchObject({ sourceUuid: "Actor.a.Item.other", deliveryId: "d9" });
+  });
+
+  it("knows a record older than the Effect's identity by its delivery row", async () => {
+    const { keep, deliver, names } = bearer();
+    keep({ name: "Item.a", system: { duration, changes: "Item.a" }, flags: { "100dos": { delivered: { key: "Actor.a.Item.i.act.d1" } } } });
+    expect(await deliver("Item.a", "1")).toEqual(["applied"]);
+    expect(names()).toEqual([["Item.a", "Item.a", "Item.a"]]);
+  });
 });

@@ -3,6 +3,8 @@ import {
   type AttackOverrides,
   NUMERIC_OVERRIDE_TYPES,
   type OverrideScope,
+  type OverrideTakes,
+  TAKES_ALL,
   numericOverrideRows,
   summarizeOverrides,
 } from "../../items/overrides.js";
@@ -11,6 +13,8 @@ type Option = { value: string; labelKey: string; selected: boolean };
 
 export type OverrideEditorContext = {
   scope: OverrideScope;
+  // Whether the damage die and types are offered.
+  damage: boolean;
   numeric: { id: string; labelKey: string; operations: Option[]; value: string; valueEnabled: boolean }[];
   dieOptions: Option[];
   damageTypes: { value: DamageType; labelKey: string; checked: boolean }[];
@@ -18,17 +22,19 @@ export type OverrideEditorContext = {
 };
 
 // Render context for the Override editor: only the targets the scope
-// allows, each offering only its valid operations. Labels are keys, except
+// allows and the Attack, when known, takes, each offering only its valid operations. Labels are keys, except
 // the Special Rules summary, which is already readable text.
 export function overrideEditorContext(
   overrides: AttackOverrides,
   scope: OverrideScope,
   localize: (key: string) => string,
+  takes: OverrideTakes = TAKES_ALL,
 ): OverrideEditorContext {
   const inherit = (selected: boolean): Option => ({ value: "", labelKey: "DOS100.overrides.operation.inherit", selected });
   return {
     scope,
-    numeric: numericOverrideRows(overrides, scope).map((row) => ({
+    damage: takes.damage,
+    numeric: numericOverrideRows(overrides, scope, takes).map((row) => ({
       id: row.id,
       labelKey: row.label,
       operations: [

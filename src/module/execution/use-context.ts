@@ -2,8 +2,9 @@ import type { PcSystem } from "../actors/pc.js";
 import type { Contribution } from "../contribution.js";
 import type { Dos100Actor } from "../documents/actor.js";
 import type { DerivationLabels } from "../derivation/labels.js";
-import { type ProjectedAttack, type ProjectedDamage, type UseOverrides, projectAttack } from "../derivation/attack-projection.js";
+import { type BrokenOverride, type ProjectedAttack, type ProjectedDamage, type UseOverrides, brokenBy, projectAttack } from "../derivation/attack-projection.js";
 import { attackTestFor, inboundAttack } from "../derivation/attacks.js";
+import type { PreparedTest } from "../derivation/skills.js";
 import type { Resolved } from "../derivation/numeric-override.js";
 import type { EffectiveSpecialRule } from "../derivation/special-rule-evaluation.js";
 import { orderedBodyLocations } from "../body-location.js";
@@ -55,10 +56,38 @@ export function projectedAttack(source: UseSource): ProjectedAttack | null {
   return source.actor.derivation?.attacks.find((a) => a.itemId === source.item.id && a.actionId === source.actionId) ?? null;
 }
 
-// The Attack with this use's own overrides applied over its rounds'.
-export function overriddenAttack(source: UseSource, attack: ProjectedAttack, use: UseOverrides, labels: DerivationLabels): ProjectedAttack {
+// `base`: the option resolved through the 19.2 resolver for the chosen
+// Characteristic and Education (execution/test-choice.ts).
+export type TestChoice = { testId: string | null; base?: TestBase | null };
+
+// The initiating Test this use chose, prepared as the Attack's.
+function chosenTest(source: UseSource, choice: TestChoice, labels: DerivationLabels): { option: TestOption; test: PreparedTest } | null {
   const derivation = source.actor.derivation!;
-  return { ...attack, projection: projectAttack(attack, source.action, derivation.collection, derivation.characteristics, labels, use) };
+  const tests = effectiveTests(source.action);
+  const option = tests.find((t) => t.id === choice.testId) ?? tests[0];
+  if (!option) return null;
+  // A Skill option the resolver couldn't resolve is unresolved, never its
+  // unrestricted default.
+  if (option.basis.type === "skill" && choice.base === null) return { option, test: { value: null, contributions: [], noteTargets: [] } };
+  const prepared = choice.base ? { value: choice.base.value, contributions: choice.base.contributions, noteTargets: choice.base.noteTargets } : null;
+  return { option, test: attackTestFor(option, source.action, { id: source.item.id!, weapon: source.item.type === "weapon" }, derivation.collection, derivation.characteristics, derivation.tests, labels, null, prepared) };
+}
+
+// The Attack as this use makes it: on the Test it chose, so a round's or
+// the use's own To Hit is set or scaled from that Test and not the
+// default one, with the use's overrides over its rounds', and what those
+// overrides break.
+export function attackForUse(source: UseSource, choice: TestChoice, use: UseOverrides | null, labels: DerivationLabels): { attack: ProjectedAttack; broken: BrokenOverride[] } | null {
+  const prepared = projectedAttack(source);
+  const chosen = chosenTest(source, choice, labels);
+  if (!prepared || !chosen) return null;
+  const { collection, characteristics } = source.actor.derivation!;
+  const based = { ...prepared, test: chosen.test };
+  const project = (overrides: UseOverrides | null): ProjectedAttack => ({ ...based, projection: projectAttack(based, source.action, collection, characteristics, labels, overrides) });
+  const authored = project(null);
+  if (!use) return { attack: authored, broken: [] };
+  const attack = project(use);
+  return { attack, broken: brokenBy(authored.projection, attack.projection) };
 }
 
 const value = (resolved: Resolved | null | undefined): number | null => resolved?.value ?? null;
@@ -324,29 +353,22 @@ export type AttackInputs = {
   notes: TestNote[];
 };
 
-// Everything the model needs for one Attack Action now.
+// Everything the model needs for one Attack Action now; `attack` is
+// attackForUse's, on the same choice.
 export function attackInputs(
   source: UseSource,
   attack: ProjectedAttack,
-  // `base`: the option resolved through the 19.2 resolver for the chosen
-  // Characteristic and Education (execution/test-choice.ts).
-  choice: { testId: string | null; hands: 1 | 2; braced: boolean; dual: boolean; arms: string[]; maxRounds: number; base?: TestBase | null; conditionals?: readonly string[] },
+  choice: TestChoice & { hands: 1 | 2; braced: boolean; dual: boolean; arms: string[]; maxRounds: number; conditionals?: readonly string[] },
   labels: DerivationLabels,
   text: { wield: WieldText; training: string; locations: string[] },
   targets: UseTarget[],
 ): AttackInputs | null {
   const derivation = source.actor.derivation!;
-  const tests = effectiveTests(source.action);
-  const option = tests.find((t) => t.id === choice.testId) ?? tests[0];
-  if (!option) return null;
+  const chosen = chosenTest(source, choice, labels);
+  if (!chosen) return null;
+  const { option, test } = chosen;
   const family = FAMILY[source.action.type]!;
   const isWeapon = source.item.type === "weapon";
-  const prepared = choice.base ? { value: choice.base.value, contributions: choice.base.contributions, noteTargets: choice.base.noteTargets } : null;
-  // A Skill option the resolver couldn't resolve is unresolved, never its
-  // unrestricted default.
-  const test = option.basis.type === "skill" && choice.base === null
-    ? { value: null, contributions: [], noteTargets: [] }
-    : attackTestFor(option, source.action, { id: source.item.id!, weapon: isWeapon }, derivation.collection, derivation.characteristics, derivation.tests, labels, null, prepared);
   const notes = test.value === null ? [] : testNotes(derivation.collection.conditionalNotes, test.noteTargets);
   const stage = derivation.characteristics;
   const strength = { value: derivation.tests.characteristicTests.str.value, modifier: stage.characteristics.str.mod.value ?? 0, mythic: stage.mythic.str?.value ?? 0 };

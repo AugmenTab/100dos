@@ -8,7 +8,7 @@ import { ammo, loaded, snap } from "../inventory/test-fixtures.js";
 import { setFingerprintFunction } from "../items/ammunition-snapshot.js";
 import type { CollectableItem } from "./collect.js";
 import { PLAIN_TEXT, derivationLabels } from "./labels.js";
-import { brokenBy, projectAttack } from "./attack-projection.js";
+import { brokenBy, overrideTakes, projectAttack } from "./attack-projection.js";
 import { preparePc } from "./prepare-pc.js";
 import { active, blankPcSource, physicalView, view } from "./test-items.js";
 
@@ -64,8 +64,7 @@ const run = (items: CollectableItem[]) => preparePc({ items, source: blankPcSour
 const find = (items: CollectableItem[], id: string) => run(items).attacks.find((a) => a.actionId === id)!.projection;
 
 describe("one use's own overrides", () => {
-  const project = (id: string, overrides: AttackOverrides) => {
-    const items = rifle(loaded([[ap, 1], [fmj, 2]]));
+  const project = (id: string, overrides: AttackOverrides, items = rifle(loaded([[ap, 1], [fmj, 2]]))) => {
     const prepared = run(items);
     const attack = prepared.attacks.find((a) => a.actionId === id)!;
     const data = (items.find((i) => i.id === "rifle")!.system as unknown as { actions: { items: Record<string, ActionData> } }).actions.items[id]!;
@@ -78,14 +77,30 @@ describe("one use's own overrides", () => {
     expect(after.damage?.pierce.contributions.at(-1)).toEqual({ label: "This use", value: 2 });
     expect(after.test.value).toBe(before.test.value! + 10);
     expect(after.variants.map((v) => [v.name, v.damage?.pierce.value, v.specialRules.map((r) => r.id)])).toEqual([["AP", 11, ["headshot"]], ["FMJ", 8, ["headshot"]]]);
-    expect(brokenBy(before, after)).toBe(false);
+    expect(brokenBy(before, after)).toEqual([]);
   });
 
   it("reach an Attack that fires nothing, and one that doesn't resolve is reported", () => {
     const { before, after } = project("butt", { baseDamage: { type: "set", value: "9" } });
     expect([before.damage?.base.value, after.damage?.base.value]).toEqual([4, 9]);
     const broken = project("butt", { baseDamage: { type: "set", value: "nonsense(" } });
-    expect(brokenBy(broken.before, broken.after)).toBe(true);
+    expect(brokenBy(broken.before, broken.after)).toEqual([{ round: null }]);
+  });
+
+  it("name every loaded definition they break, though the next round is fine", () => {
+    // Four dice, then the Action's two: three fewer leaves 1 and -1.
+    const heavy = { ...apStack, system: { ...apStack.system, attackOverrides: { dice: { count: { type: "add", value: "2" } } } } } as typeof apStack;
+    const { before, after } = project("shoot", { dice: { count: { type: "add", value: "-3" } } }, rifle(loaded([[heavy, 1], [fmj, 2]])));
+    expect(after.damage?.dice.count.value).toBe(1);
+    expect(after.variants.map((v) => [v.name, v.damage?.dice.count.value])).toEqual([["AP", 1], ["FMJ", null]]);
+    expect(brokenBy(before, after)).toEqual([{ round: { key: after.variants[1]!.key, name: "FMJ" } }]);
+  });
+
+  it("can change a range only where there is an Optimal Range, and damage only where some is dealt", () => {
+    expect(overrideTakes(project("shoot", {}).before)).toEqual({ damage: true, range: true });
+    expect(overrideTakes(project("butt", {}).before)).toEqual({ damage: true, range: false });
+    const harmless = action("shoot", "rangedAttack", { damage: null } as unknown as Partial<ActionData>);
+    expect(overrideTakes(project("shoot", {}, rifle(loaded([[fmj, 1]]), { actions: { shoot: harmless } })).before)).toEqual({ damage: false, range: true });
   });
 });
 

@@ -14,7 +14,7 @@ import {
 } from "../items/action.js";
 import type { DamageDie, DamageType } from "../items/damage.js";
 import type { MagazineData } from "../items/magazine.js";
-import type { AttackOverrides } from "../items/overrides.js";
+import type { AttackOverrides, OverrideTakes } from "../items/overrides.js";
 import { type EffectDelivery, effectiveDeliveries } from "../items/action-authoring.js";
 import { type AmmunitionStorage, isDiscreteStorage, sequenceTotals } from "../items/storage.js";
 import type { WeaponAmmunition } from "../items/weapon-ammunition.js";
@@ -389,16 +389,37 @@ export function projectAttack(attack: PreparedAttack, action: ActionData, collec
   };
 }
 
-// Whether a use's own overrides leave a figure without a value it had (a
-// formula that doesn't resolve): said, never silently ignored.
-export function brokenBy(authored: AttackProjection, used: AttackProjection): boolean {
-  const figures = (p: AttackProjection): Resolved[] => [
+// A figure a use's own overrides leave without the value it had (a formula
+// that doesn't resolve, dice below zero): on the Attack itself (`round`
+// null), or on one loaded definition, which may not be the next round.
+export type BrokenOverride = { round: { key: string; name: string } | null };
+
+type Figures = Pick<AttackProjection, "test" | "damage" | "range" | "specialRules">;
+
+function breaks(authored: Figures, used: Figures): boolean {
+  const figures = (p: Figures): Resolved[] => [
     p.test,
     ...(p.damage ? [p.damage.dice.count, p.damage.base, p.damage.pierce, p.damage.specialDamage] : []),
     ...(p.range.type === "optimal" ? [p.range.min, p.range.max] : []),
   ];
   const before = figures(authored);
   return figures(used).some((f, i) => f.value === null && before[i]?.value !== null) || used.specialRules.some((r) => r.unresolved && !authored.specialRules.some((a) => a.id === r.id && a.unresolved));
+}
+
+// Everything a use's overrides break, by loaded definition when the Attack
+// fires them: which of those the use would fire is the plan's to say.
+export function brokenBy(authored: AttackProjection, used: AttackProjection): BrokenOverride[] {
+  if (used.variants.length === 0) return breaks(authored, used) ? [{ round: null }] : [];
+  return used.variants
+    .filter((variant) => breaks(authored.variants.find((v) => v.key === variant.key) ?? authored, variant))
+    .map(({ key, name }) => ({ round: { key, name } }));
+}
+
+// What a use's own overrides can change on this Attack: damage only when
+// it deals some, and range only when it has an Optimal Range (a reach, a
+// thrown distance or a fixed one takes none).
+export function overrideTakes(projection: AttackProjection): OverrideTakes {
+  return { damage: projection.damage !== null, range: projection.range.type === "optimal" };
 }
 
 // Every prepared Attack with its projection, in the same order.

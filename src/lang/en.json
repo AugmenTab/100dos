@@ -1173,6 +1173,7 @@
         "invalidCount": "The count isn't valid.",
         "invalidCost": "This Attack's cost can't be met.",
         "invalidOverride": "An Attack Override doesn't resolve. Edit or remove it.",
+        "invalidOverrideRound": "An Attack Override doesn't work with {round}, which this use would fire. Edit or remove it.",
         "invalidFormula": "The override isn't a valid formula.",
         "noArms": "No available arms: this weapon can't be wielded.",
         "needsTwo": "This Attack needs two arms.",

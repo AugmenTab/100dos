@@ -327,7 +327,11 @@ export async function deliverEffects(
       const marked = (i: Item) => i.getFlag(sys, "delivered") as Delivered | undefined;
       // The same Effect, whoever and whatever delivered it: its stacking
       // rule is its own, so a second Tracer's Traced replaces the first.
-      const ours = recipient.actor.items.filter((i) => marked(i)?.effectUuid === effectUuid || marked(i)?.key === key);
+      // A delivery row can come to name another Effect, so its key speaks
+      // only for a record older than the Effect's own identity.
+      const same = recipient.actor.items.filter((i) => marked(i)?.effectUuid === effectUuid);
+      const older = recipient.actor.items.filter((i) => !marked(i)?.effectUuid && marked(i)?.key === key);
+      const ours = [...same, ...older];
       // Written already by this execution (an attempt whose record wasn't
       // saved): applied, never created or extended twice.
       const applied = applicationKey(application);

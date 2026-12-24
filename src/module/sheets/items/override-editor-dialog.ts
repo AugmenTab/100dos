@@ -4,6 +4,8 @@ import {
   type NumericTargetId,
   type OverrideOperation,
   type OverrideScope,
+  type OverrideTakes,
+  TAKES_ALL,
   numericTargets,
   overridesFromEditor,
 } from "../../items/overrides.js";
@@ -22,22 +24,24 @@ const ROUND_RESPONSES = () => [{ id: EVASION_RESPONSE_ID, name: game.i18n.locali
 // The one editor for typed Overrides wherever they occur: Ammunition and
 // Magazine Attack Overrides ("attack" scope) and probabilistic outcomes
 // ("damage" scope). Resolves to the new overrides, or null on cancel; the
-// caller writes them.
+// caller writes them. `takes` leaves out what a known Attack can't use.
 export class OverrideEditorDialog extends PromptDialog<AttackOverrides | null> {
   protected readonly cancelResult = null;
   #overrides: AttackOverrides;
   #scope: OverrideScope;
+  #takes: OverrideTakes;
   #specialRules: ActionSpecialRules;
 
-  constructor(overrides: AttackOverrides, scope: OverrideScope, options?: Partial<Record<string, unknown>>) {
+  constructor(overrides: AttackOverrides, scope: OverrideScope, takes: OverrideTakes = TAKES_ALL, options?: Partial<Record<string, unknown>>) {
     super(options);
     this.#overrides = overrides;
     this.#scope = scope;
+    this.#takes = takes;
     this.#specialRules = { ...(overrides.specialRules ?? {}) };
   }
 
-  static prompt(overrides: AttackOverrides, scope: OverrideScope): Promise<AttackOverrides | null> {
-    return new OverrideEditorDialog(overrides, scope).wait();
+  static prompt(overrides: AttackOverrides, scope: OverrideScope, takes: OverrideTakes = TAKES_ALL): Promise<AttackOverrides | null> {
+    return new OverrideEditorDialog(overrides, scope, takes).wait();
   }
 
   static override DEFAULT_OPTIONS = {
@@ -60,7 +64,7 @@ export class OverrideEditorDialog extends PromptDialog<AttackOverrides | null> {
     const current = { ...this.#overrides, specialRules: this.#specialRules };
     const text = { localize: (key: string) => game.i18n.localize(key), format: (key: string, data: Record<string, string>) => game.i18n.format(key, data) };
     return {
-      editor: overrideEditorContext(current, this.#scope, (key) => game.i18n.localize(key)),
+      editor: overrideEditorContext(current, this.#scope, (key) => game.i18n.localize(key), this.#takes),
       // Attack scope only: what each round fired with these overrides
       // delivers, beside the Action's own.
       deliveries: this.#scope === "attack" ? { rows: deliveryRows(this.#effects, ROUND_RESPONSES(), text), emptyKey: "DOS100.overrides.editor.effectsEmpty", hintKey: "DOS100.overrides.editor.effectsHint" } : null,
@@ -133,7 +137,7 @@ export class OverrideEditorDialog extends PromptDialog<AttackOverrides | null> {
   // Captures the form so a nested dialog's re-render keeps unsaved edits.
   #read(): AttackOverrides {
     const numeric: Partial<Record<NumericTargetId, { operation: OverrideOperation; value: string }>> = {};
-    for (const { id } of numericTargets(this.#scope)) {
+    for (const { id } of numericTargets(this.#scope, this.#takes)) {
       const row = this.element.querySelector<HTMLElement>(`[data-override-target="${id}"]`);
       const operation = (row?.querySelector<HTMLSelectElement>("select")?.value || "inherit") as OverrideOperation;
       numeric[id] = { operation, value: row?.querySelector<HTMLInputElement>("input")?.value ?? "" };

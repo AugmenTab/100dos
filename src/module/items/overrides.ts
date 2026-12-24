@@ -73,8 +73,24 @@ export const NUMERIC_OVERRIDE_TARGETS: NumericTarget[] = [
   { id: "range.max", label: "DOS100.overrides.target.rangeMax", scope: "attack" },
 ];
 
-export function numericTargets(scope: OverrideScope): NumericTarget[] {
-  return NUMERIC_OVERRIDE_TARGETS.filter((target) => scope === "attack" || target.scope === "damage");
+// What the overridden Attack has to override. Ammunition, Magazines and
+// outcomes can't know their Attack and author everything.
+export type OverrideTakes = { damage: boolean; range: boolean };
+export const TAKES_ALL: OverrideTakes = { damage: true, range: true };
+
+export function numericTargets(scope: OverrideScope, takes: OverrideTakes = TAKES_ALL): NumericTarget[] {
+  return NUMERIC_OVERRIDE_TARGETS.filter((target) => {
+    if (target.scope === "damage") return takes.damage;
+    return scope === "attack" && (takes.range || (target.id !== "range.min" && target.id !== "range.max"));
+  });
+}
+
+// The overrides an Attack can consume, without those it has nothing for.
+export function takenOverrides(overrides: AttackOverrides, takes: OverrideTakes): AttackOverrides {
+  const taken = { ...overrides };
+  if (!takes.range) delete taken.range;
+  if (!takes.damage) for (const key of ["dice", "baseDamage", "pierce", "specialDamage", "damageTypes"] as const) delete taken[key];
+  return taken;
 }
 
 function getNumeric(overrides: AttackOverrides, id: NumericTargetId): NumericOverride | undefined {
@@ -165,8 +181,8 @@ export type NumericOverrideRow = {
 };
 
 // The editor rows for the numeric targets a scope allows.
-export function numericOverrideRows(overrides: AttackOverrides, scope: OverrideScope): NumericOverrideRow[] {
-  return numericTargets(scope).map(({ id, label }) => {
+export function numericOverrideRows(overrides: AttackOverrides, scope: OverrideScope, takes: OverrideTakes = TAKES_ALL): NumericOverrideRow[] {
+  return numericTargets(scope, takes).map(({ id, label }) => {
     const current = getNumeric(overrides, id);
     return { id, label, operation: current?.type ?? "inherit", value: current?.value ?? "" };
   });

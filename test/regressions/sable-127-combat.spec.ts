@@ -60,14 +60,14 @@ test("Baseline: the owner's equipment weighs, costs and prepares as worked out b
   const read = (name: string) => page.evaluate((id) => {
     const actor = game.actors.get(id)!;
     const s = actor.system as unknown as {
-      encumbrance: { carried: number; felt: number; state: string }; finances: { carried: number };
+      encumbrance: { carried: number; felt: number; state: string; thresholds: { base: Record<"carry" | "lift" | "push", { value: number }> } }; finances: { carried: number };
       characteristics: Record<string, { value: number }>; mythicCharacteristics: Record<string, { value: number }>;
       energyShields: { primary: { integrity: number } }; wounds: { value: number; max: number }; dr: Record<string, { value: number }>;
     };
     const loaded = (item: string) => (actor.items.get(item)!.system as unknown as { storage: { sequence: { quantity: number }[] } }).storage.sequence.reduce((sum, run) => sum + run.quantity, 0);
     return {
       items: actor.items.filter(() => true).length,
-      carried: s.encumbrance.carried, felt: s.encumbrance.felt, state: s.encumbrance.state, value: s.finances.carried,
+      carried: s.encumbrance.carried, felt: s.encumbrance.felt, state: s.encumbrance.state, capacity: (["carry", "lift", "push"] as const).map((k) => s.encumbrance.thresholds.base[k].value), value: s.finances.carried,
       characteristics: ["str", "tou", "agi", "wfr", "wfm"].map((c) => s.characteristics[c]!.value),
       mythic: ["str", "tou", "agi"].map((c) => s.mythicCharacteristics[c]!.value),
       shield: s.energyShields.primary.integrity, wounds: [s.wounds.value, s.wounds.max],
@@ -79,8 +79,10 @@ test("Baseline: the owner's equipment weighs, costs and prepares as worked out b
   const expected = {
     items: 35,
     // Armor 220 + four Magazines at 0.25 + 24 + 30 + 40 rounds at 0.025 +
-    // the knife's 0.4; worn, the armor isn't felt. Carry Weight is 211.
+    // the knife's 0.4; worn, the armor isn't felt.
     carried: 223.75, felt: 3.75, state: "normal",
+    // Carry, Lift and Push.
+    capacity: [211, 633, 1055],
     // Four at 7.5, 94 rounds at 0.1, the knife 15.
     value: 54.4,
     characteristics: [90, 61, 74, 65, 53], mythic: [7, 5, 5],

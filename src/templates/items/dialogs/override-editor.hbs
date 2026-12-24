@@ -23,6 +23,7 @@
           </td>
         </tr>
       {{/each}}
+      {{#if editor.damage}}
       <tr>
         <td class="dense-table-flexible">{{localize "DOS100.overrides.target.die"}}</td>
         <td colspan="2">
@@ -44,6 +45,7 @@
           <p class="dos100-hint">{{localize "DOS100.overrides.editor.damageTypesHint"}}</p>
         </td>
       </tr>
+      {{/if}}
       <tr>
         <td class="dense-table-flexible">{{localize "DOS100.action.specialRules.label"}}</td>
         <td colspan="2">
