@@ -6,8 +6,11 @@ import {
   FIRING_TYPES,
   type FiringTypeId,
   type WeaponRange,
+  STRENGTH_ACTION_TYPES,
+  type StrengthScale,
   WEAPON_RANGE_INHERITANCE,
   firingParameter,
+  scaledStrength,
 } from "../items/action.js";
 import type { DamageDie, DamageType } from "../items/damage.js";
 import type { MagazineData } from "../items/magazine.js";
@@ -144,6 +147,26 @@ type Context = { scope: FormulaScope; labels: DerivationLabels; reach: Resolved 
 
 // ── Pieces ──────────────────────────────────────────────────────────────
 
+// The Strength an Attack's figure takes on top of its formula, explained
+// as its own terms: the modifier and Mythic Strength in full, or half of
+// the two together. Attacks that take no Strength ignore a stored scale.
+function withStrength(current: Resolved, action: ActionData, figure: "base" | "pierce", source: string, context: Context): Resolved {
+  const scale: StrengthScale = action.damage?.strength?.[figure] ?? "none";
+  if (scale === "none" || current.value === null || !STRENGTH_ACTION_TYPES.has(action.type)) return current;
+  const { scope, labels } = context;
+  const read = (reference: string) => scope.get(reference) ?? null;
+  const modifier = read("str.mod");
+  const mythic = read("mythic.str");
+  if (modifier === null || mythic === null) {
+    return withProblem(current, { source, formula: "@str.mod", error: { kind: "unavailableReference", reference: modifier === null ? "str.mod" : "mythic.str" } });
+  }
+  const total = scaledStrength(scale, modifier, mythic);
+  const terms = scale === "full"
+    ? [{ label: labels.term("strengthModifier"), value: modifier }, { label: labels.term("mythicStrength"), value: mythic }]
+    : [{ label: labels.term("halfStrength"), value: total }];
+  return { ...current, value: current.value + total, contributions: [...current.contributions, ...terms.filter((term) => term.value !== 0)] };
+}
+
 function projectDamage(action: ActionData, source: string, layers: readonly Layer[], context: Context): ProjectedDamage | null {
   const damage = action.damage;
   if (!damage) return null;
@@ -151,8 +174,9 @@ function projectDamage(action: ActionData, source: string, layers: readonly Laye
   // Base, Pierce and Special Damage are optional terms, like the Test
   // bonus: blank (or absent, on an Action stored before the field
   // existed) is no term, 0, not an unresolved formula.
-  const numeric = (formula: string | undefined, pick: (o: AttackOverrides) => Parameters<typeof applyNumericOverride>[1], optional = true): Resolved => {
-    const start = optional && (formula ?? "").trim() === "" ? resolvedValue(0, source) : resolveFormula(formula ?? "", scope, source);
+  const numeric = (formula: string | undefined, pick: (o: AttackOverrides) => Parameters<typeof applyNumericOverride>[1], optional = true, figure: "base" | "pierce" | null = null): Resolved => {
+    const authored = optional && (formula ?? "").trim() === "" ? resolvedValue(0, source) : resolveFormula(formula ?? "", scope, source);
+    const start = figure ? withStrength(authored, action, figure, source, context) : authored;
     return layers.reduce((value, layer) => applyNumericOverride(value, pick(layer.overrides), layer.source, scope, labels), start);
   };
   let die = damage.dice.die;
@@ -167,8 +191,8 @@ function projectDamage(action: ActionData, source: string, layers: readonly Laye
   const count = rounded.value !== null && rounded.value < 0 ? withProblem(rounded, { source, formula: damage.dice.count, error: { kind: "negative" } }) : rounded;
   return {
     dice: { count, die },
-    base: numeric(damage.base, (o) => o.baseDamage),
-    pierce: numeric(damage.pierce, (o) => o.pierce),
+    base: numeric(damage.base, (o) => o.baseDamage, true, "base"),
+    pierce: numeric(damage.pierce, (o) => o.pierce, true, "pierce"),
     specialDamage: numeric(damage.specialDamageBonus, (o) => o.specialDamage),
     types,
   };

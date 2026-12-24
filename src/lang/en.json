@@ -2207,6 +2207,8 @@
           "halfAgilityModifier": "Agility modifier ÷ 2",
           "halfStrengthModifier": "Strength modifier ÷ 2",
           "strengthModifier": "Strength modifier",
+          "mythicStrength": "Mythic Strength",
+          "halfStrength": "(Strength modifier + Mythic Strength) ÷ 2",
           "halfOfFull": "Half of Full",
           "flightDoubled": "2 × {source}",
           "toughnessModifier": "Toughness modifier",
@@ -2748,6 +2750,8 @@
         "duration": "Duration",
         "active": "Active",
         "toggleActive": "Toggle Active: {name}",
+        "end": "End {name}",
+        "endHint": "Temporary: switching it off ends the Effect and removes it.",
         "pin": "Pin {name}",
         "unpin": "Unpin {name}",
         "newEffectName": "New Effect"
@@ -3225,6 +3229,13 @@
         "healingBase": "Base Healing",
         "pierce": "Pierce",
         "specialDamageBonus": "Special Damage Bonus",
+        "strength": {
+          "base": "Strength added to Base Damage",
+          "pierce": "Strength added to Pierce",
+          "none": "No Strength",
+          "half": "+ Half Strength",
+          "full": "+ Full Strength"
+        },
         "dice": {
           "label": "Damage Dice",
           "healingLabel": "Healing Dice",

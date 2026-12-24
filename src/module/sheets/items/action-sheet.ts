@@ -1,5 +1,5 @@
 import { type Dos100Item } from "../../documents/item.js";
-import { ACTION_TYPES, ATTACK_ACTION_TYPES, ACTIVATION_TYPES, COST_HIDDEN_TYPES, DAMAGE_DICE, DAMAGE_TYPE_TAGS, DURATION_TYPES, DURATION_VALUE_TYPES, HELD_TYPES, RANGE_TYPES, RANGE_VALUE_TYPES, SPECIAL_RULES, USAGE_PERIODS, availableRangeTypes, changeFiringType, isFiringTypeId, normalizeFiring, ordinaryOutcomeProbability, type ActionDamage, type ActionData, type ActionDurationType, type ActionOutcome, type ActionRangeType, type ActionSpecialRules, type ActionType, type Actions, type ActivationType, type DamageDie, type FiringMode, type FiringModes, type ItemRef, type SpecialRuleId, type SpecialRuleOverride, type WeaponRange } from "../../items/action.js";
+import { ACTION_TYPES, ATTACK_ACTION_TYPES, ACTIVATION_TYPES, COST_HIDDEN_TYPES, DAMAGE_DICE, DAMAGE_TYPE_TAGS, DURATION_TYPES, DURATION_VALUE_TYPES, HELD_TYPES, RANGE_TYPES, RANGE_VALUE_TYPES, SPECIAL_RULES, STRENGTH_ACTION_TYPES, STRENGTH_SCALES, USAGE_PERIODS, availableRangeTypes, changeFiringType, isFiringTypeId, normalizeFiring, ordinaryOutcomeProbability, type ActionDamage, type ActionData, type ActionDurationType, type ActionOutcome, type ActionRangeType, type ActionSpecialRules, type ActionType, type Actions, type ActivationType, type DamageDie, type FiringMode, type FiringModes, type ItemRef, type SpecialRuleId, type SpecialRuleOverride, type StrengthScale, type WeaponRange } from "../../items/action.js";
 import {
   DEFAULT_ATTACK_CHARACTERISTIC,
   EVASION_ALLOWED,
@@ -201,6 +201,10 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       label,
       selected: value === damageData.dice.die,
     }));
+    // Only an Attack that takes Strength offers it.
+    const strengthChoice = (figure: "base" | "pierce") =>
+      (Object.entries(STRENGTH_SCALES) as [StrengthScale, string][]).map(([value, label]) => ({ value, label, selected: value === (action.damage?.strength?.[figure] ?? "none") }));
+    const strengthOptions = STRENGTH_ACTION_TYPES.has(action.type) ? { base: strengthChoice("base"), pierce: strengthChoice("pierce") } : null;
     const damageTypeLabel = damageData.types.map(t => DAMAGE_TYPE_TAGS[t]).join(" ");
 
     const specialRulesMap: ActionSpecialRules = action.specialRules ?? {};
@@ -239,6 +243,7 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       heldTypes,
       damageData,
       diceTypes,
+      strengthOptions,
       damageTypeLabel,
       specialRulePills,
       authoring,

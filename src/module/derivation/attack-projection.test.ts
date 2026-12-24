@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CHARACTERISTIC_IDS } from "../characteristic.js";
 import { emptyAdvances } from "../advances.js";
-import type { ActionData } from "../items/action.js";
+import { type ActionData, scaledStrength } from "../items/action.js";
 import type { AmmunitionStorage } from "../items/storage.js";
 import { ammo, loaded, snap } from "../inventory/test-fixtures.js";
 import { setFingerprintFunction } from "../items/ammunition-snapshot.js";
@@ -231,5 +231,60 @@ describe("the Weapon's reload", () => {
     // 3 + Magazine 1 − floor(4/2) − floor(4/2) = 0, raised to 1.
     expect(weapons).toMatchObject([{ itemId: "rifle", magazineId: "mag", reload: { type: "time", value: 1 } }]);
     expect(run(rifle(null)).weapons).toMatchObject([{ magazineId: null, reload: { value: 1 } }]);
+  });
+});
+
+describe("Strength on Base Damage and Pierce, each chosen on its own", () => {
+  // STR 40 plus Changes: the modifier 9 and Mythic Strength 7 of the
+  // M1 Combat Knife's worked example.
+  const strong = active("brawn", "trait", {
+    name: "Brawn",
+    system: {
+      changes: {
+        computed: [
+          { id: "mod", enabled: true, target: "strModifier", mode: "set", formula: "9", source: { id: "", name: "" } },
+          { id: "mythic", enabled: true, target: "mythicStr", mode: "add", formula: "7", source: { id: "", name: "" } },
+        ],
+        conditional: [],
+      },
+    },
+  });
+  const knife = (type: ActionData["type"], damage: object) =>
+    find([...rifle(null, { ammunition: { type: "none" }, actions: { cut: action("cut", type, { damage: { dice: { count: "2", die: "d10" }, base: "4", pierce: "5", types: ["piercing"], specialDamageBonus: "", ...damage } } as Partial<ActionData>) } }), strong], "cut").damage!;
+  const figures = (type: ActionData["type"], strength: object | undefined) => {
+    const { base, pierce } = knife(type, strength ? { strength } : {});
+    return [base.value, pierce.value];
+  };
+
+  it("adds nothing unless asked", () => {
+    expect(figures("meleeAttack", undefined)).toEqual([4, 5]);
+    expect(figures("meleeAttack", { base: "none", pierce: "none" })).toEqual([4, 5]);
+  });
+
+  it("adds the modifier with Mythic Strength in full, or half of both rounded down, per figure", () => {
+    expect(figures("meleeAttack", { base: "full", pierce: "full" })).toEqual([20, 21]);
+    expect(figures("meleeAttack", { base: "full", pierce: "half" })).toEqual([20, 13]);
+    expect(figures("naturalAttack", { base: "half" })).toEqual([12, 5]);
+    expect(figures("thrownAttack", { pierce: "full" })).toEqual([4, 21]);
+  });
+
+  it("explains each term, and leaves a formula that names Strength alone", () => {
+    expect(knife("meleeAttack", { strength: { base: "full" } }).base.contributions).toEqual([
+      { label: "cut", value: 4 },
+      { label: "DOS100.derivation.contribution.terms.strengthModifier", value: 9 },
+      { label: "DOS100.derivation.contribution.terms.mythicStrength", value: 7 },
+    ]);
+    expect(knife("meleeAttack", { base: "4 + @str.mod + @mythic.str" }).base.value).toBe(20);
+  });
+
+  it("is ignored by a ranged Attack, whatever is stored", () => {
+    expect(figures("rangedAttack", { base: "full", pierce: "full" })).toEqual([4, 5]);
+  });
+
+  it("rounds an odd total down", () => {
+    expect(scaledStrength("half", 9, 0)).toBe(4);
+    expect(scaledStrength("half", 9, 6)).toBe(7);
+    expect(scaledStrength("full", 9, 6)).toBe(15);
+    expect(scaledStrength("none", 9, 6)).toBe(0);
   });
 });

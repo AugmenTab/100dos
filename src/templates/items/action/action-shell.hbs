@@ -408,13 +408,31 @@
 
         <div class="dos100-form-group">
           <label for="{{sheetId}}-damage-base">{{localize authoring.labels.base}}</label>
-          <input type="text" id="{{sheetId}}-damage-base" name="damage.base" value="{{damageData.base}}" />
+          <div>
+            <input type="text" id="{{sheetId}}-damage-base" name="damage.base" value="{{damageData.base}}" />
+            {{#if strengthOptions}}
+              <select name="damage.strength.base" aria-label="{{localize "DOS100.action.damage.strength.base"}}">
+                {{#each strengthOptions.base}}
+                  <option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{localize this.label}}</option>
+                {{/each}}
+              </select>
+            {{/if}}
+          </div>
         </div>
 
         {{#unless authoring.healing}}
           <div class="dos100-form-group">
             <label for="{{sheetId}}-damage-pierce">{{localize "DOS100.action.damage.pierce"}}</label>
-            <input type="text" id="{{sheetId}}-damage-pierce" name="damage.pierce" value="{{damageData.pierce}}" />
+            <div>
+              <input type="text" id="{{sheetId}}-damage-pierce" name="damage.pierce" value="{{damageData.pierce}}" />
+              {{#if strengthOptions}}
+                <select name="damage.strength.pierce" aria-label="{{localize "DOS100.action.damage.strength.pierce"}}">
+                  {{#each strengthOptions.pierce}}
+                    <option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{localize this.label}}</option>
+                  {{/each}}
+                </select>
+              {{/if}}
+            </div>
           </div>
 
           <div class="dos100-form-group">

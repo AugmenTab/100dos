@@ -42,10 +42,21 @@ export type DamageDice = {
   die: DamageDie;
 };
 
+// How much of the Character's Strength an Attack adds to one figure, as the
+// weapon tables list it for Base Damage and Pierce separately ("+4 + Full
+// Strength Modifier", "5 + Half Strength Modifier").
+export type StrengthScale = "none" | "half" | "full";
+
+export type StrengthScaling = { base?: StrengthScale; pierce?: StrengthScale };
+
 export type ActionDamage = {
   dice: DamageDice;
   base: string;
   pierce: string;
+  // Added to what the formulas give (attack-projection.ts), on an Attack
+  // that takes Strength at all; absent is none. A formula that already
+  // names @str.mod keeps its meaning: nothing here is implied by it.
+  strength?: StrengthScaling;
   types: DamageType[];
   specialDamageBonus: string;
 };
@@ -442,6 +453,28 @@ export const ATTACK_ACTION_TYPES = new Set<ActionType>(["meleeAttack", "naturalA
 // Melee-family Attacks: Natural Attacks are a form of melee Attack.
 export const MELEE_ACTION_TYPES = new Set<ActionType>(["meleeAttack", "naturalAttack"]);
 
+// Attacks whose Base Damage and Pierce can scale with Strength: Mythic
+// Strength raises the modifier "for figuring Melee Damage" (p. 8), and a
+// thrown melee weapon keeps its table figures (p. 111).
+export const STRENGTH_ACTION_TYPES = new Set<ActionType>(["meleeAttack", "naturalAttack", "thrownAttack"]);
+
+export const STRENGTH_SCALES: Record<StrengthScale, string> = {
+  none: "DOS100.action.damage.strength.none",
+  half: "DOS100.action.damage.strength.half",
+  full: "DOS100.action.damage.strength.full",
+};
+
+export function isStrengthScale(value: unknown): value is StrengthScale {
+  return typeof value === "string" && Object.hasOwn(STRENGTH_SCALES, value);
+}
+
+// The Strength an Attack adds at a scale: the modifier with any Mythic
+// Strength, all or half of it, always rounded down (p. 5).
+export function scaledStrength(scale: StrengthScale, modifier: number, mythic: number): number {
+  if (scale === "none") return 0;
+  return scale === "full" ? modifier + mythic : Math.floor((modifier + mythic) / 2);
+}
+
 // Action types whose range may be inherited from the owning Weapon, and
 // what each inherits. Thrown Attacks define their own range.
 export const WEAPON_RANGE_INHERITANCE: Partial<Record<ActionType, "reach" | "optimal">> = {
@@ -733,6 +766,11 @@ export function actionDataErrors(action: unknown, path: string, options: { onWea
   }
   const types = (data["damage"] as { types?: unknown } | undefined)?.types;
   if (types !== undefined && (!Array.isArray(types) || !types.every(isDamageType))) errors.push(`${path}.damage.types is invalid`);
+  const strength = (data["damage"] as { strength?: unknown } | undefined)?.strength;
+  if (strength !== undefined) {
+    const valid = strength !== null && typeof strength === "object" && Object.entries(strength).every(([key, scale]) => (key === "base" || key === "pierce") && isStrengthScale(scale));
+    if (!valid) errors.push(`${path}.damage.strength is invalid`);
+  }
   errors.push(...firingModesErrors((data["attack"] as { firingModes?: unknown } | undefined)?.firingModes, `${path}.attack.firingModes`));
   for (const key of ["materials", "properties"] as const) {
     const identities = (data["attack"] as Record<string, unknown> | undefined)?.[key];
