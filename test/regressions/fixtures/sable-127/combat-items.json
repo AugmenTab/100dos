@@ -1,0 +1,1453 @@
+{
+  "actor": [
+    {
+      "_id": "CS4aIhLbcGE0FbNv",
+      "name": "AR Mag",
+      "type": "magazine",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "",
+        "tags": [],
+        "identifier": "arMag",
+        "changes": {
+          "computed": [],
+          "conditional": []
+        },
+        "grants": [],
+        "carried": true,
+        "equipped": true,
+        "weight": {
+          "felt": {
+            "base": 0.25,
+            "each": 0,
+            "total": 0,
+            "contributions": []
+          },
+          "actual": {
+            "base": 0.25,
+            "each": 0,
+            "total": 0,
+            "contributions": []
+          },
+          "assembled": 0
+        },
+        "price": {
+          "base": 7.5,
+          "each": 0,
+          "total": 0,
+          "contributions": [],
+          "assembled": 0
+        },
+        "nickname": "AR Mag A",
+        "family": "STANAG",
+        "caliber": "7.62x51mm",
+        "capacity": 30,
+        "storage": {
+          "type": "magazine",
+          "ammunition": {
+            "c9195b85": {
+              "name": "7.62x51mm",
+              "img": "icons/svg/item-bag.svg",
+              "identifier": "762x51mm",
+              "description": "",
+              "tags": [],
+              "changes": {
+                "computed": [],
+                "conditional": []
+              },
+              "grants": [],
+              "caliber": "7.62x51mm",
+              "abbreviation": "",
+              "attackOverrides": {},
+              "materials": [],
+              "attackProperties": [],
+              "senses": [],
+              "defenses": [],
+              "faction": "",
+              "weight": {
+                "felt": {
+                  "base": 0.025
+                },
+                "actual": {
+                  "base": 0.025
+                }
+              },
+              "price": {
+                "base": 0.1
+              }
+            }
+          },
+          "sequence": [
+            {
+              "ammunitionId": "c9195b85",
+              "quantity": 24
+            }
+          ],
+          "pattern": {
+            "entries": [
+              {
+                "ammunitionId": "c9195b85",
+                "quantity": 1
+              }
+            ],
+            "position": 0
+          }
+        },
+        "reloadTimeOverride": null,
+        "attackOverrides": {},
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "containerId": null,
+        "carryingUnits": 1,
+        "faction": ""
+      }
+    },
+    {
+      "_id": "17tdzuaffVWMI8Zn",
+      "name": "AR Mag",
+      "type": "magazine",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "",
+        "tags": [],
+        "identifier": "arMagCopy",
+        "changes": {
+          "computed": [],
+          "conditional": []
+        },
+        "grants": [],
+        "carried": true,
+        "equipped": true,
+        "weight": {
+          "felt": {
+            "base": 0.25,
+            "each": 0,
+            "total": 0,
+            "contributions": []
+          },
+          "actual": {
+            "base": 0.25,
+            "each": 0,
+            "total": 0,
+            "contributions": []
+          },
+          "assembled": 0
+        },
+        "price": {
+          "base": 7.5,
+          "each": 0,
+          "total": 0,
+          "contributions": [],
+          "assembled": 0
+        },
+        "nickname": "AR Mag B",
+        "family": "STANAG",
+        "caliber": "7.62x51mm",
+        "capacity": 30,
+        "storage": {
+          "type": "magazine",
+          "ammunition": {
+            "c9195b85": {
+              "name": "7.62x51mm",
+              "img": "icons/svg/item-bag.svg",
+              "identifier": "762x51mm",
+              "description": "",
+              "tags": [],
+              "changes": {
+                "computed": [],
+                "conditional": []
+              },
+              "grants": [],
+              "caliber": "7.62x51mm",
+              "abbreviation": "",
+              "attackOverrides": {},
+              "materials": [],
+              "attackProperties": [],
+              "senses": [],
+              "defenses": [],
+              "faction": "",
+              "weight": {
+                "felt": {
+                  "base": 0.025
+                },
+                "actual": {
+                  "base": 0.025
+                }
+              },
+              "price": {
+                "base": 0.1
+              }
+            }
+          },
+          "sequence": [
+            {
+              "ammunitionId": "c9195b85",
+              "quantity": 30
+            }
+          ],
+          "pattern": {
+            "entries": [
+              {
+                "ammunitionId": "c9195b85",
+                "quantity": 1
+              }
+            ],
+            "position": 0
+          }
+        },
+        "reloadTimeOverride": null,
+        "attackOverrides": {},
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "containerId": null,
+        "carryingUnits": 1,
+        "faction": ""
+      }
+    },
+    {
+      "_id": "qoZ4FHKG6Bg9NIWX",
+      "name": "AR Mag",
+      "type": "magazine",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "",
+        "tags": [],
+        "identifier": "arMagCopy2",
+        "changes": {
+          "computed": [],
+          "conditional": []
+        },
+        "grants": [],
+        "carried": true,
+        "equipped": true,
+        "weight": {
+          "felt": {
+            "base": 0.25,
+            "each": 0,
+            "total": 0,
+            "contributions": []
+          },
+          "actual": {
+            "base": 0.25,
+            "each": 0,
+            "total": 0,
+            "contributions": []
+          },
+          "assembled": 0
+        },
+        "price": {
+          "base": 7.5,
+          "each": 0,
+          "total": 0,
+          "contributions": [],
+          "assembled": 0
+        },
+        "nickname": "AR Mag C",
+        "family": "STANAG",
+        "caliber": "7.62x51mm",
+        "capacity": 30,
+        "storage": {
+          "type": "magazine",
+          "ammunition": {},
+          "sequence": [],
+          "pattern": null
+        },
+        "reloadTimeOverride": null,
+        "attackOverrides": {},
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "containerId": null,
+        "carryingUnits": 1,
+        "faction": ""
+      }
+    },
+    {
+      "_id": "eAdoHPT5eVoYoVIA",
+      "name": "AR Mag",
+      "type": "magazine",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "",
+        "tags": [],
+        "identifier": "arMagCopy3",
+        "changes": {
+          "computed": [],
+          "conditional": []
+        },
+        "grants": [],
+        "carried": true,
+        "equipped": true,
+        "weight": {
+          "felt": {
+            "base": 0.25,
+            "each": 0,
+            "total": 0,
+            "contributions": []
+          },
+          "actual": {
+            "base": 0.25,
+            "each": 0,
+            "total": 0,
+            "contributions": []
+          },
+          "assembled": 0
+        },
+        "price": {
+          "base": 7.5,
+          "each": 0,
+          "total": 0,
+          "contributions": [],
+          "assembled": 0
+        },
+        "nickname": "AR Mag D",
+        "family": "STANAG",
+        "caliber": "7.62x51mm",
+        "capacity": 30,
+        "storage": {
+          "type": "magazine",
+          "ammunition": {},
+          "sequence": [],
+          "pattern": null
+        },
+        "reloadTimeOverride": null,
+        "attackOverrides": {},
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "containerId": null,
+        "carryingUnits": 1,
+        "faction": ""
+      }
+    },
+    {
+      "_id": "kDJAxCCNo59Kg8kG",
+      "name": "MA5K Carbine",
+      "type": "weapon",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "",
+        "tags": [],
+        "identifier": "ma5kCarbine",
+        "changes": {
+          "computed": [],
+          "conditional": []
+        },
+        "grants": [],
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "actions": {
+          "uses": {
+            "per": "unlimited",
+            "value": 0,
+            "max": 0,
+            "formula": ""
+          },
+          "items": {
+            "A5ofEEFbUvcOA0Io": {
+              "id": "A5ofEEFbUvcOA0Io",
+              "img": "icons/svg/item-bag.svg",
+              "name": "Fire Weapon",
+              "identifier": "fireWeapon",
+              "description": "",
+              "activation": {
+                "type": "attack",
+                "cost": 1
+              },
+              "type": "rangedAttack",
+              "target": "",
+              "range": {
+                "type": "none"
+              },
+              "area": "",
+              "duration": {
+                "type": "instantaneous",
+                "value": ""
+              },
+              "concentration": false,
+              "dismissible": false,
+              "uses": {
+                "per": "unlimited",
+                "value": 0,
+                "max": 0,
+                "formula": "",
+                "itemCost": {
+                  "value": 0,
+                  "formula": "",
+                  "perAttack": false
+                },
+                "actionCost": {
+                  "value": 0,
+                  "formula": "",
+                  "perAttack": false
+                }
+              },
+              "attack": {
+                "held": "twoHanded",
+                "bonus": "",
+                "critical": {
+                  "success": 1,
+                  "failure": 100
+                },
+                "firingModes": [
+                  {
+                    "id": "Hpa9npjTlmVGlBWS",
+                    "firing": {
+                      "type": "semiAutomatic",
+                      "rate": "3"
+                    },
+                    "charge": null
+                  },
+                  {
+                    "id": "SaIT54q3AisqEcR6",
+                    "firing": {
+                      "type": "automatic",
+                      "rate": "9"
+                    },
+                    "charge": null
+                  },
+                  {
+                    "id": "SBwOqN1DtGYmPLrE",
+                    "firing": {
+                      "type": "burst",
+                      "rate": "3"
+                    },
+                    "charge": null
+                  }
+                ]
+              },
+              "damage": {
+                "dice": {
+                  "count": "3",
+                  "die": "d10"
+                },
+                "base": "6",
+                "pierce": "11",
+                "types": [
+                  "universal"
+                ],
+                "specialDamageBonus": ""
+              },
+              "dealsDamage": true
+            }
+          },
+          "pinned": false,
+          "notes": {
+            "effectNotes": [],
+            "footnotes": []
+          }
+        },
+        "carried": true,
+        "equipped": true,
+        "weight": {
+          "felt": {
+            "base": 0,
+            "each": 0,
+            "total": 0,
+            "contributions": []
+          },
+          "actual": {
+            "base": 0,
+            "each": 0,
+            "total": 0,
+            "contributions": []
+          },
+          "assembled": 0
+        },
+        "price": {
+          "base": 0,
+          "each": 0,
+          "total": 0,
+          "contributions": [],
+          "assembled": 0
+        },
+        "containerId": null,
+        "carryingUnits": 0,
+        "faction": "UNSC",
+        "nickname": "Rattlesnake",
+        "materials": [],
+        "attackProperties": [],
+        "classification": {
+          "category": "firearm",
+          "type": "rifle"
+        },
+        "wielding": "twoHanded",
+        "breakpoints": {
+          "value": 200,
+          "max": 200
+        },
+        "vehicleWeaponPoints": null,
+        "rails": {
+          "upper": 2,
+          "lower": 2,
+          "left": 2,
+          "right": 0
+        },
+        "range": {
+          "optimal": {
+            "min": "35",
+            "max": "325"
+          },
+          "reach": null
+        },
+        "ammunition": {
+          "type": "detachable",
+          "families": [
+            "STANAG"
+          ],
+          "caliber": "7.62x51mm",
+          "magazineId": "CS4aIhLbcGE0FbNv"
+        },
+        "reloadTime": {
+          "type": "time",
+          "base": "6"
+        }
+      }
+    },
+    {
+      "_id": "faoeOZWYsftTZdmT",
+      "name": "7.62x51mm",
+      "type": "ammunition",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "",
+        "tags": [],
+        "identifier": "762x51mm",
+        "changes": {
+          "computed": [],
+          "conditional": []
+        },
+        "grants": [],
+        "carried": true,
+        "equipped": false,
+        "weight": {
+          "felt": {
+            "base": 0.025,
+            "each": 0,
+            "total": 0,
+            "contributions": []
+          },
+          "actual": {
+            "base": 0.025,
+            "each": 0,
+            "total": 0,
+            "contributions": []
+          }
+        },
+        "price": {
+          "base": 0.1,
+          "each": 0,
+          "total": 0,
+          "contributions": []
+        },
+        "quantity": 40,
+        "caliber": "7.62x51mm",
+        "abbreviation": "",
+        "attackOverrides": {},
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "containerId": null,
+        "carryingUnits": 0,
+        "faction": "",
+        "materials": [],
+        "attackProperties": []
+      }
+    },
+    {
+      "_id": "37C2oN1zaJq46rfX",
+      "name": "M1 Combat Knife",
+      "type": "weapon",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "",
+        "tags": [],
+        "identifier": "m1CombatKnife",
+        "changes": {
+          "computed": [],
+          "conditional": []
+        },
+        "grants": [],
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "actions": {
+          "uses": {
+            "per": "unlimited",
+            "value": 0,
+            "max": 0,
+            "formula": ""
+          },
+          "items": {
+            "mW5wLxJxbXTIOSiJ": {
+              "id": "mW5wLxJxbXTIOSiJ",
+              "img": "icons/svg/item-bag.svg",
+              "name": "Knife Attack",
+              "identifier": "stab",
+              "description": "",
+              "activation": {
+                "type": "attack",
+                "cost": 1
+              },
+              "type": "meleeAttack",
+              "target": "",
+              "range": {
+                "type": "none"
+              },
+              "area": "",
+              "duration": {
+                "type": "instantaneous",
+                "value": ""
+              },
+              "concentration": false,
+              "dismissible": false,
+              "uses": {
+                "per": "unlimited",
+                "value": 0,
+                "max": 0,
+                "formula": "",
+                "itemCost": {
+                  "value": 0,
+                  "formula": "",
+                  "perAttack": false
+                },
+                "actionCost": {
+                  "value": 0,
+                  "formula": "",
+                  "perAttack": false
+                }
+              },
+              "attack": {
+                "held": "oneHanded",
+                "bonus": "",
+                "critical": {
+                  "success": 1,
+                  "failure": 100
+                }
+              },
+              "damage": {
+                "dice": {
+                  "count": "2",
+                  "die": "d10"
+                },
+                "base": "4 + @str.mod + @mythic.str",
+                "pierce": "5 + @str.mod + @mythic.str",
+                "types": [
+                  "piercing",
+                  "slashing"
+                ],
+                "specialDamageBonus": ""
+              },
+              "outcomes": []
+            },
+            "0zasPF5jNfyB8Fzr": {
+              "id": "0zasPF5jNfyB8Fzr",
+              "img": "icons/svg/item-bag.svg",
+              "name": "Thrown Attack",
+              "identifier": "stab",
+              "description": "",
+              "activation": {
+                "type": "attack",
+                "cost": 1
+              },
+              "type": "thrownAttack",
+              "target": "",
+              "range": {
+                "type": "none"
+              },
+              "area": "",
+              "duration": {
+                "type": "instantaneous",
+                "value": ""
+              },
+              "concentration": false,
+              "dismissible": false,
+              "uses": {
+                "per": "unlimited",
+                "value": 0,
+                "max": 0,
+                "formula": "",
+                "itemCost": {
+                  "value": 0,
+                  "formula": "",
+                  "perAttack": false
+                },
+                "actionCost": {
+                  "value": 0,
+                  "formula": "",
+                  "perAttack": false
+                }
+              },
+              "attack": {
+                "held": "oneHanded",
+                "bonus": "",
+                "critical": {
+                  "success": 1,
+                  "failure": 100
+                }
+              },
+              "damage": {
+                "dice": {
+                  "count": "2",
+                  "die": "d10"
+                },
+                "base": "4 + @str.mod + @mythic.str",
+                "pierce": "5 + @str.mod + @mythic.str",
+                "types": [
+                  "piercing",
+                  "slashing"
+                ],
+                "specialDamageBonus": ""
+              },
+              "outcomes": [
+                {
+                  "id": "daQW1178HnpNm51W",
+                  "label": "Handle Strike",
+                  "probability": 25,
+                  "overrides": {
+                    "pierce": {
+                      "type": "set",
+                      "value": "0"
+                    },
+                    "damageTypes": [
+                      "bludgeoning"
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          "pinned": true,
+          "notes": {
+            "effectNotes": [],
+            "footnotes": []
+          }
+        },
+        "carried": true,
+        "equipped": true,
+        "weight": {
+          "felt": {
+            "base": 0.4,
+            "each": 0,
+            "total": 0,
+            "contributions": []
+          },
+          "actual": {
+            "base": 0.4,
+            "each": 0,
+            "total": 0,
+            "contributions": []
+          },
+          "assembled": 0
+        },
+        "price": {
+          "base": 15,
+          "each": 0,
+          "total": 0,
+          "contributions": [],
+          "assembled": 0
+        },
+        "containerId": null,
+        "carryingUnits": 1,
+        "faction": "UNSC",
+        "nickname": "Toothpick",
+        "materials": [],
+        "attackProperties": [],
+        "classification": {
+          "category": "dagger",
+          "type": "knife"
+        },
+        "wielding": "dualWield",
+        "breakpoints": {
+          "value": 200,
+          "max": 200
+        },
+        "vehicleWeaponPoints": null,
+        "rails": null,
+        "range": {
+          "optimal": null,
+          "reach": "0"
+        },
+        "ammunition": {
+          "type": "none"
+        },
+        "reloadTime": null
+      }
+    },
+    {
+      "_id": "5RpuIB0eCSmtltD5",
+      "name": "M9 High-Explosive Dual-Purpose Grenade",
+      "type": "weapon",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "",
+        "tags": [],
+        "identifier": "m9HighExplosiveDualPurposeGrenade",
+        "changes": {
+          "computed": [],
+          "conditional": []
+        },
+        "grants": [],
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "actions": {
+          "uses": {
+            "per": "unlimited",
+            "value": 0,
+            "max": 0,
+            "formula": ""
+          },
+          "items": {
+            "eak1qlIh2j1S07cO": {
+              "id": "eak1qlIh2j1S07cO",
+              "img": "icons/svg/item-bag.svg",
+              "name": "Throw Grenade",
+              "identifier": "throwGrenade",
+              "description": "",
+              "activation": {
+                "type": "half",
+                "cost": null
+              },
+              "type": "thrownAttack",
+              "target": "",
+              "range": {
+                "type": "none"
+              },
+              "area": "",
+              "duration": {
+                "type": "instantaneous",
+                "value": ""
+              },
+              "concentration": false,
+              "dismissible": false,
+              "uses": {
+                "per": "unlimited",
+                "value": 0,
+                "max": 0,
+                "formula": "",
+                "itemCost": {
+                  "value": 0,
+                  "formula": "",
+                  "perAttack": false
+                },
+                "actionCost": {
+                  "value": 0,
+                  "formula": "",
+                  "perAttack": false
+                }
+              },
+              "attack": {
+                "held": "oneHanded",
+                "bonus": "",
+                "critical": {
+                  "success": 1,
+                  "failure": 100
+                }
+              },
+              "damage": {
+                "dice": {
+                  "count": "3",
+                  "die": "d10"
+                },
+                "base": "9",
+                "pierce": "12",
+                "types": [
+                  "universal"
+                ],
+                "specialDamageBonus": ""
+              },
+              "specialRules": {
+                "blast": {
+                  "mode": "override",
+                  "formula": "8"
+                },
+                "kill": {
+                  "mode": "override",
+                  "formula": "2"
+                }
+              },
+              "template": {
+                "shape": "automatic",
+                "size": "8",
+                "angle": "",
+                "width": "",
+                "origin": "selectedPoint",
+                "count": "1",
+                "scatter": "automatic"
+              }
+            }
+          },
+          "pinned": false,
+          "notes": {
+            "effectNotes": [],
+            "footnotes": []
+          }
+        },
+        "carried": true,
+        "equipped": true,
+        "weight": {
+          "felt": {
+            "base": 0,
+            "each": 0,
+            "total": 0,
+            "contributions": []
+          },
+          "actual": {
+            "base": 0,
+            "each": 0,
+            "total": 0,
+            "contributions": []
+          },
+          "assembled": 0
+        },
+        "price": {
+          "base": 0,
+          "each": 0,
+          "total": 0,
+          "contributions": [],
+          "assembled": 0
+        },
+        "containerId": null,
+        "carryingUnits": 0,
+        "faction": "UNSC",
+        "nickname": "Frag",
+        "materials": [],
+        "attackProperties": [],
+        "classification": {
+          "category": "grenade",
+          "type": "grenade"
+        },
+        "wielding": "oneHanded",
+        "breakpoints": {
+          "value": 200,
+          "max": 200
+        },
+        "vehicleWeaponPoints": null,
+        "rails": null,
+        "range": {
+          "optimal": null,
+          "reach": null
+        },
+        "ammunition": {
+          "type": "none"
+        },
+        "reloadTime": null
+      }
+    }
+  ],
+  "token": [
+    {
+      "_id": "gPmkBoJHgNlxo1Yd",
+      "name": "Flashbang Grenade",
+      "type": "weapon",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "",
+        "tags": [],
+        "identifier": "flashbangGrenade",
+        "changes": {
+          "computed": [],
+          "conditional": []
+        },
+        "grants": [],
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "actions": {
+          "uses": {
+            "per": "unlimited",
+            "value": 0,
+            "max": 0,
+            "formula": ""
+          },
+          "items": {
+            "NF9rNGSKDRmRCpTs": {
+              "id": "NF9rNGSKDRmRCpTs",
+              "img": "icons/svg/item-bag.svg",
+              "name": "Throw Grenade",
+              "identifier": "throwGrenade",
+              "description": "",
+              "activation": {
+                "type": "half",
+                "cost": null
+              },
+              "type": "thrownAttack",
+              "target": "",
+              "range": {
+                "type": "none"
+              },
+              "area": "",
+              "duration": {
+                "type": "instantaneous",
+                "value": ""
+              },
+              "concentration": false,
+              "dismissible": false,
+              "uses": {
+                "per": "unlimited",
+                "value": 0,
+                "max": 0,
+                "formula": "",
+                "itemCost": {
+                  "value": 0,
+                  "formula": "",
+                  "perAttack": false
+                },
+                "actionCost": {
+                  "value": 0,
+                  "formula": "",
+                  "perAttack": false
+                }
+              },
+              "attack": {
+                "held": "oneHanded",
+                "bonus": "",
+                "critical": {
+                  "success": 1,
+                  "failure": 100
+                }
+              },
+              "damage": {
+                "dice": {
+                  "count": "1",
+                  "die": "d5"
+                },
+                "base": "0",
+                "pierce": "0",
+                "types": [
+                  "universal"
+                ],
+                "specialDamageBonus": ""
+              },
+              "specialRules": {
+                "blast": {
+                  "mode": "override",
+                  "formula": "8"
+                },
+                "stun": {
+                  "mode": "override",
+                  "formula": "1D5+4"
+                }
+              },
+              "deliveries": [
+                {
+                  "id": "9o6OWXz4aUiyOhxm",
+                  "effect": {
+                    "uuid": "Item.oHdmpkrCa81d9P8E",
+                    "name": "Flashbanged",
+                    "img": "icons/svg/item-bag.svg"
+                  },
+                  "recipient": "target",
+                  "trigger": "hit",
+                  "responseId": null,
+                  "duration": {
+                    "choice": "default",
+                    "amount": "",
+                    "expiration": null,
+                    "anchor": null
+                  }
+                }
+              ],
+              "responses": [
+                {
+                  "id": "NpJexGnDopkLvHu5",
+                  "name": "Shield Eyes",
+                  "resolution": "resistance",
+                  "options": [
+                    {
+                      "id": "nEFTH8VfohjwVGIR",
+                      "basis": {
+                        "type": "characteristic",
+                        "characteristic": "agi"
+                      },
+                      "bonus": "",
+                      "critical": {
+                        "success": 1,
+                        "failure": 100
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "pinned": false,
+          "notes": {
+            "effectNotes": [],
+            "footnotes": []
+          }
+        },
+        "carried": false,
+        "equipped": false,
+        "weight": {
+          "felt": {
+            "base": 0,
+            "each": 0,
+            "total": 0,
+            "contributions": []
+          },
+          "actual": {
+            "base": 0,
+            "each": 0,
+            "total": 0,
+            "contributions": []
+          },
+          "assembled": 0
+        },
+        "price": {
+          "base": 0,
+          "each": 0,
+          "total": 0,
+          "contributions": [],
+          "assembled": 0
+        },
+        "containerId": null,
+        "carryingUnits": 0,
+        "faction": "UNSC",
+        "nickname": "Flashbang",
+        "materials": [],
+        "attackProperties": [],
+        "classification": {
+          "category": "grenade",
+          "type": "grenade"
+        },
+        "wielding": "oneHanded",
+        "breakpoints": {
+          "value": 200,
+          "max": 200
+        },
+        "vehicleWeaponPoints": null,
+        "rails": null,
+        "range": {
+          "optimal": null,
+          "reach": null
+        },
+        "ammunition": {
+          "type": "none"
+        },
+        "reloadTime": null
+      }
+    }
+  ],
+  "world": [
+    {
+      "_id": "JaNI95X6LTPKIVNW",
+      "name": "7.62x51mm Armor-Piercing",
+      "type": "ammunition",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "",
+        "tags": [],
+        "identifier": "762x51mmCopy",
+        "changes": {
+          "computed": [],
+          "conditional": []
+        },
+        "grants": [],
+        "carried": true,
+        "equipped": false,
+        "weight": {
+          "felt": {
+            "base": 0.025,
+            "each": 0,
+            "total": 0,
+            "contributions": []
+          },
+          "actual": {
+            "base": 0.025,
+            "each": 0,
+            "total": 0,
+            "contributions": []
+          }
+        },
+        "price": {
+          "base": 0.3,
+          "each": 0,
+          "total": 0,
+          "contributions": []
+        },
+        "quantity": 100,
+        "caliber": "7.62x51mm",
+        "abbreviation": "AP",
+        "attackOverrides": {
+          "pierce": {
+            "type": "add",
+            "value": "4"
+          }
+        },
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "containerId": null,
+        "carryingUnits": 0,
+        "faction": "UNSC",
+        "materials": [],
+        "attackProperties": []
+      }
+    },
+    {
+      "_id": "gn8SNM3pCOtDe0CB",
+      "name": "7.62x51mm APHE",
+      "type": "ammunition",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "",
+        "tags": [],
+        "identifier": "762x51mmCopy",
+        "changes": {
+          "computed": [],
+          "conditional": []
+        },
+        "grants": [],
+        "carried": true,
+        "equipped": false,
+        "weight": {
+          "felt": {
+            "base": 0.025,
+            "each": 0,
+            "total": 0,
+            "contributions": []
+          },
+          "actual": {
+            "base": 0.025,
+            "each": 0,
+            "total": 0,
+            "contributions": []
+          }
+        },
+        "price": {
+          "base": 0.7,
+          "each": 0,
+          "total": 0,
+          "contributions": []
+        },
+        "quantity": 100,
+        "caliber": "7.62x51mm",
+        "abbreviation": "APHE",
+        "attackOverrides": {
+          "dice": {
+            "count": {
+              "type": "add",
+              "value": "1"
+            }
+          },
+          "pierce": {
+            "type": "add",
+            "value": "-3"
+          }
+        },
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "containerId": null,
+        "carryingUnits": 0,
+        "faction": "UNSC",
+        "materials": [],
+        "attackProperties": []
+      }
+    },
+    {
+      "_id": "vgvdfp4ZX9q3QmXr",
+      "name": "7.62x51mm Tracer",
+      "type": "ammunition",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "",
+        "tags": [],
+        "identifier": "762x51mmTracer",
+        "changes": {
+          "computed": [],
+          "conditional": []
+        },
+        "grants": [],
+        "carried": true,
+        "equipped": false,
+        "weight": {
+          "felt": {
+            "base": 0.025,
+            "each": 0,
+            "total": 0,
+            "contributions": []
+          },
+          "actual": {
+            "base": 0.025,
+            "each": 0,
+            "total": 0,
+            "contributions": []
+          }
+        },
+        "price": {
+          "base": 0.5,
+          "each": 0,
+          "total": 0,
+          "contributions": []
+        },
+        "quantity": 100,
+        "caliber": "7.62x51mm",
+        "abbreviation": "T",
+        "attackOverrides": {
+          "effects": [
+            {
+              "id": "SzKfvobKMAu6lz6I",
+              "effect": {
+                "uuid": "Item.6Ixt0TWCeDiKljSL",
+                "name": "Traced",
+                "img": "icons/svg/item-bag.svg"
+              },
+              "recipient": "target",
+              "trigger": "hit",
+              "responseId": null,
+              "duration": {
+                "choice": "default",
+                "amount": "",
+                "expiration": null,
+                "anchor": null
+              }
+            }
+          ]
+        },
+        "faction": "UNSC",
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "containerId": null,
+        "carryingUnits": 0,
+        "materials": [],
+        "attackProperties": []
+      }
+    },
+    {
+      "_id": "6Ixt0TWCeDiKljSL",
+      "name": "Traced",
+      "type": "effect",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "<p>All Attackers firing at a Target hit with Tracers after the Turn fired will gain a +5 Bonus To Hit against that Target until the beginning of the User’s next Turn.</p>",
+        "tags": [],
+        "identifier": "traced",
+        "changes": {
+          "computed": [
+            {
+              "id": "4Xq2nQWupbKHslyg",
+              "enabled": true,
+              "target": "inboundRangedAttacks",
+              "mode": "add",
+              "formula": "5",
+              "source": {
+                "id": "6Ixt0TWCeDiKljSL",
+                "name": "Traced"
+              }
+            }
+          ],
+          "conditional": []
+        },
+        "grants": [],
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "actions": {
+          "uses": {
+            "per": "unlimited",
+            "value": 0,
+            "max": 0,
+            "formula": ""
+          },
+          "items": {},
+          "pinned": false,
+          "notes": {
+            "effectNotes": [],
+            "footnotes": []
+          }
+        },
+        "active": false,
+        "duration": {
+          "kind": "counted",
+          "formula": "",
+          "value": null,
+          "unit": "round",
+          "expiration": "startOfTurn",
+          "event": null,
+          "remaining": null
+        },
+        "stackingRule": "replace",
+        "deleteOnExpire": false,
+        "conditions": [],
+        "statuses": [],
+        "medical": {
+          "enabled": false,
+          "urgent": false,
+          "treatment": "",
+          "location": {
+            "scope": "none",
+            "sourceItemId": "",
+            "locationId": ""
+          }
+        }
+      }
+    },
+    {
+      "_id": "oHdmpkrCa81d9P8E",
+      "name": "Flashbanged",
+      "type": "effect",
+      "img": "icons/svg/item-bag.svg",
+      "system": {
+        "description": "<p>A Flashbang’s detonation blinds and deafens Characters within its Radius for 1D5 Half Actions, reduced by the Character’s Toughness Modifier, to a minimum of 1. For every Meter closer to the Flashbang, within its radius, the Character gains +1 to the Half Actions the Character is Blind and Deafened. The total amount of Half Actions are halved if the Character had a Polarized Visor. A Character may attempt to make an Agility Test to shield themselves from the Flashbang, removing the 1D5 roll from their total. Characters effected by Flashbangs do not count as Unaware or Helpless.</p>",
+        "tags": [],
+        "identifier": "flashbanged",
+        "changes": {
+          "computed": [],
+          "conditional": []
+        },
+        "grants": [],
+        "energyShield": null,
+        "senses": [],
+        "defenses": [],
+        "actions": {
+          "uses": {
+            "per": "unlimited",
+            "value": 0,
+            "max": 0,
+            "formula": ""
+          },
+          "items": {},
+          "pinned": false,
+          "notes": {
+            "effectNotes": [],
+            "footnotes": []
+          }
+        },
+        "active": false,
+        "duration": {
+          "kind": "counted",
+          "formula": "max(1, 1D5 - @tou.mod)",
+          "value": null,
+          "unit": "halfAction",
+          "expiration": "endOfTurn",
+          "event": null,
+          "remaining": null
+        },
+        "stackingRule": "replace",
+        "deleteOnExpire": false,
+        "conditions": [],
+        "statuses": [
+          "blinded",
+          "deafened"
+        ],
+        "medical": {
+          "enabled": false,
+          "urgent": false,
+          "treatment": "",
+          "location": {
+            "scope": "none",
+            "sourceItemId": "",
+            "locationId": ""
+          }
+        }
+      }
+    }
+  ]
+}

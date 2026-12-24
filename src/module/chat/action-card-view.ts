@@ -277,11 +277,11 @@ function damageInspect(hit: ExecutedHit, row: ExecutedAttack, text: DerivationTe
 }
 
 // What one hit actually did, in words on the card itself: the weighted
-// Outcome it became, else its round, else the Action; its damage type and
+// Outcome it became, else the round it fired, else the Action; its damage type and
 // its Pierce, as Apply Damage takes them. Null when nothing was rolled.
 function resolvedText(hit: ExecutedHit, action: string, text: DerivationText): string | null {
   if (!hit.damage) return null;
-  const name = hit.outcome?.label || (hit.round.name && !hit.round.standard ? hit.round.name : action);
+  const name = hit.outcome?.label || hit.round.name || action;
   const types = hit.types.map((t) => text.localize(DAMAGE_TYPES[t])).join(" / ");
   return [name, types, text.format(`${P}.pierceNote`, { pierce: text.number(hit.damage.pierce) })].filter(Boolean).join(" · ");
 }

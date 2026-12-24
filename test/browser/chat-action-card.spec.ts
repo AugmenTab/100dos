@@ -104,7 +104,7 @@ test("Burst children and a failed Drop that stops the sequence", async ({ page }
   const one = await executeAttacks(burst, { critical: DEFAULT_CRITICAL, characteristicModifier: 6, rollOnMiss: true, earlyHalves: 0, drop: null }, dice([20]));
   await render(page, attackCardView(meta({ modeLabel: "Burst (3)" }), one, 1, text), 340);
   await expect(page.locator("[data-card-child]")).toHaveCount(3);
-  await expect(page.locator("[data-card-resolved]")).toHaveText(["Fire Weapon · Pierce 12", "Fire Weapon · Pierce 12", "Tracer · Pierce 12"]);
+  await expect(page.locator("[data-card-resolved]")).toHaveText(["FMJ · Pierce 12", "FMJ · Pierce 12", "Tracer · Pierce 12"]);
 
   const heavy = plan([HUMAN, HUMAN, HUMAN, HUMAN, HUMAN, HUMAN, HUMAN, HUMAN, HUMAN]);
   const dropped = await executeAttacks(heavy, { critical: DEFAULT_CRITICAL, characteristicModifier: 6, rollOnMiss: true, earlyHalves: 0, drop: { target: 40, penalty: 40, mitigation: 0 } }, dice([20], [1, 8, 91]));

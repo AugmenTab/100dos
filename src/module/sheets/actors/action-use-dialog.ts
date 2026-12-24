@@ -311,6 +311,12 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     this.#state.conditionals = standingConditionals(notes, this.#state.conditionals);
   }
 
+  // The hands holding it: the Action's own, or the one chosen here.
+  #hands(source: UseSource | null): 1 | 2 {
+    const held = source?.action.attack?.held;
+    return held === "oneHanded" ? 1 : held === "twoHanded" ? 2 : this.#state.hands;
+  }
+
   // The Attack as this use has it, and whether its overrides resolve.
   #projected(source: UseSource): { attack: ProjectedAttack; broken: boolean } | null {
     const authored = projectedAttack(source);
@@ -406,7 +412,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const weapon = source.item.system as Partial<WeaponData> & { weight?: { actual?: number; assembled?: number } };
     const kg = weapon.weight?.assembled ?? weapon.weight?.actual ?? 0;
     const carry = (source.actor.derivation?.load.thresholds?.base.carry as { value?: number | null } | undefined)?.value ?? null;
-    const result = throwDistance({ strengthModifier: inputs.strength.modifier, mythicStrength: inputs.strength.mythic, kilograms: kg, grip: this.#state.grip, oneHandHeavy: this.#state.hands === 1 && !!inputs.wield && !["dualWield", "oneHanded"].includes(inputs.wield.effective), degreesOfFailure, carryWeight: carry });
+    const result = throwDistance({ strengthModifier: inputs.strength.modifier, mythicStrength: inputs.strength.mythic, kilograms: kg, grip: this.#state.grip, oneHandHeavy: this.#hands(source) === 1 && !!inputs.wield && !["dualWield", "oneHanded"].includes(inputs.wield.effective), degreesOfFailure, carryWeight: carry });
     return { result, kg };
   }
 
@@ -518,7 +524,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const view = this.#review ? this.#reviewView(this.#review) : source ? (ATTACK_ACTION_TYPES.has(source.action.type) ? this.#attackView(source) : this.#otherView(source)) : null;
     return {
       dialogId: this.id,
-      state: { ...this.#state, hands: String(this.#state.hands), from: String(this.#state.from), through: String(this.#state.through) },
+      state: { ...this.#state, hands: String(this.#hands(source)), from: String(this.#state.from), through: String(this.#state.through) },
       view,
       // The payload's section stays as the user left it across renders.
       payloadOpen: this.#payloadOpen,
@@ -641,7 +647,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       wield = {
         open: !!w.blocked || w.toHit !== 0,
         summary: game.i18n.format(`${P}.wieldSummary`, {
-          held: game.i18n.localize(`${P}.${this.#state.hands === 1 || held === "oneHanded" ? "oneHanded" : "twoHanded"}`),
+          held: game.i18n.localize(`${P}.${this.#hands(source) === 1 ? "oneHanded" : "twoHanded"}`),
           braced: game.i18n.localize(`${P}.${this.#state.braced ? "braced" : "unbraced"}`),
           total: w.toHit ? signed(w.toHit) : "",
         }),
@@ -649,7 +655,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
         handOptions: [{ value: "1", label: game.i18n.localize(`${P}.oneHanded`) }, { value: "2", label: game.i18n.localize(`${P}.twoHanded`) }],
         handsLocked: held !== "default",
         armSelects: usable.map((arm, i) => ({ label: game.i18n.localize(`${P}.${i === 0 ? "primaryArm" : "supportArm"}`), value: arm.id, options: armOptions, locked: armOptions.length < 2 })),
-        dualAllowed: this.#state.hands === 1,
+        dualAllowed: this.#hands(source) === 1,
         parts: w.parts.filter((p) => p.value).map((p) => `${game.i18n.format(`${P}.wieldPart.${p.key}`, { arm: p.arm ?? "" })} ${signed(p.value)}`).join(" · ") || game.i18n.localize(`${P}.noWieldPenalty`),
         notes,
       };

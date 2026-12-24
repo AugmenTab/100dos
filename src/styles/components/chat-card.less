@@ -663,7 +663,17 @@
     > .dos100-form-group {
       flex-direction: column;
       align-items: stretch;
+      gap: 0.125rem;
+
+      /* The row's shares are widths; stacked, each keeps its own height. */
+      > * {
+        flex: 0 0 auto;
+      }
     }
+  }
+
+  .dos100-button-row {
+    align-items: center;
   }
 
   .dos100-action-use-section {
