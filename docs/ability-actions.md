@@ -79,6 +79,11 @@ has a payload, and reads **Healing** for a Healing Action.
 
 How it behaves:
 
+- **Strength** for a melee, natural or thrown Attack is chosen apart for
+  Base Damage and for Pierce: None, Half or Full of the Strength Modifier
+  plus Mythic Strength, rounded down. Formulas that name Strength
+  (`@str.mod`, `@mythic.str`) still work, and the sheet notes it when both
+  would add it.
 - **Initiating Tests** are alternatives: the user picks one when using the
   Action, and the first is the default. Each is a Characteristic, or a
   Skill restricted to some of its Characteristics, with a bonus and
@@ -100,7 +105,11 @@ How it behaves:
   Half Actions, Turns, Rounds, Minutes, Hours or Days; Indefinite; End of
   Combat). Turn and Round overrides also say when they expire and on
   whose turn. Reapplying uses the Effect's own stacking rule. Drop an
-  Effect on the Effects tab, or choose one in the dialog.
+  Effect on the Effects tab (or, for a Magazine's, round's or Outcome's,
+  on the Overrides editor): it is added at once, and its row or dialog
+  sets the rest. A delivered Effect is Temporary: it is deleted when its
+  remaining time is set to 0. Nothing counts that time down yet, and a
+  duration given as a formula is shown, never evaluated.
 - A change that would strand a delivered Effect is refused: removing a
   linked response, disabling a linked Evasion, turning off Deals Damage
   under an On Damage Effect. Changing the type offers to move the
@@ -167,9 +176,10 @@ Every path first refuses a use its resources can't cover.
 - **Overrides.** Damage (`2d10+3`, a flat number, or a deliberate `0`) and
   Pierce apply to this use only, and are never saved to the Action. When
   the damage allows several types, the use deals one: the type chosen, or
-  the first allowed. An on/off Special Rule (Nonlethal for an unarmed
-  strike, say) can be enabled or disabled for this use. The card and its
-  snapshot record both. The next use starts from the authored values.
+  the first allowed. **Attack Overrides** opens the same editor a round's
+  or Magazine's overrides use, for this use alone (Nonlethal for an unarmed
+  strike, say): every active override is listed in the dialog and removable
+  there. The card and its snapshot record all of it. The next use starts from the authored values.
 - **Roll.** The dialog first checks the plan against the Actor as it is
   now. If anything changed, it shows the new plan and waits. It then rolls
   native dice once and spends only what was performed: rounds fired (even
@@ -201,7 +211,8 @@ An Attack with an area (Blast and Kill, or its template's Circle, Cone,
 Ray or Rectangle), or one whose misses scatter, adds an **Area** section
 to the same dialog. There is still only one roller and one card.
 
-- **Aim.** Choose Place Template. The dialog minimizes and a local preview
+- **Aim.** Choose Place Template. Every open window minimizes, and is put
+  back when the aim is accepted or canceled. A local preview
   follows the pointer. It snaps to the grid; hold Alt to place freely.
   Turn a directional shape with the wheel or Q / E (5°, or 15° with
   Shift), and move the aim with the arrow keys. Every control also has a
@@ -247,7 +258,9 @@ to the same dialog. There is still only one roller and one card.
 - **Review.** When anything scattered, the dialog becomes Review Impact.
   For each landing it shows the roll, any limit and the final recipients,
   read from the Scene as it is now. Move Impact corrects a landing, on the
-  canvas or by metres toward a bearing. Restore Roll puts it back. Neither
+  canvas or by metres toward a bearing. Restore Roll puts it back. On the
+  canvas each landing is drawn as it is reviewed, with the aim, the line
+  from it and the tokens caught, and the other windows stay minimized. Neither
   rerolls nor spends again. Confirm Impact finishes the use and freezes
   who was caught. Closing the review never confirms it: the rolled use is
   kept, and opening the Action again resumes the same review.
@@ -280,12 +293,17 @@ to the same dialog. There is still only one roller and one card.
   delivered or placed twice, even after a reload. Effects reach the
   recorded token on its own Scene; a token that is gone is left to
   resolve by hand.
-- **What stays.** Each confirmed area becomes a Region on the Scene (Blast
-  and Kill together), linked to the use, its Test, its hit and its part.
+- **What stays.** Each confirmed area becomes a Region on the Scene, linked
+  to the use, its Test, its hit and its part. A Kill radius is a second,
+  darker Region over the Blast: a Region has one color, and a circle inside
+  it isn't drawn once it is deselected.
   Regions stay until deleted, and their visibility follows the roll mode:
   a blind roll shows them to the GM only. The card's Areas section freezes
   the aim, the Scatter, any correction, and each recipient's zone,
-  distance and amount (Kill doubles the rolled total, never Pierce). Later
+  distance and amount (Kill doubles the rolled total, never Pierce). Each
+  recipient's own responses and Apply Damage are beside that line, once,
+  whether they were targeted or not; hovering it highlights their token.
+  Later
   token moves or Region deletions don't change it. Damage is applied only
   through Apply Damage (below), never by the card itself.
 - **Hidden tokens.** A public card never names a hidden token, whether an
@@ -618,4 +636,4 @@ item.rechargeUpdates(period: UsagePeriod | "encounter"): Record<string, number> 
 
 All three are no-ops on Item types outside `ACTIONS_ITEM_TYPES`.
 
-On the sheet, `useAction` is reached from the Dashboard's pinned quick-use buttons, the Use Actions control on Features, Effects and active-Effect rows, and the Combat tab. Choosing among several Actions isn't built: a row with more than one usable Action has its control disabled, saying so, and a quick-use button uses the first. Passive Actions are never used, so neither counts them. An Effect's quick-use button toggles the Effect's `active` state instead.
+On the sheet, `useAction` is reached from the Dashboard's pinned quick-use buttons, the Use Actions control on Features, Effects and active-Effect rows, and the Combat tab. A quick-use button for an Item with more than one usable Action asks which to use; an Item row with more than one has its control disabled, saying so. Passive Actions are never used, so neither counts them. An Effect's quick-use button toggles the Effect's `active` state instead.

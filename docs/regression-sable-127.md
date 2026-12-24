@@ -160,3 +160,58 @@ edits through the UI instead of changing the inputs:
   300 / 500 / 700.
 - The world's Lifestyle: Hunter (1-5) adds +3 to WFR Tests; the original's
   copy adds +3 to the WFR Characteristic.
+
+# Combat
+
+`sable-127-combat.spec.ts` plays the owner's manual combat tests again:
+Sable against two independent copies of herself, with the Items she was
+tested with. `sable-127.canvas.ts` covers what needs a drawn Scene.
+
+```bash
+npx playwright test --no-deps --project=regressions sable-127-combat
+npx playwright test --no-deps --project=regressions-canvas
+```
+
+## Fixture
+
+`fixtures/sable-127/combat.json` holds only Items, taken from a read-only
+join of the owner's development world on 2026-12-22:
+
+- `owned`: the eight Items Sable-127 had gained since `reference.json` (four
+  AR Mags, the MA5K "Rattlesnake", loose 7.62x51mm, the M1 knife
+  "Toothpick", the M9 "Frag"), and the Flashbang Grenade her token held;
+- `world`: what those fire and deliver (APHE, AP and Tracer rounds, Traced,
+  Flashbanged) and the world's Flashbang Grenade.
+
+Every Item, Action, Magazine and pattern id is kept. User ids, ownership,
+folders, timestamps and spend ledgers were removed. Nothing else changed:
+Mag A still holds its 24 rounds.
+
+The Actor is `reference.json` with these Items added. The tests change the
+following, each in `support/combat.ts`:
+
+- **Mag C and Mag D** were empty in the world. They are filled, through the
+  inventory's own Refill, with 30 APHE and with four AP then one Tracer.
+- **The knife** authors its Strength in formulas. The tests use the
+  Strength selectors (4 and Pierce 5, Full and Full) and check the authored
+  formulas give the same.
+- **The Flashbang** is simplified for the test: Flashbanged on a failed
+  Shield Eyes, for a fixed three Half Actions. It is not the Flashbang rule,
+  whose authored form stays in the fixture.
+- **World Effects** end in Playwright's slot number so that workers don't
+  collide; the deliveries and Change sources that name them follow.
+
+Before each case the Actors, Scene, Effects, cards and any kept use are
+deleted and made again. The Scene's grid is set to 1 m explicitly.
+
+## Known behavior it records
+
+- The Attack's own Apply Damage doesn't know a response card's was already
+  used: both offer the hits, and applying both applies them twice.
+- An Effect on a failed response is delivered by the response itself,
+  before and apart from Apply Damage, whatever the damage.
+- The −5 for throwing a [DW] knife isn't in the authored Action, so the
+  test enters it as a Situational Modifier.
+- A round with no Abbreviation (the owner's AP and APHE have none) reads STD
+  in Apply Damage's Round column, with its name in the tooltip; the card
+  names it.

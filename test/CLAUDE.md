@@ -12,7 +12,7 @@ When in doubt, ask: "Does this assertion require Foundry to run JavaScript?" If 
 
 **Player simulations** (`test/simulations/*.sim.ts`) are not a third tier for feature tests. Each one is a single long journey a player commonly makes (prepare content, build a character, play an encounter), driven through the UI from the sidebar onward. Add a beat to an existing journey only when the feature is something players do in most sessions, and add a new journey only for a new common journey. Follow the rules in `docs/adr-0001-player-simulations.md`.
 
-**Reference-character regressions** (`test/regressions/`) are not a tier for feature tests either. Each rebuilds one real character from scratch through the UI and compares it with an owner's export (`docs/regression-sable-127.md`). Never regenerate an expected-derived fixture from the constructed character.
+**Reference-character regressions** (`test/regressions/`) are not a tier for feature tests either. Each rebuilds one real character from scratch through the UI and compares it with an owner's export (`docs/regression-sable-127.md`). Never regenerate an expected-derived fixture from the constructed character. Its combat regression works out every expected number from the export and the rules.
 
 ## E2E tests are expensive
 

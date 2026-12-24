@@ -246,3 +246,18 @@ test("Each tab controls exactly one panel, and only the active tab's panel is ac
 
   await expect(page.locator('.tab[data-group="primary"].active')).toHaveAttribute("data-tab", "description");
 });
+
+test("Strength scales Base Damage and Pierce by their own selects, and a formula that also names it is noted", async ({ page }) => {
+  const options = (selected: string) => [["none", "DOS100.action.damage.strength.none"], ["half", "DOS100.action.damage.strength.half"], ["full", "DOS100.action.damage.strength.full"]].map(([value, label]) => ({ value, label, selected: value === selected }));
+  const render = (strength: object | null) =>
+    page.setContent(renderPage("items/action/action-shell.hbs", { ...(buildActionContext({ type: "meleeAttack" }, "damage") as object), strength }, { partials: ACTION_SHELL_PARTIALS }));
+  await render({ base: options("full"), pierce: options("half"), twice: false });
+  await expect(page.getByRole("combobox", { name: "Strength added to Base Damage" })).toHaveValue("full");
+  await expect(page.getByRole("combobox", { name: "Strength added to Pierce" })).toHaveValue("half");
+  await expect(page.locator("[data-strength-twice]")).toHaveCount(0);
+  await render({ base: options("full"), pierce: options("none"), twice: true });
+  await expect(page.locator("[data-strength-twice]")).toBeVisible();
+  // A ranged Attack has none.
+  await render(null);
+  await expect(page.locator("[name^='damage.strength']")).toHaveCount(0);
+});

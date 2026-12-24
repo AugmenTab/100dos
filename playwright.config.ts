@@ -42,7 +42,7 @@ export default defineConfig({
       name: "world-migration",
       testDir: "test/e2e",
       testMatch: "**/world-migration.spec.ts",
-      dependencies: ["chromium", "simulations", "regressions"],
+      dependencies: ["chromium", "simulations", "regressions", "regressions-canvas"],
       use: { ...devices["Desktop Chrome"] },
     },
     {
@@ -76,6 +76,16 @@ export default defineConfig({
         ...devices["Desktop Chrome"],
         viewport: { width: 1920, height: 1080 },
       },
+    },
+    {
+      // The Sable combat checks that need a drawn canvas. Activating a
+      // Scene moves every drawn client to it, so this runs alone, after
+      // the suites whose specs activate their own.
+      name: "regressions-canvas",
+      testDir: "test/regressions",
+      testMatch: "**/*.canvas.ts",
+      dependencies: ["chromium", "simulations", "regressions"],
+      use: { ...devices["Desktop Chrome"] },
     },
   ],
 });

@@ -346,7 +346,7 @@ The audit of the whole Actor, Item, Action and chat surface found:
 | A public Healing or Other card whose only target was hidden read as untargeted, so anyone could answer it or take its damage. | Fixed; `resolution.test.ts`, `test/browser/chat-action-card.spec.ts`, `test/e2e/named-responses.spec.ts`. |
 | Row controls on Features, Effects and active Effects, and Add Ability and Add Trait, did nothing. | Fixed; `quick-use-context.test.ts`, `test/browser/pc-sheet-composition.spec.ts`. |
 | Initiative's roll, the Status rules icons and the Miscellaneous Add controls have nothing behind them. | Deferred; disabled, saying so. |
-| An Item with several usable Actions can't be used from its row (Quick Use takes the first that isn't passive). | Deferred: its other Actions have no control on the sheet yet, and the row's is disabled, saying so. |
+| An Item with several usable Actions can't be used from its row (Quick Use takes the first that isn't passive). | Quick Use asks which Action to use (alpha stabilization). The row's own control stays disabled, saying so; Weapons' Attacks are used from the Combat tab. |
 | Effect durations, their formulas and Delete on Expire. | Manual: the count is edited by hand, nothing expires. |
 | Luck spent, burnt or recovered. | Manual: recorded on the Dashboard and Basics; a use spends only authored costs. |
 | Encounter recovery, linked and unlinked tokens, hidden recipients, deleted sources, stale forms, double submission, resumed uses, a Characteristic of 0. | Verified; the live specs for each flow and `player-plays-session.sim.ts`, with an unlinked target's response and damage and a Test at 0 also checked by hand. |
@@ -568,8 +568,8 @@ and posts one card (docs/ability-actions.md).
   anything to roll, choose or confirm, else spending its resources at once
   as one checked update. Costs and maxima authored as formulas are
   evaluated for the owning Actor; one that doesn't resolve refuses the use.
-  The Dashboard's Quick Use takes the first Action that isn't passive, and
-  a pinned Item whose Actions are unavailable stays listed, dimmed, with
+  The Dashboard's Quick Use uses an Item's one Action that isn't passive, or
+  asks which of several, and a pinned Item whose Actions are unavailable stays listed, dimmed, with
   the reason in its tooltip.
 - Encounter recharge runs on `combatStart` and `deleteCombat`, GM-only,
   with one batched update per Actor.
@@ -705,9 +705,9 @@ should be derived, with no derivation anywhere in `src/`.
   model; see docs/architecture.md, "NPC and Vehicle".
 - ~~**Uses maximum.**~~ `uses.formula` and charge-cost formulas are evaluated
   for the owning Actor, in use, Rest and encounter recovery.
-- **Effect duration.** `duration.formula` is never evaluated, nothing
-  expires an Effect, and `deleteOnExpire` has no effect (both have TODOs in
-  `effect.ts`).
+- **Effect duration.** `duration.formula` is never evaluated and nothing
+  counts an Effect down. Setting a Temporary Effect's remaining time to 0
+  deletes it.
 - **Recharge for `hour` and `minute`.** Rest restores the day's uses; there
   is no game-clock hook.
 

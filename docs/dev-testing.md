@@ -101,13 +101,17 @@ and the catalog of journeys, including the ones still waiting on features.
 sheet and compares it with an export of the original. The first is
 Sable-127; [regression-sable-127.md](regression-sable-127.md) covers its
 fixtures, what it compares and how to run it. The project is
-`regressions` (alone with `--project=regressions`).
+`regressions` (alone with `--project=regressions`). The same page covers
+Sable's combat regression (`sable-127-combat.spec.ts`) and the part that
+needs a drawn canvas, `sable-127.canvas.ts`: its own project,
+`regressions-canvas`, which runs after the others because activating a
+Scene moves every drawn client to it.
 
 ## The world-migration test
 
 `test/e2e/world-migration.spec.ts` is its own Playwright project,
-`world-migration`, which runs after `chromium`, `simulations` and
-`regressions` finish. It
+`world-migration`, which runs after `chromium`, `simulations`,
+`regressions` and `regressions-canvas` finish. It
 writes Phase 01 documents through the raw socket, and every client already
 connected builds them from the broadcast. Legacy Items can be dropped there,
 and later updates to them would then fail an unrelated test with "reading

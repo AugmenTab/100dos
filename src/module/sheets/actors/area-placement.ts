@@ -333,7 +333,10 @@ export function pickAim(options: AimOptions): Promise<AimResult> {
 
 // ── Out of the way ──────────────────────────────────────────────────────
 
-type AppWindow = { rendered: boolean; hasFrame: boolean; minimized: boolean; options: { window?: { minimizable?: boolean } }; minimize(): Promise<void>; maximize(): Promise<void> };
+type AppWindow = { rendered: boolean; state: number; render(): Promise<unknown>; hasFrame: boolean; minimized: boolean; options: { window?: { minimizable?: boolean } }; minimize(): Promise<void>; maximize(): Promise<void> };
+
+// ApplicationV2.RENDER_STATES.RENDERING.
+const RENDERING = 1;
 
 // Minimizes every open window (but `except`) so none hides the Scene, and
 // returns what puts back exactly those: one already minimized stays so, and
@@ -343,7 +346,13 @@ export async function clearWindows(except?: unknown): Promise<() => Promise<void
   const open = [...all.values()].filter((app) => app !== except && app.rendered && app.hasFrame && !app.minimized && app.options.window?.minimizable !== false);
   await Promise.all(open.map((app) => app.minimize()));
   return async () => {
-    await Promise.all(open.filter((app) => app.rendered && app.minimized).map((app) => app.maximize()));
+    await Promise.all(open.map(async (app) => {
+      // A window rendering again just now (the sheet whose Item the use
+      // spent) reads as neither rendered nor minimized: this render waits
+      // its turn after that one.
+      if (app.state === RENDERING) await app.render();
+      if (app.minimized) await app.maximize();
+    }));
   };
 }
 
