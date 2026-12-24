@@ -2223,7 +2223,7 @@
           "halfStrengthModifier": "Strength modifier ÷ 2",
           "strengthModifier": "Strength modifier",
           "mythicStrength": "Mythic Strength",
-          "halfStrength": "(Strength modifier + Mythic Strength) ÷ 2",
+          "halfFullStrength": "(Strength modifier + Mythic Strength) ÷ 2",
           "halfOfFull": "Half of Full",
           "flightDoubled": "2 × {source}",
           "toughnessModifier": "Toughness modifier",

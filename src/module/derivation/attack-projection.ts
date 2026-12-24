@@ -169,7 +169,7 @@ function withStrength(current: Resolved, action: ActionData, figure: "base" | "p
   const total = scaledStrength(scale, modifier, mythic);
   const terms = scale === "full"
     ? [{ label: labels.term("strengthModifier"), value: modifier }, { label: labels.term("mythicStrength"), value: mythic }]
-    : [{ label: labels.term("halfStrength"), value: total }];
+    : [{ label: labels.term("halfFullStrength"), value: total }];
   return { ...current, value: current.value + total, contributions: [...current.contributions, ...terms.filter((term) => term.value !== 0)] };
 }
 
