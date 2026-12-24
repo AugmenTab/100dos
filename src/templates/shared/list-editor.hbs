@@ -1,6 +1,7 @@
 {{!-- An open-ended list edited as a draft (list-editor-dialog.ts): one text
      row per entry, rows added and deleted, then Save or Cancel. Parameters:
-     rows; orderable (each row has a grip and drags); rowLabel, deleteLabel,
+     rows, each its text or, chosen from a list, `value` and `options`
+     (chooseText names an empty one); addDisabled; orderable (each row has a grip and drags); rowLabel, deleteLabel,
      addLabel, emptyText; suggestions and suggestionsId (offered while
      typing); inheritLabel / inheriting (an Inherit checkbox, as an Action's
      identity sets have); inactiveText (instead of the rows and Add, while
@@ -16,7 +17,14 @@
       {{#each rows}}
         <li data-index="{{@index}}"{{#if ../orderable}} draggable="true"{{/if}}>
           {{#if ../orderable}}<i class="fa-solid fa-grip-lines" aria-hidden="true"></i>{{/if}}
-          <input type="text" data-index="{{@index}}" value="{{this}}" aria-label="{{../rowLabel}}"{{#if ../suggestions.length}} list="{{../suggestionsId}}"{{/if}} />
+          {{#if this.options}}
+            <select data-index="{{@index}}" aria-label="{{../rowLabel}}">
+              {{#unless this.value}}<option value="">{{../chooseText}}</option>{{/unless}}
+              {{#each this.options}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}
+            </select>
+          {{else}}
+            <input type="text" data-index="{{@index}}" value="{{this}}" aria-label="{{../rowLabel}}"{{#if ../suggestions.length}} list="{{../suggestionsId}}"{{/if}} />
+          {{/if}}
           <button type="button" class="icon-button" data-action="deleteRow" data-index="{{@index}}" aria-label="{{../deleteLabel}}"><i class="fa-solid fa-trash" inert></i></button>
         </li>
       {{else}}
@@ -28,7 +36,7 @@
     {{/if}}
   {{/if}}
   <footer>
-    {{#unless inactiveText}}<button type="button" data-action="addRow">+ {{addLabel}}</button>{{/unless}}
+    {{#unless inactiveText}}<button type="button" data-action="addRow"{{#if addDisabled}} disabled{{/if}}>+ {{addLabel}}</button>{{/unless}}
     <div>
       <button type="button" data-action="saveAndClose">{{localize "DOS100.foundation.save"}}</button>
       <button type="button" data-action="cancelDialog">{{localize "DOS100.foundation.cancel"}}</button>

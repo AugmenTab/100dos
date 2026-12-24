@@ -58,3 +58,13 @@ describe("evaluateFormula", () => {
     expect(KNOWN_REFERENCES.has("mythic.int")).toBe(false);
   });
 });
+
+describe("what an Effect's authored length asks for", () => {
+  // The Flashbang's own: neither dice nor a clamp is arithmetic, so an
+  // Effect keeps its formula as text for the table (effect-duration.ts).
+  it("reads neither functions nor dice, and reads the target's own reference", () => {
+    const scope = new Map([["tou.mod", 3]]);
+    for (const formula of ["max(1, 1D5 - @tou.mod)", "max(1, 4)", "1D5 - @tou.mod"]) expect(evaluateFormula(formula, scope)).toMatchObject({ ok: false, errors: { kind: "syntax" } });
+    expect(evaluateFormula("5 - @tou.mod", scope)).toMatchObject({ ok: true, value: 2 });
+  });
+});

@@ -16,6 +16,7 @@ import {
   effectiveTemplate,
   effectiveTests,
   linkableResponses,
+  newDelivery,
   moveTest,
   repairDeliveries,
   responseProblems,
@@ -32,6 +33,7 @@ import { authoredSpecialRuleText } from "../../items/special-rules.js";
 import { buildActionUpdates, firingModeRows, inheritedRangeLabel, onFailureFromForm, outcomeRows, rangeFormData, templateFromForm } from "./action-updates.js";
 import { authoringContext, type EditorText } from "./action-editor-context.js";
 import { DeliveryDialog, EvasionDialog, ResponseDialog, TestOptionDialog } from "./action-authoring-dialogs.js";
+import { effectRef, markDropZone } from "./item-drop.js";
 import { OverrideEditorDialog } from "./override-editor-dialog.js";
 import { DamageTypeDialog } from "./damage-type-dialog.js";
 import { SpecialRulesDialog, specialRulesUpdate } from "./special-rules-dialog.js";
@@ -92,7 +94,6 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       addResponse: ActionSheet.prototype._onAddResponse,
       editResponse: ActionSheet.prototype._onEditResponse,
       removeResponse: ActionSheet.prototype._onRemoveResponse,
-      addDelivery: ActionSheet.prototype._onAddDelivery,
       editDelivery: ActionSheet.prototype._onEditDelivery,
       removeDelivery: ActionSheet.prototype._onRemoveDelivery,
       addFiringMode: ActionSheet.prototype._onAddFiringMode,
@@ -407,12 +408,7 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
 
     const dropZone = this.element.querySelector<HTMLElement>("[data-drop-zone='delivery']");
     if (dropZone !== null) {
-      dropZone.addEventListener("dragenter", (e) => { e.preventDefault(); dropZone.classList.add("drop-target"); });
-      dropZone.addEventListener("dragover", (e) => { e.preventDefault(); });
-      dropZone.addEventListener("dragleave", (e) => {
-        if (!dropZone.contains(e.relatedTarget as Node)) dropZone.classList.remove("drop-target");
-      });
-      dropZone.addEventListener("drop", () => { dropZone.classList.remove("drop-target"); });
+      markDropZone(dropZone);
     }
 
     const actionForm = this.element.querySelector<HTMLFormElement>("form");
@@ -436,7 +432,7 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
   }
 
   // A dropped Skill becomes an initiating Test (on the Action tab); a
-  // dropped Effect starts a delivery.
+  // dropped Effect is delivered at once, shown on the Effects tab.
   override _onDrop(event: DragEvent): void | Promise<void> {
     return (async () => {
       const raw = event.dataTransfer?.getData("text/plain");
@@ -449,7 +445,7 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       if (dropped.type === "skill") {
         await this.#onDropSkill(dropped);
       } else if (dropped.type === "effect") {
-        await this.#addDelivery({ uuid: dropped.uuid, name: dropped.name ?? "", img: dropped.img ?? "" });
+        await this.#addDelivery(effectRef(dropped));
       }
     })();
   }
@@ -648,46 +644,29 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
     await this.#commit({ responses: effectiveResponses(this.#action, legacyName()).filter((r) => r.id !== id) });
   }
 
-  // The Effect Items a delivery can name: the owning Actor's and the
-  // world's.
-  #effectChoices(): ItemRef[] {
-    const refs = new Map<string, ItemRef>();
-    const add = (item: Item): void => {
-      if (item.type === "effect") refs.set(item.uuid, { uuid: item.uuid, name: item.name ?? "", img: item.img ?? "" });
-    };
-    for (const item of this.#item.actor?.items ?? []) add(item as Item);
-    for (const item of game.items ?? []) add(item as Item);
-    return [...refs.values()];
-  }
-
-  #deliveryDialog(delivery: EffectDelivery | null, effect: ItemRef | null): Promise<EffectDelivery | null> {
+  #deliveryDialog(delivery: EffectDelivery): Promise<EffectDelivery | null> {
     const action = this.#action;
     const evasionName = game.i18n.localize("DOS100.action.evasion.name");
     return DeliveryDialog.prompt({
       delivery,
-      effect,
-      effects: this.#effectChoices(),
       triggers: availableTriggers(action, legacyName()),
       responses: linkableResponses(action, legacyName()).map((r) => (r.id === EVASION_RESPONSE_ID ? { ...r, name: evasionName } : r)),
       validate: (candidate) => deliveryProblems(candidate, this.#liveAction() ?? action, legacyName()),
     });
   }
 
-  async #addDelivery(effect: ItemRef | null): Promise<void> {
-    const delivery = await this.#deliveryDialog(null, effect);
+  async #addDelivery(effect: ItemRef): Promise<void> {
     const live = this.#liveAction();
-    if (delivery && live) await this.#commit({ deliveries: [...effectiveDeliveries(live), delivery] });
-  }
-
-  protected async _onAddDelivery(): Promise<void> {
-    await this.#addDelivery(null);
+    if (!live) return;
+    this.tabGroups["primary"] = "effects";
+    await this.#commit({ deliveries: [...effectiveDeliveries(live), newDelivery(foundry.utils.randomID(), effect, live, legacyName())] });
   }
 
   protected async _onEditDelivery(_event: PointerEvent, target: HTMLElement): Promise<void> {
     const id = this.#recordId(target, "deliveryId");
     const opened = effectiveDeliveries(this.#action).find((d) => d.id === id);
     if (!opened) return;
-    const delivery = await this.#deliveryDialog(opened, null);
+    const delivery = await this.#deliveryDialog(opened);
     const live = this.#liveAction();
     if (!delivery || !live) return;
     const deliveries = effectiveDeliveries(live);

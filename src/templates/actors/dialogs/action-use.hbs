@@ -226,17 +226,28 @@
 
   {{#if view.rows.length}}
     <h3 class="pc-section-heading">{{localize "DOS100.actionUse.targets"}} <span class="dos100-hint">{{view.assigned}}</span></h3>
-    <div class="dos100-button-row" data-use-bulk>
-      <label>{{localize "DOS100.actionUse.calledShot"}}
-        <select name="calledGlobal">{{selectOptions view.globalCalls selected=view.calledGlobal}}</select>
-      </label>
+    <div class="dos100-action-use-grid" data-use-bulk>
+      <div class="dos100-form-group">
+        <label for="{{dialogId}}-called">{{localize "DOS100.actionUse.calledShot"}}</label>
+        <select id="{{dialogId}}-called" name="calledGlobal">{{selectOptions view.globalCalls selected=view.calledGlobal}}</select>
+      </div>
       {{#if view.targetButtons.length}}
-        <span>{{localize "DOS100.actionUse.assign"}}</span>
-        <select name="from" aria-label="{{localize "DOS100.actionUse.from"}}">{{selectOptions view.testNumbers selected=state.from}}</select>
-        <select name="through" aria-label="{{localize "DOS100.actionUse.through"}}">{{selectOptions view.testNumbers selected=state.through}}</select>
-        {{#each view.targetButtons}}<button type="button" data-assign="{{this.id}}">{{this.label}}</button>{{/each}}
+        <div class="dos100-form-group">
+          <label for="{{dialogId}}-from">{{localize "DOS100.actionUse.from"}}</label>
+          <select id="{{dialogId}}-from" name="from">{{selectOptions view.testNumbers selected=state.from}}</select>
+        </div>
+        <div class="dos100-form-group">
+          <label for="{{dialogId}}-through">{{localize "DOS100.actionUse.through"}}</label>
+          <select id="{{dialogId}}-through" name="through">{{selectOptions view.testNumbers selected=state.through}}</select>
+        </div>
       {{/if}}
     </div>
+    {{#if view.targetButtons.length}}
+      <div class="dos100-button-row" role="group" aria-label="{{localize "DOS100.actionUse.assign"}}">
+        <span>{{localize "DOS100.actionUse.assign"}}</span>
+        {{#each view.targetButtons}}<button type="button" data-assign="{{this.id}}">{{this.label}}</button>{{/each}}
+      </div>
+    {{/if}}
     <div class="dense-table-wrap">
       <table class="dense-table" data-use-rows>
         <thead>
@@ -272,7 +283,7 @@
                 <select name="target" data-row="{{this.index}}" aria-label="{{this.targetLabel}}">{{selectOptions this.targetOptions selected=this.target}}</select>
                 {{#each this.tags}}<small class="dos100-hint">{{this}}</small>{{/each}}
               </td>
-              <td><input type="number" name="distance" data-row="{{this.index}}" min="0" step="any" value="{{this.distance}}" placeholder="—" aria-label="{{this.rangeLabel}}"{{#if this.manual}} data-manual{{/if}} /></td>
+              <td><input type="number" name="distance" data-row="{{this.index}}" min="0" step="any" value="{{this.distance}}" placeholder="—" aria-label="{{this.rangeLabel}}"{{#if this.manual}} data-manual data-tooltip="{{this.manualTip}}" aria-description="{{this.manualTip}}"{{/if}} /></td>
               {{#if ../view.fires}}<td>{{this.rounds}}</td>{{/if}}
               <td class="dense-table-value"><span tabindex="0" data-test-tooltip data-tooltip-html="{{this.tn.tip}}" aria-label="{{this.tn.label}}">{{this.tn.text}}</span></td>
               <td><button type="button" class="icon-button" data-toggle-row="{{this.index}}" aria-expanded="{{this.open}}" aria-label="{{this.detailsLabel}}"><i class="fa-solid {{#if this.open}}fa-minus{{else}}fa-plus{{/if}}" inert></i></button></td>
@@ -321,20 +332,16 @@
             <select id="{{dialogId}}-type" name="damageType">{{selectOptions view.payload.types selected=view.payload.type}}</select>
           </div>
         {{/if}}
-        {{!-- Special Rules changed for this use only, one at a time. --}}
-        {{#if view.payload.rules}}
-          <div class="dos100-form-group">
-            <label for="{{dialogId}}-rule">{{localize "DOS100.actionUse.specialRule"}}</label>
-            <select id="{{dialogId}}-rule" name="useRule">{{selectOptions view.payload.rules selected=view.payload.rule}}</select>
-          </div>
-          <div class="dos100-form-group">
-            <label for="{{dialogId}}-rule-change">{{localize "DOS100.actionUse.forThisUse"}}</label>
-            <select id="{{dialogId}}-rule-change" name="useRuleChange">{{selectOptions view.payload.changes selected=view.payload.change}}</select>
-          </div>
-        {{/if}}
       </div>
-      {{#if view.payload.changed}}<p class="dos100-hint" data-use-choices>{{view.payload.changed}}</p>{{/if}}
     </details>
+  {{/if}}
+
+  {{!-- This use's own Attack Overrides, in the editor Ammunition and
+       Magazines use: every one in force always listed here. --}}
+  {{#if view.overrides}}
+    <div class="dos100-action-use-section">
+      {{> "systems/100dos/templates/items/overrides-summary.hbs" summary=view.overrides.summary clear="clearUseOverrides"}}
+    </div>
   {{/if}}
 
   <footer>

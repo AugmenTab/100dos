@@ -5,7 +5,7 @@
 // canvas is off here); the Test misses by 1 DoF; Scatter 4 with 4 + 6
 // moves the impact 10 m right, where Kestrel stays in Blast and Finch
 // enters Kill. The landing is moved and restored, confirmed, and leaves
-// one Region and one card.
+// one area and one card.
 import { type Page } from "@playwright/test";
 import { SYSTEM_ID } from "./support/constants.js";
 import { expect, test } from "./support/diagnostics.js";
@@ -97,7 +97,7 @@ const fix = (page: Page, dice: [number, number][]) =>
     };
   }, dice);
 
-test("a Launcher miss scatters 10 m right, is reviewed, moved and restored, and leaves one Region and one card", async ({ foundryPage: page, fixtureLane }) => {
+test("a Launcher miss scatters 10 m right, is reviewed, moved and restored, and leaves one area and one card", async ({ foundryPage: page, fixtureLane }) => {
   const ids = await setup(page, fixtureLane);
   const dialog = page.locator(".dos100-action-use-window");
   try {
@@ -143,10 +143,27 @@ test("a Launcher miss scatters 10 m right, is reviewed, moved and restored, and 
     await dialog.locator("[data-assign]", { hasText: "Finch" }).click();
     await expect(range).toHaveValue("40");
     // Nonlethal, for this use only: on the card and in its snapshot.
-    await dialog.locator("details[data-use-payload] > summary").click();
-    await dialog.locator("select[name='useRule']").selectOption("nonlethal");
-    await dialog.locator("select[name='useRuleChange']").selectOption("enable");
-    await expect(dialog.locator("[data-use-choices]")).toHaveText("Nonlethal enabled for this use");
+    // Through the same Overrides editor as Ammunition, kept while the
+    // Attack Count changes, and all of it removable at once.
+    const overrides = page.locator(".override-editor-dialog");
+    const nonlethal = async () => {
+      await dialog.locator("[data-action='editAttackOverrides']").click();
+      await overrides.locator("[data-action='editOverrideSpecialRules']").click();
+      const rules = page.locator(".special-rules-dialog");
+      await rules.locator("[data-rule-id-row='nonlethal'] select").selectOption({ label: "Override" });
+      await rules.locator("[data-action='saveAndClose']").click();
+      await expect(rules).toHaveCount(0);
+      await overrides.locator("[data-action='saveOverrides']").click();
+      await expect(overrides).toHaveCount(0);
+    };
+    await nonlethal();
+    await expect(dialog.locator(".dos100-pills")).toContainText("Nonlethal");
+    await dialog.locator("[data-action='clearUseOverrides']").click();
+    await expect(dialog.locator(".dos100-pills")).toHaveCount(0);
+    await nonlethal();
+    await dialog.locator("select[name='length']").selectOption("custom");
+    await dialog.locator("select[name='length']").selectOption("half");
+    await expect(dialog.locator(".dos100-pills")).toContainText("Nonlethal");
     await expect(area.locator("[data-use-area-count]")).toHaveText("Projected Area · 3");
     await expect(area.locator("[data-use-area-recipients] tr")).toHaveText([/Rook\s*Kill ×2\s*2.2 m/, /Vale\s*Kill ×2\s*2.8 m/, /Kestrel\s*Blast\s*6.4 m/]);
     await expect(area).toContainText("Friendly token in the area.");
@@ -206,7 +223,7 @@ test("a Launcher miss scatters 10 m right, is reviewed, moved and restored, and 
           const flag = (m.flags[systemId] as { actionCard: { execution?: string; resolution: { use: unknown } } }).actionCard;
           return { content: m.content, rolls: m.rolls.length, execution: flag.execution, use: flag.resolution.use };
         }),
-        regions: scene.regions.contents.map((r) => ({ shapes: r.shapes.map((s) => [s.type, s.radius]), area: r.flags[systemId]?.["area"] })),
+        regions: scene.regions.contents.map((r) => ({ color: String((r as unknown as { color: unknown }).color), shapes: r.shapes.map((s) => [s.type, s.radius]), area: r.flags[systemId]?.["area"] })),
       };
     }, { actorId: ids.actorId, sceneId: ids.sceneId, systemId: SYSTEM_ID });
     // One card: the Test, its damage, the direction and the distance.
@@ -217,10 +234,12 @@ test("a Launcher miss scatters 10 m right, is reviewed, moved and restored, and 
     expect(card!.content).toMatch(/Kestrel<\/strong><span>Blast · 6.4 m · 24/);
     expect(card!.content).toMatch(/Finch<\/strong><span>Kill ×2 · 1.4 m · 48/);
     expect(card!.content).not.toContain("Corrected by hand");
-    expect(card!.content).toContain("Nonlethal enabled for this use");
+    expect(card!.content).toContain("For this use · + Nonlethal");
     expect(card!.use).toEqual({ damageType: null, rules: [{ id: "nonlethal", change: "enable" }] });
-    // One Region, Blast and Kill together, linked to the same execution.
-    expect(result.regions).toEqual([{ shapes: [["circle", 800], ["circle", 300]], area: expect.objectContaining({ execution: card!.execution, test: 1, hit: 1, zone: "radii", actionId: ACTION }) }]);
+    // Blast, then Kill over it in its own darker colour, both linked to the
+    // same execution.
+    const area1 = expect.objectContaining({ execution: card!.execution, test: 1, hit: 1, zone: "radii", actionId: ACTION });
+    expect(result.regions).toEqual([{ color: "#d9822b", shapes: [["circle", 800]], area: area1 }, { color: "#b0611a", shapes: [["circle", 300]], area: area1 }]);
   } finally {
     await page.evaluate(async ({ sceneId }) => {
       const holder = window as unknown as { originalUniform?: () => number; originalError?: typeof console.error };
@@ -237,7 +256,7 @@ test("a Launcher miss scatters 10 m right, is reviewed, moved and restored, and 
 // The same miss, kept and recovered (19.6 review): closing the review keeps
 // the rolled use and reopening resumes it; Kestrel walking out during the
 // review leaves the area; a card that fails after its Region is finished
-// later with no second Region; and Finch, hidden, is only on the GMs'
+// later with no second area; and Finch, hidden, is only on the GMs'
 // companion card.
 test("a closed review resumes, reads the Scene live, finishes a failed card once, and keeps a hidden token off the public card", async ({ foundryPage: page, fixtureLane, browser }) => {
   const ids = await setup(page, fixtureLane);
@@ -275,9 +294,8 @@ test("a closed review resumes, reads the Scene live, finishes a failed card once
     await open();
     // The next use starts from the authored rules: the last one's Nonlethal
     // was for that use only.
-    await dialog.locator("details[data-use-payload] > summary").click();
-    await expect(dialog.locator("select[name='useRuleChange']")).toHaveValue("inherit");
-    await expect(dialog.locator("[data-use-choices]")).toHaveCount(0);
+    await expect(dialog.locator("[data-action='editAttackOverrides']")).toHaveCount(1);
+    await expect(dialog.locator(".dos100-pills")).toHaveCount(0);
     const area = dialog.locator("[data-use-area]");
     await area.locator("input[name='aimRange']").fill("40");
     await area.locator("input[name='aimRange']").press("Tab");
@@ -342,7 +360,7 @@ test("a closed review resumes, reads the Scene live, finishes a failed card once
     await expect(dialog).toContainText("Unfinished Use");
     now = await state();
     expect(now.cards).toEqual([]);
-    expect(now.regions).toHaveLength(1);
+    expect(now.regions).toHaveLength(2);
     expect(now.kept).toEqual([{ stage: "commit", steps: ["item", "magazine", "freeze", "deliveries", "regions"] }]);
 
     // Another client's use read the same charges and wrote after this one:
@@ -364,7 +382,7 @@ test("a closed review resumes, reads the Scene live, finishes a failed card once
     await expect(dialog.locator("[data-spend-by-hand]")).toBeVisible();
     now = await state();
     expect(now.cards).toEqual([]);
-    expect(now.regions).toHaveLength(1);
+    expect(now.regions).toHaveLength(2);
     expect(now.kept).toEqual([{ stage: "commit", steps: ["item", "magazine", "freeze", "deliveries", "regions"] }]);
     expect(await charges()).toBe(2);
 
@@ -390,7 +408,7 @@ test("a closed review resumes, reads the Scene live, finishes a failed card once
     expect(await charges()).toBe(2);
 
     // Reopened from what was kept, Finish finds that card: no second one,
-    // and no second Region; the GMs' companion is posted once.
+    // and no second area; the GMs' companion is posted once.
     await dialog.locator("form").press("Escape");
     await expect(dialog).toHaveCount(0);
     await open();
@@ -398,7 +416,7 @@ test("a closed review resumes, reads the Scene live, finishes a failed card once
     await dialog.locator("[data-use-roll]").click();
     await expect(dialog).toHaveCount(0);
     now = await state();
-    expect(now.regions).toHaveLength(1);
+    expect(now.regions).toHaveLength(2);
     expect([now.kept, now.refs]).toEqual([[], []]);
     expect(now.cards).toHaveLength(2);
     const pub = now.cards.find((c) => !c.flag.withheld)!;

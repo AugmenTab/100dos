@@ -568,6 +568,14 @@ declare namespace foundry {
         get rendered(): boolean;
         // Raises an open window above the others.
         bringToFront(): void;
+        get minimized(): boolean;
+        // Whether it is a window with a frame (not a fixed part of the UI).
+        get hasFrame(): boolean;
+        minimize(): Promise<void>;
+        maximize(): Promise<void>;
+        get position(): { left: number; top: number; width: number | "auto"; height: number | "auto" };
+        // Merged with the current position and kept inside the browser window.
+        setPosition(position?: { left?: number; top?: number; width?: number | "auto"; height?: number | "auto" }): void;
         static RENDER_STATES: Readonly<Record<"ERROR" | "CLOSING" | "CLOSED" | "NONE" | "RENDERING" | "RENDERED", number>>;
         get state(): number;
         tabGroups: Record<string, string | null>;

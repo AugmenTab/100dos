@@ -9,9 +9,11 @@ import { overrideEditorContext } from "../../src/module/sheets/items/override-ed
 // The dialog's position.width, less its .window-content padding.
 const CONTENT_WIDTH = 640 - 2 * 12;
 
+const delivered = [{ id: "d1", name: "Traced", img: "", triggerKey: "DOS100.delivery.trigger.hit", response: "", recipientKey: "DOS100.delivery.recipient.target", duration: "Default", durationDetail: "" }];
+
 function editor(scope: "attack" | "damage"): string {
   const overrides = { pierce: { type: "add" as const, value: "2" }, damageTypes: ["piercing" as const] };
-  return renderPage("items/dialogs/override-editor.hbs", { editor: overrideEditorContext(overrides, scope, (key) => key) }, { wrapperClass: "override-editor-dialog" });
+  return renderPage("items/dialogs/override-editor.hbs", { editor: overrideEditorContext(overrides, scope, (key) => key), deliveries: scope === "attack" ? { rows: delivered, emptyKey: "DOS100.overrides.editor.effectsEmpty", hintKey: "DOS100.overrides.editor.effectsHint" } : null }, { wrapperClass: "override-editor-dialog" });
 }
 
 test("the Override editor fits its dialog, with Save and Cancel side by side", async ({ page }) => {
@@ -34,4 +36,18 @@ test("the Override editor fits its dialog, with Save and Cancel side by side", a
   expect(Math.abs(select!.y - input!.y)).toBeLessThan(4);
   expect(select!.width).toBeGreaterThanOrEqual(90);
   expect(input!.width).toBeGreaterThanOrEqual(150);
+});
+
+test("Delivered Effects have a table of their own, not an override's Value cell", async ({ page }) => {
+  await page.setContent(editor("attack"));
+  await page.addStyleTag({ content: `.override-editor-dialog { width: ${CONTENT_WIDTH}px; }` });
+  const zone = page.locator("[data-override-deliveries] [data-drop-zone='delivery']");
+  await expect(zone.locator("tr[data-delivery-id]")).toContainText("Traced");
+  await expect(zone.locator("thead th")).toHaveText(["Delivered Effects", "Trigger", "Recipient", "Duration", ""]);
+  await expect(page.locator("[data-override-target] [data-delivery-id], td [data-drop-zone]")).toHaveCount(0);
+  const [box, table] = [await zone.boundingBox(), await page.locator(".dos100-override-editor > table").boundingBox()];
+  expect(Math.abs(box!.width - table!.width)).toBeLessThan(2);
+
+  await page.setContent(editor("damage"));
+  await expect(page.locator("[data-override-deliveries]")).toHaveCount(0);
 });

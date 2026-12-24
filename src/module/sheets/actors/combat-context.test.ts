@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ammo, loaded } from "../../inventory/test-fixtures.js";
 import { setFingerprintFunction } from "../../items/ammunition-snapshot.js";
 import { active } from "../../derivation/test-items.js";
-import { type CombatText, SEQUENCE_PREVIEW_RUNS, specialRulePill, storageComposition } from "./combat-context.js";
+import { type CombatText, SEQUENCE_PREVIEW_RUNS, specialRulePill, storageComposition, weaponGroup } from "./combat-context.js";
 import { ap, combatActor as actor, attackAction, combatFixture, fmj, magazine, weapon } from "./combat-test-fixtures.js";
 
 // The Combat tab's context from one prepared Actor (combat-test-fixtures):
@@ -21,9 +21,23 @@ const text: CombatText = {
   number: (value) => String(value),
 };
 
-const context = (expanded: string[] = [], items = actor()) => combatFixture(text, expanded, items).context;
+const context = (expanded: string[] = [], items = actor()) => {
+  const combat = combatFixture(text, expanded, items).context;
+  return { ...combat, weapons: combat.weaponGroups.flatMap((group) => group.weapons) };
+};
 
 describe("Weapons", () => {
+  it("groups each Weapon once by what it does: firing is ranged, striking melee even when it can be thrown, only thrown ranged", () => {
+    const of = (...types: string[]) => types.map((type) => ({ type }));
+    expect(weaponGroup(of("rangedAttack", "meleeAttack"), "firearm")).toBe("ranged");
+    expect(weaponGroup(of("meleeAttack", "thrownAttack"), "dagger")).toBe("melee");
+    expect(weaponGroup(of("thrownAttack", "meleeAttack"), "dagger")).toBe("melee");
+    expect(weaponGroup(of("thrownAttack"), "grenade")).toBe("ranged");
+    expect([weaponGroup([], "sword"), weaponGroup([], "firearm"), weaponGroup([], undefined)]).toEqual(["melee", "ranged", "ranged"]);
+    // A group with no Weapon isn't shown.
+    expect(context().weaponGroups.map((g) => [g.id, g.labelKey, g.weapons.map((w) => w.id)])).toEqual([["ranged", "DOS100.combat.weapons.groups.ranged", ["rifle"]]]);
+  });
+
   it("lists equipped Weapons by nickname, carried others compactly with why they can't be equipped, and no uncarried ones", () => {
     const combat = context();
     expect(combat.weapons.map((w) => [w.id, w.name, w.expanded])).toEqual([["rifle", "Bessie", false]]);

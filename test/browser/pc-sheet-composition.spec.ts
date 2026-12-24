@@ -71,7 +71,7 @@ test("the Dashboard's active Effect Items post from their images; Status rows an
     renderPage(
       "actors/pc/dashboard.hbs",
       buildDashboardContext({
-        activeEffects: [{ item: { id: "stim", name: "Stimulant", img: "icons/svg/item-bag.svg", system: { duration: { kind: "indefinite" } } }, use: { actionId: "inject", reason: null }, uses: null }],
+        activeEffects: [{ item: { id: "stim", name: "Stimulant", img: "icons/svg/item-bag.svg", system: { duration: { kind: "indefinite" } } }, use: { actionId: "inject" }, uses: null }],
         activeStatuses: [{ id: "prone", label: "Prone", img: "icons/svg/falling.svg", sources: [{ kind: "manual", label: "Manual", itemId: null, remaining: null }] }],
         quickUseItems: [{ id: "grenade", name: "Grenade", img: "icons/svg/item-bag.svg", tooltip: "Grenade", unavailable: false }],
       }),
@@ -98,7 +98,7 @@ test("with nothing owned, both selectors offer only None", async ({ page }) => {
   await expect(page.locator('select[data-composition-select="soldierType"] option')).toHaveText(["None"]);
 });
 
-type FeatureRow = { item: { id: string; name: string; img: string; system: { active: boolean } }; use: { actionId: string | null; reason: string | null } | null; uses: null };
+type FeatureRow = { item: { id: string; name: string; img: string; system: { active: boolean } }; use: { actionId: string | null } | null; uses: null };
 
 function featuresContext(templateItems: FeatureRow[]) {
   return {
@@ -134,15 +134,16 @@ test("the Features Templates section lists Templates, inactive ones dimmed, with
   for (const name of ["Templates", "Abilities"]) await expect(page.getByRole("region", { name }).locator("thead th")).toHaveCount(4);
 });
 
-test("a feature row uses its one Action, or is disabled saying why; every Add control works or is disabled", async ({ page }) => {
+test("a feature row uses its one Action, or asks which of several; every Add control works or is disabled", async ({ page }) => {
   const row = (id: string, use: FeatureRow["use"]): FeatureRow => ({ item: { id, name: id, img: "icons/svg/item-bag.svg", system: { active: true } }, use, uses: null });
-  const abilities = [row("strike", { actionId: "hit", reason: null }), row("medic", { actionId: null, reason: "DOS100.item.table.useSeveral" }), row("aura", null)];
+  const abilities = [row("strike", { actionId: "hit" }), row("medic", { actionId: null }), row("aura", null)];
   await page.setContent(renderPage("actors/pc/features.hbs", { ...featuresContext([]), abilityItems: abilities }, { partials: FEATURE_PARTIALS, wrapperClass: "pc-sheet-body" }));
   const use = (name: string) => page.getByRole("button", { name: `Use Actions: ${name}` });
   await expect(use("strike")).toBeEnabled();
   expect(await use("strike").evaluate((el) => ({ ...(el as HTMLElement).dataset }))).toEqual({ action: "useItemAction", itemId: "strike", actionId: "hit" });
-  await expect(use("medic")).toBeDisabled();
-  await expect(use("medic")).toHaveAttribute("data-tooltip", /several Actions/);
+  // Several: usable, naming none, so the click asks which.
+  await expect(use("medic")).toBeEnabled();
+  expect(await use("medic").evaluate((el) => ({ ...(el as HTMLElement).dataset }))).toEqual({ action: "useItemAction", itemId: "medic" });
   await expect(use("aura")).toHaveCount(0);
   for (const [name, type] of [["Add Ability", "ability"], ["Add Trait", "trait"]]) await expect(page.getByRole("button", { name: name! })).toHaveAttribute("data-type", type!);
   await expect(page.getByRole("button", { name: "Add Miscellaneous Feature" })).toBeDisabled();

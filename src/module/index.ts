@@ -188,6 +188,7 @@ Hooks.once("init", (): void => {
     "systems/100dos/templates/items/shell/senses.hbs",
     "systems/100dos/templates/items/shell/defenses.hbs",
     "systems/100dos/templates/items/shell/identity-editor.hbs",
+    "systems/100dos/templates/shared/delivery-table.hbs",
     "systems/100dos/templates/items/dialogs/defense-builder.hbs",
     "systems/100dos/templates/items/dialogs/sense-builder.hbs",
     "systems/100dos/templates/items/dialogs/sense-change-row.hbs",

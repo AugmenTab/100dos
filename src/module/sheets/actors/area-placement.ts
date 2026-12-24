@@ -29,13 +29,16 @@ type Graphics = {
   endFill(): Graphics;
   drawCircle(x: number, y: number, r: number): Graphics;
   drawPolygon(points: number[]): Graphics;
+  moveTo(x: number, y: number): Graphics;
+  lineTo(x: number, y: number): Graphics;
   destroy(): void;
 };
 const env = globalThis as unknown as {
   canvas?: {
     ready?: boolean;
     scene?: SceneDoc | null;
-    stage?: { on(event: string, fn: (e: FederatedEvent) => void): void; off(event: string, fn: (e: FederatedEvent) => void): void };
+    stage?: { scale: { x: number }; on(event: string, fn: (e: FederatedEvent) => void): void; off(event: string, fn: (e: FederatedEvent) => void): void };
+    animatePan?(view: { x: number; y: number; duration?: number }): Promise<void>;
     app?: { view?: HTMLCanvasElement };
     controls?: { addChild(child: unknown): void; removeChild(child: unknown): void };
     grid?: { getSnappedPoint(point: PixiPoint, options: { mode: number }): PixiPoint };
@@ -76,7 +79,7 @@ function centre(frame: SceneFrame, token: TokenDoc): Point {
 // Every token an area could catch, by its centre in metres, and whether
 // it shares the shooter's disposition. A hidden token is only a candidate
 // for a GM (it is never revealed to a player).
-export type SceneCandidate = Candidate & { name: string; friendly: boolean; hidden: boolean; tokenUuid: string; actorUuid: string | null };
+export type SceneCandidate = Candidate & { name: string; friendly: boolean; hidden: boolean; img: string | null; tokenUuid: string; actorUuid: string | null };
 
 export function candidates(frame: SceneFrame, shooterTokenId: string | null): SceneCandidate[] {
   const gm = !!env.game.user?.isGM;
@@ -91,6 +94,7 @@ export function candidates(frame: SceneFrame, shooterTokenId: string | null): Sc
       friendly: !!shooter && t.id !== shooterTokenId && t.disposition === shooter.disposition,
       // Caught, it's named only where the audience may see it.
       hidden: !!t.hidden,
+      img: (t as unknown as { texture?: { src?: string | null } }).texture?.src ?? t.actor?.img ?? null,
       tokenUuid: (t as unknown as { uuid: string }).uuid,
       actorUuid: t.actor?.uuid ?? null,
     }));
@@ -118,7 +122,9 @@ export function shooterPoint(frame: SceneFrame, tokenId: string | null): Point |
 
 // ── Drawing ─────────────────────────────────────────────────────────────
 
-const ZONE_COLOUR = { kill: 0xb3261e, blast: 0xd9822b, area: 0xe0b23a } as const;
+// Kill sits inside Blast, a shade darker, in the preview as on the Scene.
+const ZONE_COLOUR = { kill: 0xb0611a, blast: 0xd9822b, area: 0xe0b23a } as const;
+const css = (colour: number) => `#${colour.toString(16).padStart(6, "0")}`;
 
 // The polygon of a sector or cone, in pixels.
 function arc(centre: PixiPoint, radius: number, direction: number, angle: number): number[] {
@@ -166,6 +172,75 @@ function drawArea(g: Graphics, frame: SceneFrame, area: Area, placement: Placeme
       g.lineStyle(2, ZONE_COLOUR.area, 0.9).beginFill(ZONE_COLOUR.area, 0.15).drawPolygon(strip(o, placement.direction, px(area.length), px(area.width))).endFill();
       break;
   }
+}
+
+// ── Clearing the view ───────────────────────────────────────────────────
+
+// Minimizes every open window in the way of the board (all but `keep`),
+// and returns what puts those same windows back: one already minimized
+// stays so, one closed meanwhile stays closed, and one sized to its
+// content goes on sizing to it.
+export async function clearBoard(keep: foundry.applications.api.ApplicationV2 | null = null): Promise<() => Promise<void>> {
+  const open = Array.from(foundry.applications.instances.values()).filter((app) => app !== keep && app.rendered && app.hasFrame && !app.minimized);
+  const heights = open.map((app) => app.position.height);
+  await Promise.all(open.map((app) => app.minimize()));
+  const cleared = open.map((app, i) => ({ app, height: heights[i]! })).filter(({ app }) => app.minimized);
+  return async () => {
+    await Promise.all(cleared.map(async ({ app, height }) => {
+      if (!app.rendered || !app.minimized) return;
+      await app.maximize();
+      if (height === "auto") app.setPosition({ height });
+    }));
+  };
+}
+
+// Whether the frame's Scene is the one on the canvas.
+export const isViewed = (frame: SceneFrame) => env.canvas?.scene?.id === frame.scene.id;
+
+// Pans the board so a point sits in the middle of what a window at its left
+// and the sidebar at its right leave open.
+export function centreBeside(frame: SceneFrame, point: Point, app: HTMLElement): void {
+  const at = toPixels(frame, point);
+  const { clientWidth } = document.documentElement;
+  const sidebar = document.querySelector("#sidebar")?.getBoundingClientRect().left ?? clientWidth;
+  const middle = (app.getBoundingClientRect().right + sidebar) / 2;
+  const scale = env.canvas?.stage?.scale.x || 1;
+  void env.canvas?.animatePan?.({ x: at.x - (middle - clientWidth / 2) / scale, y: at.y, duration: 250 });
+}
+
+// Draws each landing where it is now: the aim, a line to the impact it was
+// displaced to, its area, and a ring on everyone it catches. Returns what
+// removes it. Nothing is written or broadcast.
+export function showLandings(frame: SceneFrame, areas: readonly FinalArea[], known: readonly Candidate[]): () => void {
+  const g = new env.PIXI!.Graphics();
+  const centres = new Map(known.map((c) => [c.id, c.center]));
+  for (const { landing: l, placement, recipients } of areas) {
+    if (l.area && placement) drawArea(g, frame, l.area, placement);
+    const aim = toPixels(frame, l.aim);
+    const at = toPixels(frame, l.final);
+    g.lineStyle(2, 0xffffff, 0.9).drawCircle(aim.x, aim.y, 6);
+    if (Math.hypot(at.x - aim.x, at.y - aim.y) > 1) g.moveTo(aim.x, aim.y).lineTo(at.x, at.y);
+    g.beginFill(0xffffff, 1).drawCircle(at.x, at.y, 5).endFill();
+    for (const c of recipients) {
+      const centre = centres.get(c.id);
+      if (!centre) continue;
+      const p = toPixels(frame, centre);
+      g.lineStyle(3, ZONE_COLOUR[c.zone], 1).drawCircle(p.x, p.y, frame.scene.grid.size * 0.3);
+    }
+  }
+  env.canvas?.controls?.addChild(g);
+  // A canvas torn down meanwhile takes its children with it.
+  let gone = false;
+  const id = Hooks.once("canvasTearDown", () => {
+    gone = true;
+  });
+  return () => {
+    if (gone) return;
+    gone = true;
+    Hooks.off("canvasTearDown", id);
+    env.canvas?.controls?.removeChild(g);
+    g.destroy();
+  };
 }
 
 // ── The aim preview ─────────────────────────────────────────────────────
@@ -337,39 +412,46 @@ export function regionVisibility(mode: TestMessageMode): number {
 
 export const canCreateRegions = () => !!env.game.user?.can("REGION_CREATE");
 
-function shapesOf(frame: SceneFrame, area: Area, placement: Placement): object[] {
+// An area's Regions: a Region draws only the outline of all its shapes
+// together, so a Kill inside a Blast is a Region of its own, over it, in
+// its own darker colour. Both are ordinary Regions, removed as any is.
+function regionsOf(frame: SceneFrame, area: Area, placement: Placement): { color: string; shapes: object[] }[] {
   const o = toPixels(frame, placement.origin);
   const px = (m: number) => m * frame.pixelsPerMetre;
-  const ring = (radius: number | null, sector: number | null) =>
-    radius === null ? [] : [sector === null ? { type: "circle", x: o.x, y: o.y, radius: px(radius) } : { type: "cone", x: o.x, y: o.y, radius: px(radius), angle: sector, rotation: placement.direction, curvature: "round" }];
+  const ring = (radius: number, sector: number | null, colour: number) => ({
+    color: css(colour),
+    shapes: [sector === null ? { type: "circle", x: o.x, y: o.y, radius: px(radius) } : { type: "cone", x: o.x, y: o.y, radius: px(radius), angle: sector, rotation: placement.direction, curvature: "round" }],
+  });
+  const plain = (shape: object) => [{ color: css(ZONE_COLOUR.area), shapes: [shape] }];
   switch (area.kind) {
     case "radii":
-      return [...ring(area.blast, area.sector), ...ring(area.kill, area.sector)];
+      return [
+        ...(area.blast === null ? [] : [ring(area.blast, area.sector, ZONE_COLOUR.blast)]),
+        ...(area.kill === null ? [] : [ring(area.kill, area.sector, ZONE_COLOUR.kill)]),
+      ];
     case "circle":
-      return ring(area.radius, null);
+      return [ring(area.radius, null, ZONE_COLOUR.area)];
     case "cone":
-      return ring(area.length, area.angle);
+      return [ring(area.length, area.angle, ZONE_COLOUR.area)];
     case "ray":
-      return [{ type: "line", x: o.x, y: o.y, length: px(area.length), width: px(area.width), rotation: placement.direction }];
+      return plain({ type: "line", x: o.x, y: o.y, length: px(area.length), width: px(area.width), rotation: placement.direction });
     case "rectangle":
-      return [{ type: "rectangle", x: o.x, y: o.y, width: px(area.length), height: px(area.width), anchorX: 0, anchorY: 0.5, rotation: placement.direction }];
+      return plain({ type: "rectangle", x: o.x, y: o.y, width: px(area.length), height: px(area.width), anchorX: 0, anchorY: 0.5, rotation: placement.direction });
   }
 }
 
-// Creates one Region per confirmed area (its Blast and Kill together, as
-// one placement), linked to the use and its projectile. They stay until
-// deleted by hand.
+// Creates each confirmed area's Regions, in one write, linked to the use
+// and its projectile. They stay until deleted by hand.
 // Returns each area's Region ids, by "test.hit.part".
 export async function createRegions(frame: SceneFrame, areas: readonly FinalArea[], meta: { name: string; mode: TestMessageMode; link: Record<string, unknown> }): Promise<Map<string, string[]>> {
   const data = areas
     .filter((a) => a.landing.area && a.placement)
-    .map((a) => ({
+    .flatMap((a) => regionsOf(frame, a.landing.area!, a.placement!).map((region) => ({
       name: `${meta.name} · #${a.landing.test}${a.landing.hit > 1 || a.landing.part ? `.${a.landing.hit}` : ""}${a.landing.part ? `.${a.landing.part}` : ""}`,
-      color: a.landing.area!.kind === "radii" ? "#d9822b" : "#e0b23a",
-      shapes: shapesOf(frame, a.landing.area!, a.placement!),
+      ...region,
       visibility: regionVisibility(meta.mode),
       flags: { [game.system.id]: { area: { ...meta.link, test: a.landing.test, hit: a.landing.hit, part: a.landing.part ?? 1, zone: a.landing.area!.kind } } },
-    }));
+    })));
   const ids = new Map<string, string[]>();
   if (data.length === 0) return ids;
   const created = (await frame.scene.createEmbeddedDocuments("Region", data)) as { id: string; flags?: Record<string, { area?: { test: number; hit: number; part: number } }> }[];

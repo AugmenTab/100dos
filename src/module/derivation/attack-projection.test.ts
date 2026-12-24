@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 import { CHARACTERISTIC_IDS } from "../characteristic.js";
 import { emptyAdvances } from "../advances.js";
 import { type ActionData, scaledStrength } from "../items/action.js";
+import type { AttackOverrides } from "../items/overrides.js";
 import type { AmmunitionStorage } from "../items/storage.js";
 import { ammo, loaded, snap } from "../inventory/test-fixtures.js";
 import { setFingerprintFunction } from "../items/ammunition-snapshot.js";
 import type { CollectableItem } from "./collect.js";
+import { PLAIN_TEXT, derivationLabels } from "./labels.js";
+import { brokenBy, projectAttack } from "./attack-projection.js";
 import { preparePc } from "./prepare-pc.js";
 import { active, blankPcSource, physicalView, view } from "./test-items.js";
 
@@ -59,6 +62,32 @@ function rifle(storage: AmmunitionStorage | null, extra: { ammunition?: unknown;
 
 const run = (items: CollectableItem[]) => preparePc({ items, source: blankPcSource() });
 const find = (items: CollectableItem[], id: string) => run(items).attacks.find((a) => a.actionId === id)!.projection;
+
+describe("one use's own overrides", () => {
+  const project = (id: string, overrides: AttackOverrides) => {
+    const items = rifle(loaded([[ap, 1], [fmj, 2]]));
+    const prepared = run(items);
+    const attack = prepared.attacks.find((a) => a.actionId === id)!;
+    const data = (items.find((i) => i.id === "rifle")!.system as unknown as { actions: { items: Record<string, ActionData> } }).actions.items[id]!;
+    return { before: attack.projection, after: projectAttack(attack, data, prepared.collection, prepared.characteristics, derivationLabels(PLAIN_TEXT), { label: "This use", overrides }) };
+  };
+
+  it("apply over the round's, on every loaded definition, each step named", () => {
+    const { before, after } = project("shoot", { pierce: { type: "add", value: "2" }, toHit: { type: "add", value: "10" }, specialRules: { penetrating: { mode: "disabled" }, headshot: { mode: "override" } } });
+    expect(after.damage?.pierce).toMatchObject({ value: before.damage!.pierce.value! + 2 });
+    expect(after.damage?.pierce.contributions.at(-1)).toEqual({ label: "This use", value: 2 });
+    expect(after.test.value).toBe(before.test.value! + 10);
+    expect(after.variants.map((v) => [v.name, v.damage?.pierce.value, v.specialRules.map((r) => r.id)])).toEqual([["AP", 11, ["headshot"]], ["FMJ", 8, ["headshot"]]]);
+    expect(brokenBy(before, after)).toBe(false);
+  });
+
+  it("reach an Attack that fires nothing, and one that doesn't resolve is reported", () => {
+    const { before, after } = project("butt", { baseDamage: { type: "set", value: "9" } });
+    expect([before.damage?.base.value, after.damage?.base.value]).toEqual([4, 9]);
+    const broken = project("butt", { baseDamage: { type: "set", value: "nonsense(" } });
+    expect(brokenBy(broken.before, broken.after)).toBe(true);
+  });
+});
 
 describe("the ranged Attack's layers: Action, then Magazine, then the next round", () => {
   const storage = loaded([[ap, 1], [fmj, 2], [ap, 3]]);

@@ -418,6 +418,15 @@ export function availableTriggers(action: AuthoredAction, legacyName?: string): 
   ];
 }
 
+// What dropping an Effect adds, valid at once: to the target, on a hit
+// where the Action has one, else on its Test's success, else on use, for
+// the Effect's own duration.
+export function newDelivery(id: string, effect: ItemRef, action: AuthoredAction, legacyName?: string): EffectDelivery {
+  const triggers = availableTriggers(action, legacyName);
+  const trigger = (["hit", "success"] as const).find((t) => triggers.includes(t)) ?? "use";
+  return { id, effect, recipient: "target", trigger, responseId: null, duration: { ...DEFAULT_DELIVERY_DURATION } };
+}
+
 export type DeliveryProblem = "effect" | "trigger" | "response" | "amount";
 
 export function deliveryProblems(delivery: EffectDelivery, action: AuthoredAction, legacyName?: string): DeliveryProblem[] {

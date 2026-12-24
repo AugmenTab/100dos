@@ -54,7 +54,7 @@
               <td><input type="checkbox" name="damageSelect" data-damage-row="{{this.key}}"{{#if this.selected}} checked{{/if}}{{#if ../busy}} disabled{{/if}} aria-label="{{localize "DOS100.damage.include" key=this.label}}" /></td>
               <td>{{this.label}}</td>
               <td data-result="{{this.status.kind}}">{{this.status.text}}</td>
-              <td><span tabindex="0" data-tooltip="{{this.round.title}}" aria-label="{{this.round.title}}">{{this.round.abbr}}</span></td>
+              <td><span tabindex="0" data-tooltip="{{this.round.title}}" aria-label="{{this.round.title}}">{{this.round.abbr}}</span>{{#if this.resolved}}<br /><small data-damage-resolved>{{this.resolved}}</small>{{/if}}</td>
               <td class="dense-table-flexible" data-damage-location>{{#if this.location.choose}}<em>{{localize "DOS100.response.chooseLocation"}}</em>{{else}}{{this.location.text}}{{#if this.location.corrected}} *{{/if}}{{/if}}</td>
               <td class="dense-table-value">{{this.damage}}</td>
               <td class="dense-table-value">{{this.pierce}}</td>

@@ -1,8 +1,8 @@
-import { DURATION_EVENTS, DURATION_KINDS, DURATION_UNITS, EFFECT_EXPIRATIONS, type EffectData, STACKING_RULES, grantedStatuses } from "../../items/effect.js";
+import { DURATION_EVENTS, DURATION_KINDS, DURATION_UNITS, EFFECT_EXPIRATIONS, type EffectData, STACKING_RULES, formulaUnused, grantedStatuses } from "../../items/effect.js";
 import { type AnatomyLocation, locationChoiceValue, locationOptions, planLocationWrite, resolveEffectLocation } from "../../effect-location.js";
-import { STATUS_ICONS, STATUS_IDS } from "../../status.js";
+import { STATUS_ICONS } from "../../status.js";
 import { planGrantWrite } from "../../status-grants.js";
-import { ChoiceSetDialog } from "./choice-set-dialog.js";
+import { StatusSetDialog } from "./status-set-dialog.js";
 import { AbstractItemSheet } from "./abstract-item-sheet.js";
 
 // Body Location choices for a Medical Effect, by the localized labels.
@@ -37,6 +37,7 @@ export class EffectItemSheet extends AbstractItemSheet {
       stackingRules: STACKING_RULES,
       // A count is kept as written: blank is unknown, 0 is zero.
       durationValue: system.duration.value ?? "",
+      formulaUnused: formulaUnused(system.duration),
       durationRemaining: system.duration.remaining ?? "",
       owned: this.item.actor !== null,
       grantedStatuses: grantedStatuses(system).map((id) => ({ id, label: game.i18n.localize(`DOS100.status.${id}`), img: STATUS_ICONS[id] })),
@@ -97,15 +98,11 @@ export class EffectItemSheet extends AbstractItemSheet {
     if (!this.isEditable) return;
     const item = this.item;
     const opened = [...((item.system as EffectData).statuses ?? [])];
-    const current = new Set(grantedStatuses(item.system as EffectData));
-    const choices = STATUS_IDS.map((id) => ({ value: id, label: `DOS100.status.${id}`, img: STATUS_ICONS[id], selected: current.has(id) }));
-    const save = async (values: string[]) => {
-      const live = fromUuidSync<Item>(item.uuid);
-      const plan = planGrantWrite(opened, live ? [...((live.system as EffectData).statuses ?? [])] : null, values);
-      if (plan.ok) return live!.update({ "system.statuses": plan.statuses });
-      if (plan.reason !== "unchanged") ui.notifications?.warn(game.i18n.format(`DOS100.effect.statuses.errors.${plan.reason}`, { name: item.name }));
-      return undefined;
-    };
-    await new ChoiceSetDialog(choices, save, { window: { title: "DOS100.effect.statuses.dialogTitle" } }).render(true);
+    const chosen = await StatusSetDialog.prompt(grantedStatuses(item.system as EffectData));
+    if (!chosen) return;
+    const live = fromUuidSync<Item>(item.uuid);
+    const plan = planGrantWrite(opened, live ? [...((live.system as EffectData).statuses ?? [])] : null, chosen);
+    if (plan.ok) await live!.update({ "system.statuses": plan.statuses });
+    else if (plan.reason !== "unchanged") ui.notifications?.warn(game.i18n.format(`DOS100.effect.statuses.errors.${plan.reason}`, { name: item.name }));
   }
 }

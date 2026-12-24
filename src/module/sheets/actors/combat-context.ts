@@ -12,7 +12,7 @@ import { specialRuleText } from "../../items/special-rules.js";
 import { factionDisplay, hasFaction } from "../../items/availability.js";
 import { type AmmunitionStorage, isDiscreteStorage, sequenceTotals, storedCount, describeSequence } from "../../items/storage.js";
 import { type WeaponAmmunition, installedMagazineId, magazineIncompatibility, weaponHolding } from "../../items/weapon-ammunition.js";
-import { type WeaponClassification, weaponCategoryLabel, weaponTypeLabel } from "../../items/weapon-classification.js";
+import { type WeaponCategory, type WeaponClassification, weaponCategoryLabel, weaponTypeLabel } from "../../items/weapon-classification.js";
 import type { AmmunitionView, InventoryView, MagazineView, WeaponView } from "../../inventory/planners.js";
 import { planDrain, planEject, planInstall, planRecharge, planSwap, planTopUp, planUnload } from "../../inventory/planners.js";
 import type { ActorCollection, CollectableItem } from "../../derivation/collect.js";
@@ -32,7 +32,8 @@ import { type Control, control } from "../workbench/workbench-context.js";
 // built here with the given formatter, so the template only places them;
 // every figure keeps its breakdown as tooltip rows.
 //
-// Weapons are grouped by readiness as the preparation decides it: a Weapon
+// Weapons in hand are grouped as ranged or melee (weaponGroup), and all of
+// them by readiness as the preparation decides it: a Weapon
 // that contributes (equipped, carried, not stored) is in the main list;
 // any other Weapon carried is in the compact list, with what stops it
 // being equipped from there. Every Attack Action on a Weapon stays under
@@ -142,7 +143,9 @@ export type DrRow = {
 export type ShieldRow = ReturnType<typeof shieldSourceRows>[number] & { editable: boolean; canSelect: boolean };
 
 export type CombatContext = {
-  weapons: WeaponCard[];
+  // Ranged Weapons, then melee, each Weapon once; a group with none is left
+  // out.
+  weaponGroups: { id: WeaponGroup; labelKey: string; weapons: WeaponCard[] }[];
   unequipped: { expanded: boolean; rows: UnequippedWeapon[] };
   naturalAttacks: AttackRow[];
   otherAttacks: AttackRow[];
@@ -152,6 +155,22 @@ export type CombatContext = {
   allWeaponTrainingsAcquired: boolean;
   factionTrainings: { key: string; name: string; xpCost: number }[];
 };
+
+export type WeaponGroup = "ranged" | "melee";
+
+const MELEE_CATEGORIES: ReadonlySet<string> = new Set<WeaponCategory>(["axe", "dagger", "fist", "mace", "poleWeapon", "sword", "flexible", "shield", "poweredMelee"]);
+
+// Which group a Weapon is in, by what it does: one that fires is ranged,
+// whatever else it can do (a rifle's Butt Strike); otherwise one that
+// strikes is melee, even when it can also be thrown; one only thrown is
+// ranged. Without an Attack, its Category says.
+export function weaponGroup(attacks: readonly { type: string }[], category: string | undefined): WeaponGroup {
+  const has = (...types: string[]) => attacks.some((a) => types.includes(a.type));
+  if (has("rangedAttack")) return "ranged";
+  if (has("meleeAttack", "naturalAttack")) return "melee";
+  if (has("thrownAttack")) return "ranged";
+  return MELEE_CATEGORIES.has(category ?? "") ? "melee" : "ranged";
+}
 
 export type CombatInput = {
   collection: ActorCollection;
@@ -596,13 +615,14 @@ export function combatContext(input: CombatInput, text: CombatText): CombatConte
     attacksByItem.set(attack.itemId, list);
   }
 
-  const weapons: WeaponCard[] = weaponItems
+  const weapons: (WeaponCard & { group: WeaponGroup })[] = weaponItems
     .filter((item) => collection.contributing.has(item.id))
     .map((item) => {
       const system = item.system as { classification?: WeaponClassification; faction?: string; breakpoints: Breakpoints; ammunition?: WeaponAmmunition };
       const breakpoints = system.breakpoints ?? { value: 0, max: 0 };
       return {
         id: item.id,
+        group: weaponGroup(attacksByItem.get(item.id) ?? [], system.classification?.category),
         name: displayName(item),
         img: item.img,
         expanded: expanded.has(`weapon:${item.id}`),
@@ -624,7 +644,9 @@ export function combatContext(input: CombatInput, text: CombatText): CombatConte
   const shieldRows = shieldSourceRows(input.energyShields);
 
   return {
-    weapons,
+    weaponGroups: (["ranged", "melee"] as const)
+      .map((id) => ({ id, labelKey: `DOS100.combat.weapons.groups.${id}`, weapons: weapons.filter((weapon) => weapon.group === id) }))
+      .filter((group) => group.weapons.length > 0),
     unequipped: { expanded: expanded.has("unequipped"), rows: unequipped },
     naturalAttacks: others.filter((attack) => attack.type === "naturalAttack").map((attack) => attackRow(attack, text)),
     otherAttacks: others.filter((attack) => attack.type !== "naturalAttack").map((attack) => attackRow(attack, text)),

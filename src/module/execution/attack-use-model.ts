@@ -2,6 +2,7 @@ import type { AnatomyLocation } from "../body-location.js";
 import type { EmbeddingRules } from "../embedded-objects.js";
 import type { Contribution } from "../contribution.js";
 import type { FiringTypeId } from "../items/action.js";
+import type { AttackOverrides } from "../items/overrides.js";
 import type { PlannedAttack, PlannedRound, RoundDamage, RoundOutcome, UseLock } from "./attack-execution.js";
 import { type AttackFamily, type RangeBands, type RowMath, type RowText, type TargetState, NO_TARGET_STATE, rowMath, switchCounts } from "./attack-math.js";
 import { calledShots } from "./attack-execution.js";
@@ -101,10 +102,10 @@ export type AttackUseState = {
   // Per-use damage overrides; blank keeps the authored values.
   damageOverride: string;
   pierceOverride: string;
-  // The damage type chosen for this use (null: the first allowed), and
-  // the on/off Special Rules changed for it. Never written to the Action.
+  // The damage type chosen for this use (null: the first allowed), and its
+  // own Attack Overrides. Never written to the Action.
   damageType: string | null;
-  rules: Partial<Record<string, "enable" | "disable">>;
+  overrides: AttackOverrides;
 };
 
 export type UseRowView = {
@@ -244,7 +245,7 @@ export function attackUseModel(input: AttackUseInput, state: AttackUseState, tex
             unbracedLongBarrel: input.longBarrel && !state.braced,
             shortRangePenalty: input.shortRangePenalty,
             state: target?.state ?? NO_TARGET_STATE,
-            rounds: fires ? rounds.map((r) => r.toHit) : [],
+            rounds: rounds.map((r) => r.toHit),
             called: called.location !== null,
             spread: !!input.spread,
             limitToMax: !!input.limitToMax,

@@ -72,7 +72,7 @@ test("the duration editor shows only the chosen kind's fields: a count keeps bla
   await expect(page.locator('input[name="system.duration.value"]')).toHaveValue("0");
   await expect(page.locator('select[name="system.duration.unit"] option')).toHaveText(["Half Action", "Turn", "Round", "Minute", "Hour", "Day"]);
   await expect(page.locator('select[name="system.duration.unit"]')).toHaveValue("day");
-  await expect(page.getByLabel("Value")).toHaveAccessibleDescription("Leave blank when unknown; 0 is a duration of zero.");
+  await expect(page.getByLabel("Fixed Value")).toHaveAccessibleDescription("How many of the chosen unit it lasts. Leave blank to use the Formula; 0 is a duration of zero.");
   // Remaining time belongs to an owned occurrence only.
   await expect(page.locator('input[name="system.duration.remaining"]')).toHaveCount(0);
   await expect(page.locator('select[name="system.duration.event"]')).toHaveCount(0);
@@ -148,4 +148,23 @@ test("Effect continues to use the shared Advanced section", async ({ page }) => 
   const advanced = page.locator(".dos100-item-advanced");
   await expect(advanced).toBeVisible();
   await expect(advanced.locator('input[name="system.identifier"]')).toHaveValue("rage-effect");
+});
+
+test("a duration's explanations sit under their fields, squeezing none of them", async ({ page }) => {
+  await page.setContent(renderDetails({ owned: true, system: { duration: { kind: "counted", formula: "max(1, 1D5 - @tou.mod)", unit: "halfAction", expiration: "endOfTurn" } } }));
+  // The Details column at the Effect sheet's own width.
+  await page.addStyleTag({ content: ".dos100-item-tab-panels { width: 380px; }" });
+  for (const name of ["value", "formula", "remaining"]) {
+    const field = page.locator(`input[name="system.duration.${name}"]`);
+    const hint = page.locator(`#${await field.getAttribute("aria-describedby")}`);
+    const [box, below, panel] = [await field.boundingBox(), await hint.boundingBox(), await page.locator(".dos100-item-tab-panels").boundingBox()];
+    expect(box!.width, name).toBeGreaterThanOrEqual(90);
+    expect(below!.y, name).toBeGreaterThanOrEqual(box!.y + box!.height);
+    expect(below!.width, name).toBeGreaterThanOrEqual(panel!.width - 24);
+  }
+});
+
+test("a formula beside a fixed length says it isn't used", async ({ page }) => {
+  await page.setContent(renderDetails({ system: { duration: { kind: "counted", formula: "1D5", value: 3 } } }));
+  await expect(page.getByLabel("Formula")).toHaveAccessibleDescription(/^Not used/);
 });

@@ -1,14 +1,9 @@
 <form data-delivery-dialog>
   <div class="dos100-form-group">
-    <label for="{{dialogId}}-effect">{{localize "DOS100.delivery.effect"}}</label>
-    <select name="effect" id="{{dialogId}}-effect">
-      <option value="">{{localize "DOS100.delivery.chooseEffect"}}</option>
-      {{#each effects}}
-        <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>
-      {{/each}}
-    </select>
+    <span>{{localize "DOS100.delivery.effect"}}</span>
+    <div class="dense-table-name-inner" data-delivery-effect><img class="dense-table-item-img" src="{{effect.img}}" alt="" /><strong>{{effect.name}}</strong></div>
   </div>
-  <p class="dos100-hint">{{localize "DOS100.delivery.drop"}}</p>
+  <p class="dos100-hint">{{localize "DOS100.delivery.replace"}}</p>
   <div class="dos100-form-group">
     <label for="{{dialogId}}-trigger">{{localize "DOS100.delivery.triggerLabel"}}</label>
     <select name="trigger" id="{{dialogId}}-trigger">
@@ -43,8 +38,9 @@
   </div>
   <div class="dos100-form-group" data-delivery-amount>
     <label for="{{dialogId}}-amount">{{localize "DOS100.delivery.duration.amount"}}</label>
-    <input type="text" name="amount" id="{{dialogId}}-amount" value="{{amount}}" />
+    <input type="text" name="amount" id="{{dialogId}}-amount" value="{{amount}}" aria-describedby="{{dialogId}}-amount-hint" />
   </div>
+  <p class="dos100-hint" id="{{dialogId}}-amount-hint" data-delivery-amount>{{localize "DOS100.delivery.duration.amountHint"}}</p>
   <div class="dos100-form-group" data-delivery-expiry>
     <label for="{{dialogId}}-expiration">{{localize "DOS100.delivery.duration.expiration"}}</label>
     <select name="expiration" id="{{dialogId}}-expiration">

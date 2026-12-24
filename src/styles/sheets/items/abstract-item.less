@@ -39,16 +39,17 @@
     min-height: 0;
     overflow: hidden;
   }
+}
 
-  // Where an Effect dropped onto the Action editor's Effects tab lands.
-  [data-drop-zone="delivery"] {
-    margin-top: 0.75rem;
-    border-radius: 3px;
+// Where an Effect dropped onto a Delivered Effects table lands
+// (templates/shared/delivery-table.hbs).
+[data-drop-zone="delivery"] {
+  margin-top: 0.75rem;
+  border-radius: 3px;
 
-    &.drop-target {
-      outline: 2px dashed currentColor;
-      outline-offset: -4px;
-    }
+  &.drop-target {
+    outline: 2px dashed currentColor;
+    outline-offset: -4px;
   }
 }
 
@@ -497,6 +498,27 @@
 
 }
 
+/* Every prompt (sheets/prompt-dialog.ts): Foundry clips a window's content,
+   so one taller than the browser window scrolls, with its footer held at
+   the bottom. The background is doubled: Foundry's own is translucent. */
+.dos100-prompt {
+  .window-content {
+    overflow: hidden auto;
+
+    > * {
+      flex-shrink: 0;
+    }
+
+    footer {
+      position: sticky;
+      bottom: 0;
+      z-index: 1;
+      background: linear-gradient(var(--background) 0 0), linear-gradient(var(--background) 0 0);
+      box-shadow: 0 1rem 0 var(--background);
+    }
+  }
+}
+
 /* Every modal's buttons: side by side at the bottom right, sized to their
    labels. One rule for both dialog families (the Builders' and editors'
    footer, and the XP dialogs' button row), so they can't drift apart. */
@@ -514,7 +536,7 @@
 }
 
 // The shared draft-list editor (templates/shared/list-editor.hbs): Tags,
-// and an Item's or Action's identity sets.
+// an Item's or Action's identity sets, the Statuses an Effect grants.
 .dos100-list-editor-dialog {
   .window-content {
     padding: 0.75rem;
@@ -557,7 +579,8 @@
       }
     }
 
-    > input {
+    > input,
+    > select {
       flex: 1 1 auto;
       min-width: 0;
     }
@@ -760,7 +783,7 @@ input[type="range"].dos100-slider--fill-right {
 
     /* Fixed layout, so the header's column widths hold: dense-table's
        shrink-to-fit cells would otherwise squeeze the value column. */
-    table {
+    > table {
       table-layout: fixed;
       width: 100%;
     }
@@ -779,11 +802,11 @@ input[type="range"].dos100-slider--fill-right {
     }
 
     /* Operation and value columns: wide enough for "Inherit" and a formula. */
-    thead th:nth-child(2) {
+    > table thead th:nth-child(2) {
       width: 9rem;
     }
 
-    thead th:nth-child(3) {
+    > table thead th:nth-child(3) {
       width: 14rem;
     }
 
@@ -819,12 +842,6 @@ input[type="range"].dos100-slider--fill-right {
 .choice-set-dialog {
   .window-content {
     padding: 0.75rem;
-  }
-
-  li img {
-    width: 1.25rem;
-    height: 1.25rem;
-    border: none;
   }
 
   ul {

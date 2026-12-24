@@ -78,6 +78,10 @@ export const DURATION_EVENTS: Record<DurationEvent, string> = {
   endOfCombat: "DOS100.effect.duration.event.endOfCombat",
 };
 
+// A fixed length is what the Effect lasts: a formula beside one says only
+// what to roll if there were none.
+export const formulaUnused = (duration: Pick<EffectDuration, "value" | "formula">): boolean => duration.value !== null && duration.formula.trim() !== "";
+
 // What a duration reads as now: a count (the occurrence's remaining time
 // if recorded, else the configured value) with its unit, or the kind that
 // has no count. A counted duration with neither reads as its formula,

@@ -4,7 +4,7 @@ import { effectiveTemplate } from "../../items/action-authoring.js";
 import { type Area, type Point, coverage, distance, offset } from "../../execution/area.js";
 import { type Aim, type AreaPlan, type AreaSlot, type Landing, type PlannedChild, type Projectile, aimedDistances, areaSlots, finalAreas, landing, moveLanding, needsLanding, placementFor, plannedArea, projectileArea, restoreLanding, slotKey, templateCount, testRanges, wfmScatter } from "../../execution/area-use.js";
 import { scatterDice } from "../../execution/scatter.js";
-import { type SceneCandidate, type SceneFrame, canCreateRegions, canPreview, candidates as sceneCandidates, pickAim, sceneFrame, shooterPoint, shooterToken } from "./area-placement.js";
+import { type SceneCandidate, type SceneFrame, canCreateRegions, canPreview, centreBeside, isViewed, candidates as sceneCandidates, clearBoard, pickAim, sceneFrame, showLandings, shooterPoint, shooterToken } from "./area-placement.js";
 import type { ItemCardSpeaker } from "../../chat/item-card.js";
 import { TEST_MESSAGE_MODES, type TestMessageMode, initialTestMessageMode, isTestMessageMode, speakerIsLive } from "../../chat/test-card.js";
 import { gameText } from "../../derivation/foundry-adapter.js";
@@ -25,10 +25,12 @@ import { type RecipientRef, appliedConditionals } from "../../execution/resoluti
 import { type HitPlan, type LandingPlan, type PendingUse, type RecordedArea, type RecordedOther, completeUse, directedLanding, pendingUseFor, reserveUse, savePendingUse } from "./use-record.js";
 import { scatterDirections } from "../../execution/scatter-direction.js";
 import { type Grip, GRIPS, GRIP_TO_HIT, type ThrowResult, throwDistance } from "../../execution/thrown.js";
-import { type AttackInputs, type RuleChanges, type UseSource, USE_RULES, attackInputs, capacityPools, deliverySources, projectedAttack, speakerToken, useSource, userTargets } from "../../execution/use-context.js";
+import { type AttackInputs, type UseSource, attackInputs, capacityPools, deliverySources, overriddenAttack, projectedAttack, speakerToken, useSource, userTargets } from "../../execution/use-context.js";
 import { DAMAGE_TYPES } from "../../items/damage.js";
 import { NO_CHOICES, type UseChoices } from "../../execution/resolution.js";
-import { SPECIAL_RULES } from "../../items/special-rules.js";
+import { type AttackOverrides, isEmptyOverrides, summarizeOverrides } from "../../items/overrides.js";
+import { type ProjectedAttack, brokenBy } from "../../derivation/attack-projection.js";
+import { OverrideEditorDialog } from "../items/override-editor-dialog.js";
 import type { WeaponData } from "../../items/weapon.js";
 import { bindFocusTooltips } from "../../tooltip-focus.js";
 import { PromptDialog } from "../prompt-dialog.js";
@@ -212,9 +214,9 @@ export class ActionUseDialog extends PromptDialog<boolean> {
         drawn: null,
         damageOverride: "",
         pierceOverride: "",
-        // Every use starts from the authored type and rules.
+        // Every use starts from the authored type and nothing overridden.
         damageType: null,
-        rules: {},
+        overrides: {},
       },
       hands: 2,
       braced: false,
@@ -249,6 +251,10 @@ export class ActionUseDialog extends PromptDialog<boolean> {
   static override DEFAULT_OPTIONS = {
     classes: ["dos100", "foundation-dialog", "dos100-action-use-window"],
     position: { width: 560 },
+    actions: {
+      editAttackOverrides: ActionUseDialog.prototype._onEditOverrides,
+      clearUseOverrides: ActionUseDialog.prototype._onClearOverrides,
+    },
   };
 
   static override PARTS = {
@@ -305,9 +311,19 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     this.#state.conditionals = standingConditionals(notes, this.#state.conditionals);
   }
 
-  #attack(source: UseSource): { inputs: AttackInputs; model: AttackUseModel } | null {
-    const attack = projectedAttack(source);
-    if (!attack) return null;
+  // The Attack as this use has it, and whether its overrides resolve.
+  #projected(source: UseSource): { attack: ProjectedAttack; broken: boolean } | null {
+    const authored = projectedAttack(source);
+    const { overrides } = this.#state.attack;
+    if (!authored || isEmptyOverrides(overrides)) return authored && { attack: authored, broken: false };
+    const attack = overriddenAttack(source, authored, { label: game.i18n.localize(`${P}.forThisUse`), overrides }, derivationLabels(gameText()));
+    return { attack, broken: brokenBy(authored.projection, attack.projection) };
+  }
+
+  #attack(source: UseSource): { inputs: AttackInputs; model: AttackUseModel; attack: ProjectedAttack; broken: boolean } | null {
+    const projected = this.#projected(source);
+    if (!projected) return null;
+    const { attack, broken } = projected;
     const chosen = this.#test(source);
     const text = gameText();
     const labels = derivationLabels(text);
@@ -324,8 +340,6 @@ export class ActionUseDialog extends PromptDialog<boolean> {
         arms: this.#state.arms,
         maxRounds: 400,
         base: chosen?.test.base ?? null,
-        rules: this.#state.attack.rules as RuleChanges,
-        rulesLabel: game.i18n.localize(`${P}.forThisUse`),
         conditionals: this.#state.conditionals,
       },
       labels,
@@ -342,7 +356,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       if (grip !== 0) inputs.input.adjustments.push({ label: game.i18n.localize(`${P}.grips.${this.#state.grip}`), value: grip });
     }
     const model = attackUseModel(inputs.input, { ...this.#state.attack, braced: this.#state.braced }, rowText(text));
-    return { inputs, model };
+    return { inputs, model, attack, broken };
   }
 
   // ── Areas (19.6) ──────────────────────────────────────────────────────
@@ -534,6 +548,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const problems = model.problems.filter((p) => p !== "missingTarget" && !(exhausted && p === "noCapacity")).map((p) => game.i18n.localize(`${P}.problem.${p}`));
     const warnings: string[] = [];
     if (model.problems.includes("missingTarget")) problems.push(game.i18n.localize(`${P}.problem.missingTarget`));
+    if (computed.broken) problems.push(game.i18n.localize(`${P}.problem.invalidOverride`));
     if (inputs.wield?.blocked) problems.push(game.i18n.localize(`${P}.problem.${inputs.wield.blocked}`));
     if (isThrown && !releasable(source)) problems.push(game.i18n.localize(`${P}.problem.noStock`));
     if (areaContext?.area === "invalid") problems.push(game.i18n.localize(`${P}.area.invalid`));
@@ -566,6 +581,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       else if (target?.state.pinned) tags.push(game.i18n.localize(`${P}.state.pinned`));
       else if (target?.state.stunned) tags.push(game.i18n.localize(`${P}.state.stunned`));
       if (math?.blocked) tags.push(game.i18n.localize(`${P}.blocked.${math.blocked}`));
+      if (math?.damage && math.damage !== "full") tags.push(game.i18n.localize(`${P}.band.${math.damage}`));
       return {
         index: row.index,
         number: row.index + 1,
@@ -597,6 +613,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
         tags,
         distance: row.distanceText,
         manual: row.manual,
+        manualTip: row.manual ? game.i18n.localize(`${P}.${this.#aimed.get(row.index) === row.distanceText ? "aimedDistance" : "manualDistance"}`) : null,
         measured: row.manual && target?.measured != null ? game.i18n.format(`${P}.restore`, { value: String(target.measured) }) : null,
         rounds: row.rounds.map((r) => (r.position !== null ? `#${r.position} ${r.name ?? ""}` : "")).join(" · "),
         tn: math && !math.blocked ? { text: String(math.target), tip, label: game.i18n.format(`${P}.tnOf`, { n: String(row.index + 1), tn: String(math.target) }) } : { text: "—", tip: "", label: "—" },
@@ -646,7 +663,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       const { result, kg } = throwCheck;
       thrown = result.ok ? game.i18n.format(`${P}.throwRange`, { metres: String(Math.floor(result.metres)), kg: String(kg) }) : game.i18n.localize(`${P}.throwRefused.${result.reason}`);
       if (!result.ok) problems.push(thrown);
-      else if (model.rows.some((r) => r.distance !== null && r.distance > result.metres)) warnings.push(game.i18n.localize(`${P}.beyondThrow`));
+      else if (model.rows.some((r) => r.distance !== null && r.distance > result.metres)) warnings.push(game.i18n.format(`${P}.beyondThrow`, { metres: String(Math.floor(result.metres)) }));
     }
 
     const damage = input.attackRound.damage ?? input.rounds[0]?.damage ?? null;
@@ -656,7 +673,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const supply = fires ? game.i18n.format(`${P}.supply`, { before: String(input.roundsAvailable), after: String(Math.max(0, (input.roundsAvailable ?? 0) - rounds)) }) : null;
     const mode = model.mode;
     const custom = this.#state.attack.length === "custom";
-    const ready = model.ready && !inputs.wield?.blocked && overrideResult !== "invalid" && !(isThrown && !releasable(source)) && throwCheck?.result.ok !== false && areaContext?.area !== "invalid";
+    const ready = model.ready && !computed.broken && !inputs.wield?.blocked && overrideResult !== "invalid" && !(isThrown && !releasable(source)) && throwCheck?.result.ok !== false && areaContext?.area !== "invalid";
     const conditionals = input.conditionals ?? [];
     const base = input.base.value === null ? null : input.base.value + contributionTotal(conditionals);
     const chosen = this.#test(source);
@@ -691,8 +708,9 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       testNumbers: model.rows.map((r) => ({ value: String(r.index), label: String(r.index + 1) })),
       targetButtons: input.targets.length ? [{ id: "", label: game.i18n.localize(`${P}.clear`) }, ...input.targets.map((t) => ({ id: t.id, label: t.name }))] : [],
       payload: damage
-        ? { summary: game.i18n.format(`${P}.damageSummary`, { formula: payloadFormula(damage), pierce: String(damage.pierce) }), formulaLabel: game.i18n.localize(`${P}.damageOverride`), formula: payloadFormula(damage), pierce: String(damage.pierce), invalid: overrideResult === "invalid", ...this.#choiceView(damage) }
+        ? { summary: game.i18n.format(`${P}.damageSummary`, shownDamage(damage, overrideResult)), formulaLabel: game.i18n.localize(`${P}.damageOverride`), formula: payloadFormula(damage), pierce: String(damage.pierce), invalid: overrideResult === "invalid", ...this.#choiceView(damage) }
         : null,
+      overrides: { summary: summarizeOverrides(this.#state.attack.overrides, (key) => game.i18n.localize(key)) },
       summary: game.i18n.format(`${P}.${fires ? "summaryRounds" : "summary"}`, { tests: String(tests), rounds: String(rounds) }),
       ready,
       rollLabel: game.i18n.localize(`${P}.roll`),
@@ -708,7 +726,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const context = resuming ? null : this.#reviewScene();
     const text = gameText();
     const areas = context ? finalAreas(review.landings, { origin: context.origin }, context.shooter, context.candidates) : [];
-    const names = new Map((context?.candidates ?? []).map((c) => [c.id, c.name]));
+    const names = new Map((context?.candidates ?? []).map((c) => [c.id, { name: c.name, img: c.img }]));
     const cards = cardAreas(areas, names, this.#wfm, text);
     const source = this.#source;
     return {
@@ -750,47 +768,47 @@ export class ActionUseDialog extends PromptDialog<boolean> {
 
   #wfm = false;
 
-  // ── Per-use type and Special Rules ────────────────────────────────────
+  // ── Per-use type and overrides ────────────────────────────────────────
 
   #payloadOpen = false;
 
-  // The Special Rule the payload's rule selector is showing.
-  #rule: string = USE_RULES[0] ?? "";
-
   // What this use chose: the type its damage deals (only when several are
-  // allowed) and the rules it changed, with the card's lines for them.
+  // allowed) and its own overrides, with the card's lines for them.
   #useChoices(damage: RoundDamage | null): { use: UseChoices; details: string[] } {
     const types = damage?.types ?? [];
-    const a = this.#state.attack;
-    const damageType = types.length > 1 ? (types.find((t) => t === a.damageType) ?? types[0]!) : null;
-    const rules = Object.entries(a.rules).flatMap(([id, change]) => (change ? [{ id, change }] : []));
-    const typeLabel = (t: string) => game.i18n.localize(DAMAGE_TYPES[t as keyof typeof DAMAGE_TYPES] ?? t);
+    const { damageType: wanted, overrides } = this.#state.attack;
+    const damageType = types.length > 1 ? (types.find((t) => t === wanted) ?? types[0]!) : null;
+    const rules = Object.entries(overrides.specialRules ?? {}).map(([id, rule]) => ({ id, change: rule?.mode === "disabled" ? ("disable" as const) : ("enable" as const) }));
+    const changed = summarizeOverrides(overrides, (key) => game.i18n.localize(key));
     const details = [
       ...(damageType ? [game.i18n.format(`${P}.damageTypeDetail`, { type: typeLabel(damageType) })] : []),
-      ...rules.map((r) => game.i18n.format(`${P}.ruleDetail.${r.change}`, { rule: this.#ruleLabel(r.id) })),
+      ...(changed.length ? [game.i18n.format(`${P}.overridesDetail`, { overrides: changed.join(" · ") })] : []),
     ];
     return { use: damageType || rules.length ? { damageType, rules } : NO_CHOICES, details };
   }
 
-  #ruleLabel(id: string): string {
-    const entry = SPECIAL_RULES[id as keyof typeof SPECIAL_RULES];
-    return entry ? game.i18n.localize(entry.name) : id;
+  // The payload's damage type choice, when several are allowed.
+  #choiceView(damage: RoundDamage | null): Record<string, unknown> {
+    const types = damage?.types ?? [];
+    return {
+      types: types.length > 1 ? types.map((t) => ({ value: t, label: typeLabel(t) })) : null,
+      type: this.#useChoices(damage).use.damageType ?? "",
+    };
   }
 
-  // The payload's type and rule controls.
-  #choiceView(damage: RoundDamage | null): Record<string, unknown> {
-    const a = this.#state.attack;
-    const types = damage?.types ?? [];
-    const chosen = this.#useChoices(damage);
-    return {
-      types: types.length > 1 ? types.map((t) => ({ value: t, label: game.i18n.localize(DAMAGE_TYPES[t as keyof typeof DAMAGE_TYPES] ?? t) })) : null,
-      type: chosen.use.damageType ?? "",
-      rules: USE_RULES.map((id) => ({ value: id, label: this.#ruleLabel(id) })),
-      rule: this.#rule,
-      changes: ["inherit", "enable", "disable"].map((c) => ({ value: c, label: game.i18n.localize(`${P}.ruleChange.${c}`) })),
-      change: a.rules[this.#rule] ?? "inherit",
-      changed: chosen.details.join(" · "),
-    };
+  // The same editor Ammunition and Magazines use, on this use alone.
+  protected async _onEditOverrides(_event: PointerEvent, _target: HTMLElement): Promise<void> {
+    const overrides = await OverrideEditorDialog.prompt(this.#state.attack.overrides, "attack");
+    if (overrides && this.rendered) this.#setOverrides(overrides);
+  }
+
+  protected async _onClearOverrides(_event: PointerEvent, _target: HTMLElement): Promise<void> {
+    this.#setOverrides({});
+  }
+
+  #setOverrides(overrides: AttackOverrides): void {
+    this.#state.attack.overrides = overrides;
+    this.#rerender("[data-action='editAttackOverrides']");
   }
 
   // The pool a Healing or Other use can't afford even once (per use or
@@ -881,6 +899,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       void this.close();
     });
     bindFocusTooltips(form);
+    void this.#previewLandings();
     if (this.#hooks.length === 0) {
       const refresh = () => {
         // Never mid-publication: its own writes would show it unfinished.
@@ -912,6 +931,41 @@ export class ActionUseDialog extends PromptDialog<boolean> {
 
   #focus: string | null = null;
 
+  // ── The impact on the board ───────────────────────────────────────────
+
+  #shownLandings: (() => void) | null = null;
+  #restoreBoard: (() => Promise<void>) | null = null;
+
+  // While a review waits, its landings are drawn where they are now: the
+  // aim, the displacement, the final area and who it catches, redrawn with
+  // every correction. Other windows wait minimized and this one moves
+  // aside once, so the impact is in view. Only this user sees it.
+  async #previewLandings(): Promise<void> {
+    this.#shownLandings?.();
+    this.#shownLandings = null;
+    const review = this.#review;
+    const context = review?.record.stage === "review" ? this.#reviewScene() : null;
+    if (!review || !context?.frame || !isViewed(context.frame) || !canPreview()) return;
+    const areas = finalAreas(review.landings, { origin: context.origin }, context.shooter, context.candidates);
+    this.#shownLandings = showLandings(context.frame, areas, context.candidates);
+    if (this.#restoreBoard) return;
+    this.#restoreBoard = async () => {};
+    const restore = await clearBoard(this);
+    if (this.#review !== review || !this.rendered) return restore();
+    this.#restoreBoard = restore;
+    const left = document.querySelector("#ui-left")?.getBoundingClientRect().right ?? 0;
+    this.setPosition({ left });
+    centreBeside(context.frame, (review.landings.find((l) => l.scatter) ?? review.landings[0])!.final, this.element);
+  }
+
+  async #endPreview(): Promise<void> {
+    this.#shownLandings?.();
+    this.#shownLandings = null;
+    const restore = this.#restoreBoard;
+    this.#restoreBoard = null;
+    await restore?.();
+  }
+
   override async close(options?: Record<string, unknown>): Promise<this> {
     if (this.#committing) return this;
     // A rolled use stays on the Actor when this closes: never confirmed by
@@ -920,6 +974,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     for (const [hook, id] of this.#hooks) Hooks.off(hook, id);
     this.#hooks = [];
     if (ActionUseDialog.#open.get(this.#key) === this) ActionUseDialog.#open.delete(this.#key);
+    await this.#endPreview();
     return super.close(options);
   }
 
@@ -1043,16 +1098,6 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       case "damageType":
         a.damageType = el.value || null;
         break;
-      case "useRule":
-        this.#rule = el.value;
-        break;
-      case "useRuleChange": {
-        const rules = { ...a.rules };
-        if (el.value === "enable" || el.value === "disable") rules[this.#rule] = el.value;
-        else delete rules[this.#rule];
-        a.rules = rules;
-        break;
-      }
       case "aimRange":
       case "aimFacing": {
         // Typing replaces a picked aim with the typed range and facing.
@@ -1151,11 +1196,10 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     this.#rerender("[data-place]");
   }
 
-  // The local preview, with this window out of the way and its draft
-  // kept. Nothing is written or broadcast.
+  // The local preview, with every window out of the way until it ends and
+  // this one's draft kept. Nothing is written or broadcast.
   async #pick(context: ReviewScene, area: Area | null, start: { point: Point; direction: number } | null): Promise<{ point: Point; direction: number } | null> {
-    const app = this as unknown as { minimize(): Promise<void>; maximize(): Promise<void> };
-    await app.minimize();
+    const restore = await clearBoard();
     try {
       const l = (key: string) => game.i18n.localize(`${P}.area.${key}`);
       return await pickAim({
@@ -1168,7 +1212,8 @@ export class ActionUseDialog extends PromptDialog<boolean> {
         labels: { accept: l("accept"), cancel: l("cancel"), left: l("left"), right: l("right"), hint: l("hint"), toolbar: l("toolbar") },
       });
     } finally {
-      if (this.rendered) await app.maximize();
+      await restore();
+      if (this.rendered) this.bringToFront();
     }
   }
 
@@ -1380,7 +1425,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
 
   async #runAttack(source: UseSource, shown: string | null): Promise<PendingUse | "changed" | "stopped"> {
     const computed = this.#attack(source);
-    if (!computed || !computed.model.ready || computed.inputs.wield?.blocked) return "changed";
+    if (!computed || !computed.model.ready || computed.broken || computed.inputs.wield?.blocked) return "changed";
     const { inputs, model } = computed;
     if (this.#signature(model, null, inputs.input.conditionals) + this.#aimKey() !== shown) return "changed";
     const chosen = this.#test(source);
@@ -1396,7 +1441,10 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       const next = overriddenDamage(damage, damageOverride, pierceOverride, this.#state.attack.damageType);
       return next === "invalid" ? damage : next;
     };
-    const planned = plannedAttacks(model, inputs.input, override, { dice: damageOverride.trim() !== "", pierce: pierceOverride.trim() !== "" });
+    const planned = plannedAttacks(model, inputs.input, override, {
+      dice: damageOverride.trim() !== "" || [this.#state.attack.overrides.dice?.count, this.#state.attack.overrides.baseDamage].some((o) => o?.type === "set"),
+      pierce: pierceOverride.trim() !== "" || this.#state.attack.overrides.pierce?.type === "set",
+    });
     const dice = nativeDice();
     const w = inputs.wield;
     const heavyCheck = w && (w.drop || (w.effective === "heavy" && !this.#state.braced));
@@ -1416,8 +1464,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const performed = { tests: execution.rows.length, succeeded: execution.rows.filter((r) => r.result.hit).length };
     const spend = spendFor(basis, performed, execution.roundsFired, isThrown && execution.rows.length > 0);
     const fired = model.rows.slice(0, execution.rows.length).flatMap((r) => r.rounds).filter((r) => r.position !== null);
-    const attack = projectedAttack(source)!;
-    const sources: DeliverySource[] = deliverySources(attack, fired);
+    const sources: DeliverySource[] = deliverySources(computed.attack, fired);
     // Who each hit reaches without an area: its Test's target.
     const reach: HitPlan[] = execution.rows.map((row, i) => ({
       test: row.index + 1,
@@ -1640,6 +1687,14 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       },
     };
   }
+}
+
+const typeLabel = (type: string) => game.i18n.localize(DAMAGE_TYPES[type as keyof typeof DAMAGE_TYPES] ?? type);
+
+// The damage as this use rolls it: an override's figures, not the authored.
+function shownDamage(damage: RoundDamage, overridden: RoundDamage | null | "invalid"): { formula: string; pierce: string } {
+  const shown = overridden && overridden !== "invalid" ? overridden : damage;
+  return { formula: payloadFormula(shown), pierce: String(shown.pierce) };
 }
 
 const FAMILY_THROWN = new Set(["thrownAttack"]);

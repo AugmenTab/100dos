@@ -1,3 +1,6 @@
+{{!-- The Attack Overrides in force and the control that edits them.
+     Parameters: summary (one line each); clear, the data-action of an
+     optional control that removes them all. --}}
 <div class="dos100-form-group dos100-overrides-summary" data-overrides>
   <span>{{localize "DOS100.overrides.attack"}}</span>
   <div>
@@ -9,5 +12,10 @@
     <button type="button" class="icon-button" data-action="editAttackOverrides" aria-label="{{localize "DOS100.overrides.edit"}}">
       <i class="fa-solid fa-pen-to-square" inert></i>
     </button>
+    {{#if clear}}{{#if summary.length}}
+      <button type="button" class="icon-button" data-action="{{clear}}" aria-label="{{localize "DOS100.overrides.clear"}}" data-tooltip="{{localize "DOS100.overrides.clear"}}">
+        <i class="fa-solid fa-trash" inert></i>
+      </button>
+    {{/if}}{{/if}}
   </div>
 </div>

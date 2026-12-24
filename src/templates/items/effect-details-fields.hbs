@@ -1,5 +1,5 @@
-{{!-- How the Effect ends (items/effect-duration.ts): a count with its
-     unit and optional turn boundary, an event with no count, or no end
+{{!-- How the Effect ends (items/effect-duration.ts): a fixed count, or a
+     formula standing in for one, with its unit and optional turn boundary, an event with no count, or no end
      until removed or treated. Only the fields of the chosen kind show; the
      others keep what they hold. A blank count is unknown, 0 is zero. --}}
 <div class="dos100-form-group">
@@ -12,10 +12,6 @@
 </div>
 {{#if (eq item.system.duration.kind "counted")}}
   <div class="dos100-form-group">
-    <label for="{{sheetId}}-duration-formula">{{localize "DOS100.effect.duration.formula"}}</label>
-    <input type="text" id="{{sheetId}}-duration-formula" name="system.duration.formula" value="{{item.system.duration.formula}}" />
-  </div>
-  <div class="dos100-form-group">
     <label for="{{sheetId}}-duration-value">{{localize "DOS100.effect.duration.value"}}</label>
     <div>
       <input type="number" id="{{sheetId}}-duration-value" name="system.duration.value" value="{{durationValue}}" min="0" step="1"
@@ -26,24 +22,33 @@
         {{/each}}
       </select>
     </div>
-    <p class="dos100-hint" id="{{sheetId}}-duration-value-hint">{{localize "DOS100.effect.duration.valueHint"}}</p>
   </div>
+  <p class="dos100-hint" id="{{sheetId}}-duration-value-hint">{{localize "DOS100.effect.duration.valueHint"}}</p>
+  <div class="dos100-form-group">
+    <label for="{{sheetId}}-duration-formula">{{localize "DOS100.effect.duration.formula"}}</label>
+    <input type="text" id="{{sheetId}}-duration-formula" name="system.duration.formula" value="{{item.system.duration.formula}}"
+      aria-describedby="{{sheetId}}-duration-formula-hint" />
+  </div>
+  <p class="dos100-hint" id="{{sheetId}}-duration-formula-hint">
+    {{~#if formulaUnused}}{{localize "DOS100.effect.duration.formulaUnused"}}{{else}}{{localize "DOS100.effect.duration.formulaHint"}}{{/if~}}
+  </p>
   <div class="dos100-form-group">
     <label for="{{sheetId}}-end-timing">{{localize "DOS100.effect.endTiming"}}</label>
-    <select id="{{sheetId}}-end-timing" name="system.duration.expiration">
-      <option value="" {{#unless item.system.duration.expiration}}selected{{/unless}}>—</option>
+    <select id="{{sheetId}}-end-timing" name="system.duration.expiration" aria-describedby="{{sheetId}}-end-timing-hint">
+      <option value="" {{#unless item.system.duration.expiration}}selected{{/unless}}>{{localize "DOS100.effect.endTimingNone"}}</option>
       {{#each effectExpirations}}
         <option value="{{@key}}" {{#if (eq @key ../item.system.duration.expiration)}}selected{{/if}}>{{localize this}}</option>
       {{/each}}
     </select>
   </div>
+  <p class="dos100-hint" id="{{sheetId}}-end-timing-hint">{{localize "DOS100.effect.endTimingHint"}}</p>
   {{#if owned}}
     <div class="dos100-form-group">
       <label for="{{sheetId}}-duration-remaining">{{localize "DOS100.effect.duration.remaining"}}</label>
       <input type="number" id="{{sheetId}}-duration-remaining" name="system.duration.remaining" value="{{durationRemaining}}" min="0" step="1"
         aria-describedby="{{sheetId}}-duration-remaining-hint" />
-      <p class="dos100-hint" id="{{sheetId}}-duration-remaining-hint">{{localize "DOS100.effect.duration.remainingHint"}}</p>
     </div>
+    <p class="dos100-hint" id="{{sheetId}}-duration-remaining-hint">{{localize "DOS100.effect.duration.remainingHint"}}</p>
   {{/if}}
 {{else if (eq item.system.duration.kind "event")}}
   <div class="dos100-form-group">
@@ -114,9 +119,9 @@
           {{/each}}
         </select>
       </div>
-      {{#unless medicalLocation.owned}}
-        <p class="dos100-hint" id="{{sheetId}}-medical-location-hint">{{localize "DOS100.effect.medical.location.unboundHint"}}</p>
-      {{/unless}}
     </div>
+    {{#unless medicalLocation.owned}}
+      <p class="dos100-hint" id="{{sheetId}}-medical-location-hint">{{localize "DOS100.effect.medical.location.unboundHint"}}</p>
+    {{/unless}}
   {{/if}}
 </fieldset>

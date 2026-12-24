@@ -162,9 +162,9 @@ describe("an Action use's areas", () => {
 
     // The card keeps the face, direction, dice and distance, and each
     // recipient once with its own amount.
-    const [card] = cardAreas([area!], new Map([["kestrel", "Kestrel"], ["finch", "Finch"]]), false, text);
+    const [card] = cardAreas([area!], new Map([["kestrel", { name: "Kestrel", img: null }], ["finch", { name: "Finch", img: "finch.webp" }]]), false, text);
     expect(card!.lines[0]).toBe("scatter(4|direction.90|4 + 6|10)");
-    expect(card!.recipients.map((r) => [r.name, r.text])).toEqual([["Finch", "recipientDamage(zone.kill|1.4|48)"], ["Kestrel", "recipientDamage(zone.blast|6.4|24)"]]);
+    expect(card!.recipients.map((r) => [r.name, r.img, r.text])).toEqual([["Finch", "finch.webp", "recipientDamage(zone.kill|1.4|48)"], ["Kestrel", null, "recipientDamage(zone.blast|6.4|24)"]]);
   });
 
   it("finalizes a hit on the aim without a roll, and an explosion still catches the shooter beside it", () => {

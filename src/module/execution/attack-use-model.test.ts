@@ -5,8 +5,6 @@ import { type AttackUseInput, type AttackUseState, type UseRound, assignRange, a
 import { overrideDuration, reapplication } from "./effect-application.js";
 import { otherPlan, otherTest, payloadFormula } from "./other-use.js";
 import { type TestOption, needsResolution } from "../items/action-authoring.js";
-import type { EffectiveSpecialRule } from "../derivation/special-rule-evaluation.js";
-import { USE_RULES, adjustRules } from "./use-context.js";
 
 const text = new Proxy({}, { get: (_t, key) => String(key) }) as RowText;
 const damage = { count: 3, die: "d10" as const, base: 6, pierce: 12, specialDamage: 0, types: [] };
@@ -42,7 +40,7 @@ function input(patch: Partial<AttackUseInput> = {}): AttackUseInput {
 }
 
 function state(patch: Partial<AttackUseState> = {}): AttackUseState {
-  return { modeId: "auto", length: "full", custom: 1, situational: 0, braced: false, rows: [], calledGlobal: null, calls: new Map(), drawn: null, damageOverride: "", pierceOverride: "", damageType: null, rules: {}, ...patch };
+  return { modeId: "auto", length: "full", custom: 1, situational: 0, braced: false, rows: [], calledGlobal: null, calls: new Map(), drawn: null, damageOverride: "", pierceOverride: "", damageType: null, overrides: {}, ...patch };
 }
 
 describe("attackUseModel", () => {
@@ -154,19 +152,6 @@ describe("overriddenDamage", () => {
     expect([overriddenDamage(mixed, "", "", "slashing"), overriddenDamage(mixed, "", "", null), overriddenDamage(mixed, "", "", "bludgeoning")]).toMatchObject([{ types: ["slashing"] }, { types: ["piercing"] }, { types: ["piercing"] }]);
     // One allowed type (or none) is never narrowed.
     expect(overriddenDamage(damage, "", "", "slashing")).toEqual(damage);
-  });
-});
-
-describe("adjustRules", () => {
-  it("enables or disables an on/off Special Rule for one use, leaving the authored list as it was", () => {
-    const authored = [{ id: "spike", nameKey: "spike", hasValue: false, value: null, unresolved: false, steps: [], problems: [] }] as EffectiveSpecialRule[];
-    const used = adjustRules(authored, { spike: "disable", nonlethal: "enable" }, "This use");
-    expect(used.map((r) => [r.id, r.steps.map((s) => s.source)])).toEqual([["nonlethal", ["This use"]]]);
-    expect(authored.map((r) => r.id)).toEqual(["spike"]);
-    expect(adjustRules(authored, {}, "")).toEqual(authored);
-    // Only rules without a value can be changed per use.
-    expect(USE_RULES).toContain("nonlethal");
-    expect(USE_RULES).not.toContain("blast");
   });
 });
 

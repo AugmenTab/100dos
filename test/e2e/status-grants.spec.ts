@@ -351,7 +351,7 @@ test("every duration kind round-trips through the Effect sheet", async ({ foundr
     await expect.poll(stored).toMatchObject({ unit });
   }
 
-  // Granted Statuses are edited in one dialog; Save writes once and makes
+  // Granted Statuses are edited in one dialog, a row each; Save writes once and makes
   // the tracker, closing without saving writes nothing.
   const system = () => page.evaluate(({ actorId, itemId }) => {
     const item = game.actors.get(actorId)!.items.get(itemId)!;
@@ -359,17 +359,33 @@ test("every duration kind round-trips through the Effect sheet", async ({ foundr
     return { statuses: source.statuses, medical: JSON.parse(JSON.stringify(source.medical)) as { enabled: boolean; location: object }, trackers: item.effects.size };
   }, { actorId, itemId });
   await sheet.locator('[data-action="editGrantedStatuses"]').click();
-  const dialog = page.locator(".application.choice-set-dialog");
-  await dialog.getByLabel("Stunned").check();
+  const dialog = page.locator(".application.dos100-list-editor-dialog");
+  const rows = dialog.locator("li select");
+  const grant = async (label: string) => {
+    const at = await rows.count();
+    await dialog.locator('[data-action="addRow"]').click();
+    await rows.nth(at).selectOption({ label });
+    await expect(dialog.locator('[data-action="addRow"]')).toBeEnabled();
+  };
+  await grant("Stunned");
   await dialog.locator('header [data-action="close"]').click();
   await expect(dialog).toHaveCount(0);
   expect(await system()).toMatchObject({ statuses: [], trackers: 0 });
   await sheet.locator('[data-action="editGrantedStatuses"]').click();
-  await dialog.getByLabel("Blinded").check();
-  await dialog.getByLabel("Deafened").check();
+  await grant("Blinded");
+  await grant("Deafened");
+  // No other row offers a Status already chosen.
+  await expect(rows.first().locator('option[value="deafened"]')).toHaveCount(0);
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect.poll(system).toMatchObject({ statuses: ["blinded", "deafened"], trackers: 1 });
   await expect(sheet.locator("[data-granted-statuses] .dos100-pill")).toHaveText(["Blinded", "Deafened"]);
+  // Reopened with what is stored, one removed.
+  await sheet.locator('[data-action="editGrantedStatuses"]').click();
+  await expect(rows).toHaveCount(2);
+  await dialog.locator('[data-action="deleteRow"]').first().click();
+  await expect(rows).toHaveCount(1);
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect.poll(system).toMatchObject({ statuses: ["deafened"], trackers: 1 });
 
   // The Medical designation, and a location bound on the owned copy.
   await sheet.getByLabel("Medical Effect").check();

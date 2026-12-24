@@ -75,7 +75,7 @@ test("Combat lays out its sections in order, collapsed, with the statistics stri
 test("every table names its group in its own header; only the Training pill sections have headings", async ({ page }) => {
   await page.setContent(render(["weapon:rifle"]));
   const first = (section: string) => page.locator(`${section} > .dense-table-wrap > table > thead th`).first();
-  await expect(first("[data-combat-weapons]")).toHaveText("Weapons");
+  await expect(first("[data-combat-weapons]")).toHaveText("Ranged Weapons");
   await expect(first("[data-combat-natural]")).toHaveText("Natural Attacks");
   await expect(first("[data-combat-other]")).toHaveText("Other Attacks");
   await expect(first("[data-combat-dr]")).toHaveText("Damage Resistance");

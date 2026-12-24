@@ -73,7 +73,8 @@ import { independentItemCopy } from "../../items/grant-relationships.js";
 import { PHYSICAL_ITEM_TYPES } from "../../items/physical-item.js";
 import { containerInventoryRows, rootInventoryItems } from "./container-inventory-context.js";
 import { derivationNotices } from "./derivation-notices.js";
-import { type RowUse, quickUseRows, rowUse, usableActionIds } from "./quick-use-context.js";
+import { chooseAction } from "./action-chooser.js";
+import { type RowUse, quickUseRows, rowUse } from "./quick-use-context.js";
 import { duplicateTree, hasTreeToCopy, moveToContainer, placeDroppedItem } from "../../items/container-operations.js";
 import { deleteItem } from "../delete-item.js";
 import { shieldDashboard } from "../energy-shield-context.js";
@@ -1135,14 +1136,14 @@ export class PcActorSheet extends Dos100ActorSheet {
   // One named Action, from a Combat Attack row or an Item row's Use
   // Actions control: the same Action use as every other entry point.
   private async onUseItemAction(_event: PointerEvent, target: HTMLElement): Promise<void> {
-    const { itemId, actionId } = target.dataset;
-    const item = itemId ? this.actor.items.get(itemId) : undefined;
+    const item = target.dataset.itemId ? this.actor.items.get(target.dataset.itemId) : undefined;
+    const actionId = target.dataset.actionId ?? (item ? await chooseAction(item) : null);
     if (item && actionId) await (item as Dos100Item).useAction(actionId);
   }
 
   // A pinned Effect's quick-use click toggles `active` rather than
-  // invoking an Action. Any other Item uses its first Action that isn't
-  // passive. TODO: multi-Action selection is a future workflow.
+  // invoking an Action. Any other Item uses its one usable Action, or the
+  // one chosen among several.
   private async onUseQuickItem(event: PointerEvent, target: HTMLElement): Promise<void> {
     const itemId = target.dataset.itemId;
     const item = itemId ? this.actor.items.get(itemId) : undefined;
@@ -1154,8 +1155,7 @@ export class PcActorSheet extends Dos100ActorSheet {
       return;
     }
 
-    const actions = (item.system as { actions?: Actions }).actions;
-    const actionId = actions ? usableActionIds(actions.items)[0] : undefined;
+    const actionId = await chooseAction(item);
     if (!actionId) return;
     await (item as Dos100Item).useAction(actionId);
   }

@@ -47,6 +47,9 @@ import { type EffectiveSpecialRule, effectiveSpecialRules } from "./special-rule
 // baseline stays inspectable but isn't presented as fireable. How many
 // rounds an Attack spends is execution's decision.
 //
+//   4. this one use's own Attack Overrides (the Attack dialog), on any
+//      Attack, ammunition or not; never part of the preparation
+//
 // Every value keeps its Contributions; one that can't be evaluated stays
 // unresolved with its problem, never 0. `toHit` overrides are applied
 // after the static Test target (attacks.ts), as their own Contributions.
@@ -141,7 +144,10 @@ type WeaponSystem = {
   attackProperties?: string[];
 };
 
-type Layer = { source: string; origin: "magazine" | "round"; overrides: AttackOverrides };
+type Layer = { source: string; origin: ProjectedDelivery["origin"]; overrides: AttackOverrides };
+
+// What one use changes for itself, named in every Contribution it makes.
+export type UseOverrides = { label: string; overrides: AttackOverrides };
 
 type Context = { scope: FormulaScope; labels: DerivationLabels; reach: Resolved };
 
@@ -306,7 +312,7 @@ function isReady(supply: AmmunitionSupply): boolean {
 
 // ── The projection ──────────────────────────────────────────────────────
 
-export function projectAttack(attack: PreparedAttack, action: ActionData, collection: ActorCollection, stage: CharacteristicStage, labels: DerivationLabels): AttackProjection {
+export function projectAttack(attack: PreparedAttack, action: ActionData, collection: ActorCollection, stage: CharacteristicStage, labels: DerivationLabels, use: UseOverrides | null = null): AttackProjection {
   const item = collection.itemsById.get(attack.itemId)!;
   const weapon = item.type === "weapon" ? (item.system as WeaponSystem) : null;
   const weaponName = weapon ? weapon.nickname || item.name : item.name;
@@ -324,7 +330,10 @@ export function projectAttack(attack: PreparedAttack, action: ActionData, collec
   const source = attack.name;
   const weaponIdentity = weapon ? { materials: weapon.materials ?? [], attackProperties: weapon.attackProperties ?? [], feedsAmmunition: !!weapon.ammunition && weapon.ammunition.type !== "none" } : null;
   const project = (round: AmmunitionSnapshot | null) => {
-    const layers = feedsAmmunition ? layersFor(supplied.magazine, round) : [];
+    const layers: Layer[] = [
+      ...(feedsAmmunition ? layersFor(supplied.magazine, round) : []),
+      ...(use ? [{ source: use.label, origin: "action" as const, overrides: use.overrides }] : []),
+    ];
     return {
       test: projectTest(attack, layers, context),
       damage: projectDamage(action, source, layers, context),
@@ -378,6 +387,18 @@ export function projectAttack(attack: PreparedAttack, action: ActionData, collec
     deliveries: current.deliveries,
     variants,
   };
+}
+
+// Whether a use's own overrides leave a figure without a value it had (a
+// formula that doesn't resolve): said, never silently ignored.
+export function brokenBy(authored: AttackProjection, used: AttackProjection): boolean {
+  const figures = (p: AttackProjection): Resolved[] => [
+    p.test,
+    ...(p.damage ? [p.damage.dice.count, p.damage.base, p.damage.pierce, p.damage.specialDamage] : []),
+    ...(p.range.type === "optimal" ? [p.range.min, p.range.max] : []),
+  ];
+  const before = figures(authored);
+  return figures(used).some((f, i) => f.value === null && before[i]?.value !== null) || used.specialRules.some((r) => r.unresolved && !authored.specialRules.some((a) => a.id === r.id && a.unresolved));
 }
 
 // Every prepared Attack with its projection, in the same order.

@@ -3,7 +3,7 @@
 // active defaulting to false (Effect's schema default), and a grantSource
 // field that may be null or { name, typeLabel }.
 import { type EffectData } from "../../../src/module/items/effect.js";
-import { DURATION_EVENTS, DURATION_KINDS, DURATION_UNITS, EFFECT_EXPIRATIONS } from "../../../src/module/items/effect-duration.js";
+import { DURATION_EVENTS, DURATION_KINDS, DURATION_UNITS, EFFECT_EXPIRATIONS, formulaUnused } from "../../../src/module/items/effect-duration.js";
 import { type LinkedItemFixture } from "./ability-context.js";
 import { type DeepPartial } from "./deep-partial.js";
 
@@ -108,6 +108,7 @@ export function buildEffectContext(
     durationUnits: DURATION_UNITS,
     durationEvents: DURATION_EVENTS,
     effectExpirations: EFFECT_EXPIRATIONS,
+    formulaUnused: formulaUnused({ value: item.system?.duration?.value ?? null, formula: item.system?.duration?.formula ?? "" }),
     durationValue: item.system?.duration?.value ?? "",
     durationRemaining: item.system?.duration?.remaining ?? "",
     owned: item.owned ?? false,

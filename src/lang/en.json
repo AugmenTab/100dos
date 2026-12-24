@@ -438,6 +438,7 @@
     "overrides": {
       "attack": "Attack Overrides",
       "edit": "Edit Overrides",
+      "clear": "Remove All Overrides",
       "none": "None",
       "operation": {
         "inherit": "Inherit",
@@ -465,6 +466,7 @@
         "operationFor": "Operation: {target}",
         "valueFor": "Value: {target}",
         "damageTypesHint": "Leave all unchecked to inherit the Attack's Damage Types.",
+        "effectsEmpty": "No Effects delivered by these overrides.",
         "effectsHint": "Each round fired with these overrides delivers these Effects on its own trigger. Loading delivers nothing."
       },
       "delivers": "Delivers {name}"
@@ -1159,7 +1161,7 @@
         "tooHeavy": "Too heavy to throw.",
         "tooShort": "Would land too close to be a throw."
       },
-      "beyondThrow": "A target lies beyond the throw range.",
+      "beyondThrow": "A target lies beyond the {metres} m throw range: at this distance a hit isn't possible as thrown.",
       "problem": {
         "unresolved": "The selected Test doesn't resolve.",
         "noCapacity": "Nothing to fire with. Reload or change the mode.",
@@ -1170,6 +1172,7 @@
         "missingTarget": "A target is no longer on the Scene. Reassign its Tests.",
         "invalidCount": "The count isn't valid.",
         "invalidCost": "This Attack's cost can't be met.",
+        "invalidOverride": "An Attack Override doesn't resolve. Edit or remove it.",
         "invalidFormula": "The override isn't a valid formula.",
         "noArms": "No available arms: this weapon can't be wielded.",
         "needsTwo": "This Attack needs two arms.",
@@ -1186,6 +1189,13 @@
       },
       "noTokenRows": "{count} without a token · targeting is optional.",
       "unknownDistance": "Unknown distance grants no range bonus.",
+      "manualDistance": "Set by hand, not measured from the tokens. Clear it to use the measured distance.",
+      "aimedDistance": "The range to the template's aim, not to the target. Range bonuses and penalties use it.",
+      "band": {
+        "halfPierce": "Long Range · half Pierce",
+        "noPierce": "Extreme Range · no Pierce",
+        "none": "Beyond range · no damage"
+      },
       "unknownDistanceShort": "Distance unknown",
       "targets": "Targets",
       "assigned": "{assigned} assigned · {targeted} targeted",
@@ -1234,10 +1244,8 @@
       "pierceOverride": "Pierce Override",
       "overrideDetail": "Override · {formula} · Pierce {pierce}",
       "damageTypeDetail": "Damage Type · {type}",
-      "specialRule": "Special Rule",
       "forThisUse": "For This Use",
-      "ruleChange": { "inherit": "Inherit", "enable": "Enable", "disable": "Disable" },
-      "ruleDetail": { "enable": "{rule} enabled for this use", "disable": "{rule} disabled for this use" },
+      "overridesDetail": "For this use · {overrides}",
       "supply": "Rounds {before} → {after}",
       "summary": "{tests} Tests",
       "summaryRounds": "{tests} Tests · {rounds} rounds",
@@ -1278,15 +1286,13 @@
     },
     "delivery": {
       "label": "Delivered Effects",
-      "add": "Add Delivered Effect",
       "edit": "Edit {name}",
       "remove": "Remove {name}",
       "effect": "Effect",
-      "chooseEffect": "Choose an Effect",
       "empty": "No Effects delivered by this Action.",
       "drop": "Drop an Effect here to deliver it.",
+      "replace": "Drop another Effect here to deliver it instead.",
       "notEffect": "Only an Effect Item can be delivered.",
-      "addTitle": "Add Delivered Effect",
       "editTitle": "Edit Delivered Effect",
       "hint": "Reapplication uses the Effect's own stacking rule (Replace or Extend).",
       "triggerLabel": "Trigger",
@@ -1311,6 +1317,7 @@
         "label": "Duration",
         "override": "Override",
         "amount": "Amount",
+        "amountHint": "A whole number is a fixed length. Anything else is kept as a formula for the table to roll; 100DOS doesn't calculate it.",
         "expiration": "Expires",
         "anchor": "Relative To",
         "default": "Default",
@@ -1415,7 +1422,7 @@
         "duplicate": "Duplicate {name}",
         "delete": "Delete {name}",
         "useActions": "Use Actions: {name}",
-        "useSeveral": "This has several Actions. Attacks are used from the Combat tab; choosing another one isn't available yet.",
+        "chooseAction": "Which Action?",
         "noType": "Not available yet."
       },
       "tabs": {
@@ -1913,6 +1920,8 @@
     "effect": {
       "deleteOnExpire": "Delete on Expire",
       "endTiming": "End Timing",
+      "endTimingNone": "Not tied to a turn",
+      "endTimingHint": "When in the turn its last unit runs out. The table keeps track: nothing ends by itself.",
       "duration": {
         "label": "Duration",
         "kindLabel": "Ends",
@@ -1923,8 +1932,10 @@
           "event": "At an Event"
         },
         "formula": "Formula",
-        "value": "Value",
-        "valueHint": "Leave blank when unknown; 0 is a duration of zero.",
+        "formulaHint": "For a length that varies, in the same unit: shown as written, for the table to roll and record. 100DOS doesn't roll or calculate it.",
+        "formulaUnused": "Not used: the Fixed Value above applies. Clear it to show this instead.",
+        "value": "Fixed Value",
+        "valueHint": "How many of the chosen unit it lasts. Leave blank to use the Formula; 0 is a duration of zero.",
         "unit": "Unit",
         "event": {
           "label": "Event",
@@ -1969,6 +1980,10 @@
         "none": "None",
         "edit": "Edit granted Statuses",
         "dialogTitle": "Granted Statuses",
+        "status": "Status",
+        "choose": "Choose a Status",
+        "add": "Add Status",
+        "remove": "Remove Status",
         "errors": {
           "stale": "{name}'s granted Statuses changed while the picker was open; nothing was saved. Open it again to see the current set.",
           "deleted": "{name} was deleted while the picker was open; nothing was saved."
@@ -3864,6 +3879,10 @@
       "collapse": "Collapse {name}",
       "weapons": {
         "label": "Weapons",
+        "groups": {
+          "ranged": "Ranged Weapons",
+          "melee": "Melee Weapons"
+        },
         "empty": "No Weapon is equipped. Equip one below, or in the Inventory.",
         "unequipped": "Unequipped Carried Weapons ({count})",
         "equip": "Equip",

@@ -22,7 +22,8 @@ import type { ResponseCardFlag } from "./response-card-view.js";
 //
 // Added as the card renders, never stored in it: one compact row beneath
 // each recipient's target heading (or, for someone only an area caught,
-// beneath their first area line), with one button per legal response and
+// beneath their first area line: where an area decided what they take, that
+// is where they answer it, targeted or not), with one button per legal response and
 // Apply Damage last. Only the recipient's owners (and the GMs) see it. The
 // card's own content, rows and numbers stay exactly as posted. The GMs'
 // companion to a public card adds a heading and controls for each
@@ -38,6 +39,26 @@ const owned = (ref: RecipientRef): boolean => !!liveRecipient(ref)?.actor.isOwne
 // Whether the execution rolled any damage: Apply Damage is offered even
 // with no hit, so a miss can be corrected.
 const dealsDamage = (snapshot: ResolutionSnapshot): boolean => snapshot.tests.some((t) => t.hits.some((h) => h.damage !== null));
+
+// Pointing at a recipient on a card highlights its token on the board, as
+// pointing at a Combat Tracker entry does; only one this user can see.
+type HoverToken = { isVisible: boolean; _onHoverIn(event: Event, options?: { hoverOutOthers?: boolean }): void; _onHoverOut(event: Event): void };
+
+export function highlightOnHover(element: HTMLElement, ref: RecipientRef): void {
+  const canvas = (globalThis as { canvas?: { ready?: boolean } }).canvas;
+  const token = () => (canvas?.ready ? ((fromUuidSync(ref.tokenUuid) as { object?: HoverToken | null } | null)?.object ?? null) : null);
+  element.dataset.cardToken = ref.tokenUuid;
+  let shown: HoverToken | null = null;
+  element.addEventListener("pointerenter", (event) => {
+    shown = token();
+    if (shown?.isVisible) shown._onHoverIn(event, { hoverOutOthers: true });
+    else shown = null;
+  });
+  element.addEventListener("pointerleave", (event) => {
+    if (shown && shown === token()) shown._onHoverOut(event);
+    shown = null;
+  });
+}
 
 export function applyDamageButton(ref: RecipientRef): HTMLButtonElement {
   const button = document.createElement("button");
@@ -137,7 +158,9 @@ function addOtherControls(message: ChatMessage, html: HTMLElement, flag: ActionC
     // The card's rows, in the order the snapshot keeps its recipients.
     snapshot.recipients.forEach((ref, i) => {
       const row = rows[i];
-      if (!row || row.querySelector("strong")?.textContent !== ref.name || !owned(ref)) return;
+      if (!row || row.querySelector("strong")?.textContent !== ref.name) return;
+      highlightOnHover(row, ref);
+      if (!owned(ref)) return;
       const group = namedControls(message, snapshot, ref);
       if (group) row.after(group);
     });
@@ -209,12 +232,6 @@ export function addCardControls(message: ChatMessage, html: HTMLElement): void {
   };
 
   if (!flag.withheld) {
-    // A target heading's group: its first row's Test names the target.
-    for (const heading of Array.from(card.querySelectorAll<HTMLElement>("[data-card-target]"))) {
-      const row = heading.nextElementSibling as HTMLElement | null;
-      const test = row?.dataset.cardRow ? snapshot.tests.find((t) => t.test === Number(row.dataset.cardRow)) : undefined;
-      if (test?.target) place(byUuid.get(test.target), heading);
-    }
     // An area's recipients, in the order the snapshot keeps them.
     for (const areaHeading of Array.from(card.querySelectorAll<HTMLElement>("[data-card-area]"))) {
       const area = snapshot.areas[Number(areaHeading.dataset.cardArea)];
@@ -225,11 +242,22 @@ export function addCardControls(message: ChatMessage, html: HTMLElement): void {
         if (el.matches("[data-card-area-recipient]")) {
           const ref = byUuid.get(area.recipients[i]?.target ?? "");
           const name = el.querySelector("strong")?.textContent ?? "";
-          if (ref && ref.name === name) place(ref, el);
+          if (ref && ref.name === name) {
+            highlightOnHover(el as HTMLElement, ref);
+            place(ref, el);
+          }
           i++;
         }
         el = el.nextElementSibling;
       }
+    }
+    // A target heading's group: its first row's Test names the target.
+    for (const heading of Array.from(card.querySelectorAll<HTMLElement>("[data-card-target]"))) {
+      const row = heading.nextElementSibling as HTMLElement | null;
+      const test = row?.dataset.cardRow ? snapshot.tests.find((t) => t.test === Number(row.dataset.cardRow)) : undefined;
+      const ref = test?.target ? byUuid.get(test.target) : undefined;
+      if (ref) highlightOnHover(heading, ref);
+      place(ref, heading);
     }
   } else {
     // The GMs' companion: everyone the public card leaves out.

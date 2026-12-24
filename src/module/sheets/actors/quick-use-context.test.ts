@@ -16,10 +16,10 @@ describe("a row's Use Actions control", () => {
   const passive = { activation: { type: "passive" } };
   const half = { activation: { type: "half" } };
 
-  it("uses the one usable Action, whatever passive ones come first, never guesses among several, and is absent with none", () => {
+  it("uses the one usable Action, whatever passive ones come first, names none of several, to be chosen, and is absent with none", () => {
     expect(usableActionIds({ aura: passive, strike: half })).toEqual(["strike"]);
-    expect(rowUse({ aura: passive, strike: half })).toEqual({ actionId: "strike", reason: null });
-    expect(rowUse({ strike: half, treat: half })).toEqual({ actionId: null, reason: "DOS100.item.table.useSeveral" });
+    expect(rowUse({ aura: passive, strike: half })).toEqual({ actionId: "strike" });
+    expect(rowUse({ strike: half, treat: half })).toEqual({ actionId: null });
     expect([rowUse({ aura: passive }), rowUse({})]).toEqual([null, null]);
   });
 });
