@@ -17,7 +17,8 @@
 //  2. User ids become `<user>` (ownership keys, recordedBy,
 //     lastModifiedBy); only the original Gamemaster recorded the reference.
 //  3. Timestamps and export provenance are dropped: `_stats.createdTime`,
-//     `modifiedTime`, `lastModifiedBy`, `exportSource`, each ledger
+//     `modifiedTime`, `lastModifiedBy`, `exportSource` and
+//     `systemVersion` (the build that wrote the document), each ledger
 //     entry's `realTime`, and an Effect's `start.time` (the world clock
 //     when it was created: the shared test world's clock has moved on,
 //     the reference world's never had).
@@ -94,6 +95,7 @@ const DROPPED_STATS = [
   "modifiedTime",
   "lastModifiedBy",
   "exportSource",
+  "systemVersion",
 ];
 const USER = "<user>";
 

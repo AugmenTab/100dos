@@ -180,8 +180,9 @@ comparing, by these rules and no others:
   segment of a `:`-joined contribution key), so a link to the wrong record
   still differs.
 - User ids become `<user>`.
-- Dropped: `_stats.createdTime`, `modifiedTime`, `lastModifiedBy` and
-  `exportSource`, each ledger entry's `realTime`, and an Effect's
+- Dropped: `_stats.createdTime`, `modifiedTime`, `lastModifiedBy`,
+  `exportSource` and `systemVersion` (the reference was exported on 0.0.1,
+  before the version moved), each ledger entry's `realTime`, and an Effect's
   `start.time`. The last is the world clock when the Effect was made: the
   shared test world's clock has moved on, the reference world's was 0.
 - Embedded Items and Effects compare by identity, not collection order.

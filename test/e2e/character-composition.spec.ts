@@ -8,6 +8,7 @@
 import { type Locator, type Page } from "@playwright/test";
 import { expect, test } from "./support/diagnostics.js";
 import { SYSTEM_ID } from "./support/constants.js";
+import { waitForGameReady } from "./support/foundry-session.js";
 import { openItemSheet, openTab } from "./support/item-sheet.js";
 import { openPcSheet } from "./support/pc-sheet.js";
 
@@ -377,7 +378,9 @@ for (const type of ["race", "soldierType"] as const) {
       await expect(details(sheet).locator('[data-base-characteristic="crg"]')).toHaveText("45");
       await closeApp(page, id);
       await page.reload();
-      await page.waitForFunction(() => (globalThis as { game?: { ready?: boolean } }).game?.ready === true);
+      await waitForGameReady(page);
+      // The worker's later specs share this page: its executor again.
+      await page.evaluate(() => game.dos100.inventory.testing.setExecutorUser(game.user!.id));
       expect(await stored(uuid)).toEqual(expected);
       ({ id, sheet } = await open());
       await expect(details(sheet).locator('[data-base-characteristic="crg"]')).toHaveText("45");
