@@ -53,7 +53,8 @@ export const IDS = {
 
 // The shooter and her two opponents: fixed ids per slot, so a leftover is found.
 export const ACTORS = { shooter: `sableCombatA000${LANE}`, foe: `sableCombatB000${LANE}`, other: `sableCombatC000${LANE}` };
-export const NAMES = { shooter: "Sable-127", foe: "Sable-127 (B)", other: "Sable-127 (C)" } as const;
+// Never her plain name: sable-127.spec.ts finds the Actor it creates by it.
+export const NAMES = { shooter: "Sable-127 (A)", foe: "Sable-127 (B)", other: "Sable-127 (C)" } as const;
 export const SCENE = `sableCombatRng0${LANE}`;
 export type Who = keyof typeof ACTORS;
 

@@ -71,7 +71,7 @@ test("a Frag placed on a drawn Scene: windows make way and return, the scattered
     await page.mouse.move(moved.x + 40, moved.y);
     await page.mouse.move(moved.x, moved.y, { steps: 4 });
     await page.mouse.click(moved.x, moved.y);
-    await expect(landing.locator("[data-use-landing-recipients] tr")).toHaveText([/\(B\)\s*Kill ×2 · 2 m · 60/, /\(C\)\s*Blast · 3.6 m · 30/, /^Sable-127\s*Blast · 6.3 m · 30/]);
+    await expect(landing.locator("[data-use-landing-recipients] tr")).toHaveText([/\(B\)\s*Kill ×2 · 2 m · 60/, /\(C\)\s*Blast · 3.6 m · 30/, /^Sable-127 \(A\)\s*Blast · 6.3 m · 30/]);
     await dialog.locator("[data-use-roll]").click();
     await expect(useWindow(page)).toHaveCount(0);
     await expect.poll(() => minimized(page)).toEqual([false]);
