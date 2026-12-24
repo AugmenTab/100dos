@@ -122,7 +122,8 @@ test("Rattlesnake: APHE and the AP/Tracer pattern fire as loaded, and Traced hel
   expect([...COMBAT.actor, ...COMBAT.world].filter((i) => i["type"] === "ammunition").map((i) => (i.system as { price: { base: number } }).price.base)).toEqual([0.1, 0.3, 0.7, 0.5]);
   await openAction(page, combat, IDS.rattlesnake, IDS.fire);
   await half(page);
-  // WFR 65, Semi-Automatic +10; 50 m is inside 35–325 m.
+  // WFR 65, Semi-Automatic +10. Her Fire Action is authored with no range,
+  // so the rifle's 35–325 m gives no band at any distance.
   expect(await tns(page)).toEqual([75, 75, 75]);
   await expect(dialogOf(page)).toContainText("Damage · 4D10 + 6 · Pierce 8");
   await expect(dialogOf(page).locator("[data-use-area]")).toHaveCount(0);
