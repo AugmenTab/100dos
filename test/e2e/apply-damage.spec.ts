@@ -11,7 +11,7 @@
 // response card offers its own Apply Damage, after defenses.
 import { SYSTEM_ID } from "./support/constants.js";
 import { expect, test } from "./support/diagnostics.js";
-import { type Flagged, fireAtSable, fixDice, messages, press, sableState, setupAttack, teardownAttack } from "./support/attack-fixture.js";
+import { ACTION, type Flagged, fireAtSable, fixDice, messages, press, sableState, setupAttack, teardownAttack } from "./support/attack-fixture.js";
 import { openPlayerClient } from "./support/second-client.js";
 
 test.describe.configure({ mode: "serial" });
@@ -230,5 +230,41 @@ test("Apply Damage from the Attack and a response card: reviewed costs written o
   } finally {
     await teardownAttack(page, ids.sceneId);
     await player.close();
+  }
+});
+
+test("a delivered Effect's Duration formula is worked out from its target, once, and keeps its formula", async ({ foundryPage: page, fixtureLane }) => {
+  const ids = await setupAttack(page, fixtureLane, "[E2E] Formula Duration");
+  const form = page.locator(".dos100-apply-damage-window");
+  let world = "";
+  try {
+    // TOU 70 on Sable and 40 on her shooter: 7 + 2 rounds, not 4 + 2.
+    world = await page.evaluate(async ({ ids, action }) => {
+      const effect = (await Item.create({ name: "[E2E] Shaken", type: "effect", system: { stackingRule: "extend", duration: { kind: "counted", formula: "@tou.mod + 2", value: null, unit: "round", expiration: null, event: null, remaining: null } } }))!;
+      const sable = game.actors.get(ids.sableId)!;
+      await sable.items.getName("Human")!.update({ "system.baseCharacteristics.tou": 70 });
+      await game.actors.get(ids.actorId)!.items.get(ids.rifle)!.update({
+        [`system.actions.items.${action}.deliveries`]: [{ id: "shaken", effect: { uuid: effect.uuid, name: effect.name, img: effect.img }, recipient: "target", trigger: "hit", responseId: null, duration: { choice: "default", amount: "", expiration: null, anchor: null } }],
+      });
+      return effect.uuid;
+    }, { ids, action: ACTION });
+    const attack = await fireAtSable(page, ids);
+    const effects = () => page.evaluate((id) => game.actors.get(id)!.items.filter((i) => i.type === "effect").map((i) => (i.toObject().system as { duration: unknown }).duration), ids.sableId);
+    const apply = async () => {
+      await press(page, page.locator(`#chat [data-message-id="${attack.id}"] [data-card-controls] > button:last-child`));
+      // One of the two hits, so it is delivered once.
+      await form.locator("tr[data-damage-row='3.1'] input[name='damageSelect']").uncheck();
+      await form.locator("[data-damage-apply]").click();
+      await expect(form).toHaveCount(0);
+    };
+    await apply();
+    const held = (remaining: number) => [{ kind: "counted", formula: "@tou.mod + 2", value: null, unit: "round", expiration: null, event: null, remaining }];
+    await expect.poll(effects).toEqual(held(9));
+    // Her Toughness falling later doesn't rewrite what is left.
+    await page.evaluate(async (id) => { await game.actors.get(id)!.items.getName("Human")!.update({ "system.baseCharacteristics.tou": 50 }); }, ids.sableId);
+    expect(await effects()).toEqual(held(9));
+  } finally {
+    await teardownAttack(page, ids.sceneId);
+    await page.evaluate(async (uuid) => { if (uuid) await (await fromUuid(uuid))?.delete(); }, world);
   }
 });

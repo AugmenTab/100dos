@@ -793,6 +793,11 @@ input[type="range"].dos100-slider--fill-right {
       white-space: normal;
     }
 
+    /* A row's controls stay side by side while its text wraps. */
+    td:has(> .icon-button) {
+      white-space: nowrap;
+    }
+
     td:not(.dense-table-flexible) {
       > select,
       > input[type="text"] {

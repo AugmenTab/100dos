@@ -262,9 +262,11 @@ function upcomingRounds(source: UseSource, attack: ProjectedAttack, count: numbe
     const snapshot = storage.ammunition[run.ammunitionId];
     if (!snapshot) continue;
     const variant = variants.get(keyOf(snapshot));
+    const abbreviation = snapshot.abbreviation?.trim();
     for (let i = 0; i < run.quantity && rounds.length < count; i++) {
       const delta = (value(variant?.test) ?? baseline) - baseline;
-      rounds.push(roundFrom(rounds.length + 1, snapshot.name, variant?.key === standard, delta, variant?.damage ?? projection.damage, variant?.specialRules ?? projection.specialRules, variant?.key ?? null));
+      const round = roundFrom(rounds.length + 1, snapshot.name, variant?.key === standard, delta, variant?.damage ?? projection.damage, variant?.specialRules ?? projection.specialRules, variant?.key ?? null);
+      rounds.push(abbreviation ? { ...round, abbreviation } : round);
     }
     if (rounds.length >= count) break;
   }

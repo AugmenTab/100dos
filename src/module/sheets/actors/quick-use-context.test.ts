@@ -58,4 +58,23 @@ describe("Quick Use rows", () => {
       { id: "on", unavailable: false, tooltip: "on" },
     ]);
   });
+
+  it("hovers a Weapon by its Nickname, or else its name, and an Ability a Weapon grants by that Weapon and its own name", () => {
+    const weapon = (id: string, nickname: string, child: string) => physicalView(id, "weapon", { name: "M395 DMR", equipped: true, system: { nickname, actions }, grant: { childItemIds: [child] } });
+    const result = rows([
+      weapon("named", "Rattlesnake", "scope"),
+      weapon("plain", "", "bipod"),
+      view("scope", "ability", { name: "Steady Aim", system: { active: true, actions }, grant: { grantedBy: "named" } }),
+      view("bipod", "ability", { name: "Brace", system: { active: true, actions }, grant: { grantedBy: "plain" } }),
+      // Names a parent that doesn't grant it: its own name alone.
+      view("stray", "ability", { name: "Stray", system: { active: true, actions }, grant: { grantedBy: "named" } }),
+    ]);
+    expect(Object.fromEntries(result.map(({ id, name, tooltip }) => [id, [name, tooltip]]))).toEqual({
+      named: ["M395 DMR", "Rattlesnake"],
+      plain: ["M395 DMR", "M395 DMR"],
+      scope: ["Steady Aim", "Rattlesnake · Steady Aim"],
+      bipod: ["Brace", "M395 DMR · Brace"],
+      stray: ["Stray", "Stray"],
+    });
+  });
 });

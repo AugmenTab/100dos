@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { RowText } from "./attack-math.js";
 import { NO_TARGET_STATE } from "./attack-math.js";
 import { type AttackUseInput, type AttackUseState, type UseRound, assignRange, attackUseModel, defaultRow, overriddenDamage, plannedAttacks, resizeRows } from "./attack-use-model.js";
-import { overrideDuration, reapplication } from "./effect-application.js";
+import { overrideDuration, reapplication, resolvedDuration } from "./effect-application.js";
 import { otherPlan, otherTest, payloadFormula } from "./other-use.js";
 import { type TestOption, needsResolution } from "../items/action-authoring.js";
 
@@ -210,5 +210,19 @@ describe("delivered Effect reapplication", () => {
     expect(reapplication(null, own, "replace")).toEqual({ type: "create" });
     expect(reapplication({ ...own, remaining: 1 }, own, "replace")).toEqual({ type: "update", duration: own });
     expect(reapplication({ ...own, remaining: 1 }, own, "extend")).toMatchObject({ type: "update", duration: { remaining: 4, value: 6 } });
+  });
+
+  it("works a formula out from the recipient, keeping it authored, and extends by that count", () => {
+    const tou = (mod: number) => new Map([["tou.mod", mod]]);
+    const authored = { ...own, formula: "@tou.mod", value: null, remaining: null };
+    const [strong, weak] = [resolvedDuration(authored, tou(5)), resolvedDuration(authored, tou(0))];
+    expect([strong, weak]).toEqual([{ ...authored, remaining: 5 }, { ...authored, remaining: 0 }]);
+    // Dice stay for the table; a number needs nothing worked out.
+    const dice = { ...authored, formula: "1d5" };
+    expect(resolvedDuration(dice, tou(5))).toBe(dice);
+    expect(resolvedDuration(own, tou(5))).toBe(own);
+    expect(reapplication({ ...strong, remaining: 1 }, strong, "extend")).toEqual({ type: "update", duration: { ...authored, remaining: 6 } });
+    expect(reapplication({ ...strong, remaining: 1 }, strong, "replace")).toEqual({ type: "update", duration: strong });
+    expect(resolvedDuration(overrideDuration(own, { choice: "minute", amount: "@tou.mod + 1", expiration: null, anchor: null }), tou(2))).toMatchObject({ unit: "minute", formula: "@tou.mod + 1", value: null, remaining: 3 });
   });
 });

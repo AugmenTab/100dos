@@ -139,7 +139,13 @@ test("Attacks and Healing are used through one dialog: plan, cancel, roll once, 
   await sheet.locator(`[data-attack="${ids.rifle}.${RIFLE_ACTION}"] [data-action="rollAttack"]`).click();
   await expect(dialog).toHaveCount(1);
   const form = dialog.locator("form[data-action-use='attack']");
+  // It opens at a Half Action, one Test, with the three lengths in order.
+  const length = form.locator("select[name='length']");
+  await expect(length).toHaveValue("half");
+  await expect(length.locator("option")).toHaveText(["Half Action", "Full Action", "Custom"]);
+  await expect(form.locator("[data-use-row]")).toHaveCount(1);
   // Auto (3) on a Full Action: three Tests, no token, rounds #1–#3.
+  await length.selectOption("full");
   await expect(form.locator("[data-use-row]")).toHaveCount(3);
   await expect(form.locator("[data-use-row='0'] td").nth(3)).toContainText("#1");
   await expect(form.locator("[data-use-supply]")).toHaveText("Rounds 10 → 7");
@@ -147,7 +153,7 @@ test("Attacks and Healing are used through one dialog: plan, cancel, roll once, 
   const tn = form.locator("[data-use-row='0'] [data-test-tooltip]");
   await expect(tn).toHaveText("30");
   expect(await tn.getAttribute("data-tooltip-html")).toContain("Weapon Training missing");
-  // A Half Action is one Test; Custom 2 is two; a typed distance is manual.
+  // Back to a Half Action, one Test; Custom 2 is two; a typed distance is manual.
   await form.locator("select[name='length']").selectOption("half");
   await expect(form.locator("[data-use-row]")).toHaveCount(1);
   await form.locator("select[name='length']").selectOption("custom");
@@ -170,6 +176,7 @@ test("Attacks and Healing are used through one dialog: plan, cancel, roll once, 
   // With a Conditional on ranged Attacks chosen from the keyboard: +10 once
   // on each of the three Tests, named by its source.
   await expect(dialog).toHaveCount(1);
+  await form.locator("select[name='length']").selectOption("full");
   const eagle = dialog.getByRole("checkbox", { name: "Eagle Eye" });
   await expect(eagle).not.toBeChecked();
   await eagle.focus();
@@ -192,6 +199,7 @@ test("Attacks and Healing are used through one dialog: plan, cancel, roll once, 
   expect((await state(page, ids)).rifleCharges).toBe(2);
   // Only two charges are left: the plan shortens to two Tests and says so.
   await use(page, actorId, ids.rifle, RIFLE_ACTION);
+  await dialog.locator("select[name='length']").selectOption("full");
   await expect(dialog.locator("[data-use-row]")).toHaveCount(2);
   // The next use starts with none chosen.
   await expect(eagle).not.toBeChecked();
@@ -335,6 +343,7 @@ test("A use's own Overrides start from the chosen Test, are refused for any roun
   const tns = dialog.locator("[data-use-row] [data-test-tooltip]");
 
   await use(page, actorId, ids.rifle, RIFLE_ACTION);
+  await dialog.locator("select[name='length']").selectOption("full");
   // Every target takes -20 for the missing Weapon Training, after it.
   await expect(tns).toHaveText(["30", "30", "30"]);
   await change("toHit", "set", "60");
@@ -371,6 +380,7 @@ test("A use's own Overrides start from the chosen Test, are refused for any roun
   const range = (optimal: { min: string; max: string } | null) => page.evaluate(async ({ actorId, rifle, optimal }) => { await game.actors.get(actorId)!.items.get(rifle)!.update({ "system.range.optimal": optimal }); }, { actorId, rifle: ids.rifle, optimal });
   await range({ min: "5", max: "100" });
   await use(page, actorId, ids.rifle, RIFLE_ACTION);
+  await dialog.locator("select[name='length']").selectOption("full");
   await change("range.max", "set", "10");
   await expect(dialog.locator("[data-overrides] .dos100-pills")).toContainText("= 10");
   await dialog.locator("input[name='distance'][data-row='0']").fill("15");

@@ -61,7 +61,7 @@
               <td class="dense-table-value" data-damage-shield><span data-tooltip="{{this.shieldLost.tip}}" aria-label="{{this.shieldLost.tip}}">{{this.shieldLost.text}}</span></td>
               <td class="dense-table-value" data-damage-wounds><span data-tooltip="{{this.woundsLost.tip}}" aria-label="{{this.woundsLost.tip}}">{{this.woundsLost.text}}</span></td>
               <td class="dense-table-value" data-damage-special>{{this.special}}</td>
-              <td><button type="button" class="icon-button" data-damage-toggle="{{this.key}}" aria-expanded="{{this.open}}" aria-label="{{localize "DOS100.damage.details" key=this.label}}"><i class="fa-solid {{#if this.open}}fa-minus{{else}}fa-plus{{/if}}" inert></i></button></td>
+              <td><button type="button" class="icon-button" data-damage-toggle="{{this.key}}" aria-expanded="{{this.open}}" aria-label="{{localize "DOS100.damage.details" key=this.label}}"><i class="fa-solid {{#if this.open}}fa-chevron-down{{else}}fa-chevron-right{{/if}}" inert></i></button></td>
             </tr>
             {{#if this.expansion}}
               <tr class="dense-table-detail">

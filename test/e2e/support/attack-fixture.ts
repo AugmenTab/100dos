@@ -131,6 +131,8 @@ export async function fireAtSable(page: Page, ids: AttackFixture): Promise<Flagg
     const item = game.actors.get(actorId)!.items.get(itemId) as unknown as { useAction(id: string): Promise<void> };
     void item.useAction(actionId);
   }, { actorId: ids.actorId, itemId: ids.rifle, actionId: ACTION });
+  await page.locator(".dos100-action-use-window select[name='length']").selectOption("full");
+  await expect(page.locator(".dos100-action-use-window [data-use-row]")).toHaveCount(3);
   await page.locator(".dos100-action-use-window [data-use-roll]").click();
   const mine = (m: Flagged) => ((m.flags[SYSTEM_ID] as { actionCard?: { actorUuid: string } } | undefined)?.actionCard?.actorUuid ?? "").endsWith(`Actor.${ids.actorId}`);
   await expect.poll(async () => (await messages(page)).filter(mine).length).toBe(1);

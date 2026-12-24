@@ -45,7 +45,7 @@ test("the GM prepares a Trait, an attack Ability and an Effect for the session",
   await table.beat("write a three-round Effect", async () => {
     const sheet = new ItemSheetView(table, await table.create("items", "effect", effect));
     await sheet.tab("details");
-    await sheet.enter("system.duration.formula", "3");
+    await sheet.enterDuration("3");
     await sheet.addChange({ mode: "add", formula: "10", target: "allCharacteristicTests" });
     await table.close(sheet.root);
   });
@@ -77,6 +77,6 @@ test("the GM prepares a Trait, an attack Ability and an Effect for the session",
       { kind: "child", type: "trait", name: trait, system: { changes: { computed: [{ target: "wounds", formula: "5" }] } } },
     ]);
     expect((await table.worldItem(trait)).system.changes).toMatchObject({ computed: [{ target: "wounds", formula: "5" }] });
-    expect((await table.worldItem(effect)).system).toMatchObject({ duration: { formula: "3" } });
+    expect((await table.worldItem(effect)).system).toMatchObject({ duration: { value: 3, formula: "" } });
   });
 });

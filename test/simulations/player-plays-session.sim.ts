@@ -59,6 +59,9 @@ test("a player plays through a combat encounter", async ({ table }) => {
   await table.beat("use Power Strike from Quick Use: plan the Attack, roll it and read the card, spending its one use", async () => {
     await pc.root.getByRole("button", { name: strike }).click();
     const dialog = table.page.locator(".dos100-action-use-window");
+    // It takes a Full Action, and the form opens at a Half: it says so.
+    await expect(dialog).toContainText("This Attack needs a Full Action.");
+    await dialog.getByLabel("Attack Count").selectOption({ label: "Full Action" });
     await expect(dialog.locator("[data-use-row]")).not.toHaveCount(0);
     expect(await strikeUses()).toBe(1);
     await dialog.getByRole("button", { name: "Roll" }).click();

@@ -47,6 +47,8 @@ export type UseTarget = {
 export type UseRound = Omit<PlannedRound, "outcomes"> & {
   toHit: number;
   key: string | null;
+  // The Ammunition's authored Abbreviation, when it has one.
+  abbreviation?: string;
   radii?: { blast: number | null; kill: number | null };
   embedding?: EmbeddingRules;
   // The round's effective Special Rules as fired (19.7), for the card.

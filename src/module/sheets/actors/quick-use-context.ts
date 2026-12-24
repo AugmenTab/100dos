@@ -1,4 +1,4 @@
-import type { ActorCollection } from "../../derivation/collect.js";
+import { type ActorCollection, type CollectableItem, childParent } from "../../derivation/collect.js";
 import { type GearStacking, isExhausted } from "../../items/gear-stacking.js";
 
 // One Dashboard Quick Use control. Every pinned Item stays listed whatever
@@ -34,13 +34,26 @@ export function rowUse(actions: UsableActions): RowUse | null {
   return { actionId: ids.length === 1 ? ids[0]! : null };
 }
 
+// A Weapon by its Nickname, as on the Combat tab; what a Weapon grants
+// (at any depth) by that Weapon, then its own name.
+function hoverName(item: CollectableItem, itemsById: ActorCollection["itemsById"]): string {
+  const weaponName = (weapon: CollectableItem) => (weapon.system as { nickname?: string }).nickname || weapon.name;
+  if (item.type === "weapon") return weaponName(item);
+  const seen = new Set<string>();
+  for (let at = childParent(item, itemsById); at && !seen.has(at.id); at = childParent(at, itemsById)) {
+    if (at.type === "weapon") return `${weaponName(at)} · ${item.name}`;
+    seen.add(at.id);
+  }
+  return item.name;
+}
+
 export function quickUseRows(
-  collection: Pick<ActorCollection, "pinned" | "contributing" | "usable">,
+  collection: Pick<ActorCollection, "itemsById" | "pinned" | "contributing" | "usable">,
   format: (key: string, data: Record<string, string>) => string,
 ): QuickUseRow[] {
   return collection.pinned.map((item) => {
     const system = item.system as { active?: unknown; stacking?: GearStacking };
-    const name = item.name;
+    const name = hoverName(item, collection.itemsById);
     let reason: string | null = null;
     if (item.type === "effect") {
       if (!collection.contributing.has(item.id)) {
@@ -49,6 +62,6 @@ export function quickUseRows(
     } else if (!collection.usable.has(item.id)) {
       reason = item.type === "gear" && system.stacking && isExhausted(system.stacking) ? "DOS100.gear.errors.useExhausted" : "DOS100.action.uses.unavailable";
     }
-    return { id: item.id, name, img: item.img, unavailable: reason !== null, tooltip: reason ? format(reason, { name }) : name };
+    return { id: item.id, name: item.name, img: item.img, unavailable: reason !== null, tooltip: reason ? format(reason, { name }) : name };
   });
 }

@@ -321,21 +321,30 @@ test("every duration kind round-trips through the Effect sheet", async ({ foundr
   await sheet.locator('[data-tab="details"]').first().click();
   const field = (name: string) => sheet.locator(`[name="system.duration.${name}"]`);
 
-  // A count: zero stays zero, blank goes back to unknown, the formula and
-  // the configured value survive an edit of the remaining time.
-  await field("formula").fill("1d10");
-  await field("formula").blur();
-  await field("value").fill("0");
-  await field("value").blur();
-  await expect.poll(stored).toMatchObject({ formula: "1d10", value: 0 });
+  // One authored Duration: zero stays zero, a formula replaces the number
+  // and the other way round, text the evaluator doesn't take is refused
+  // and what is stored shown again.
+  const duration = sheet.getByLabel("Duration", { exact: true });
+  const author = async (text: string) => {
+    await duration.fill(text);
+    await duration.blur();
+  };
+  await author("0");
+  await expect.poll(stored).toMatchObject({ formula: "", value: 0 });
   await field("unit").selectOption("halfAction");
   await field("expiration").selectOption("endOfTurn");
   await field("remaining").fill("2");
   await field("remaining").blur();
-  await expect.poll(stored).toEqual({ kind: "counted", formula: "1d10", value: 0, unit: "halfAction", expiration: "endOfTurn", event: null, remaining: 2 });
-  await field("value").fill("");
-  await field("value").blur();
-  await expect.poll(stored).toMatchObject({ value: null, formula: "1d10", remaining: 2 });
+  await expect.poll(stored).toEqual({ kind: "counted", formula: "", value: 0, unit: "halfAction", expiration: "endOfTurn", event: null, remaining: 2 });
+  await author("@tou.mod + 2");
+  await expect.poll(stored).toMatchObject({ value: null, formula: "@tou.mod + 2", remaining: 2 });
+  await author("1d10");
+  await expect(page.locator("#notifications")).toContainText("“1d10” isn't a Duration");
+  await expect(duration).toHaveValue("@tou.mod + 2");
+  await expect.poll(stored).toMatchObject({ value: null, formula: "@tou.mod + 2" });
+  // An older Effect's dice stay as they were while the rest is edited.
+  await page.evaluate(async ({ actorId, itemId }) => game.actors.get(actorId)!.items.get(itemId)!.update({ "system.duration.formula": "1d10" }), { actorId, itemId });
+  await expect(duration).toHaveValue("1d10");
 
   // An event, then each count-less kind: the counted fields keep their values.
   await field("kind").selectOption("event");
@@ -386,12 +395,6 @@ test("every duration kind round-trips through the Effect sheet", async ({ foundr
   await expect(rows).toHaveCount(1);
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect.poll(system).toMatchObject({ statuses: ["deafened"], trackers: 1 });
-
-  // The Medical designation, and a location bound on the owned copy.
-  await sheet.getByLabel("Medical Effect").check();
-  await expect(sheet.getByLabel("Location")).toBeVisible();
-  await sheet.getByLabel("Location").selectOption("wholeBody");
-  await expect.poll(system).toMatchObject({ medical: { enabled: true, location: { scope: "wholeBody", sourceItemId: null, locationId: null } } });
 
   await page.evaluate(async (actorId) => game.actors.get(actorId)!.delete(), actorId);
 });

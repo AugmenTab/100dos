@@ -74,6 +74,12 @@ describe("an Attack's resolution snapshot", () => {
     expect(attackResolution({ ...input("exec1f"), conditionals: [] }, await volley(), () => ({ key: null, embedding: null }), null, () => null)).not.toHaveProperty("conditionals");
   });
 
+  it("records each round's authored Abbreviation as fired, and nothing for a round without one", async () => {
+    const snapshot = attackResolution(input("exec1"), await volley(), (t) => ({ key: "k", embedding: null, ...(t === 0 ? { abbreviation: "AP" } : {}) }), null, () => null);
+    expect(snapshot.tests.map((t) => t.hits[0]!.round.abbreviation)).toEqual(["AP", undefined]);
+    expect("abbreviation" in snapshot.tests[1]!.hits[0]!.round).toBe(false);
+  });
+
   it("records which children's rounds had an area, and a Called Shot's choice apart from where it fell", async () => {
     const called = { ...test(0, "t1"), calledLocation: "Head", calledKey: "head" } as PlannedAttack;
     const execution = await executeAttacks([called], { critical: DEFAULT_CRITICAL, characteristicModifier: 4, rollOnMiss: true, earlyHalves: 0, drop: null }, scripted([21]));

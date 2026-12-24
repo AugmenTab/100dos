@@ -28,7 +28,8 @@ test.afterEach(async ({ foundryPage: page, fixtureLane }) => teardownCombat(page
 
 const tns = (page: Page) => dialogOf(page).locator("[data-use-row] [data-test-tooltip]").allTextContents().then((all) => all.map(Number));
 const hitsOf = (card: Card) => card.flag.resolution.tests.flatMap((t) => t.hits.map((h) => [h.round.name?.replace("7.62x51mm ", "") ?? null, h.damage?.dice.length, h.damage?.total, h.damage?.pierce]));
-const half = (page: Page) => dialogOf(page).locator("select[name='length']").selectOption("half");
+// Every Attack form that has an Attack Count opens at a Half Action.
+const half = (page: Page) => expect(dialogOf(page).locator("select[name='length']")).toHaveValue("half");
 
 async function apply(page: Page): Promise<void> {
   await damageForm(page).locator("[data-damage-apply]").click();
@@ -206,6 +207,38 @@ test("Rattlesnake: APHE and the AP/Tracer pattern fire as loaded, and Traced hel
   await sheet.locator("header [data-action='close']").click();
 });
 
+// The owner's other order for Magazine D, one Tracer then four AP; the case
+// above keeps four AP then one Tracer.
+test("Rattlesnake: a Tracer/AP pattern feeds Tracer first, and every form names the round it applies", async ({ foundryPage: page, fixtureLane }) => {
+  const combat = await setupCombat(page, fixtureLane, { [SHOOTER]: [10, 10], [B]: [60, 10] }, { [IDS.rattlesnake]: { "system.ammunition.magazineId": IDS.magD } }, false, [[IDS.tracer, 1], [IDS.ap, 4]]);
+  await target(page, combat, [B]);
+  const [T, AP] = ["Tracer", "Armor-Piercing"];
+  const loaded = Array(6).fill([T, AP, AP, AP, AP]).flat() as string[];
+  expect(await rounds(page, combat, IDS.magD)).toEqual(loaded);
+  // All hit for 10 + 6 = 16.
+  const fire = async (supply: string) => {
+    await openAction(page, combat, IDS.rattlesnake, IDS.fire);
+    await half(page);
+    await expect(dialogOf(page).locator("[data-use-supply]")).toHaveText(supply);
+    return roll(page, combat, Array(3).fill([[100, 50], [10, 2], [10, 3], [10, 5]]).flat() as [number, number][]);
+  };
+  const first = await fire("Rounds 30 → 27");
+  expect(hitsOf(first)).toEqual([[T, 3, 16, 11], [AP, 3, 16, 15], [AP, 3, 16, 15]]);
+  const second = await fire("Rounds 27 → 24");
+  expect(hitsOf(second)).toEqual([[AP, 3, 16, 15], [AP, 3, 16, 15], [T, 3, 16, 11]]);
+  expect(await rounds(page, combat, IDS.magD)).toEqual(loaded.slice(6));
+
+  // Apply Damage and the response form show each round's own abbreviation.
+  for (const [card, labels] of [[first, ["T", "AP", "AP"]], [second, ["AP", "AP", "T"]]] as const) {
+    await control(page, card, combat, B, "button[data-apply-damage]");
+    const round = damageForm(page).locator("tr[data-damage-row] span[data-tooltip^='7.62x51mm']");
+    await expect(round).toHaveText([...labels]);
+    await expect(round.nth(labels.indexOf("T"))).toHaveAttribute("aria-label", "7.62x51mm Tracer");
+    await damageForm(page).locator("[data-action='cancelDialog']").click();
+    await expect(damageForm(page)).toHaveCount(0);
+  }
+});
+
 test("Toothpick: Full Strength on damage and Half on Pierce, chosen from Quick Use, against Evade, Parry and no defense", async ({ foundryPage: page, fixtureLane }) => {
   const combat = await setupCombat(page, fixtureLane, { [SHOOTER]: [10, 10], [B]: [12, 10] });
   await target(page, combat, [B]);
@@ -215,6 +248,9 @@ test("Toothpick: Full Strength on damage and Half on Pierce, chosen from Quick U
   await sheet.locator('[role="tab"][data-group="primary"][data-tab="dashboard"]').click();
   const quick = sheet.locator(`[data-action="useQuickItem"][data-item-id="${IDS.knife}"]`);
   const chooser = page.locator("dialog.application, .application.dialog").filter({ hasText: "Which Action?" });
+  // Its hover names the knife as she does; its label stays the Item's.
+  await expect(quick).toHaveAttribute("data-tooltip", /^Toothpick/);
+  await expect(quick).toHaveAttribute("aria-label", "M1 Combat Knife");
   await quick.click();
   await expect(chooser.locator("footer button, .form-footer button")).toHaveText(["Knife Attack", "Thrown Attack"]);
   await chooser.locator("[data-action='close']").click();
@@ -278,6 +314,8 @@ test("Thrown knife: 25% Handle Strike decides type and Pierce, never damage, on 
     const combat = await setupCombat(page, fixtureLane, { [SHOOTER]: [10, 10], [B]: [30, 10] });
     await target(page, combat, [B]);
     await openAction(page, combat, IDS.knife, IDS.knifeThrow);
+    // One throw is one Test: nothing to count.
+    await expect(dialogOf(page).locator("select[name='length']")).toHaveCount(0);
     // The melee +5s aren't a throw's: 53. Dual Wielding costs 10, which
     // Mythic STR can't bring under 10; braced, it is halved to 5.
     expect(await tns(page)).toEqual([53]);

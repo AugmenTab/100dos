@@ -38,7 +38,7 @@ export type ResourceLine = { label: string; text: string; tip: string | null };
 
 // `recipient`: the token id it went to ("user", or null when unknown), so
 // a public card can leave out a hidden recipient's line.
-export type DeliveryLine = { name: string; detail: string; state: "applied" | "pending" | "manual" | "failed" | "notApplied"; stateLabel: string; recipient?: string | null };
+export type DeliveryLine = { name: string; detail: string; state: "applied" | "pending" | "manual" | "failed" | "notApplied"; stateLabel: string; recipient?: string | null; definition?: string };
 
 // What the caller knows about the use, besides the rolls.
 export type ActionCardMeta = {
@@ -387,9 +387,21 @@ function labels(text: DerivationText): ActionCardView["labels"] {
   return Object.fromEntries(LABELS.map((key) => [key, text.localize(`${P}.labels.${key}`)])) as ActionCardView["labels"];
 }
 
+// Each delivery a card names, once: two hits with the same Effect say the
+// same thing. What each hit delivers is unchanged (deliveries.ts).
+export function deliverySummary(lines: readonly DeliveryLine[]): DeliveryLine[] {
+  const seen = new Set<string>();
+  return lines.filter((line) => {
+    const key = JSON.stringify([line.name, line.detail, line.state, line.stateLabel, line.recipient ?? null, line.definition ?? null]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 const base = (meta: ActionCardMeta, text: DerivationText) => ({
   eyebrow: [meta.source, meta.typeLabel, meta.testLabel].filter((part): part is string => !!part).join(" · "),
-  deliveries: meta.deliveries,
+  deliveries: deliverySummary(meta.deliveries),
   resources: meta.resources,
   effectNotes: meta.effectNotes,
   footnotes: meta.footnotes,

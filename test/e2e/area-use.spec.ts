@@ -239,7 +239,9 @@ test("a Launcher miss scatters 10 m right, is reviewed, moved and restored, and 
     // Blast, then Kill over it in its own darker colour, both linked to the
     // same execution.
     const area1 = expect.objectContaining({ execution: card!.execution, test: 1, hit: 1, zone: "radii", actionId: ACTION });
-    expect(result.regions).toEqual([{ color: "#d9822b", shapes: [["circle", 800]], area: area1 }, { color: "#b0611a", shapes: [["circle", 300]], area: area1 }]);
+    // The server may store the pair, created in one write, in either order.
+    const bySize = [...result.regions].sort((a, b) => Number(b.shapes[0]![1]) - Number(a.shapes[0]![1]));
+    expect(bySize).toEqual([{ color: "#d9822b", shapes: [["circle", 800]], area: area1 }, { color: "#b0611a", shapes: [["circle", 300]], area: area1 }]);
   } finally {
     await page.evaluate(async ({ sceneId }) => {
       const holder = window as unknown as { originalUniform?: () => number; originalError?: typeof console.error };

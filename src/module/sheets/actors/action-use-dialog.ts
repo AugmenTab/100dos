@@ -66,7 +66,7 @@ export type ActionUseState = {
   grip: Grip;
 };
 
-const LENGTHS: ActionLength[] = ["full", "half", "custom"];
+const LENGTHS: ActionLength[] = ["half", "full", "custom"];
 
 function rowText(text: DerivationText): RowText {
   const l = (key: string) => text.localize(`${P}.math.${key}`);
@@ -204,7 +204,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       mode: initialTestMessageMode(),
       attack: {
         modeId,
-        length: source.action.activation.type === "half" ? "half" : "full",
+        length: "half",
         custom: 1,
         situational: 0,
         braced: false,
@@ -481,15 +481,18 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const range = aim && context.shooter ? String(tenth(distance(context.shooter, aim.point))) : this.#aimRange;
     const facing = aim ? String(Math.round(aim.direction ?? 0)) : this.#aimFacing;
     const shape = area ? areaShapeText(area, gameText()) : "";
+    const l = (key: string) => game.i18n.localize(`${P}.area.${key}`);
     return {
+      // With no area to place, only the point a miss scatters from is aimed.
+      label: l(context.area ? "label" : "aim"),
       shape,
       notices,
       range,
       facing,
       facingShown: !!context.shooter,
       canPlace: !!context.frame && !!context.shooter && canPreview(),
-      placeLabel: game.i18n.localize(`${P}.area.${aim ? "reposition" : "place"}`),
-      status: aim ? null : game.i18n.localize(`${P}.area.notSet`),
+      placeLabel: l(aim ? "reposition" : context.area ? "place" : "placeAim"),
+      status: aim ? null : l("notSet"),
       recipients: area && aim && context.frame ? this.#recipientRows(context, area, aim) : null,
       // Several areas: each reuses the shared aim unless aimed on its own.
       slots: context.slots.length > 1 && context.frame && context.shooter && canPreview() ? context.slots.map((slot) => this.#slotView(context, slot)) : [],
@@ -1226,7 +1229,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
         origin: context.origin,
         candidates: context.candidates,
         start,
-        labels: { accept: l("accept"), cancel: l("cancel"), left: l("left"), right: l("right"), hint: l("hint"), toolbar: l("toolbar") },
+        labels: { accept: l("accept"), cancel: l("cancel"), left: l("left"), right: l("right"), hint: l("hint"), toolbar: l(area ? "toolbar" : "toolbarAim") },
       });
     } finally {
       await restore();
@@ -1525,7 +1528,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
           planned: planned.length,
           reach,
           areaHits: [...areaHits],
-          rounds: model.rows.map((r) => r.rounds.map((round) => ({ key: round.key ?? null, embedding: round.embedding ?? null, rules: round.rules ?? [] }))),
+          rounds: model.rows.map((r) => r.rounds.map((round) => ({ key: round.key ?? null, ...(round.abbreviation ? { abbreviation: round.abbreviation } : {}), embedding: round.embedding ?? null, rules: round.rules ?? [] }))),
           anatomy: Object.fromEntries(targets.flatMap((t) => (t.anatomySource ? [[t.id, t.anatomySource]] : []))),
           area,
         },

@@ -29,10 +29,11 @@ export type Combat = { sceneId: string; actors: Record<string, string> };
 
 // `tokens`: each combatant's centre in metres; the first is the shooter.
 // `patch` changes equipment for this case alone, by Item id: dotted paths.
+// `patternD`: what Magazine D is filled with, in feed order.
 // `asSaved`: exactly the owner's 35 Items, nothing added, loaded or corrected.
-export async function setupCombat(page: Page, lane: number, tokens: Record<string, [number, number]>, patch: Record<string, Record<string, unknown>> = {}, asSaved = false): Promise<Combat> {
+export async function setupCombat(page: Page, lane: number, tokens: Record<string, [number, number]>, patch: Record<string, Record<string, unknown>> = {}, asSaved = false, patternD: [string, number][] = [[IDS.ap, 4], [IDS.tracer, 1]]): Promise<Combat> {
   await teardownCombat(page, lane);
-  return page.evaluate(async ({ reference, combat, ids, tokens, patch, asSaved, systemId, lane }) => {
+  return page.evaluate(async ({ reference, combat, ids, tokens, patch, asSaved, patternD, systemId, lane }) => {
     ui.notifications.clear();
     await ui.sidebar.changeTab("chat", "primary");
     await game.settings.set("core", "messageMode", "public");
@@ -65,14 +66,14 @@ export async function setupCombat(page: Page, lane: number, tokens: Record<strin
       const strength = { base: "4", pierce: "5", strength: { base: "full", pierce: "half" } };
       await shooter.items.get(ids.knife)!.update({ [`system.actions.items.${ids.knifeAttack}.damage`]: strength, [`system.actions.items.${ids.knifeThrow}.damage`]: strength });
       await load(ids.magC, [[ids.aphe, 1]]);
-      await load(ids.magD, [[ids.ap, 4], [ids.tracer, 1]]);
+      await load(ids.magD, patternD);
     }
     for (const [id, data] of Object.entries(patch)) await shooter.items.get(id)!.update(data);
     const scene = (await Scene.create({ name: "[E2E] Sable Combat", width: 12000, height: 4000, padding: 0, grid: { type: 1, size: 100, distance: 1, units: "m" }, flags: flags("scene") }))!;
     await scene.createEmbeddedDocuments("Token", Object.entries(tokens).map(([name, [x, y]], i) => ({ name, actorId: actors[name], actorLink: true, x: x * 100 - 50, y: y * 100 - 50, width: 1, height: 1, disposition: i ? -1 : 1 })));
     await scene.activate();
     return { sceneId: scene.id, actors };
-  }, { reference: { system: reference.system, items: reference.items, img: reference.img }, combat: COMBAT, ids: IDS, tokens, patch, asSaved, systemId: SYSTEM_ID, lane });
+  }, { reference: { system: reference.system, items: reference.items, img: reference.img }, combat: COMBAT, ids: IDS, tokens, patch, asSaved, patternD, systemId: SYSTEM_ID, lane });
 }
 
 export const teardownCombat = (page: Page, lane: number) =>

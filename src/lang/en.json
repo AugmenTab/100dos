@@ -1058,7 +1058,9 @@
     "actionUse": {
       "area": {
         "label": "Area",
+        "aim": "Aim",
         "place": "Place Template",
+        "placeAim": "Place Aim",
         "reposition": "Reposition",
         "aimRange": "Range to Aim (m)",
         "facing": "Facing (°)",
@@ -1095,7 +1097,8 @@
         "left": "Rotate Left",
         "right": "Rotate Right",
         "hint": "Left-click or Enter accepts · right-click or Esc cancels · wheel or Q / E rotates (Shift: 15°) · Alt places freely.",
-        "toolbar": "Placing Template"
+        "toolbar": "Placing Template",
+        "toolbarAim": "Placing Aim"
       },
       "title": "{action} · {actor}",
       "test": "Test",
@@ -1160,7 +1163,7 @@
         "unresolved": "The selected Test doesn't resolve.",
         "noCapacity": "Nothing to fire with. Reload or change the mode.",
         "invalidRate": "This firing mode has no usable rate.",
-        "requiresFull": "This mode needs a Full Action.",
+        "requiresFull": "This Attack needs a Full Action.",
         "invalidDistance": "A distance isn't a number.",
         "blocked": "A target is out of range or reach.",
         "missingTarget": "A target is no longer on the Scene. Reassign its Tests.",
@@ -1312,7 +1315,7 @@
         "label": "Duration",
         "override": "Override",
         "amount": "Amount",
-        "amountHint": "A whole number is a fixed length. Anything else is kept as a formula for the table to roll; 100DOS doesn't calculate it.",
+        "amountHint": "A whole number is a fixed length. A calculation such as @tou.mod + 2 is worked out for the recipient; anything else is kept as written for the table to roll.",
         "expiration": "Expires",
         "anchor": "Relative To",
         "default": "Default",
@@ -1926,11 +1929,10 @@
           "treatment": "Until Treated",
           "event": "At an Event"
         },
-        "formula": "Formula",
-        "formulaHint": "For a length that varies, in the same unit: shown as written, for the table to roll and record. 100DOS doesn't roll or calculate it.",
-        "formulaUnused": "Not used: the Fixed Value above applies. Clear it to show this instead.",
-        "value": "Fixed Value",
-        "valueHint": "How many of the chosen unit it lasts. Leave blank to use the Formula; 0 is a duration of zero.",
+        "authoredHint": "How many of the chosen unit it lasts: a number, or a calculation such as @tou.mod + 2, worked out for the Actor that has the Effect and rounded down. 0 is a duration of zero; blank is unknown.",
+        "unsupportedHint": "Kept as written for the table to roll and record: 100DOS can't work this out. A new Duration is a number or a calculation such as @tou.mod + 2.",
+        "unusedHint": "This number is what applies. An older formula, {formula}, is also stored and not used; entering a Duration replaces both.",
+        "invalid": "“{text}” isn't a Duration: enter a number from 0 up, or a calculation such as @tou.mod + 2.",
         "unit": "Unit",
         "event": {
           "label": "Event",
@@ -1939,7 +1941,7 @@
           "endOfCombat": "End of Combat"
         },
         "remaining": "Remaining",
-        "remainingHint": "Time left on this occurrence. Leave blank to read the configured value; the formula and value are kept.",
+        "remainingHint": "Time left on this occurrence. Leave blank to read the Duration, which is kept either way.",
         "units": {
           "halfAction": "Half Action",
           "turn": "Turn",
@@ -1985,8 +1987,6 @@
         }
       },
       "medical": {
-        "label": "Medical",
-        "enabled": "Medical Effect",
         "urgent": "Immediate Concern",
         "treatment": "Treatment or End Condition",
         "location": {
@@ -1994,13 +1994,7 @@
           "none": "None",
           "wholeBody": "Whole Body",
           "unavailable": "{name} (unavailable)",
-          "unbound": "Bound on an Actor's copy",
-          "unboundHint": "A specific Body Location is chosen on the Effect owned by an Actor.",
-          "cleared": "{name} came from another character, so its Body Location was cleared. Choose its location on this character.",
-          "errors": {
-            "stale": "{name}'s Body Location changed since the sheet showed it; nothing was saved. Check the current location and try again.",
-            "unavailable": "That Body Location is no longer part of the character's anatomy; nothing was saved. Choose from the current list."
-          }
+          "cleared": "{name} came from another character, so its Body Location was cleared."
         }
       }
     },

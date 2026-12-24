@@ -141,10 +141,10 @@ function ownActivation(item: CollectableItem, graph: ContainmentGraph): { contri
 // activation, so it isn't gated by it. `childSets` indexes each parent's
 // child ids once, so a parent with many children is checked in constant
 // time per child.
-function childParent(
+export function childParent(
   item: CollectableItem,
   itemsById: ReadonlyMap<string, CollectableItem>,
-  childSets: Map<string, ReadonlySet<string>>,
+  childSets: Map<string, ReadonlySet<string>> = new Map(),
 ): CollectableItem | null {
   const parentId = item.grant.grantedBy;
   if (!parentId) return null;

@@ -30,14 +30,17 @@ test("Effect Details uses the shared abstract implementation", async ({ page }) 
   await expect(detailsPanel.locator('select[data-shared-uses-per]')).toBeVisible();
 });
 
-test("Duration renders formula text input and unit select bound to their schema fields", async ({
+test("one Duration field shows the authored formula beside its unit", async ({
   page,
 }) => {
   await page.setContent(
-    renderDetails({ system: { duration: { formula: "1d6", unit: "minute", expiration: null } } }),
+    renderDetails({ system: { duration: { formula: "@tou.mod + 2", unit: "minute", expiration: null } } }),
   );
 
-  await expect(page.locator('input[name="system.duration.formula"]')).toHaveValue("1d6");
+  await expect(page.getByLabel("Duration", { exact: true })).toHaveValue("@tou.mod + 2");
+  await expect(page.locator('input[name="system.duration.formula"], input[name="system.duration.value"]')).toHaveCount(0);
+  const [field, unit] = [await page.getByLabel("Duration", { exact: true }).boundingBox(), await page.locator('select[name="system.duration.unit"]').boundingBox()];
+  expect(Math.abs(field!.y + field!.height / 2 - unit!.y - unit!.height / 2)).toBeLessThan(2);
   await expect(page.locator('select[name="system.duration.unit"]')).toHaveValue("minute");
 });
 
@@ -65,30 +68,30 @@ test("End Timing binds to system.duration.expiration", async ({ page }) => {
 });
 
 test("the duration editor shows only the chosen kind's fields: a count keeps blank and 0 apart, an event has no count", async ({ page }) => {
-  await page.setContent(renderDetails({ system: { duration: { kind: "counted", formula: "1d10", value: 0, unit: "day" } } }));
+  await page.setContent(renderDetails({ system: { duration: { kind: "counted", value: 0, unit: "day" } } }));
   const kind = page.locator('select[name="system.duration.kind"]');
   await expect(kind).toHaveValue("counted");
   await expect(kind.locator("option")).toHaveText(["After a Duration", "Indefinite", "Until Treated", "At an Event"]);
-  await expect(page.locator('input[name="system.duration.value"]')).toHaveValue("0");
+  await expect(page.getByLabel("Duration", { exact: true })).toHaveValue("0");
   await expect(page.locator('select[name="system.duration.unit"] option')).toHaveText(["Half Action", "Turn", "Round", "Minute", "Hour", "Day"]);
   await expect(page.locator('select[name="system.duration.unit"]')).toHaveValue("day");
-  await expect(page.getByLabel("Fixed Value")).toHaveAccessibleDescription("How many of the chosen unit it lasts. Leave blank to use the Formula; 0 is a duration of zero.");
+  await expect(page.getByLabel("Duration", { exact: true })).toHaveAccessibleDescription(/^How many of the chosen unit it lasts: a number, or a calculation/);
   // Remaining time belongs to an owned occurrence only.
   await expect(page.locator('input[name="system.duration.remaining"]')).toHaveCount(0);
   await expect(page.locator('select[name="system.duration.event"]')).toHaveCount(0);
 
   await page.setContent(renderDetails({ owned: true, system: { duration: { kind: "counted", value: null, remaining: 2 } } }));
-  await expect(page.locator('input[name="system.duration.value"]')).toHaveValue("");
+  await expect(page.getByLabel("Duration", { exact: true })).toHaveValue("");
   await expect(page.locator('input[name="system.duration.remaining"]')).toHaveValue("2");
 
   await page.setContent(renderDetails({ system: { duration: { kind: "event", event: "endOfCombat", value: 3 } } }));
   await expect(page.locator('select[name="system.duration.event"]')).toHaveValue("endOfCombat");
   await expect(page.locator('select[name="system.duration.event"] option')).toHaveText(["—", "Start of Turn", "End of Turn", "End of Combat"]);
-  await expect(page.locator('input[name="system.duration.value"], select[name="system.duration.expiration"]')).toHaveCount(0);
+  await expect(page.locator('[data-duration-authored], select[name="system.duration.expiration"]')).toHaveCount(0);
 
   for (const indefinite of ["indefinite", "treatment"] as const) {
     await page.setContent(renderDetails({ system: { duration: { kind: indefinite } } }));
-    await expect(page.locator('[name^="system.duration."]:not([name="system.duration.kind"])')).toHaveCount(0);
+    await expect(page.locator('[data-duration-authored], [name^="system.duration."]:not([name="system.duration.kind"])')).toHaveCount(0);
   }
 });
 
@@ -102,38 +105,10 @@ test("granted Statuses read as pills with one Edit control, None when empty", as
   await expect(page.locator("[data-granted-statuses]")).toContainText("None");
 });
 
-test("the Medical designation reveals urgency, treatment and a location select, bound on an owned copy", async ({ page }) => {
-  await page.setContent(renderDetails());
-  const medical = page.locator("[data-effect-medical]");
-  await expect(medical.getByLabel("Medical Effect")).not.toBeChecked();
-  await expect(medical.locator('[name="system.medical.urgent"], [data-medical-location]')).toHaveCount(0);
-
-  await page.setContent(renderDetails({ system: { medical: { enabled: true, urgent: true, treatment: "Surgery" } } }));
-  await expect(medical.getByLabel("Immediate Concern")).toBeChecked();
-  await expect(medical.getByLabel("Treatment or End Condition")).toHaveValue("Surgery");
-  const select = medical.getByLabel("Location");
-  await expect(select).not.toHaveAttribute("name");
-  await expect(select.locator("option")).toHaveText(["None", "Whole Body"]);
-  await expect(select).toHaveAccessibleDescription("A specific Body Location is chosen on the Effect owned by an Actor.");
-
-  await page.setContent(renderDetails({
-    owned: true,
-    system: { medical: { enabled: true, location: { scope: "location", sourceItemId: "old", locationId: "tail" } } },
-    medicalLocation: {
-      value: "location:old:tail",
-      choices: [
-        { value: "none", label: "None" },
-        { value: "wholeBody", label: "Whole Body" },
-        { value: "location:race:fl", label: "Leg 1" },
-        { value: "location:race:fr", label: "Leg 2" },
-        { value: "location:old:tail", label: "tail (unavailable)" },
-      ],
-      unavailable: true,
-      owned: true,
-    },
-  }));
-  await expect(medical.getByLabel("Location")).toHaveValue("location:old:tail");
-  await expect(medical.getByLabel("Location").locator("option:checked")).toHaveText("tail (unavailable)");
+test("an Effect's Details author no medical fields, whatever is stored", async ({ page }) => {
+  await page.setContent(renderDetails({ owned: true, system: { medical: { enabled: true, urgent: true, treatment: "Surgery" } } }));
+  await expect(page.locator('[name^="system.medical"], [data-medical-location]')).toHaveCount(0);
+  await expect(page.locator('.tab[data-tab="details"]')).not.toContainText(/Medical|Immediate Concern|Treatment or End Condition/);
 });
 
 test("Stacking renders a select bound to system.stackingRule", async ({ page }) => {
@@ -154,8 +129,8 @@ test("a duration's explanations sit under their fields, squeezing none of them",
   await page.setContent(renderDetails({ owned: true, system: { duration: { kind: "counted", formula: "max(1, 1D5 - @tou.mod)", unit: "halfAction", expiration: "endOfTurn" } } }));
   // The Details column at the Effect sheet's own width.
   await page.addStyleTag({ content: ".dos100-item-tab-panels { width: 380px; }" });
-  for (const name of ["value", "formula", "remaining"]) {
-    const field = page.locator(`input[name="system.duration.${name}"]`);
+  for (const name of ["Duration", "Remaining"]) {
+    const field = page.getByLabel(name, { exact: true });
     const hint = page.locator(`#${await field.getAttribute("aria-describedby")}`);
     const [box, below, panel] = [await field.boundingBox(), await hint.boundingBox(), await page.locator(".dos100-item-tab-panels").boundingBox()];
     expect(box!.width, name).toBeGreaterThanOrEqual(90);
@@ -164,7 +139,12 @@ test("a duration's explanations sit under their fields, squeezing none of them",
   }
 });
 
-test("a formula beside a fixed length says it isn't used", async ({ page }) => {
-  await page.setContent(renderDetails({ system: { duration: { kind: "counted", formula: "1D5", value: 3 } } }));
-  await expect(page.getByLabel("Formula")).toHaveAccessibleDescription(/^Not used/);
+test("older data the Duration can't take is shown with what it does", async ({ page }) => {
+  const field = page.getByLabel("Duration", { exact: true });
+  await page.setContent(renderDetails({ system: { duration: { kind: "counted", formula: "10", value: 0 } } }));
+  await expect(field).toHaveValue("0");
+  await expect(field).toHaveAccessibleDescription("This number is what applies. An older formula, 10, is also stored and not used; entering a Duration replaces both.");
+  await page.setContent(renderDetails({ system: { duration: { kind: "counted", formula: "max(1, 1D5 - @tou.mod)" } } }));
+  await expect(field).toHaveValue("max(1, 1D5 - @tou.mod)");
+  await expect(field).toHaveAccessibleDescription(/^Kept as written/);
 });

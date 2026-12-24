@@ -45,7 +45,9 @@ export type ResolvedRule = { id: string; value: number | null };
 
 export type ResolvedHit = {
   hit: number;
-  round: { position: number | null; name: string | null; key: string | null; standard: boolean };
+  // `abbreviation`: the Ammunition's authored one, as fired. Absent when
+  // it has none, and on older cards.
+  round: { position: number | null; name: string | null; key: string | null; standard: boolean; abbreviation?: string };
   damage: { total: number; dice: number[]; base: number; pierce: number; types: string[]; specialDamage: number } | null;
   embedding: EmbeddingRules | null;
   // The weighted Outcome the hit became (Handle Strike), whose changes its
@@ -258,7 +260,7 @@ const uuidOf = (refs: ReadonlyMap<string, RecipientRef>, id: string | null) => (
 export function attackResolution(
   input: ResolutionInput,
   execution: AttackExecution,
-  round: (test: number, hit: number) => { key: string | null; embedding: EmbeddingRules | null; rules?: ResolvedRule[]; area?: boolean },
+  round: (test: number, hit: number) => { key: string | null; abbreviation?: string; embedding: EmbeddingRules | null; rules?: ResolvedRule[]; area?: boolean },
   areas: readonly FinalArea[] | null,
   anatomy: (tokenId: string | null) => string | null,
   regions: (test: number, hit: number, part: number) => string[] = () => [],
@@ -291,7 +293,7 @@ export function attackResolution(
         const planned = round(i, j);
         return {
           hit: j + 1,
-          round: { position: h.round.position, name: h.round.name, key: planned.key, standard: h.round.standard },
+          round: { position: h.round.position, name: h.round.name, key: planned.key, standard: h.round.standard, ...(planned.abbreviation ? { abbreviation: planned.abbreviation } : {}) },
           damage: h.damage ? { total: h.damage.total, dice: [...h.damage.dice], base: h.damage.base, pierce: h.damage.pierce, types: [...h.types], specialDamage: h.specialDamage } : null,
           embedding: planned.embedding,
           ...(h.outcome ? { outcome: h.outcome.label } : {}),

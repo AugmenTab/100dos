@@ -39,6 +39,16 @@ describe("the Apply Damage form", () => {
     expect(view.canApply).toBe(true);
   });
 
+  it("names a round by its Ammunition's own Abbreviation, Standard or not", () => {
+    const snapshot = autoSnapshot();
+    snapshot.tests[0]!.hits[0]!.round = { ...snapshot.tests[0]!.hits[0]!.round, name: "7.62x51mm Armor-Piercing", abbreviation: "AP", standard: true };
+    snapshot.tests[2]!.hits[0]!.round = { ...snapshot.tests[2]!.hits[0]!.round, name: "7.62x51mm Tracer", abbreviation: "T", standard: false };
+    const rows = attackDamageRows(snapshot, sable());
+    const view = damageView(input(null, { rows, drafts: initialDamageDrafts(rows) }), text);
+    expect(view.rows.map((r) => r.round.abbr).slice(0, 3)).toEqual(["AP", "AP", "T"]);
+    expect(view.rows[0]!.round.title).toBe("7.62x51mm Armor-Piercing");
+  });
+
   it("can't apply with nothing selected, or with a critical's location unchosen; never guesses Torso", () => {
     expect(damageView(input([]), text).canApply).toBe(false);
     const crit = damageView(input(["4.1"]), text);

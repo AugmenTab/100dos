@@ -35,7 +35,7 @@ export type DamageRow = {
   location: RowLocation;
   // Blast and Kill strike the least armored location: not correctable.
   fixed: boolean;
-  round: { name: string | null; standard: boolean; position: number | null } | null;
+  round: { name: string | null; abbreviation?: string; standard: boolean; position: number | null } | null;
   // The weighted Outcome the hit became, if any.
   outcome: string | null;
 };
@@ -63,7 +63,7 @@ function rowsOf(snapshot: ResolutionSnapshot, facts: RowFacts, status: (event: D
       event,
       location: event.location === "leastArmored" ? { key: null, label: null, source: "blast" } : facts.location,
       fixed: event.location === "leastArmored",
-      round: hit ? { name: hit.round.name, standard: hit.round.standard, position: hit.round.position } : null,
+      round: hit ? { name: hit.round.name, ...(hit.round.abbreviation ? { abbreviation: hit.round.abbreviation } : {}), standard: hit.round.standard, position: hit.round.position } : null,
       outcome: hit?.outcome ?? null,
     };
   });

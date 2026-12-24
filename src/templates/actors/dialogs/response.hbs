@@ -98,7 +98,7 @@
               {{else}}—{{/if}}
             </td>
             <td class="dense-table-value">{{#if this.tn}}<span tabindex="0" data-test-tooltip data-tooltip-html="{{this.tn.tip}}" aria-label="{{this.tn.text}}" data-response-tn>{{this.tn.text}}</span>{{else}}—{{/if}}</td>
-            <td><button type="button" class="icon-button" data-toggle-row="{{this.test}}" aria-expanded="{{this.open}}" aria-label="{{localize "DOS100.response.expand" test=this.test}}"><i class="fa-solid {{#if this.open}}fa-minus{{else}}fa-plus{{/if}}" inert></i></button></td>
+            <td><button type="button" class="icon-button" data-toggle-row="{{this.test}}" aria-expanded="{{this.open}}" aria-label="{{localize "DOS100.response.expand" test=this.test}}"><i class="fa-solid {{#if this.open}}fa-chevron-down{{else}}fa-chevron-right{{/if}}" inert></i></button></td>
           </tr>
           {{#if this.expansion}}
             <tr class="dense-table-detail">
