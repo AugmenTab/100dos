@@ -47,6 +47,11 @@
       "soldierType": {}
     }
   },
+  "grid": {
+    "type": 1,
+    "distance": 1,
+    "units": "m"
+  },
   "socket": false,
   "url": "",
   "manifest": "",
