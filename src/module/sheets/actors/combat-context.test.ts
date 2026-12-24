@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ammo, loaded } from "../../inventory/test-fixtures.js";
 import { setFingerprintFunction } from "../../items/ammunition-snapshot.js";
 import { active } from "../../derivation/test-items.js";
-import { type CombatText, SEQUENCE_PREVIEW_RUNS, specialRulePill, storageComposition } from "./combat-context.js";
+import { type CombatText, SEQUENCE_PREVIEW_RUNS, specialRulePill, storageComposition, weaponGroupOf } from "./combat-context.js";
 import { ap, combatActor as actor, attackAction, combatFixture, fmj, magazine, weapon } from "./combat-test-fixtures.js";
 
 // The Combat tab's context from one prepared Actor (combat-test-fixtures):
@@ -22,21 +22,38 @@ const text: CombatText = {
 };
 
 const context = (expanded: string[] = [], items = actor()) => combatFixture(text, expanded, items).context;
+const cards = (combat: ReturnType<typeof context>) => combat.weaponGroups.flatMap((group) => group.weapons);
 
 describe("Weapons", () => {
   it("lists equipped Weapons by nickname, carried others compactly with why they can't be equipped, and no uncarried ones", () => {
     const combat = context();
-    expect(combat.weapons.map((w) => [w.id, w.name, w.expanded])).toEqual([["rifle", "Bessie", false]]);
+    expect(cards(combat).map((w) => [w.id, w.name, w.expanded])).toEqual([["rifle", "Bessie", false]]);
     expect(combat.unequipped.rows.map((w) => [w.id, w.reason])).toEqual([
       ["carbine", null],
       ["pistol", "Stored in Pack: take it out in the Inventory to equip it."],
     ]);
     expect(combat.unequipped.expanded).toBe(false);
-    expect(context(["unequipped", "weapon:rifle"]).weapons[0]!.expanded).toBe(true);
+    expect(cards(context(["unequipped", "weapon:rifle"]))[0]!.expanded).toBe(true);
+  });
+
+  it("groups each equipped Weapon once, by its main use, alphabetical within a group", () => {
+    // Ranged with a Butt Strike; melee and thrown; thrown only; no Attack.
+    expect(weaponGroupOf(["meleeAttack", "rangedAttack"], "firearm")).toBe("ranged");
+    expect(weaponGroupOf(["thrownAttack", "meleeAttack"], "dagger")).toBe("melee");
+    expect(weaponGroupOf(["thrownAttack"], "grenade")).toBe("ranged");
+    expect(weaponGroupOf([], "sword")).toBe("melee");
+    expect(weaponGroupOf([], "firearm")).toBe("ranged");
+    const knife = weapon("knife", { equipped: true, ammunition: { type: "none" } });
+    (knife.system as { actions: unknown }).actions = { pinned: true, items: { throw: attackAction("thrownAttack"), stab: attackAction("meleeAttack") } };
+    const items = [knife, ...actor().map((item) => (item.id === "carbine" ? weapon("carbine", { equipped: true, magazineId: "magC" }) : item))];
+    const groups = context([], items).weaponGroups;
+    expect(groups.map((g) => [g.key, g.weapons.map((w) => w.id)])).toEqual([["ranged", ["carbine", "rifle"]], ["melee", ["knife"]]]);
+    expect(groups[1]!.weapons[0]!.attacks).toHaveLength(2);
+    expect(context([], actor().filter((item) => item.id !== "rifle")).weaponGroups).toEqual([{ key: "none", labelKey: "DOS100.combat.weapons.label", weapons: [] }]);
   });
 
   it("summarizes the Weapon: classification and Faction, Breakpoints and condition, reload, rounds loaded", () => {
-    const rifle = context().weapons[0]!;
+    const rifle = cards(context())[0]!;
     expect(rifle).toMatchObject({
       classification: "Firearm · Rifle · UNSC",
       breakpoints: { value: 150, max: 200, conditionKey: "DOS100.breakpoints.condition.cracked" },
@@ -49,7 +66,7 @@ describe("Weapons", () => {
   });
 
   it("keeps every Attack on the Weapon under it, the ranged one fed by the next round", () => {
-    const [shoot, butt] = context().weapons[0]!.attacks;
+    const [shoot, butt] = cards(context())[0]!.attacks;
     expect(shoot).toMatchObject({ actionId: "rifle-shoot", ready: true, damage: { text: "2D10+15" }, pierce: { text: "5" }, range: { text: "20–80 m" }, supply: { text: "AP [AP]", ready: true } });
     expect(shoot!.specialRules.map((rule) => rule.text)).toEqual(["Headshot"]);
     // AP and FMJ change nothing: both listed, with no figure columns.
@@ -61,7 +78,7 @@ describe("Weapons", () => {
     const tracer = ammo("tracer", "Tracer", 0, { abbreviation: "T", caliber: "7.62" });
     (tracer.system as { attackOverrides: unknown }).attackOverrides = { toHit: { type: "add", value: "10" }, range: { max: { type: "add", value: "20" } } };
     const items = actor().map((item) => (item.id === "magA" ? magazine("magA", loaded([[tracer, 1], [fmj, 2]])) : item));
-    const shoot = context([], items).weapons[0]!.attacks[0]!;
+    const shoot = cards(context([], items))[0]!.attacks[0]!;
     const { columns, rows } = shoot.comparison!;
     expect(columns.map((c) => c.key)).toEqual(["test", "range"]);
     expect(rows.map((row) => [row.abbreviation, row.count, row.cells[1]!.text])).toEqual([["T", 1, "20–100 m"], ["FMJ", 2, "20–80 m"]]);
@@ -76,7 +93,7 @@ describe("Weapons", () => {
     const blessed = ammo("blessed", "Blessed", 0, { abbreviation: "B", caliber: "7.62" });
     Object.assign(blessed.system, { attackProperties: ["Silver"] });
     const items = actor().map((item) => (item.id === "magA" ? magazine("magA", loaded([[incendiary, 1], [blessed, 2]])) : item));
-    const { columns, rows } = context([], items).weapons[0]!.attacks[0]!.comparison!;
+    const { columns, rows } = cards(context([], items))[0]!.attacks[0]!.comparison!;
     expect(columns.map((c) => c.key)).toEqual(["damageTypes", "specialDamage", "materials", "properties"]);
     expect(rows.map((row) => row.cells.map((cell) => cell.text))).toEqual([
       ["Slashing", "+3", "Silver", "—"],
@@ -88,7 +105,7 @@ describe("Weapons", () => {
     const broken = ammo("broken", "Broken", 0, { abbreviation: "X", caliber: "7.62" });
     Object.assign(broken.system, { attackOverrides: { specialDamage: { type: "add", value: "@nothing.here" } } });
     const items = actor().map((item) => (item.id === "magA" ? magazine("magA", loaded([[broken, 1], [fmj, 2]])) : item));
-    const { columns, rows } = context([], items).weapons[0]!.attacks[0]!.comparison!;
+    const { columns, rows } = cards(context([], items))[0]!.attacks[0]!.comparison!;
     expect(columns.map((c) => c.key)).toEqual(["specialDamage"]);
     expect(rows.map((row) => [row.abbreviation, row.cells[0]!.text, row.cells[0]!.unavailable])).toEqual([["X", "—", true], ["FMJ", "0", false]]);
   });
@@ -97,14 +114,14 @@ describe("Weapons", () => {
     const incendiary = ammo("inc", "Incendiary", 0, { abbreviation: "I", caliber: "7.62" });
     Object.assign(incendiary.system, { attackOverrides: { specialRules: { flame: { mode: "override", formula: "3" }, kill: { mode: "override", formula: "0" } } } });
     const items = actor().map((item) => (item.id === "magA" ? magazine("magA", loaded([[incendiary, 1], [fmj, 2]])) : item));
-    const { columns, rows } = context([], items).weapons[0]!.attacks[0]!.comparison!;
+    const { columns, rows } = cards(context([], items))[0]!.attacks[0]!.comparison!;
     const rules = columns.findIndex((c) => c.key === "specialRules");
     expect(rows.map((row) => row.cells[rules]!.text)).toEqual(["Flame (3), Headshot, Kill (0)", "Headshot"]);
   });
 
   it("shows no comparison for a single loaded definition", () => {
     const items = actor().map((item) => (item.id === "magA" ? magazine("magA", loaded([[fmj, 4]])) : item));
-    const shoot = context([], items).weapons[0]!.attacks[0]!;
+    const shoot = cards(context([], items))[0]!.attacks[0]!;
     expect(shoot.comparison).toBeNull();
     expect(shoot.supply).toMatchObject({ text: "FMJ [FMJ]" });
   });
@@ -137,7 +154,7 @@ describe("Special Rule pills", () => {
 });
 
 describe("Magazines", () => {
-  const storage = () => context().weapons[0]!.storage!;
+  const storage = () => cards(context())[0]!.storage!;
 
   it("lists the installed Magazine first, then compatible ones, one installed elsewhere disabled; never an incompatible one", () => {
     expect(storage().magazines.map((m) => [m.id, m.installation.action, m.installation.labelKey, m.installation.control.enabled, m.location])).toEqual([
@@ -166,7 +183,7 @@ describe("Magazines", () => {
 
   it("manages a Battery or a Tank in place, installed or not", () => {
     const items = actor().map((item) => (item.id === "magA" ? magazine("magA", { type: "battery", value: 12 }) : item.id === "magB" ? magazine("magB", { type: "tank", ammunition: null, value: 0 }) : item));
-    const rows = context([], items).weapons[0]!.storage!.magazines;
+    const rows = cards(context([], items))[0]!.storage!.magazines;
     expect(rows.find((m) => m.id === "magA")!.contents.map((c) => [c.action, c.control.enabled])).toEqual([["rechargeMagazine", true], ["drainMagazine", true]]);
     expect(rows.find((m) => m.id === "magB")!.contents.map((c) => [c.action, c.control.reasonKey])).toEqual([["drainMagazine", "DOS100.inventory.errors.empty"]]);
   });
@@ -175,7 +192,7 @@ describe("Magazines", () => {
     // magD (another family) installed in a second Weapon; magC (compatible)
     // still listed, disabled, with its holder named.
     const items = [...actor(), weapon("dmr", { magazineId: "magD" })];
-    expect(context([], items).weapons[0]!.storage!.magazines.map((m) => [m.id, m.installation.control.enabled])).toEqual([
+    expect(cards(context([], items))[0]!.storage!.magazines.map((m) => [m.id, m.installation.control.enabled])).toEqual([
       ["magA", true],
       ["magB", true],
       ["magE", true],
@@ -185,7 +202,7 @@ describe("Magazines", () => {
 
   it("offers Install, not Swap, to a Weapon with nothing installed, and still each spare's contents", () => {
     const items = actor().map((item) => (item.id === "rifle" ? weapon("rifle", { equipped: true, magazineId: null }) : item));
-    const panel = context([], items).weapons[0]!.storage!;
+    const panel = cards(context([], items))[0]!.storage!;
     expect(panel.magazines.map((m) => [m.id, m.installation.action, m.installation.labelKey])).toEqual(
       ["magA", "magB", "magE", "magC"].map((id) => [id, "installMagazine", "DOS100.workbench.install"]),
     );
@@ -201,7 +218,7 @@ describe("Magazines", () => {
     ]);
     const runs: [typeof fmj, number][] = Array.from({ length: SEQUENCE_PREVIEW_RUNS + 2 }, (_, i) => [i % 2 ? fmj : ap, 1]);
     const items = actor().map((item) => (item.id === "magA" ? magazine("magA", loaded(runs)) : item));
-    const panel = context([], items).weapons[0]!.storage!;
+    const panel = cards(context([], items))[0]!.storage!;
     expect(panel.sequence).toHaveLength(SEQUENCE_PREVIEW_RUNS);
     expect(panel.sequenceOverflow).toBe(2);
   });
@@ -220,7 +237,7 @@ describe("Magazines", () => {
     setFingerprintFunction(() => "same");
     try {
       expect(storageComposition(loaded([[ap, 1], [fmj, 3]]), text)).toBe("AP ×1, FMJ ×3");
-      const shoot = context().weapons[0]!.attacks[0]!;
+      const shoot = cards(context())[0]!.attacks[0]!;
       expect(shoot.comparison!.rows.map((row) => [row.key, row.abbreviation, row.count])).toEqual([["same", "AP", 1], ["same-2", "FMJ", 3]]);
       expect(shoot.supply!.text).toBe("AP [AP]");
     } finally {

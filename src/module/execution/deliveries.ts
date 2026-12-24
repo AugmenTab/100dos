@@ -16,7 +16,7 @@ import type { DeliveryTrigger, EffectDelivery } from "../items/action-authoring.
 // carries them: only that round's Test, hit or damage triggers them.
 
 export type DeliverySource = EffectDelivery & {
-  origin: "action" | "magazine" | "round";
+  origin: "action" | "magazine" | "round" | "use";
   source: string;
   // The fired round's position (1-based) for a round's own delivery.
   round: number | null;

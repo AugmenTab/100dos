@@ -1,0 +1,27 @@
+{{!-- One Item's usable Actions (quick-use-context.ts actionChoices), each
+     used by its own d10 control, as an Attack is on the Combat tab. --}}
+<form class="dos100-foundation-form" data-action-choices>
+  <div class="dense-table-wrap">
+    <table class="dense-table">
+      <thead>
+        <tr>
+          <th scope="col" class="dense-table-flexible">{{localize "DOS100.item.table.actionName"}}</th>
+          <th scope="col">{{localize "DOS100.item.table.actionType"}}</th>
+          <th scope="col"><span class="visually-hidden">{{localize "DOS100.combat.attack.roll"}}</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {{#each choices}}
+          <tr data-choice="{{this.id}}">
+            <th scope="row" class="dense-table-flexible">{{this.name}}</th>
+            <td>{{localize this.typeKey}}</td>
+            <td><button type="button" class="icon-button" data-action="chooseAction" data-action-id="{{this.id}}" aria-label="{{localize "DOS100.item.table.useAction" name=this.name}}" data-tooltip="{{localize "DOS100.item.table.useAction" name=this.name}}"><i class="fa-solid fa-dice-d10" inert></i></button></td>
+          </tr>
+        {{/each}}
+      </tbody>
+    </table>
+  </div>
+  <footer>
+    <button type="button" data-action="cancelDialog">{{localize "DOS100.foundation.cancel"}}</button>
+  </footer>
+</form>

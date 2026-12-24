@@ -235,22 +235,46 @@ function numericSummary(label: string, override: NumericOverride): string {
 // localize function.
 const fill = (pattern: string, data: Record<string, string>): string => pattern.replace(/\{(\w+)\}/g, (token, key: string) => data[key] ?? token);
 
-// One short, readable line per override, in editor order, for pills and
-// summaries. Labels are localized through the given function.
-export function summarizeOverrides(overrides: AttackOverrides | null | undefined, localize: (key: string) => string): string[] {
+// One active override: a stable key (withoutOverride takes it back) and
+// its short, readable line.
+export type OverrideEntry = { key: string; text: string };
+
+// Every override set, in editor order. Labels are localized through the
+// given function.
+export function overrideEntries(overrides: AttackOverrides | null | undefined, localize: (key: string) => string): OverrideEntry[] {
   if (!overrides) return [];
-  const lines: string[] = [];
+  const lines: OverrideEntry[] = [];
   for (const { id, label } of NUMERIC_OVERRIDE_TARGETS) {
     const override = getNumeric(overrides, id);
-    if (override) lines.push(numericSummary(localize(label), override));
+    if (override) lines.push({ key: id, text: numericSummary(localize(label), override) });
   }
-  if (overrides.dice?.die) lines.push(`${localize("DOS100.overrides.target.die")} = ${localize(DAMAGE_DICE[overrides.dice.die])}`);
+  if (overrides.dice?.die) lines.push({ key: "die", text: `${localize("DOS100.overrides.target.die")} = ${localize(DAMAGE_DICE[overrides.dice.die])}` });
   if (overrides.damageTypes?.length) {
-    lines.push(`${localize("DOS100.overrides.target.damageTypes")} = ${overrides.damageTypes.map((t) => DAMAGE_TYPE_TAGS[t]).join(" ")}`);
+    lines.push({ key: "damageTypes", text: `${localize("DOS100.overrides.target.damageTypes")} = ${overrides.damageTypes.map((t) => DAMAGE_TYPE_TAGS[t]).join(" ")}` });
   }
   for (const [id, override] of Object.entries(overrides.specialRules ?? {}) as [SpecialRuleId, SpecialRuleOverride][]) {
-    lines.push(authoredSpecialRuleText((key, data) => fill(localize(key), data), localize(SPECIAL_RULES[id]?.name ?? id), override));
+    lines.push({ key: `rule:${id}`, text: authoredSpecialRuleText((key, data) => fill(localize(key), data), localize(SPECIAL_RULES[id]?.name ?? id), override) });
   }
-  for (const effect of overrides.effects ?? []) lines.push(fill(localize("DOS100.overrides.delivers"), { name: effect.effect.name }));
+  for (const effect of overrides.effects ?? []) lines.push({ key: `effect:${effect.id}`, text: fill(localize("DOS100.overrides.delivers"), { name: effect.effect.name }) });
   return lines;
+}
+
+// The entries as text alone, for pills and summaries.
+export function summarizeOverrides(overrides: AttackOverrides | null | undefined, localize: (key: string) => string): string[] {
+  return overrideEntries(overrides, localize).map((entry) => entry.text);
+}
+
+// The overrides without the one an entry's key names.
+export function withoutOverride(overrides: AttackOverrides, key: string): AttackOverrides {
+  const numeric = Object.fromEntries(numericOverrideRows(overrides, "attack").filter((row) => row.id !== key).map((row) => [row.id, { operation: row.operation, value: row.value }]));
+  return overridesFromEditor(
+    {
+      numeric,
+      die: key === "die" ? null : overrides.dice?.die,
+      damageTypes: key === "damageTypes" ? null : overrides.damageTypes,
+      specialRules: Object.fromEntries(Object.entries(overrides.specialRules ?? {}).filter(([id]) => `rule:${id}` !== key)),
+      effects: (overrides.effects ?? []).filter((effect) => `effect:${effect.id}` !== key),
+    },
+    "attack",
+  );
 }

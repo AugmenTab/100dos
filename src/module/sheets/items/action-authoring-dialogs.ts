@@ -36,7 +36,7 @@ const warn = (keys: string[]): void => {
 };
 
 // Reads a dropped Item of the given type, or null.
-async function droppedItem(event: DragEvent, type: string): Promise<Item | null> {
+export async function droppedItem(event: DragEvent, type: string): Promise<Item | null> {
   const raw = event.dataTransfer?.getData("text/plain");
   if (!raw) return null;
   let data: { type?: string; uuid?: string };
@@ -50,7 +50,7 @@ async function droppedItem(event: DragEvent, type: string): Promise<Item | null>
   return item && item.type === type ? item : null;
 }
 
-function bindDrop(root: HTMLElement, onDrop: (event: DragEvent) => void): void {
+export function bindDrop(root: HTMLElement, onDrop: (event: DragEvent) => void): void {
   root.addEventListener("dragover", (event) => event.preventDefault());
   root.addEventListener("drop", (event) => {
     event.preventDefault();
@@ -297,10 +297,8 @@ export class ResponseDialog extends PromptDialog<ActionResponse | null> {
 
 export type DeliveryDialogInput = {
   delivery: EffectDelivery | null;
-  // An Effect dropped to start this delivery.
+  // The Effect dropped to start this delivery.
   effect: ItemRef | null;
-  // Effect Items to choose from.
-  effects: ItemRef[];
   triggers: DeliveryTrigger[];
   responses: { id: string; name: string }[];
   validate: (delivery: EffectDelivery) => DeliveryProblem[];
@@ -310,6 +308,9 @@ export class DeliveryDialog extends PromptDialog<EffectDelivery | null> {
   protected readonly cancelResult = null;
   #input: DeliveryDialogInput;
   #effect: ItemRef | null;
+  // What the form held when its Effect was replaced.
+  #draft: EffectDelivery | null = null;
+  #bound = false;
 
   constructor(input: DeliveryDialogInput, options?: Partial<Record<string, unknown>>) {
     super(options);
@@ -336,19 +337,13 @@ export class DeliveryDialog extends PromptDialog<EffectDelivery | null> {
     return game.i18n.localize(this.#input.delivery ? "DOS100.delivery.editTitle" : "DOS100.delivery.addTitle");
   }
 
-  #choices(): ItemRef[] {
-    const list = [...this.#input.effects];
-    if (this.#effect && !list.some((e) => e.uuid === this.#effect!.uuid)) list.unshift(this.#effect);
-    return list;
-  }
-
   override async _prepareContext(_options: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const delivery = this.#input.delivery;
+    const delivery = this.#draft ?? this.#input.delivery;
     const trigger = delivery?.trigger ?? (this.#input.triggers.includes("hit") ? "hit" : this.#input.triggers.includes("success") ? "success" : this.#input.triggers[0] ?? "use");
     const duration = delivery?.duration ?? DEFAULT_DELIVERY_DURATION;
     return {
       dialogId: this.id,
-      effects: this.#choices().map((effect) => ({ value: effect.uuid, label: effect.name, selected: effect.uuid === this.#effect?.uuid })),
+      effect: this.#effect,
       triggers: this.#input.triggers.map((value) => ({ value, labelKey: DELIVERY_TRIGGERS[value], selected: value === trigger })),
       responses: this.#input.responses.map((r) => ({ value: r.id, label: r.name, selected: r.id === delivery?.responseId })),
       recipients: (["target", "user"] as const).map((value) => ({ value, labelKey: `DOS100.delivery.recipient.${value}`, selected: value === (delivery?.recipient ?? "target") })),
@@ -375,22 +370,24 @@ export class DeliveryDialog extends PromptDialog<EffectDelivery | null> {
     };
     for (const name of ["trigger", "duration"]) this.element.querySelector(`[name='${name}']`)?.addEventListener("change", sync);
     sync();
-    // Dropping an Effect chooses it.
+    // Dropping another Effect replaces this one, keeping the settings. The
+    // element outlives a re-render, so it listens once.
+    if (this.#bound) return;
+    this.#bound = true;
     bindDrop(this.element, (event) => void droppedItem(event, "effect").then((item) => {
       if (!item) return warn(["DOS100.delivery.notEffect"]);
+      this.#draft = this.#read();
       this.#effect = { uuid: item.uuid, name: item.name ?? "", img: item.img ?? "" };
       void this.render();
     }));
   }
 
-  protected async _onSave(_event: PointerEvent, _target: HTMLElement): Promise<void> {
+  #read(): EffectDelivery {
     const value = (name: string) => this.element.querySelector<HTMLInputElement | HTMLSelectElement>(`[name='${name}']`)?.value ?? "";
-    const uuid = value("effect");
-    const effect = this.#choices().find((e) => e.uuid === uuid) ?? { uuid: "", name: "", img: "" };
     const trigger = value("trigger") as DeliveryTrigger;
-    const delivery: EffectDelivery = {
+    return {
       id: this.#input.delivery?.id ?? foundry.utils.randomID(),
-      effect,
+      effect: this.#effect ?? { uuid: "", name: "", img: "" },
       recipient: value("recipient") === "user" ? "user" : "target",
       trigger,
       responseId: isResponseTrigger(trigger) ? value("response") || null : null,
@@ -401,6 +398,10 @@ export class DeliveryDialog extends PromptDialog<EffectDelivery | null> {
         anchor: value("anchor") === "user" ? "user" : "recipient",
       }),
     };
+  }
+
+  protected async _onSave(_event: PointerEvent, _target: HTMLElement): Promise<void> {
+    const delivery = this.#read();
     const problems = this.#input.validate(delivery);
     if (problems.length > 0) return warn(problems.map((p) => `DOS100.delivery.problems.${p}`));
     await this.settle(delivery);

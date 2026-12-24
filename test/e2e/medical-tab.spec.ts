@@ -605,16 +605,20 @@ test("open windows and independent sources: authored control-Status effects surv
   // refused, keeping that window's grant; one saved after the Effect was
   // deleted writes nothing.
   const grants = () => page.evaluate(({ actorId, fever }) => [...(game.actors.get(actorId)!.items.get(fever)?.toObject().system as { statuses: string[] } | undefined)?.statuses ?? []], { actorId, fever: ids.fever });
-  const dialog = page.locator(".application.choice-set-dialog");
+  const dialog = page.locator(".application.dos100-list-editor-dialog");
+  const grantBlinded = async () => {
+    await dialog.getByRole("button", { name: "+ Add Status" }).click();
+    await dialog.locator("li[data-index] select").last().selectOption({ label: "Blinded" });
+  };
   await fever.locator('[data-action="editGrantedStatuses"]').click();
   await page.evaluate(async ({ actorId, fever }) => game.actors.get(actorId)!.items.get(fever)!.update({ "system.statuses": ["stunned", "deafened"] }), { actorId, fever: ids.fever });
-  await dialog.getByLabel("Blinded").check();
+  await grantBlinded();
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(notifications).toContainText("Fever's granted Statuses changed while the picker was open");
   expect(await grants()).toEqual(["stunned", "deafened"]);
   await expect(dialog).toHaveCount(0);
   await fever.locator('[data-action="editGrantedStatuses"]').click();
-  await dialog.getByLabel("Blinded").check();
+  await grantBlinded();
   await page.evaluate(async ({ actorId, fever }) => game.actors.get(actorId)!.items.get(fever)!.delete(), { actorId, fever: ids.fever });
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(notifications).toContainText("Fever was deleted while the picker was open");

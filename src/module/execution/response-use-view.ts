@@ -142,7 +142,7 @@ export function responseView(input: ResponseViewInput, text: DerivationText): Re
     const c = f.corrected;
     const kind = c.critical && c.hit ? "crit" : c.hit ? "hit" : "miss";
     const first = test.hits[0] ?? null;
-    const abbr = roundAbbr(first?.round ?? null);
+    const abbr = roundAbbr(first?.round ?? null, first?.outcome);
     const method = methods.get(draft.method);
     const plan = plans.get(test.test);
     const taken = projection.taken[i] ?? null;
@@ -159,7 +159,7 @@ export function responseView(input: ResponseViewInput, text: DerivationText): Re
       open,
       target: nameOf(snapshot, defender, draft.target, text),
       redirected: f.redirected,
-      round: abbr ? { ...abbr, extra: Math.max(0, test.hits.length - 1), special: !first?.round.standard } : null,
+      round: abbr ? { ...abbr, extra: Math.max(0, test.hits.length - 1), special: !first?.round.standard || !!first.outcome } : null,
       methods: picker ? input.methods.map((m) => ({ id: m.id, label: m.label, title: `${m.label} · ${m.short}`, pressed: m.id === draft.method })) : null,
       result: {
         text: text.localize(`${P}.result.${kind === "crit" ? "critical" : kind}`),

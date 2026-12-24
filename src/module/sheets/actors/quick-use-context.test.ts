@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { collectActorItems } from "../../derivation/collect.js";
 import type { Diagnostics } from "../../derivation/diagnostics.js";
 import { physicalView, view } from "../../derivation/test-items.js";
-import { quickUseRows, rowUse, usableActionIds } from "./quick-use-context.js";
+import { actionChoices, quickUseRows, rowUse, usableActionIds } from "./quick-use-context.js";
 
 const actions = { pinned: true, items: { go: { id: "go", name: "Go" } } };
 const format = (key: string, data: Record<string, string>) => `${key}|${data["name"]}`;
@@ -21,6 +21,14 @@ describe("a row's Use Actions control", () => {
     expect(rowUse({ aura: passive, strike: half })).toEqual({ actionId: "strike", reason: null });
     expect(rowUse({ strike: half, treat: half })).toEqual({ actionId: null, reason: "DOS100.item.table.useSeveral" });
     expect([rowUse({ aura: passive }), rowUse({})]).toEqual([null, null]);
+  });
+
+  it("offers every usable Action by name and type to choose from, in the Item's own order", () => {
+    const action = (name: string, type: string, activation = half) => ({ name, type, ...activation });
+    expect(actionChoices({ stab: action("Knife Attack", "meleeAttack"), aura: action("Aura", "other", passive), throw: action("Thrown Attack", "thrownAttack") })).toEqual([
+      { id: "stab", name: "Knife Attack", typeKey: "DOS100.action.type.meleeAttack" },
+      { id: "throw", name: "Thrown Attack", typeKey: "DOS100.action.type.thrownAttack" },
+    ]);
   });
 });
 

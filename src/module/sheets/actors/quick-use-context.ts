@@ -20,12 +20,18 @@ export type QuickUseRow = {
 
 // A table row's Use Actions control: an Item's one usable Action, or why
 // it can't be used from there. A passive Action is never used, so it
-// neither counts nor hides the one that is. Choosing among several is a
-// later workflow: the control says so rather than guessing one. Null with
-// nothing to use.
+// neither counts nor hides the one that is. With several, the control says
+// where to choose (the Combat tab, or Quick Use's chooser) rather than
+// guessing one. Null with nothing to use.
 export type RowUse = { actionId: string | null; reason: string | null };
 
 export type UsableActions = Record<string, { activation?: { type?: string } }>;
+
+// One Action of the Quick Use chooser (action-choice-dialog.ts).
+export type ActionChoice = { id: string; name: string; typeKey: string };
+
+export const actionChoices = (actions: Record<string, { name: string; type: string; activation?: { type?: string } }>): ActionChoice[] =>
+  usableActionIds(actions).map((id) => ({ id, name: actions[id]!.name, typeKey: `DOS100.action.type.${actions[id]!.type}` }));
 
 export const usableActionIds = (actions: UsableActions): string[] => Object.keys(actions).filter((id) => actions[id]!.activation?.type !== "passive");
 

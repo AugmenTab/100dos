@@ -57,6 +57,31 @@ const TYPE_TARGET: Partial<Record<ActionType, AttackFamily>> = {
 
 export const ATTACK_STAGE_TARGETS: readonly string[] = ["allAttacks", "weaponAttacks", ...Object.values(TYPE_TARGET)];
 
+// Each family as the attacked Actor's own Changes name it.
+const INBOUND_TARGET: Record<AttackFamily, ChangeTarget> = {
+  meleeAttacks: "inboundMeleeAttacks",
+  naturalAttacks: "inboundNaturalAttacks",
+  rangedAttacks: "inboundRangedAttacks",
+  thrownAttacks: "inboundThrownAttacks",
+};
+
+// What an Actor's own Changes do to an Attack made against it (Traced's +5
+// to inbound ranged Attacks): every selector the Attack matches, each
+// Change once, evaluated in the attacked Actor's scope. They modify the
+// attacker's Test, so they are read when an Attack names this target, never
+// prepared into anyone's own Attacks.
+export function inboundAttackContributions(
+  attack: { type: ActionType; weapon: boolean },
+  collection: Pick<ActorCollection, "changes">,
+  stage: Pick<CharacteristicStage, "scope">,
+  labels: DerivationLabels,
+): Contribution[] {
+  const family = TYPE_TARGET[attack.type];
+  if (!family) return [];
+  const targets: ChangeTarget[] = ["allInboundAttacks", ...(attack.weapon ? (["inboundWeaponAttacks"] as const) : []), INBOUND_TARGET[family]];
+  return applyChanges({ value: 0, contributions: [] }, changesFor(collection.changes, targets), { scope: stage.scope, labels: labels.changes, diagnostics: [], integer: true }).contributions;
+}
+
 // A Skill's prepared Test with the first Characteristic both it and the
 // Action allow (its own selection when allowed), or null: never one the
 // Action excludes.

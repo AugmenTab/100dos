@@ -3,7 +3,8 @@
 // cover only the Effect-specific section.
 import { expect, test } from "@playwright/test";
 import { buildEffectContext } from "./support/effect-context.js";
-import { renderPage } from "./support/render.js";
+import { formatLang, renderPage } from "./support/render.js";
+import { statusOptions } from "../../src/module/sheets/items/status-options.js";
 
 const ITEM_SHELL_PARTIALS = [
   "items/item-header.hbs",
@@ -72,7 +73,16 @@ test("the duration editor shows only the chosen kind's fields: a count keeps bla
   await expect(page.locator('input[name="system.duration.value"]')).toHaveValue("0");
   await expect(page.locator('select[name="system.duration.unit"] option')).toHaveText(["Half Action", "Turn", "Round", "Minute", "Hour", "Day"]);
   await expect(page.locator('select[name="system.duration.unit"]')).toHaveValue("day");
-  await expect(page.getByLabel("Value")).toHaveAccessibleDescription("Leave blank when unknown; 0 is a duration of zero.");
+  await expect(page.getByLabel("Fixed Value")).toHaveAccessibleDescription("The length in the chosen unit; it is shown instead of the formula. Leave blank when unknown; 0 is a duration of zero.");
+  await expect(page.getByLabel("Formula")).toHaveAccessibleDescription(/never rolled or calculated/);
+  await expect(page.getByLabel("Unit")).toHaveValue("day");
+  // Help text sits beneath its field, which keeps the width of any other.
+  const width = async (name: string) => (await page.locator(`[name="system.duration.${name}"]`).boundingBox())!;
+  const [plain, value, formula] = [await width("unit"), await width("value"), await width("formula")];
+  expect(Math.abs(value.width - plain.width)).toBeLessThan(2);
+  expect(Math.abs(formula.width - plain.width)).toBeLessThan(2);
+  const hint = (await page.locator('[id$="-duration-value-hint"]').boundingBox())!;
+  expect(hint.y).toBeGreaterThanOrEqual(value.y + value.height - 1);
   // Remaining time belongs to an owned occurrence only.
   await expect(page.locator('input[name="system.duration.remaining"]')).toHaveCount(0);
   await expect(page.locator('select[name="system.duration.event"]')).toHaveCount(0);
@@ -100,6 +110,20 @@ test("granted Statuses read as pills with one Edit control, None when empty", as
 
   await page.setContent(renderDetails());
   await expect(page.locator("[data-granted-statuses]")).toContainText("None");
+});
+
+test("granted Statuses are edited as rows, each a select that can't repeat another row's Status", async ({ page }) => {
+  const rows = ["blinded", ""];
+  const options = rows.map((row) => ({ options: statusOptions(row, rows, "Choose a Status", (id) => formatLang(`DOS100.status.${id}`)) }));
+  await page.setContent(renderPage("shared/list-editor.hbs", { rows: options, orderable: false, rowLabel: "Granted Status", deleteLabel: "Remove Status", addLabel: "Add Status", emptyText: "None" }, { wrapperClass: "dos100-list-editor-dialog" }));
+  const selects = page.getByRole("combobox", { name: "Granted Status" });
+  await expect(selects).toHaveCount(2);
+  await expect(selects.nth(0)).toHaveValue("blinded");
+  await expect(selects.nth(1).locator("option:checked")).toHaveText("Choose a Status");
+  await expect(selects.nth(1).locator('option[value="blinded"]')).toBeDisabled();
+  await expect(selects.nth(0).locator('option[value="blinded"]')).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Remove Status" })).toHaveCount(2);
+  await expect(page.locator('input[type="checkbox"]')).toHaveCount(0);
 });
 
 test("the Medical designation reveals urgency, treatment and a location select, bound on an owned copy", async ({ page }) => {

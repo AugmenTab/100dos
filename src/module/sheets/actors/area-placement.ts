@@ -13,7 +13,7 @@ import type { TestMessageMode } from "../../chat/test-card.js";
 // into Regions (client/documents/measured-template.mjs), so areas are
 // Regions with circle, cone, line and rectangle shapes.
 
-type TokenDoc = { id: string; name: string | null; x: number; y: number; width: number; height: number; hidden: boolean; disposition: number; actor: Actor | null };
+type TokenDoc = { id: string; name: string | null; x: number; y: number; width: number; height: number; hidden: boolean; disposition: number; actor: Actor | null; texture?: { src?: string | null } };
 type SceneDoc = {
   id: string;
   grid: { size: number; distance: number; units: string };
@@ -29,7 +29,10 @@ type Graphics = {
   endFill(): Graphics;
   drawCircle(x: number, y: number, r: number): Graphics;
   drawPolygon(points: number[]): Graphics;
+  moveTo(x: number, y: number): Graphics;
+  lineTo(x: number, y: number): Graphics;
   destroy(): void;
+  destroyed?: boolean;
 };
 const env = globalThis as unknown as {
   canvas?: {
@@ -76,7 +79,7 @@ function centre(frame: SceneFrame, token: TokenDoc): Point {
 // Every token an area could catch, by its centre in metres, and whether
 // it shares the shooter's disposition. A hidden token is only a candidate
 // for a GM (it is never revealed to a player).
-export type SceneCandidate = Candidate & { name: string; friendly: boolean; hidden: boolean; tokenUuid: string; actorUuid: string | null };
+export type SceneCandidate = Candidate & { name: string; friendly: boolean; hidden: boolean; tokenUuid: string; actorUuid: string | null; img?: string | null };
 
 export function candidates(frame: SceneFrame, shooterTokenId: string | null): SceneCandidate[] {
   const gm = !!env.game.user?.isGM;
@@ -93,6 +96,7 @@ export function candidates(frame: SceneFrame, shooterTokenId: string | null): Sc
       hidden: !!t.hidden,
       tokenUuid: (t as unknown as { uuid: string }).uuid,
       actorUuid: t.actor?.uuid ?? null,
+      img: t.texture?.src ?? (t.actor as { img?: string | null } | null)?.img ?? null,
     }));
 }
 
@@ -118,7 +122,10 @@ export function shooterPoint(frame: SceneFrame, tokenId: string | null): Point |
 
 // ── Drawing ─────────────────────────────────────────────────────────────
 
-const ZONE_COLOUR = { kill: 0xb3261e, blast: 0xd9822b, area: 0xe0b23a } as const;
+// Kill is Blast's own colour, slightly darker, in the preview and on the
+// Scene alike.
+export const ZONE_COLOUR = { kill: 0xb0651a, blast: 0xd9822b, area: 0xe0b23a } as const;
+const hex = (colour: number) => `#${colour.toString(16).padStart(6, "0")}`;
 
 // The polygon of a sector or cone, in pixels.
 function arc(centre: PixiPoint, radius: number, direction: number, angle: number): number[] {
@@ -324,6 +331,55 @@ export function pickAim(options: AimOptions): Promise<AimResult> {
   });
 }
 
+// ── Out of the way ──────────────────────────────────────────────────────
+
+type AppWindow = { rendered: boolean; hasFrame: boolean; minimized: boolean; options: { window?: { minimizable?: boolean } }; minimize(): Promise<void>; maximize(): Promise<void> };
+
+// Minimizes every open window (but `except`) so none hides the Scene, and
+// returns what puts back exactly those: one already minimized stays so, and
+// one closed or reopened by hand meanwhile is left as it is.
+export async function clearWindows(except?: unknown): Promise<() => Promise<void>> {
+  const all = (foundry.applications as unknown as { instances: Map<string, AppWindow> }).instances;
+  const open = [...all.values()].filter((app) => app !== except && app.rendered && app.hasFrame && !app.minimized && app.options.window?.minimizable !== false);
+  await Promise.all(open.map((app) => app.minimize()));
+  return async () => {
+    await Promise.all(open.filter((app) => app.rendered && app.minimized).map((app) => app.maximize()));
+  };
+}
+
+// ── The landings under review ───────────────────────────────────────────
+
+// Whether this frame's Scene is the one on the canvas.
+export const onCanvas = (frame: SceneFrame): boolean => canPreview() && env.canvas?.scene?.id === frame.scene.id;
+
+// Each landing where it falls now: the aim, the line to it, its area, and
+// the token centres it catches. Local and inert, like the aim preview:
+// nothing is written. Returns what removes it.
+export function showLandings(frame: SceneFrame, areas: readonly FinalArea[], candidates: readonly Candidate[]): () => void {
+  const g = new env.PIXI!.Graphics();
+  env.canvas!.controls?.addChild(g);
+  const byId = new Map(candidates.map((c) => [c.id, c]));
+  for (const { landing, placement, recipients } of areas) {
+    const aim = toPixels(frame, landing.aim);
+    const at = toPixels(frame, landing.final);
+    if (landing.area && placement) drawArea(g, frame, landing.area, placement);
+    g.lineStyle(2, 0xffffff, 0.9).drawCircle(aim.x, aim.y, 6);
+    g.moveTo(aim.x, aim.y).lineTo(at.x, at.y);
+    g.beginFill(0xffffff, 1).drawCircle(at.x, at.y, 5).endFill();
+    for (const r of recipients) {
+      const c = byId.get(r.id);
+      if (!c) continue;
+      const token = toPixels(frame, c.center);
+      g.lineStyle(3, ZONE_COLOUR[r.zone], 1).drawCircle(token.x, token.y, frame.scene.grid.size * 0.3);
+    }
+  }
+  return () => {
+    if (g.destroyed) return;
+    env.canvas?.controls?.removeChild(g);
+    g.destroy();
+  };
+}
+
 // ── Persistent areas ────────────────────────────────────────────────────
 
 // Who may see a confirmed area: everyone for a public use; owners for a
@@ -356,20 +412,34 @@ function shapesOf(frame: SceneFrame, area: Area, placement: Placement): object[]
   }
 }
 
-// Creates one Region per confirmed area (its Blast and Kill together, as
-// one placement), linked to the use and its projectile. They stay until
-// deleted by hand.
+// A confirmed area's Regions. A Region has one colour and, deselected,
+// draws only its filled outline, so a Kill ring inside its Blast is a
+// Region of its own, darker, over the whole Blast.
+function layersOf(frame: SceneFrame, area: Area, placement: Placement): { zone: string; colour: number; shapes: object[] }[] {
+  if (area.kind !== "radii") return [{ zone: area.kind, colour: ZONE_COLOUR.area, shapes: shapesOf(frame, area, placement) }];
+  return [
+    ...(area.blast !== null ? [{ zone: "blast", colour: ZONE_COLOUR.blast, shapes: shapesOf(frame, { ...area, kill: null }, placement) }] : []),
+    ...(area.kill !== null ? [{ zone: "kill", colour: ZONE_COLOUR.kill, shapes: shapesOf(frame, { ...area, blast: null }, placement) }] : []),
+  ];
+}
+
+// Creates each confirmed area's Regions, linked to the use and its
+// projectile. They stay until deleted by hand.
 // Returns each area's Region ids, by "test.hit.part".
 export async function createRegions(frame: SceneFrame, areas: readonly FinalArea[], meta: { name: string; mode: TestMessageMode; link: Record<string, unknown> }): Promise<Map<string, string[]>> {
   const data = areas
     .filter((a) => a.landing.area && a.placement)
-    .map((a) => ({
-      name: `${meta.name} · #${a.landing.test}${a.landing.hit > 1 || a.landing.part ? `.${a.landing.hit}` : ""}${a.landing.part ? `.${a.landing.part}` : ""}`,
-      color: a.landing.area!.kind === "radii" ? "#d9822b" : "#e0b23a",
-      shapes: shapesOf(frame, a.landing.area!, a.placement!),
-      visibility: regionVisibility(meta.mode),
-      flags: { [game.system.id]: { area: { ...meta.link, test: a.landing.test, hit: a.landing.hit, part: a.landing.part ?? 1, zone: a.landing.area!.kind } } },
-    }));
+    .flatMap((a) => {
+      const { test, hit, part } = a.landing;
+      const name = `${meta.name} · #${test}${hit > 1 || part ? `.${hit}` : ""}${part ? `.${part}` : ""}`;
+      return layersOf(frame, a.landing.area!, a.placement!).map((layer) => ({
+        name: layer.zone === "kill" ? `${name} · ${game.i18n.localize("DOS100.actionCard.area.kill")}` : name,
+        color: hex(layer.colour),
+        shapes: layer.shapes,
+        visibility: regionVisibility(meta.mode),
+        flags: { [game.system.id]: { area: { ...meta.link, test, hit, part: part ?? 1, zone: layer.zone } } },
+      }));
+    });
   const ids = new Map<string, string[]>();
   if (data.length === 0) return ids;
   const created = (await frame.scene.createEmbeddedDocuments("Region", data)) as { id: string; flags?: Record<string, { area?: { test: number; hit: number; part: number } }> }[];

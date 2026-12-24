@@ -73,13 +73,14 @@ import { independentItemCopy } from "../../items/grant-relationships.js";
 import { PHYSICAL_ITEM_TYPES } from "../../items/physical-item.js";
 import { containerInventoryRows, rootInventoryItems } from "./container-inventory-context.js";
 import { derivationNotices } from "./derivation-notices.js";
-import { type RowUse, quickUseRows, rowUse, usableActionIds } from "./quick-use-context.js";
+import { type RowUse, actionChoices, quickUseRows, rowUse } from "./quick-use-context.js";
 import { duplicateTree, hasTreeToCopy, moveToContainer, placeDroppedItem } from "../../items/container-operations.js";
 import { deleteItem } from "../delete-item.js";
 import { shieldDashboard } from "../energy-shield-context.js";
 import { adjustPrimaryIntegrity, manageEnergyShields, refreshEnergyShields, restEnergyShields } from "../../energy-shield-reconciler.js";
 import { reportShieldOperation } from "../energy-shield-notifications.js";
 import { EnergyShieldSourcesDialog } from "./energy-shield-sources-dialog.js";
+import { ActionChoiceDialog } from "./action-choice-dialog.js";
 import { RestDialog } from "./rest-dialog.js";
 import { sizeTooltipRows } from "../../size.js";
 import { healedWounds } from "../../rest.js";
@@ -1147,8 +1148,8 @@ export class PcActorSheet extends Dos100ActorSheet {
   }
 
   // A pinned Effect's quick-use click toggles `active` rather than
-  // invoking an Action. Any other Item uses its first Action that isn't
-  // passive. TODO: multi-Action selection is a future workflow.
+  // invoking an Action. Any other Item uses its one Action that isn't
+  // passive; with several, the player chooses which.
   private async onUseQuickItem(event: PointerEvent, target: HTMLElement): Promise<void> {
     const itemId = target.dataset.itemId;
     const item = itemId ? this.actor.items.get(itemId) : undefined;
@@ -1161,7 +1162,8 @@ export class PcActorSheet extends Dos100ActorSheet {
     }
 
     const actions = (item.system as { actions?: Actions }).actions;
-    const actionId = actions ? usableActionIds(actions.items)[0] : undefined;
+    const choices = actions ? actionChoices(actions.items) : [];
+    const actionId = choices.length > 1 ? await ActionChoiceDialog.prompt(displayName(item as Dos100Item), choices) : choices[0]?.id;
     if (!actionId) return;
     await (item as Dos100Item).useAction(actionId);
   }

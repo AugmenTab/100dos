@@ -8,7 +8,7 @@ import type { Dos100Actor } from "./actor.js";
 import type { GearData } from "../items/gear.js";
 import { type GearStacking, exhaustionAdjustment, gearJointErrors, stackingConversionError } from "../items/gear-stacking.js";
 import { displayName } from "../display-name.js";
-import { type EffectData, grantedStatuses } from "../items/effect.js";
+import { type EffectData, effectEnded, grantedStatuses } from "../items/effect.js";
 import { ensureItemTracker, hasItemTracker, itemTrackerCreateData } from "../actor-statuses.js";
 import { CHARACTERISTIC_IDS } from "../characteristic.js";
 import { uniqueIdentifier } from "../identifier.js";
@@ -430,6 +430,11 @@ export class Dos100Item extends Item {
     // An Effect given its first Status grants gets its tracker.
     if (this.type === "effect" && foundry.utils.hasProperty(data, "system.statuses")) void ensureItemTracker(this);
     if (!this.actor) return;
+    // A Temporary Effect whose recorded time runs out is over: it goes.
+    if (this.type === "effect" && foundry.utils.hasProperty(data, "system.duration.remaining") && this.grantingItem === null && effectEnded(this.system as EffectData)) {
+      void this.delete();
+      return;
+    }
     this._propagateActivation(data);
   }
 

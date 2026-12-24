@@ -11,7 +11,7 @@ import type { ActionSpecialRules } from "../../items/special-rules.js";
 import type { ItemRef } from "../../items/action.js";
 import { type AuthoredAction, type EffectDelivery, EVASION_RESPONSE_ID, availableTriggers, deliveryProblems } from "../../items/action-authoring.js";
 import { PromptDialog } from "../prompt-dialog.js";
-import { DeliveryDialog } from "./action-authoring-dialogs.js";
+import { DeliveryDialog, bindDrop, droppedItem } from "./action-authoring-dialogs.js";
 import { deliveryRows } from "./action-editor-context.js";
 import { overrideEditorContext } from "./override-editor-context.js";
 import { SpecialRulesDialog } from "./special-rules-dialog.js";
@@ -28,16 +28,20 @@ export class OverrideEditorDialog extends PromptDialog<AttackOverrides | null> {
   #overrides: AttackOverrides;
   #scope: OverrideScope;
   #specialRules: ActionSpecialRules;
+  // Editing one use's own overrides rather than an Item's.
+  #use: boolean;
+  #bound = false;
 
-  constructor(overrides: AttackOverrides, scope: OverrideScope, options?: Partial<Record<string, unknown>>) {
+  constructor(overrides: AttackOverrides, scope: OverrideScope, { use = false }: { use?: boolean } = {}, options?: Partial<Record<string, unknown>>) {
     super(options);
     this.#overrides = overrides;
     this.#scope = scope;
+    this.#use = use;
     this.#specialRules = { ...(overrides.specialRules ?? {}) };
   }
 
-  static prompt(overrides: AttackOverrides, scope: OverrideScope): Promise<AttackOverrides | null> {
-    return new OverrideEditorDialog(overrides, scope).wait();
+  static prompt(overrides: AttackOverrides, scope: OverrideScope, context: { use?: boolean } = {}): Promise<AttackOverrides | null> {
+    return new OverrideEditorDialog(overrides, scope, context).wait();
   }
 
   static override DEFAULT_OPTIONS = {
@@ -47,7 +51,6 @@ export class OverrideEditorDialog extends PromptDialog<AttackOverrides | null> {
     actions: {
       saveOverrides: OverrideEditorDialog.prototype._onSave,
       editOverrideSpecialRules: OverrideEditorDialog.prototype._onEditSpecialRules,
-      addDelivery: OverrideEditorDialog.prototype._onAddDelivery,
       editDelivery: OverrideEditorDialog.prototype._onEditDelivery,
       removeDelivery: OverrideEditorDialog.prototype._onRemoveDelivery,
     },
@@ -64,7 +67,7 @@ export class OverrideEditorDialog extends PromptDialog<AttackOverrides | null> {
       editor: overrideEditorContext(current, this.#scope, (key) => game.i18n.localize(key)),
       // Attack scope only: what each round fired with these overrides
       // delivers, beside the Action's own.
-      deliveries: this.#scope === "attack" ? { rows: deliveryRows(this.#effects, ROUND_RESPONSES(), text) } : null,
+      deliveries: this.#scope === "attack" ? { rows: deliveryRows(this.#effects, ROUND_RESPONSES(), text), hint: game.i18n.localize(`DOS100.overrides.editor.${this.#use ? "useEffectsHint" : "effectsHint"}`) } : null,
     };
   }
 
@@ -76,24 +79,21 @@ export class OverrideEditorDialog extends PromptDialog<AttackOverrides | null> {
   // checked against a plain Attack: any Test trigger, On Hit, On Damage,
   // or the inherited Evasion response.
   async #deliveryDialog(delivery: EffectDelivery | null, effect: ItemRef | null): Promise<EffectDelivery | null> {
-    const effects = new Map<string, ItemRef>();
-    for (const item of game.items ?? []) {
-      const i = item as Item;
-      if (i.type === "effect") effects.set(i.uuid, { uuid: i.uuid, name: i.name ?? "", img: i.img ?? "" });
-    }
     return DeliveryDialog.prompt({
       delivery,
       effect,
-      effects: [...effects.values()],
       triggers: availableTriggers(ROUND_ATTACK),
       responses: ROUND_RESPONSES(),
       validate: (candidate) => deliveryProblems(candidate, ROUND_ATTACK),
     });
   }
 
-  protected async _onAddDelivery(): Promise<void> {
+  // A dropped Effect starts a delivery, its settings open.
+  async #dropEffect(event: DragEvent): Promise<void> {
+    const item = await droppedItem(event, "effect");
+    if (!item) return void ui.notifications?.warn(game.i18n.localize("DOS100.delivery.notEffect"));
     this.#overrides = this.#read();
-    const delivery = await this.#deliveryDialog(null, null);
+    const delivery = await this.#deliveryDialog(null, { uuid: item.uuid, name: item.name ?? "", img: item.img ?? "" });
     if (!delivery) return;
     this.#overrides = { ...this.#overrides, effects: [...this.#effects, delivery] };
     await this.render();
@@ -127,6 +127,10 @@ export class OverrideEditorDialog extends PromptDialog<AttackOverrides | null> {
       sync();
       select.addEventListener("change", sync);
     }
+    // The element outlives a re-render, so it listens once.
+    if (this.#scope !== "attack" || this.#bound) return;
+    this.#bound = true;
+    bindDrop(this.element, (event) => void this.#dropEffect(event));
   }
 
   // Captures the form so a nested dialog's re-render keeps unsaved edits.

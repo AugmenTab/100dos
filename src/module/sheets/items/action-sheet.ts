@@ -1,5 +1,5 @@
 import { type Dos100Item } from "../../documents/item.js";
-import { ACTION_TYPES, ATTACK_ACTION_TYPES, ACTIVATION_TYPES, COST_HIDDEN_TYPES, DAMAGE_DICE, DAMAGE_TYPE_TAGS, DURATION_TYPES, DURATION_VALUE_TYPES, HELD_TYPES, RANGE_TYPES, RANGE_VALUE_TYPES, SPECIAL_RULES, USAGE_PERIODS, availableRangeTypes, changeFiringType, isFiringTypeId, normalizeFiring, ordinaryOutcomeProbability, type ActionDamage, type ActionData, type ActionDurationType, type ActionOutcome, type ActionRangeType, type ActionSpecialRules, type ActionType, type Actions, type ActivationType, type DamageDie, type FiringMode, type FiringModes, type ItemRef, type SpecialRuleId, type SpecialRuleOverride, type WeaponRange } from "../../items/action.js";
+import { ACTION_TYPES, ATTACK_ACTION_TYPES, ACTIVATION_TYPES, COST_HIDDEN_TYPES, DAMAGE_DICE, DAMAGE_TYPE_TAGS, DURATION_TYPES, DURATION_VALUE_TYPES, HELD_TYPES, RANGE_TYPES, RANGE_VALUE_TYPES, SPECIAL_RULES, STRENGTH_ACTION_TYPES, STRENGTH_SCALINGS, USAGE_PERIODS, availableRangeTypes, changeFiringType, isFiringTypeId, namesStrength, normalizeFiring, ordinaryOutcomeProbability, strengthScaling, type ActionDamage, type ActionData, type ActionDurationType, type ActionOutcome, type ActionRangeType, type ActionSpecialRules, type ActionType, type Actions, type ActivationType, type DamageDie, type FiringMode, type FiringModes, type ItemRef, type SpecialRuleId, type SpecialRuleOverride, type WeaponRange } from "../../items/action.js";
 import {
   DEFAULT_ATTACK_CHARACTERISTIC,
   EVASION_ALLOWED,
@@ -92,7 +92,6 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       addResponse: ActionSheet.prototype._onAddResponse,
       editResponse: ActionSheet.prototype._onEditResponse,
       removeResponse: ActionSheet.prototype._onRemoveResponse,
-      addDelivery: ActionSheet.prototype._onAddDelivery,
       editDelivery: ActionSheet.prototype._onEditDelivery,
       removeDelivery: ActionSheet.prototype._onRemoveDelivery,
       addFiringMode: ActionSheet.prototype._onAddFiringMode,
@@ -201,6 +200,16 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       label,
       selected: value === damageData.dice.die,
     }));
+    // Base Damage's and Pierce's own Strength, on Attacks made by hand.
+    const scaling = strengthScaling(action);
+    const strengthOptions = (selected: string) => Object.entries(STRENGTH_SCALINGS).map(([value, label]) => ({ value, label, selected: value === selected }));
+    const strength = STRENGTH_ACTION_TYPES.has(action.type)
+      ? {
+          base: strengthOptions(scaling.base),
+          pierce: strengthOptions(scaling.pierce),
+          twice: (scaling.base !== "none" && namesStrength(damageData.base)) || (scaling.pierce !== "none" && namesStrength(damageData.pierce)),
+        }
+      : null;
     const damageTypeLabel = damageData.types.map(t => DAMAGE_TYPE_TAGS[t]).join(" ");
 
     const specialRulesMap: ActionSpecialRules = action.specialRules ?? {};
@@ -239,6 +248,7 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       heldTypes,
       damageData,
       diceTypes,
+      strength,
       damageTypeLabel,
       specialRulePills,
       authoring,
@@ -643,39 +653,22 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
     await this.#commit({ responses: effectiveResponses(this.#action, legacyName()).filter((r) => r.id !== id) });
   }
 
-  // The Effect Items a delivery can name: the owning Actor's and the
-  // world's.
-  #effectChoices(): ItemRef[] {
-    const refs = new Map<string, ItemRef>();
-    const add = (item: Item): void => {
-      if (item.type === "effect") refs.set(item.uuid, { uuid: item.uuid, name: item.name ?? "", img: item.img ?? "" });
-    };
-    for (const item of this.#item.actor?.items ?? []) add(item as Item);
-    for (const item of game.items ?? []) add(item as Item);
-    return [...refs.values()];
-  }
-
   #deliveryDialog(delivery: EffectDelivery | null, effect: ItemRef | null): Promise<EffectDelivery | null> {
     const action = this.#action;
     const evasionName = game.i18n.localize("DOS100.action.evasion.name");
     return DeliveryDialog.prompt({
       delivery,
       effect,
-      effects: this.#effectChoices(),
       triggers: availableTriggers(action, legacyName()),
       responses: linkableResponses(action, legacyName()).map((r) => (r.id === EVASION_RESPONSE_ID ? { ...r, name: evasionName } : r)),
       validate: (candidate) => deliveryProblems(candidate, this.#liveAction() ?? action, legacyName()),
     });
   }
 
-  async #addDelivery(effect: ItemRef | null): Promise<void> {
+  async #addDelivery(effect: ItemRef): Promise<void> {
     const delivery = await this.#deliveryDialog(null, effect);
     const live = this.#liveAction();
     if (delivery && live) await this.#commit({ deliveries: [...effectiveDeliveries(live), delivery] });
-  }
-
-  protected async _onAddDelivery(): Promise<void> {
-    await this.#addDelivery(null);
   }
 
   protected async _onEditDelivery(_event: PointerEvent, target: HTMLElement): Promise<void> {

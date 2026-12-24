@@ -26,6 +26,16 @@ export function overrideDuration(own: EffectDuration, override: DeliveryDuration
   }
 }
 
+// What a delivered Effect records of where it came from: the delivery that
+// made it (its Item, Action and delivery ids) and the Effect Item copied.
+export type DeliveredMark = { key?: string; effect?: string; applied?: unknown };
+
+// Whether an Effect on the recipient is the occurrence a delivery reapplies:
+// the same delivery, or the same Effect delivered by another source.
+export function sameDelivery(mark: DeliveredMark | undefined, key: string, effectUuid: string): boolean {
+  return !!mark && (mark.key === key || (mark.effect !== undefined && mark.effect === effectUuid));
+}
+
 export type Reapplication = { type: "create" } | { type: "update"; duration: EffectDuration };
 
 export function reapplication(existing: EffectDuration | null, incoming: EffectDuration, rule: StackingRule): Reapplication {

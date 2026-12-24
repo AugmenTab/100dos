@@ -7,7 +7,9 @@ import { ammo, loaded, snap } from "../inventory/test-fixtures.js";
 import { setFingerprintFunction } from "../items/ammunition-snapshot.js";
 import type { CollectableItem } from "./collect.js";
 import { preparePc } from "./prepare-pc.js";
-import { active, blankPcSource, physicalView, view } from "./test-items.js";
+import { projectAttack } from "./attack-projection.js";
+import { inboundAttackContributions } from "./attacks.js";
+import { active, blankPcSource, change, physicalView, view } from "./test-items.js";
 
 // The static Attack projection end to end: an Actor with a rifle (a
 // ranged Attack fed by a detachable Magazine, and a Butt Strike), and the
@@ -222,6 +224,79 @@ describe("range, firing modes and unavailable values", () => {
     const claw = find(items, "claw");
     expect(claw).toMatchObject({ feedsAmmunition: false, ready: true, range: { type: "reach", value: { value: 1 } } });
     expect(claw.identity.sources).toEqual({ materials: "none", properties: "none" });
+  });
+});
+
+// The M1 combat knife as reported by hand: 2D10 + 4, Pierce 5, for a
+// character with a Strength Modifier of 9 and Mythic Strength 7.
+describe("Strength scaling", () => {
+  type Strength = NonNullable<ActionData["damage"]>["strength"];
+  const cut = (strength: Strength, options: { mythic?: number; base?: string; pierce?: string; type?: ActionData["type"]; str?: number } = {}) => {
+    const { mythic = 7, base = "4", pierce = "5", type = "meleeAttack", str = 90 } = options;
+    const items = rifle(null, { actions: { cut: action("cut", type, { name: "Cut", damage: { dice: { count: "2", die: "d10" }, base, pierce, types: ["piercing"], specialDamageBonus: "0", ...(strength ? { strength } : {}) } }) } });
+    const race = items[0]!;
+    Object.assign(race.system as object, { baseCharacteristics: { ...lineup, str }, baseMythicCharacteristics: mythic ? { str: mythic, tou: null, agi: null } : null });
+    return run(items).attacks.find((a) => a.actionId === "cut")!.projection.damage!;
+  };
+  const figures = (damage: ReturnType<typeof cut>) => [damage.base.value, damage.pierce.value];
+
+  it("adds nothing unless chosen, and each figure by its own choice", () => {
+    expect(figures(cut(undefined))).toEqual([4, 5]);
+    expect(figures(cut({ base: "none", pierce: "none" }))).toEqual([4, 5]);
+    expect(figures(cut({ base: "full", pierce: "full" }))).toEqual([20, 21]);
+    expect(figures(cut({ base: "full", pierce: "half" }))).toEqual([20, 13]);
+    expect(figures(cut({ pierce: "full" }))).toEqual([4, 21]);
+    expect(cut({ base: "full" }).dice.count.value).toBe(2);
+    expect(cut({ base: "full" }).base.contributions).toEqual([{ label: "Cut", value: 4 }, { label: expect.any(String) as string, value: 16 }]);
+  });
+
+  it("halves the Modifier and Mythic Strength together, rounded down once", () => {
+    // 9 + 7 = 16 halves to 8, where halving each first gives 4 + 3.
+    expect(figures(cut({ base: "half", pierce: "half" }))).toEqual([12, 13]);
+    expect(figures(cut({ base: "half", pierce: "half" }, { mythic: 6 }))).toEqual([11, 12]);
+    expect(figures(cut({ base: "half" }, { mythic: 0 }))).toEqual([8, 5]);
+  });
+
+  it("leaves a formula that names Strength as it was, and a ranged Attack unscaled", () => {
+    expect(figures(cut(undefined, { base: "4 + @str.mod + @mythic.str", pierce: "5 + @str.mod + @mythic.str" }))).toEqual([20, 21]);
+    expect(figures(cut({ base: "full", pierce: "full" }, { type: "rangedAttack" }))).toEqual([4, 5]);
+    expect(figures(cut({ base: "full", pierce: "full" }, { type: "thrownAttack" }))).toEqual([20, 21]);
+  });
+});
+
+describe("one use's own overrides", () => {
+  it("are a last layer over the Action's, Magazine's and round's, the prepared Attack unchanged", () => {
+    const items = rifle(loaded([[ap, 1]]));
+    const pc = run(items);
+    const attack = pc.attacks.find((a) => a.actionId === "shoot")!;
+    const shoot = (items.find((i) => i.id === "rifle")!.system as { actions: { items: Record<string, ActionData> } }).actions.items["shoot"]!;
+    const labels = { term: (k: string) => k } as never;
+    const used = projectAttack(attack, shoot, pc.collection, pc.characteristics, labels, { source: "This use", overrides: { pierce: { type: "add", value: "2" }, damageTypes: ["bludgeoning"], specialRules: { penetrating: { mode: "disabled" }, nonlethal: { mode: "override" } } } });
+    expect(used.damage).toMatchObject({ pierce: { value: 11, contributions: [{ value: 5 }, { value: 1 }, { value: 3 }, { label: "This use", value: 2 }] }, types: ["bludgeoning"] });
+    expect(used.specialRules.map((r) => r.id)).toEqual(["nonlethal"]);
+    // The round fired carries them too.
+    expect(used.variants[0]!.damage?.pierce.value).toBe(11);
+    expect(attack.projection.damage?.pierce.value).toBe(9);
+  });
+});
+
+describe("an attacked Actor's own Changes", () => {
+  const traced = (extra: Partial<Parameters<typeof active>[2]> = {}) => active("traced", "effect", { name: "Traced", changes: [change("inboundRangedAttacks", "5")], ...extra });
+  const inbound = (items: CollectableItem[], type: ActionData["type"], weapon = true) => {
+    const pc = run([...rifle(null), ...items]);
+    return inboundAttackContributions({ type, weapon }, pc.collection, pc.characteristics, { term: (k: string) => k, changes: { change: (c: { source: { name: string } }) => c.source.name } } as never).map((c) => c.value);
+  };
+
+  it("reach the Attacks they name, once each, and never the Actor's own", () => {
+    expect(inbound([traced()], "rangedAttack")).toEqual([5]);
+    expect(inbound([traced()], "meleeAttack")).toEqual([]);
+    expect(inbound([traced()], "thrownAttack")).toEqual([]);
+    expect(inbound([traced({ system: { active: false } })], "rangedAttack")).toEqual([]);
+    const every = active("marked", "effect", { changes: [change("allInboundAttacks", "2"), change("inboundWeaponAttacks", "1")] });
+    expect(inbound([every], "meleeAttack").reduce((a, b) => a + b, 0)).toBe(3);
+    expect(inbound([every], "naturalAttack", false).reduce((a, b) => a + b, 0)).toBe(2);
+    const own = run([...rifle(loaded([[fmj, 1]])), traced()]).attacks.find((a) => a.actionId === "shoot")!;
+    expect(own.projection.test.value).toBe(40);
   });
 });
 

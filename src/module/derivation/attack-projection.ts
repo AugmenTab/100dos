@@ -5,9 +5,11 @@ import {
   type ActionRange,
   FIRING_TYPES,
   type FiringTypeId,
+  type StrengthScaling,
   type WeaponRange,
   WEAPON_RANGE_INHERITANCE,
   firingParameter,
+  strengthScaling,
 } from "../items/action.js";
 import type { DamageDie, DamageType } from "../items/damage.js";
 import type { MagazineData } from "../items/magazine.js";
@@ -47,6 +49,9 @@ import { type EffectiveSpecialRule, effectiveSpecialRules } from "./special-rule
 // Every value keeps its Contributions; one that can't be evaluated stays
 // unresolved with its problem, never 0. `toHit` overrides are applied
 // after the static Test target (attacks.ts), as their own Contributions.
+// One use of an Attack may add a last layer of its own (`use`): the
+// overrides its user chose for it, over everything else, never stored.
+//
 // Everything situational (aim, range bands, recoil, Training penalties,
 // targets, rolls, Special Rule effects, consumption) stays out.
 
@@ -109,7 +114,7 @@ export type AmmunitionVariant = {
 // the installed Magazine (every round fired from it), or the round's own
 // definition (only that round: a Tracer's Traced). Loading delivers
 // nothing; execution delivers per fired round at the trigger (19.5).
-export type ProjectedDelivery = EffectDelivery & { origin: "action" | "magazine" | "round"; source: string };
+export type ProjectedDelivery = EffectDelivery & { origin: "action" | "magazine" | "round" | "use"; source: string };
 
 export type AttackProjection = {
   feedsAmmunition: boolean;
@@ -138,11 +143,25 @@ type WeaponSystem = {
   attackProperties?: string[];
 };
 
-type Layer = { source: string; origin: "magazine" | "round"; overrides: AttackOverrides };
+type Layer = { source: string; origin: "magazine" | "round" | "use"; overrides: AttackOverrides };
 
 type Context = { scope: FormulaScope; labels: DerivationLabels; reach: Resolved };
 
 // ── Pieces ──────────────────────────────────────────────────────────────
+
+// Adds the attacker's Strength to an authored figure: the Strength
+// Modifier plus Mythic Strength (which raises it for melee damage, Mythic
+// p. 8), all of it or half, rounded down once after the two are added. No
+// Mythic Strength is 0; an unknown Strength leaves the figure unresolved.
+function addStrength(current: Resolved, scaling: StrengthScaling, source: string, context: Context): Resolved {
+  if (scaling === "none" || current.value === null) return current;
+  const modifier = context.scope.get("str.mod") ?? null;
+  if (modifier === null) return withProblem(current, { source, formula: "@str.mod", error: { kind: "unavailableReference", reference: "str.mod" } });
+  const total = modifier + (context.scope.get("mythic.str") ?? 0);
+  const value = scaling === "half" ? Math.floor(total / 2) : total;
+  if (value === 0) return current;
+  return { ...current, value: current.value + value, contributions: [...current.contributions, { label: context.labels.term(scaling === "half" ? "halfStrengthModifier" : "fullStrengthModifier"), value }] };
+}
 
 function projectDamage(action: ActionData, source: string, layers: readonly Layer[], context: Context): ProjectedDamage | null {
   const damage = action.damage;
@@ -151,10 +170,12 @@ function projectDamage(action: ActionData, source: string, layers: readonly Laye
   // Base, Pierce and Special Damage are optional terms, like the Test
   // bonus: blank (or absent, on an Action stored before the field
   // existed) is no term, 0, not an unresolved formula.
-  const numeric = (formula: string | undefined, pick: (o: AttackOverrides) => Parameters<typeof applyNumericOverride>[1], optional = true): Resolved => {
-    const start = optional && (formula ?? "").trim() === "" ? resolvedValue(0, source) : resolveFormula(formula ?? "", scope, source);
+  const numeric = (formula: string | undefined, pick: (o: AttackOverrides) => Parameters<typeof applyNumericOverride>[1], optional = true, strength: StrengthScaling = "none"): Resolved => {
+    const authored = optional && (formula ?? "").trim() === "" ? resolvedValue(0, source) : resolveFormula(formula ?? "", scope, source);
+    const start = addStrength(authored, strength, source, context);
     return layers.reduce((value, layer) => applyNumericOverride(value, pick(layer.overrides), layer.source, scope, labels), start);
   };
+  const strength = strengthScaling(action);
   let die = damage.dice.die;
   let types = [...damage.types];
   for (const { overrides } of layers) {
@@ -167,8 +188,8 @@ function projectDamage(action: ActionData, source: string, layers: readonly Laye
   const count = rounded.value !== null && rounded.value < 0 ? withProblem(rounded, { source, formula: damage.dice.count, error: { kind: "negative" } }) : rounded;
   return {
     dice: { count, die },
-    base: numeric(damage.base, (o) => o.baseDamage),
-    pierce: numeric(damage.pierce, (o) => o.pierce),
+    base: numeric(damage.base, (o) => o.baseDamage, true, strength.base),
+    pierce: numeric(damage.pierce, (o) => o.pierce, true, strength.pierce),
     specialDamage: numeric(damage.specialDamageBonus, (o) => o.specialDamage),
     types,
   };
@@ -282,7 +303,7 @@ function isReady(supply: AmmunitionSupply): boolean {
 
 // ── The projection ──────────────────────────────────────────────────────
 
-export function projectAttack(attack: PreparedAttack, action: ActionData, collection: ActorCollection, stage: CharacteristicStage, labels: DerivationLabels): AttackProjection {
+export function projectAttack(attack: PreparedAttack, action: ActionData, collection: ActorCollection, stage: CharacteristicStage, labels: DerivationLabels, use: { source: string; overrides: AttackOverrides } | null = null): AttackProjection {
   const item = collection.itemsById.get(attack.itemId)!;
   const weapon = item.type === "weapon" ? (item.system as WeaponSystem) : null;
   const weaponName = weapon ? weapon.nickname || item.name : item.name;
@@ -300,7 +321,7 @@ export function projectAttack(attack: PreparedAttack, action: ActionData, collec
   const source = attack.name;
   const weaponIdentity = weapon ? { materials: weapon.materials ?? [], attackProperties: weapon.attackProperties ?? [], feedsAmmunition: !!weapon.ammunition && weapon.ammunition.type !== "none" } : null;
   const project = (round: AmmunitionSnapshot | null) => {
-    const layers = feedsAmmunition ? layersFor(supplied.magazine, round) : [];
+    const layers = [...(feedsAmmunition ? layersFor(supplied.magazine, round) : []), ...(use ? [{ source: use.source, origin: "use" as const, overrides: use.overrides }] : [])];
     return {
       test: projectTest(attack, layers, context),
       damage: projectDamage(action, source, layers, context),

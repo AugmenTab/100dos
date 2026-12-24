@@ -359,14 +359,27 @@ test("every duration kind round-trips through the Effect sheet", async ({ foundr
     return { statuses: source.statuses, medical: JSON.parse(JSON.stringify(source.medical)) as { enabled: boolean; location: object }, trackers: item.effects.size };
   }, { actorId, itemId });
   await sheet.locator('[data-action="editGrantedStatuses"]').click();
-  const dialog = page.locator(".application.choice-set-dialog");
-  await dialog.getByLabel("Stunned").check();
+  const dialog = page.locator(".application.dos100-list-editor-dialog");
+  const choices = dialog.locator("li[data-index] select");
+  const add = dialog.getByRole("button", { name: "+ Add Status" });
+  await add.click();
+  await choices.first().selectOption({ label: "Stunned" });
   await dialog.locator('header [data-action="close"]').click();
   await expect(dialog).toHaveCount(0);
   expect(await system()).toMatchObject({ statuses: [], trackers: 0 });
   await sheet.locator('[data-action="editGrantedStatuses"]').click();
-  await dialog.getByLabel("Blinded").check();
-  await dialog.getByLabel("Deafened").check();
+  // A row each; a Status one row grants can't be chosen in another, and a
+  // removed or blank row grants nothing.
+  await add.click();
+  await choices.nth(0).selectOption({ label: "Blinded" });
+  await add.click();
+  await expect(choices.nth(1).locator("option", { hasText: "Blinded" })).toBeDisabled();
+  await choices.nth(1).selectOption({ label: "Stunned" });
+  await dialog.locator('[data-action="deleteRow"]').nth(1).click();
+  await add.click();
+  await expect(choices).toHaveCount(2);
+  await choices.nth(1).selectOption({ label: "Deafened" });
+  await add.click();
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect.poll(system).toMatchObject({ statuses: ["blinded", "deafened"], trackers: 1 });
   await expect(sheet.locator("[data-granted-statuses] .dos100-pill")).toHaveText(["Blinded", "Deafened"]);

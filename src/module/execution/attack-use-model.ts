@@ -2,6 +2,7 @@ import type { AnatomyLocation } from "../body-location.js";
 import type { EmbeddingRules } from "../embedded-objects.js";
 import type { Contribution } from "../contribution.js";
 import type { FiringTypeId } from "../items/action.js";
+import type { AttackOverrides } from "../items/overrides.js";
 import type { PlannedAttack, PlannedRound, RoundDamage, RoundOutcome, UseLock } from "./attack-execution.js";
 import { type AttackFamily, type RangeBands, type RowMath, type RowText, type TargetState, NO_TARGET_STATE, rowMath, switchCounts } from "./attack-math.js";
 import { calledShots } from "./attack-execution.js";
@@ -35,6 +36,9 @@ export type UseTarget = {
   anatomySource?: string | null;
   tokenUuid?: string | null;
   actorUuid?: string | null;
+  // What the target's own Changes do to this Attack (attacks.ts,
+  // inboundAttackContributions): on the Tests aimed at it, and no others.
+  inbound?: Contribution[];
 };
 
 // `key`: the round's loaded definition (its own deliveries), or null.
@@ -100,9 +104,9 @@ export type AttackUseState = {
   damageOverride: string;
   pierceOverride: string;
   // The damage type chosen for this use (null: the first allowed), and
-  // the on/off Special Rules changed for it. Never written to the Action.
+  // the Attack Overrides chosen for it. Never written to the Action.
   damageType: string | null;
-  rules: Partial<Record<string, "enable" | "disable">>;
+  overrides: AttackOverrides;
 };
 
 export type UseRowView = {
@@ -231,7 +235,7 @@ export function attackUseModel(input: AttackUseInput, state: AttackUseState, tex
       : rowMath(
           {
             family: input.family,
-            prepared: [...input.base.contributions, ...input.adjustments, ...(input.conditionals ?? [])],
+            prepared: [...input.base.contributions, ...input.adjustments, ...(input.conditionals ?? []), ...(target?.inbound ?? [])],
             firingBonus,
             situational: state.situational,
             attackModifier: row.modifier,
@@ -296,6 +300,23 @@ export function overriddenDamage(damage: RoundDamage | null, formula: string, pi
     next = { ...next, pierce: Number(p) };
   }
   return next;
+}
+
+// What this use fixes for good, whatever weighted Outcome lands: a figure
+// it replaced (by formula or a Set override) and the types it chose. One it
+// only added to or scaled still takes the Outcome's own change.
+export function useLock(state: Pick<AttackUseState, "damageOverride" | "pierceOverride" | "overrides">): UseLock {
+  const dice = state.damageOverride.trim() !== "";
+  const { overrides } = state;
+  return {
+    dice,
+    pierce: state.pierceOverride.trim() !== "" || overrides.pierce?.type === "set",
+    count: overrides.dice?.count?.type === "set",
+    die: overrides.dice?.die !== undefined,
+    base: overrides.baseDamage?.type === "set",
+    specialDamage: overrides.specialDamage?.type === "set",
+    types: !!overrides.damageTypes?.length,
+  };
 }
 
 // The planned Attacks the execution resolves, from a ready model.

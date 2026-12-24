@@ -141,8 +141,12 @@ export type DrRow = {
 
 export type ShieldRow = ReturnType<typeof shieldSourceRows>[number] & { editable: boolean; canSelect: boolean };
 
+// Equipped Weapons by how they're mainly used, each Weapon in one group
+// however many ways it attacks.
+export type WeaponGroup = { key: "ranged" | "melee" | "none"; labelKey: string; weapons: WeaponCard[] };
+
 export type CombatContext = {
-  weapons: WeaponCard[];
+  weaponGroups: WeaponGroup[];
   unequipped: { expanded: boolean; rows: UnequippedWeapon[] };
   naturalAttacks: AttackRow[];
   otherAttacks: AttackRow[];
@@ -544,6 +548,20 @@ function unequippedReason(item: CollectableItem, collection: ActorCollection, te
   return null;
 }
 
+// Categories with no Attack to go by that are held to fight in reach.
+const MELEE_CATEGORIES: ReadonlySet<WeaponClassification["category"]> = new Set(["axe", "dagger", "fist", "mace", "poleWeapon", "sword", "flexible", "shield", "poweredMelee", "utility"]);
+
+// A Weapon with a Ranged Attack is ranged, whatever else it does (a Butt
+// Strike); otherwise one with a Melee Attack is melee, even if it can be
+// thrown too; one that is only thrown is ranged. With none of those, its
+// Category decides.
+export function weaponGroupOf(attackTypes: readonly string[], category: WeaponClassification["category"] | undefined): "ranged" | "melee" {
+  if (attackTypes.includes("rangedAttack")) return "ranged";
+  if (attackTypes.includes("meleeAttack")) return "melee";
+  if (attackTypes.includes("thrownAttack")) return "ranged";
+  return category && MELEE_CATEGORIES.has(category) ? "melee" : "ranged";
+}
+
 // ── Damage Resistance ──────────────────────────────────────────────────
 
 // One row per source across the three tracks, matched by the
@@ -596,25 +614,31 @@ export function combatContext(input: CombatInput, text: CombatText): CombatConte
     attacksByItem.set(attack.itemId, list);
   }
 
-  const weapons: WeaponCard[] = weaponItems
-    .filter((item) => collection.contributing.has(item.id))
-    .map((item) => {
-      const system = item.system as { classification?: WeaponClassification; faction?: string; breakpoints: Breakpoints; ammunition?: WeaponAmmunition };
-      const breakpoints = system.breakpoints ?? { value: 0, max: 0 };
-      return {
-        id: item.id,
-        name: displayName(item),
-        img: item.img,
-        expanded: expanded.has(`weapon:${item.id}`),
-        ammunition: ammunitionSummary(item, view, text),
-        classification: classificationText(system, text),
-        breakpoints: { value: breakpoints.value, max: breakpoints.max, conditionKey: BREAKPOINT_CONDITIONS[breakpointCondition(breakpoints)] },
-        reload: reloadFigure(prepared.get(item.id), text),
-        attacks: (attacksByItem.get(item.id) ?? []).map((attack) => attackRow(attack, text)),
-        storage: storagePanel(item, collection, view, text),
-        workbench: !!system.ammunition && system.ammunition.type !== "none",
-      };
+  const grouped: Record<"ranged" | "melee", WeaponCard[]> = { ranged: [], melee: [] };
+  const weapons = weaponItems
+    .filter((item) => collection.contributing.has(item.id));
+  for (const item of weapons) {
+    const system = item.system as { classification?: WeaponClassification; faction?: string; breakpoints: Breakpoints; ammunition?: WeaponAmmunition };
+    const breakpoints = system.breakpoints ?? { value: 0, max: 0 };
+    const attacks = attacksByItem.get(item.id) ?? [];
+    grouped[weaponGroupOf(attacks.map((attack) => attack.type), system.classification?.category)].push({
+      id: item.id,
+      name: displayName(item),
+      img: item.img,
+      expanded: expanded.has(`weapon:${item.id}`),
+      ammunition: ammunitionSummary(item, view, text),
+      classification: classificationText(system, text),
+      breakpoints: { value: breakpoints.value, max: breakpoints.max, conditionKey: BREAKPOINT_CONDITIONS[breakpointCondition(breakpoints)] },
+      reload: reloadFigure(prepared.get(item.id), text),
+      attacks: attacks.map((attack) => attackRow(attack, text)),
+      storage: storagePanel(item, collection, view, text),
+      workbench: !!system.ammunition && system.ammunition.type !== "none",
     });
+  }
+  const weaponGroups: WeaponGroup[] = (["ranged", "melee"] as const)
+    .filter((key) => grouped[key].length > 0)
+    .map((key) => ({ key, labelKey: `DOS100.combat.weapons.${key}`, weapons: grouped[key] }));
+  if (weaponGroups.length === 0) weaponGroups.push({ key: "none", labelKey: "DOS100.combat.weapons.label", weapons: [] });
 
   const unequipped = weaponItems
     .filter((item) => !collection.contributing.has(item.id) && effectiveCarried(collection.graph, item.id))
@@ -624,7 +648,7 @@ export function combatContext(input: CombatInput, text: CombatText): CombatConte
   const shieldRows = shieldSourceRows(input.energyShields);
 
   return {
-    weapons,
+    weaponGroups,
     unequipped: { expanded: expanded.has("unequipped"), rows: unequipped },
     naturalAttacks: others.filter((attack) => attack.type === "naturalAttack").map((attack) => attackRow(attack, text)),
     otherAttacks: others.filter((attack) => attack.type !== "naturalAttack").map((attack) => attackRow(attack, text)),

@@ -55,25 +55,11 @@
           </div>
         </td>
       </tr>
-      {{#if deliveries}}
-        <tr data-override-deliveries>
-          <td class="dense-table-flexible">{{localize "DOS100.overrides.target.effects"}}</td>
-          <td colspan="2">
-            {{#each deliveries.rows}}
-              <div class="dense-table-name-inner" data-delivery-id="{{this.id}}">
-                <img class="dense-table-item-img" src="{{this.img}}" alt="" />
-                <span>{{this.name}} · {{localize this.triggerKey}}{{#if this.response}} ({{this.response}}){{/if}} · {{localize this.recipientKey}}</span>
-                <button type="button" class="icon-button" data-action="editDelivery" data-delivery-id="{{this.id}}" aria-label="{{localize "DOS100.delivery.edit" name=this.name}}"><i class="fa-solid fa-pen-to-square" inert></i></button>
-                <button type="button" class="icon-button" data-action="removeDelivery" data-delivery-id="{{this.id}}" aria-label="{{localize "DOS100.delivery.remove" name=this.name}}"><i class="fa-solid fa-trash" inert></i></button>
-              </div>
-            {{/each}}
-            <button type="button" class="icon-button" data-action="addDelivery" aria-label="{{localize "DOS100.delivery.add"}}"><i class="fa-solid fa-plus" inert></i></button>
-            <p class="dos100-hint">{{localize "DOS100.overrides.editor.effectsHint"}}</p>
-          </td>
-        </tr>
-      {{/if}}
     </tbody>
   </table>
+  {{#if deliveries}}
+    {{> "systems/100dos/templates/shared/deliveries.hbs" rows=deliveries.rows hint=deliveries.hint}}
+  {{/if}}
   <footer>
     <button type="button" data-action="saveOverrides">{{localize "DOS100.dialog.save"}}</button>
     <button type="button" data-action="cancelDialog">{{localize "DOS100.dialog.cancel"}}</button>

@@ -289,6 +289,33 @@ test("pinning an Ability surfaces it as a quick-use control that delegates to th
       ),
     )
     .toBe(0);
+
+  // With a second usable Action the click asks which: closing uses neither,
+  // choosing one uses only that.
+  const uses = () =>
+    page.evaluate(({ actorId, itemId }) => {
+      const { items } = game.actors.get(actorId)!.items.get(itemId)!.system.actions as { items: Record<string, { uses: { value: number } }> };
+      return [items["action1"]!.uses.value, items["action2"]!.uses.value];
+    }, { actorId, itemId });
+  await page.evaluate(async ({ actorId, itemId }) => {
+    const item = game.actors.get(actorId)!.items.get(itemId)!;
+    const first = (item.system.actions as { items: Record<string, { uses: object }> }).items["action1"]!;
+    await item.update({
+      "system.actions.items.action1.uses.value": 1,
+      "system.actions.items.action2": { ...structuredClone(first), id: "action2", name: "Second Action", uses: { ...structuredClone(first.uses), value: 1 } },
+    });
+  }, { actorId, itemId });
+  await rerenderPcSheet(page, actorId);
+  const chooser = page.locator(".action-choice-dialog");
+  await control.click();
+  await expect(chooser.locator("[data-choice]")).toHaveCount(2);
+  await chooser.getByRole("button", { name: "Cancel" }).click();
+  await expect(chooser).toHaveCount(0);
+  expect(await uses()).toEqual([1, 1]);
+  await control.click();
+  await chooser.getByRole("button", { name: "Use Second Action" }).click();
+  await expect.poll(uses).toEqual([1, 0]);
+  await expect(chooser).toHaveCount(0);
 });
 
 test("a pinned child of an inactive granting Item stays visible but can't be used, and spends nothing", async ({

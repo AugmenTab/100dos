@@ -137,7 +137,10 @@ export function damageView(input: DamageViewInput, text: DerivationText): Damage
     const at = cost?.location ?? (event.location && event.location !== "leastArmored" ? state.locations.find((l) => l.key === event.location) ?? null : null);
     // Blast and Kill: the least armored location once costed, the zone before.
     const locationText = at?.label ?? (row.fixed ? text.localize(`DOS100.actionCard.area.zone.${row.event.zone ?? "blast"}`) : "—");
-    const round = roundAbbr(row.round?.name ? row.round : null) ?? { abbr: text.localize(DAMAGE_TYPES[row.event.types[0] ?? "universal"]), title: row.event.types.map((t) => text.localize(DAMAGE_TYPES[t])).join(" / ") };
+    // An Outcome by its own name and types, as the card shows it.
+    const types = (row.event.types.length ? row.event.types : (["universal"] as const)).map((t) => text.localize(DAMAGE_TYPES[t])).join(" / ");
+    const resolved = row.outcome ? `${row.outcome} · ${types}` : null;
+    const round = resolved ? { abbr: resolved, title: resolved } : (roundAbbr(row.round?.name ? row.round : null) ?? { abbr: text.localize(DAMAGE_TYPES[row.event.types[0] ?? "universal"]), title: types });
     const statusKey = STATUS[row.status] ?? `DOS100.response.card.outcome.${row.status}`;
     const kind = row.status === "miss" || row.status === "area" ? "miss" : ["evaded", "parried", "avoided", "resisted"].includes(row.status) ? "avoided" : "hit";
     const excludedTip = text.localize(`${D}.excludedTip`);

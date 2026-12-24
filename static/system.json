@@ -22,6 +22,10 @@
       "path": "lang/en.json"
     }
   ],
+  "grid": {
+    "distance": 1,
+    "units": "m"
+  },
   "documentTypes": {
     "Actor": {
       "pc": {},

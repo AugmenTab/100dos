@@ -12,21 +12,24 @@
 </div>
 {{#if (eq item.system.duration.kind "counted")}}
   <div class="dos100-form-group">
-    <label for="{{sheetId}}-duration-formula">{{localize "DOS100.effect.duration.formula"}}</label>
-    <input type="text" id="{{sheetId}}-duration-formula" name="system.duration.formula" value="{{item.system.duration.formula}}" />
+    <label for="{{sheetId}}-duration-value">{{localize "DOS100.effect.duration.value"}}</label>
+    <input type="number" id="{{sheetId}}-duration-value" name="system.duration.value" value="{{durationValue}}" min="0" step="1"
+      aria-describedby="{{sheetId}}-duration-value-hint" />
+    <p class="dos100-hint" id="{{sheetId}}-duration-value-hint">{{localize "DOS100.effect.duration.valueHint"}}</p>
   </div>
   <div class="dos100-form-group">
-    <label for="{{sheetId}}-duration-value">{{localize "DOS100.effect.duration.value"}}</label>
-    <div>
-      <input type="number" id="{{sheetId}}-duration-value" name="system.duration.value" value="{{durationValue}}" min="0" step="1"
-        aria-describedby="{{sheetId}}-duration-value-hint" />
-      <select name="system.duration.unit" aria-label="{{localize "DOS100.effect.duration.unit"}}">
-        {{#each durationUnits}}
-          <option value="{{@key}}" {{#if (eq @key ../item.system.duration.unit)}}selected{{/if}}>{{localize this}}</option>
-        {{/each}}
-      </select>
-    </div>
-    <p class="dos100-hint" id="{{sheetId}}-duration-value-hint">{{localize "DOS100.effect.duration.valueHint"}}</p>
+    <label for="{{sheetId}}-duration-formula">{{localize "DOS100.effect.duration.formula"}}</label>
+    <input type="text" id="{{sheetId}}-duration-formula" name="system.duration.formula" value="{{item.system.duration.formula}}"
+      aria-describedby="{{sheetId}}-duration-formula-hint" />
+    <p class="dos100-hint" id="{{sheetId}}-duration-formula-hint">{{localize "DOS100.effect.duration.formulaHint"}}</p>
+  </div>
+  <div class="dos100-form-group">
+    <label for="{{sheetId}}-duration-unit">{{localize "DOS100.effect.duration.unit"}}</label>
+    <select id="{{sheetId}}-duration-unit" name="system.duration.unit">
+      {{#each durationUnits}}
+        <option value="{{@key}}" {{#if (eq @key ../item.system.duration.unit)}}selected{{/if}}>{{localize this}}</option>
+      {{/each}}
+    </select>
   </div>
   <div class="dos100-form-group">
     <label for="{{sheetId}}-end-timing">{{localize "DOS100.effect.endTiming"}}</label>

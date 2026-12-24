@@ -272,7 +272,7 @@
                 <select name="target" data-row="{{this.index}}" aria-label="{{this.targetLabel}}">{{selectOptions this.targetOptions selected=this.target}}</select>
                 {{#each this.tags}}<small class="dos100-hint">{{this}}</small>{{/each}}
               </td>
-              <td><input type="number" name="distance" data-row="{{this.index}}" min="0" step="any" value="{{this.distance}}" placeholder="—" aria-label="{{this.rangeLabel}}"{{#if this.manual}} data-manual{{/if}} /></td>
+              <td><input type="number" name="distance" data-row="{{this.index}}" min="0" step="any" value="{{this.distance}}" placeholder="—" aria-label="{{this.rangeLabel}}"{{#if this.manual}} data-manual data-tooltip="{{this.rangeTip}}" aria-description="{{this.rangeTip}}"{{/if}} /></td>
               {{#if ../view.fires}}<td>{{this.rounds}}</td>{{/if}}
               <td class="dense-table-value"><span tabindex="0" data-test-tooltip data-tooltip-html="{{this.tn.tip}}" aria-label="{{this.tn.label}}">{{this.tn.text}}</span></td>
               <td><button type="button" class="icon-button" data-toggle-row="{{this.index}}" aria-expanded="{{this.open}}" aria-label="{{this.detailsLabel}}"><i class="fa-solid {{#if this.open}}fa-minus{{else}}fa-plus{{/if}}" inert></i></button></td>
@@ -301,6 +301,26 @@
     <p class="dos100-hint" data-use-recipients>{{view.recipients}}</p>
   {{/if}}
 
+  {{#if view.overrides}}
+    {{!-- The Attack Overrides of this use alone: every active one shown and
+         removable here, edited in the shared Overrides editor. --}}
+    <div class="dos100-form-group" data-use-overrides>
+      <span id="{{dialogId}}-overrides">{{localize "DOS100.actionUse.overrides"}}</span>
+      <div>
+        {{#if view.overrides.rows.length}}
+          <ul class="dos100-pills" aria-labelledby="{{dialogId}}-overrides">
+            {{#each view.overrides.rows}}
+              {{> "systems/100dos/templates/shared/pill.hbs" label=this.text remove="removeUseOverride" removeLabel=this.removeLabel control="override" controlValue=this.key}}
+            {{/each}}
+          </ul>
+        {{else}}
+          <span class="dos100-hint">{{localize "DOS100.overrides.none"}}</span>
+        {{/if}}
+        <button type="button" class="icon-button" data-action="editUseOverrides" aria-label="{{localize "DOS100.overrides.edit"}}" data-tooltip="{{localize "DOS100.overrides.edit"}}"><i class="fa-solid fa-pen-to-square" inert></i></button>
+      </div>
+    </div>
+  {{/if}}
+
   {{#if view.payload}}
     <details class="dos100-action-use-section" data-use-payload{{#if payloadOpen}} open{{/if}}>
       <summary>{{view.payload.summary}}</summary>
@@ -321,19 +341,7 @@
             <select id="{{dialogId}}-type" name="damageType">{{selectOptions view.payload.types selected=view.payload.type}}</select>
           </div>
         {{/if}}
-        {{!-- Special Rules changed for this use only, one at a time. --}}
-        {{#if view.payload.rules}}
-          <div class="dos100-form-group">
-            <label for="{{dialogId}}-rule">{{localize "DOS100.actionUse.specialRule"}}</label>
-            <select id="{{dialogId}}-rule" name="useRule">{{selectOptions view.payload.rules selected=view.payload.rule}}</select>
-          </div>
-          <div class="dos100-form-group">
-            <label for="{{dialogId}}-rule-change">{{localize "DOS100.actionUse.forThisUse"}}</label>
-            <select id="{{dialogId}}-rule-change" name="useRuleChange">{{selectOptions view.payload.changes selected=view.payload.change}}</select>
-          </div>
-        {{/if}}
       </div>
-      {{#if view.payload.changed}}<p class="dos100-hint" data-use-choices>{{view.payload.changed}}</p>{{/if}}
     </details>
   {{/if}}
 

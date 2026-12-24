@@ -142,25 +142,32 @@ test("an Action's Tests, Evasion, responses, delivered Effects, template and fai
   await expect(responseRows).toContainText(["Resist Shock"]);
 
   // ── An Effect dropped on the editor, with a duration override ─────────
-  await editor.locator("[data-drop-zone='delivery']").evaluate((zone, uuid) => {
+  const dropEffect = (zone: import("@playwright/test").Locator) => zone.evaluate((el, uuid) => {
     const data = new DataTransfer();
     data.setData("text/plain", JSON.stringify({ type: "Item", uuid }));
-    zone.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true }));
+    el.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true }));
   }, effectUuid);
-  await expect(dialog.locator('select[name="effect"] option:checked')).toHaveText("[E2E] Stunned");
+  const dropZone = editor.locator("[data-drop-zone='delivery']");
+  await dropEffect(dropZone);
+  // The Effect dropped is the one delivered: no list to choose from.
+  await expect(dialog.locator("[data-delivery-effect]")).toHaveText("[E2E] Stunned");
+  await expect(dialog.locator('select[name="effect"]')).toHaveCount(0);
   await dialog.locator('select[name="trigger"]').selectOption("responseFailure");
   await dialog.locator('select[name="response"]').selectOption({ label: "Resist Shock" });
   await dialog.locator('select[name="duration"]').selectOption("round");
   await dialog.locator('input[name="amount"]').fill("2");
+  // Dropping an Effect on the open settings replaces it and keeps them.
+  await dropEffect(dialog.locator("form"));
+  await expect(dialog.locator('input[name="amount"]')).toHaveValue("2");
+  await expect(dialog.locator('select[name="trigger"]')).toHaveValue("responseFailure");
   await dialog.locator('select[name="anchor"]').selectOption("user");
   await dialog.locator('[data-action="saveDelivery"]').click();
   await expect(dialog).toHaveCount(0);
   const deliveryRows = editor.locator("[data-deliveries] tr[data-delivery-id]");
   await expect(deliveryRows.first()).toContainText("On Response Failure Resist Shock");
   await expect(deliveryRows.first()).toContainText("2 Round End of Turn · User");
-  // A second, on Hit, chosen from the list.
-  await editor.locator('[data-action="addDelivery"]').click();
-  await dialog.locator('select[name="effect"]').selectOption({ label: "[E2E] Stunned" });
+  // A second, on Hit.
+  await dropEffect(dropZone);
   await dialog.locator('select[name="trigger"]').selectOption("hit");
   await dialog.locator('[data-action="saveDelivery"]').click();
   await expect(deliveryRows).toHaveCount(2);

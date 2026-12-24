@@ -90,6 +90,14 @@ export type DurationReading =
   | { kind: "treatment" }
   | { kind: "event"; event: DurationEvent | null };
 
+// Whether an Effect's own ending condition is met: a counted duration with
+// nothing left on this occurrence. A Temporary Effect (deleteOnExpire) is
+// then deleted; any other stays where its owner put it. Nothing counts
+// down by itself in the alpha.
+export function effectEnded({ duration, deleteOnExpire }: { duration: EffectDuration; deleteOnExpire: boolean }): boolean {
+  return deleteOnExpire && duration.kind === "counted" && duration.remaining !== null && duration.remaining <= 0;
+}
+
 export function durationReading(duration: EffectDuration): DurationReading {
   switch (duration.kind) {
     case "indefinite":

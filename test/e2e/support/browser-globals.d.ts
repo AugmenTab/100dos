@@ -240,7 +240,7 @@ declare const CompendiumCollection: {
 
 declare const game: {
   ready: boolean;
-  system: { id: string };
+  system: { id: string; readonly grid: { distance: number; units: string } };
   dos100: {
     inventory: E2EInventoryApi;
     containers: E2EContainersApi;
@@ -336,7 +336,7 @@ interface E2ESceneDocument {
   getFlag(scope: string, key: string): unknown;
   createEmbeddedDocuments(type: "Token", data: object[]): Promise<E2ETokenDocument[]>;
   // Areas a use left (Phase 19.6: Foundry 14's Regions).
-  readonly regions: { contents: { id: string; shapes: { type: string; radius?: number }[]; flags: Record<string, Record<string, unknown> | undefined> }[] };
+  readonly regions: { contents: { id: string; color: unknown; shapes: { type: string; radius?: number }[]; flags: Record<string, Record<string, unknown> | undefined> }[] };
   activate(): Promise<unknown>;
   delete(): Promise<unknown>;
 }

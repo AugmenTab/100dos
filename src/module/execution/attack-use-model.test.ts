@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { RowText } from "./attack-math.js";
 import { NO_TARGET_STATE } from "./attack-math.js";
-import { type AttackUseInput, type AttackUseState, type UseRound, assignRange, attackUseModel, defaultRow, overriddenDamage, plannedAttacks, resizeRows } from "./attack-use-model.js";
-import { overrideDuration, reapplication } from "./effect-application.js";
+import { type AttackUseInput, type AttackUseState, type UseRound, assignRange, attackUseModel, defaultRow, overriddenDamage, plannedAttacks, resizeRows, useLock } from "./attack-use-model.js";
+import { applyOutcome } from "./attack-execution.js";
+import { overrideDuration, reapplication, sameDelivery } from "./effect-application.js";
+import { effectEnded } from "../items/effect-duration.js";
 import { otherPlan, otherTest, payloadFormula } from "./other-use.js";
 import { type TestOption, needsResolution } from "../items/action-authoring.js";
-import type { EffectiveSpecialRule } from "../derivation/special-rule-evaluation.js";
-import { USE_RULES, adjustRules } from "./use-context.js";
 
 const text = new Proxy({}, { get: (_t, key) => String(key) }) as RowText;
 const damage = { count: 3, die: "d10" as const, base: 6, pierce: 12, specialDamage: 0, types: [] };
@@ -42,7 +42,7 @@ function input(patch: Partial<AttackUseInput> = {}): AttackUseInput {
 }
 
 function state(patch: Partial<AttackUseState> = {}): AttackUseState {
-  return { modeId: "auto", length: "full", custom: 1, situational: 0, braced: false, rows: [], calledGlobal: null, calls: new Map(), drawn: null, damageOverride: "", pierceOverride: "", damageType: null, rules: {}, ...patch };
+  return { modeId: "auto", length: "full", custom: 1, situational: 0, braced: false, rows: [], calledGlobal: null, calls: new Map(), drawn: null, damageOverride: "", pierceOverride: "", damageType: null, overrides: {}, ...patch };
 }
 
 describe("attackUseModel", () => {
@@ -157,16 +157,37 @@ describe("overriddenDamage", () => {
   });
 });
 
-describe("adjustRules", () => {
-  it("enables or disables an on/off Special Rule for one use, leaving the authored list as it was", () => {
-    const authored = [{ id: "spike", nameKey: "spike", hasValue: false, value: null, unresolved: false, steps: [], problems: [] }] as EffectiveSpecialRule[];
-    const used = adjustRules(authored, { spike: "disable", nonlethal: "enable" }, "This use");
-    expect(used.map((r) => [r.id, r.steps.map((s) => s.source)])).toEqual([["nonlethal", ["This use"]]]);
-    expect(authored.map((r) => r.id)).toEqual(["spike"]);
-    expect(adjustRules(authored, {}, "")).toEqual(authored);
-    // Only rules without a value can be changed per use.
-    expect(USE_RULES).toContain("nonlethal");
-    expect(USE_RULES).not.toContain("blast");
+describe("useLock", () => {
+  const strike = { pierce: { type: "set" as const, value: 0 }, base: { type: "add" as const, value: 1 }, types: ["bludgeoning" as const] };
+
+  it("keeps what a use replaced from a weighted Outcome, and lets the Outcome change what it only added to", () => {
+    const free = useLock(state());
+    expect(applyOutcome(damage, strike, free)).toMatchObject({ base: 7, pierce: 0, types: ["bludgeoning"] });
+    const set = useLock(state({ overrides: { pierce: { type: "set", value: "9" }, damageTypes: ["piercing"] } }));
+    expect(applyOutcome({ ...damage, pierce: 9, types: ["piercing"] }, strike, set)).toMatchObject({ base: 7, pierce: 9, types: ["piercing"] });
+    expect(useLock(state({ overrides: { pierce: { type: "add", value: "2" } } })).pierce).toBe(false);
+    // The typed damage formula replaces dice and Base together.
+    expect(applyOutcome(damage, strike, useLock(state({ damageOverride: "1d10" })))).toMatchObject({ count: 3, base: 6, pierce: 0 });
+  });
+});
+
+describe("inbound attack modifiers", () => {
+  it("add to the Tests aimed at their target alone", () => {
+    const traced = { label: "Traced (Human)", value: 5 };
+    const [human, centaur] = input().targets;
+    const targets = [{ ...human!, inbound: [traced] }, centaur!];
+    const rows = assignRange(assignRange(resizeRows([], 3, targets), 0, 2, "human"), 1, 1, "centaur");
+    const burst = state({ modeId: "burst", length: "half", rows });
+    const plain = attackUseModel(input(), burst, text).rows;
+    const marked = attackUseModel(input({ targets }), burst, text).rows;
+    // One burst Test at the human, then at the centaur.
+    const at = (target: string) => ({ ...burst, rows: assignRange(rows, 0, 2, target) });
+    const delta = (s: AttackUseState) => attackUseModel(input({ targets }), s, text).rows.map((r, i) => r.math!.target - attackUseModel(input(), s, text).rows[i]!.math!.target);
+    expect(new Set(delta(at("human")))).toEqual(new Set([5]));
+    expect(new Set(delta(at("centaur")))).toEqual(new Set([0]));
+    // And mixed within one Attack, by each row's own target.
+    expect(marked.map((r, i) => r.math!.target - plain[i]!.math!.target)).toEqual(marked.map((r) => (r.target === "human" ? 5 : 0)));
+    for (const row of marked) expect(row.math!.contributions.filter((c) => c.label === traced.label)).toHaveLength(row.target === "human" ? 1 : 0);
   });
 });
 
@@ -213,5 +234,20 @@ describe("delivered Effect reapplication", () => {
     expect(reapplication(null, own, "replace")).toEqual({ type: "create" });
     expect(reapplication({ ...own, remaining: 1 }, own, "replace")).toEqual({ type: "update", duration: own });
     expect(reapplication({ ...own, remaining: 1 }, own, "extend")).toMatchObject({ type: "update", duration: { remaining: 4, value: 6 } });
+  });
+
+  it("finds the same Effect whoever delivered it, and no other", () => {
+    const mark = { key: "rifle.a.d", effect: "Item.traced" };
+    expect(sameDelivery(mark, "rifle.a.d", "Item.traced")).toBe(true);
+    expect(sameDelivery(mark, "pistol.b.e", "Item.traced")).toBe(true);
+    expect(sameDelivery(mark, "pistol.b.e", "Item.stunned")).toBe(false);
+    // One delivered before the Effect was recorded: by its delivery alone.
+    expect(sameDelivery({ key: "rifle.a.d" }, "pistol.b.e", "Item.traced")).toBe(false);
+    expect(sameDelivery(undefined, "rifle.a.d", "Item.traced")).toBe(false);
+  });
+
+  it("ends a Temporary Effect at no time left, never a kept one or an unknown", () => {
+    const ended = (remaining: number | null, deleteOnExpire = true, kind: "counted" | "indefinite" = "counted") => effectEnded({ duration: { ...own, kind, remaining }, deleteOnExpire });
+    expect([ended(0), ended(1), ended(null), ended(0, false), ended(0, true, "indefinite")]).toEqual([true, false, false, false, false]);
   });
 });

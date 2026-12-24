@@ -29,7 +29,7 @@
           {{#if this.target}}
             {{#if this.target.img}}<img src="{{this.target.img}}" alt="" />{{/if}}
             <strong>{{this.target.name}}</strong>
-            {{#if this.target.distance}}<span {{#if this.target.manual}}data-manual{{/if}}>{{this.target.distance}}</span>{{/if}}
+            {{#if this.target.distance}}<span{{#if this.target.manual}} data-manual tabindex="0" data-tooltip="{{../labels.manualRange}}"{{/if}}>{{this.target.distance}}</span>{{/if}}
           {{else}}
             <strong>{{../labels.noToken}}</strong>
           {{/if}}
@@ -62,10 +62,10 @@
                   <button type="button" class="dos100-test-card-inspect" data-test-tooltip data-card-damage data-tooltip-html="{{this.damage.tip}}" aria-label="{{this.damage.label}}">{{this.damage.text}}</button>
                 {{else}}<span>—</span>{{/if}}
               </div>
-              {{#if this.note}}<p class="dos100-action-card-round">{{this.note}}</p>{{/if}}
+              {{#if this.note}}<p class="dos100-action-card-round" data-card-hit-facts>{{this.note}}</p>{{/if}}
             {{/each}}
           {{/if}}
-          {{#if this.roundNote}}<p class="dos100-action-card-round">{{this.roundNote}}</p>{{/if}}
+          {{#if this.roundNote}}<p class="dos100-action-card-round" data-card-hit-facts>{{this.roundNote}}</p>{{/if}}
           {{#if this.drop}}
             <button type="button" class="dos100-test-card-inspect dos100-action-card-drop" data-test-tooltip data-tooltip-html="{{this.drop.tip}}" aria-label="{{this.drop.label}}">{{this.drop.text}}</button>
           {{/if}}
@@ -80,7 +80,7 @@
             <div class="dos100-action-card-target" data-card-area="{{@index}}"><strong>{{this.title}}</strong></div>
             <p class="dos100-action-card-line">{{#each this.lines}}<span>{{this}}</span>{{/each}}{{#if this.empty}}<span>{{this.empty}}</span>{{/if}}</p>
             {{#each this.recipients}}
-              <div class="dos100-action-card-target" data-card-area-recipient data-zone="{{this.zone}}"><strong>{{this.name}}</strong><span>{{this.text}}</span></div>
+              <div class="dos100-action-card-target" data-card-area-recipient data-zone="{{this.zone}}">{{#if this.img}}<img src="{{this.img}}" alt="" />{{/if}}<strong>{{this.name}}</strong><span>{{this.text}}</span></div>
             {{/each}}
           {{/each}}
         </section>

@@ -190,6 +190,7 @@ function publication(record: PendingUse) {
   const regions = new Map(placed.ids);
   const named = frozen.named;
   const names = new Map(named.map((c) => [c.id, c.name]));
+  const images = new Map(named.map((c) => [c.id, c.img ?? null]));
   const refs = refsOf(record, named);
   // A public card never names a hidden token, whether an area caught it or
   // the use targeted it: rows, firing order, recipients, Effect lines and
@@ -222,7 +223,7 @@ function publication(record: PendingUse) {
       (id) => (id ? (attack.anatomy[id] ?? null) : null),
       (t, h, p) => regions.get(`${t}.${h}.${p}`) ?? [],
     );
-    const withAreas = { ...meta, notes: [...meta.notes, ...notes], areas: frozen.areas ? cardAreas(split.areas, names, wfm, text) : [] };
+    const withAreas = { ...meta, notes: [...meta.notes, ...notes], areas: frozen.areas ? cardAreas(split.areas, names, wfm, text, images) : [] };
     view = attackCardView(withAreas, withoutTargets(attack.execution, hidden), attack.planned, text);
     withheldTargets = attack.execution.rows.filter((r) => r.target?.id && hidden.has(r.target.id)).map((r) => game.i18n.format("DOS100.actionCard.withheldTarget", { test: String(r.index + 1), name: r.target!.name }));
   } else {
@@ -233,7 +234,7 @@ function publication(record: PendingUse) {
     withheldTargets = other.card.recipients.filter((r) => r.id && hidden.has(r.id)).map((r) => r.name);
   }
   const withheld = split.withheld || withheldTargets.length
-    ? withheldCardView(meta, cardAreas(split.withheld?.areas ?? [], names, wfm, text), split.withheld?.deliveries ?? [], text, withheldTargets)
+    ? withheldCardView(meta, cardAreas(split.withheld?.areas ?? [], names, wfm, text, images), split.withheld?.deliveries ?? [], text, withheldTargets)
     : null;
   const hiddenUuids = new Set([...hidden].flatMap((id) => (refs.get(id) ? [refs.get(id)!.tokenUuid] : [])));
   return { view, snapshot, public: audienceResolution(snapshot, hiddenUuids), withheld };

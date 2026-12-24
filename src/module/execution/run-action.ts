@@ -6,11 +6,12 @@ import { type TestMessageMode, speakerIsLive } from "../chat/test-card.js";
 import { DELIVERY_TRIGGERS, effectiveEvasion, effectiveOnFailure, effectiveResponses } from "../items/action-authoring.js";
 import type { RecipientRef, ResolutionInput, ResolutionSnapshot } from "./resolution.js";
 import type { EffectData } from "../items/effect.js";
+import { independentItemCopy } from "../items/grant-relationships.js";
 import type { MagazineData } from "../items/magazine.js";
 import { consumeRounds, isDiscreteStorage, pruneSnapshots } from "../items/storage.js";
 import type { Dice } from "./attack-execution.js";
 import type { Application, DeliverySource, PendingDelivery } from "./deliveries.js";
-import { overrideDuration, reapplication } from "./effect-application.js";
+import { type DeliveredMark, overrideDuration, reapplication, sameDelivery } from "./effect-application.js";
 import { type SpendLedger, alreadyApplied, applicationKey, ledgerOf, markApplied, nextLedger, paidAt, spendCheck, spendHolds } from "./pending-use.js";
 import { type ChargeSpec, type PoolState, chargesSpent, spendFrom } from "./spending.js";
 import type { UseSource } from "./use-context.js";
@@ -322,9 +323,10 @@ export async function deliverEffects(
       const duration = overrideDuration(data.duration, delivery.duration);
       const key = `${identity.itemUuid}.${identity.actionId}.${delivery.id}`;
       const sys = game.system.id;
-      type Delivered = { key?: string; applied?: unknown };
-      const marked = (i: Item) => i.getFlag(sys, "delivered") as Delivered | undefined;
-      const ours = recipient.actor.items.filter((i) => marked(i)?.key === key);
+      const marked = (i: Item) => i.getFlag(sys, "delivered") as DeliveredMark | undefined;
+      // The same Effect from any source is one occurrence: Replace and
+      // Extend are the Effect's own rule, whoever delivered it.
+      const ours = recipient.actor.items.filter((i) => i.type === "effect" && sameDelivery(marked(i), key, delivery.effect.uuid));
       // Written already by this execution (an attempt whose record wasn't
       // saved): applied, never created or extended twice.
       const applied = applicationKey(application);
@@ -334,17 +336,19 @@ export async function deliverEffects(
       }
       const existing = ours[0];
       const plan = reapplication(existing ? (existing.system as EffectData).duration : null, duration, data.stackingRule);
-      const flag = { key, actionId: identity.actionId, sourceUuid: identity.itemUuid, deliveryId: delivery.id, anchor: delivery.duration.anchor, user: identity.userUuid, applied: markApplied(null, execution, applied) };
+      const flag = { key, effect: delivery.effect.uuid, actionId: identity.actionId, sourceUuid: identity.itemUuid, deliveryId: delivery.id, anchor: delivery.duration.anchor, user: identity.userUuid, applied: markApplied(null, execution, applied) };
       if (plan.type === "create" || !existing) {
-        const created = effect.toObject() as Record<string, unknown> & { system: Record<string, unknown>; flags?: Record<string, Record<string, unknown>> };
+        const created = independentItemCopy(effect.toObject(), sys) as Record<string, unknown> & { system: Record<string, unknown>; flags?: Record<string, Record<string, unknown>> };
         delete (created as { _id?: string })._id;
-        created.system = { ...created.system, active: true, duration };
+        // Whatever the authored Effect says, a delivered copy is Temporary:
+        // it goes when it ends, and stands on its own (no granting Item).
+        created.system = { ...created.system, active: true, deleteOnExpire: true, duration };
         created.flags = { ...(created.flags ?? {}), [sys]: { ...(created.flags?.[sys] ?? {}), delivered: flag } };
         // A creation refused (by a hook or the server) applied nothing.
         const made = await recipient.actor.createEmbeddedDocuments("Item", [created]);
         if (!Array.isArray(made) || made.length === 0) throw new Error("The Effect wasn't created");
       } else {
-        const updated = await existing.update({ "system.active": true, "system.duration": plan.duration, [`flags.${sys}.delivered.applied`]: markApplied(marked(existing)?.applied, execution, applied) });
+        const updated = await existing.update({ "system.active": true, "system.deleteOnExpire": true, "system.duration": plan.duration, [`flags.${sys}.delivered.applied`]: markApplied(marked(existing)?.applied, execution, applied) });
         if (!updated || !alreadyApplied(marked(existing)?.applied, execution, applied)) throw new Error("The Effect wasn't extended");
       }
       lines.push({ name: delivery.effect.name, detail, state: "applied", stateLabel: state("applied"), recipient: to });

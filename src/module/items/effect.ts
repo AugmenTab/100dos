@@ -23,9 +23,10 @@ export type EffectData = ActionItemData & {
   active: boolean;
   duration: EffectDuration;
   stackingRule: StackingRule;
-  // Whether the Effect itself should be removed from the Actor once its
-  // duration expires, rather than retained as inactive data — deliberately
-  // not an EffectPersistence enum. Nothing expires or deletes in the alpha.
+  // Whether the Effect itself is removed from the Actor once it ends (a
+  // Temporary Effect), rather than retained as inactive data. Every
+  // delivered Effect is; it goes when its recorded time reaches 0
+  // (effectEnded). Nothing counts down by itself in the alpha.
   deleteOnExpire: boolean;
   // The mechanical conditions this Effect is (identity.ts): "Viper Venom"
   // and "Toxic Dart" can both be Poison. Separate from its name, Status

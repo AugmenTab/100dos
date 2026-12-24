@@ -35,6 +35,27 @@ type Flags = { actionCard?: ActionCardFlag };
 
 const owned = (ref: RecipientRef): boolean => !!liveRecipient(ref)?.actor.isOwner;
 
+// Pointing at a recipient's line highlights their token on the canvas, as
+// the Combat Tracker does: only a token on the viewed Scene this user can
+// see now.
+type Hoverable = { isVisible: boolean; _canHover(user: unknown, event: Event): boolean; _onHoverIn(event: Event, options?: { hoverOutOthers?: boolean }): void; _onHoverOut(event: Event): void };
+
+function highlightToken(line: HTMLElement, ref: RecipientRef): void {
+  let highlighted: Hoverable | null = null;
+  line.dataset.cardToken = ref.tokenUuid;
+  line.addEventListener("pointerenter", (event) => {
+    const { canvas } = globalThis as unknown as { canvas?: { ready?: boolean } };
+    const token = canvas?.ready ? (fromUuidSync(ref.tokenUuid) as { object?: Hoverable | null } | null)?.object : null;
+    if (!token?.isVisible || !token._canHover(game.user, event)) return;
+    token._onHoverIn(event, { hoverOutOthers: true });
+    highlighted = token;
+  });
+  line.addEventListener("pointerleave", (event) => {
+    highlighted?._onHoverOut(event);
+    highlighted = null;
+  });
+}
+
 // Whether the execution rolled any damage: Apply Damage is offered even
 // with no hit, so a miss can be corrected.
 const dealsDamage = (snapshot: ResolutionSnapshot): boolean => snapshot.tests.some((t) => t.hits.some((h) => h.damage !== null));
@@ -98,6 +119,7 @@ function withheldHeading(card: HTMLElement, ref: RecipientRef): HTMLElement {
   const name = document.createElement("strong");
   name.textContent = ref.name;
   heading.append(name);
+  highlightToken(heading, ref);
   const anchor = card.querySelector(".dos100-action-card-details");
   if (anchor) anchor.before(heading);
   else card.querySelector(":scope > div")?.append(heading);
@@ -137,7 +159,9 @@ function addOtherControls(message: ChatMessage, html: HTMLElement, flag: ActionC
     // The card's rows, in the order the snapshot keeps its recipients.
     snapshot.recipients.forEach((ref, i) => {
       const row = rows[i];
-      if (!row || row.querySelector("strong")?.textContent !== ref.name || !owned(ref)) return;
+      if (!row || row.querySelector("strong")?.textContent !== ref.name) return;
+      highlightToken(row, ref);
+      if (!owned(ref)) return;
       const group = namedControls(message, snapshot, ref);
       if (group) row.after(group);
     });
@@ -209,27 +233,30 @@ export function addCardControls(message: ChatMessage, html: HTMLElement): void {
   };
 
   if (!flag.withheld) {
+    // An area's recipients, in the order the snapshot keeps them, then the
+    // target headings: whoever an area caught, targeted or not, has their
+    // controls beside what it does to them; a target it missed, under
+    // their own heading. Never both.
+    for (const areaHeading of Array.from(card.querySelectorAll<HTMLElement>("[data-card-area]"))) {
+      const area = snapshot.areas[Number(areaHeading.dataset.cardArea)];
+      if (!area) continue;
+      const lines: HTMLElement[] = [];
+      for (let el = areaHeading.nextElementSibling; el && !el.matches("[data-card-area]"); el = el.nextElementSibling) if (el.matches("[data-card-area-recipient]")) lines.push(el as HTMLElement);
+      lines.forEach((line, i) => {
+        const ref = byUuid.get(area.recipients[i]?.target ?? "");
+        if (!ref || ref.name !== line.querySelector("strong")?.textContent) return;
+        highlightToken(line, ref);
+        place(ref, line);
+      });
+    }
     // A target heading's group: its first row's Test names the target.
     for (const heading of Array.from(card.querySelectorAll<HTMLElement>("[data-card-target]"))) {
       const row = heading.nextElementSibling as HTMLElement | null;
       const test = row?.dataset.cardRow ? snapshot.tests.find((t) => t.test === Number(row.dataset.cardRow)) : undefined;
-      if (test?.target) place(byUuid.get(test.target), heading);
-    }
-    // An area's recipients, in the order the snapshot keeps them.
-    for (const areaHeading of Array.from(card.querySelectorAll<HTMLElement>("[data-card-area]"))) {
-      const area = snapshot.areas[Number(areaHeading.dataset.cardArea)];
-      if (!area) continue;
-      let el = areaHeading.nextElementSibling;
-      let i = 0;
-      while (el && !el.matches("[data-card-area]")) {
-        if (el.matches("[data-card-area-recipient]")) {
-          const ref = byUuid.get(area.recipients[i]?.target ?? "");
-          const name = el.querySelector("strong")?.textContent ?? "";
-          if (ref && ref.name === name) place(ref, el);
-          i++;
-        }
-        el = el.nextElementSibling;
-      }
+      const ref = test?.target ? byUuid.get(test.target) : undefined;
+      if (!ref) continue;
+      highlightToken(heading, ref);
+      place(ref, heading);
     }
   } else {
     // The GMs' companion: everyone the public card leaves out.

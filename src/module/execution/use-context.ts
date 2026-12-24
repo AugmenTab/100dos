@@ -2,9 +2,9 @@ import type { PcSystem } from "../actors/pc.js";
 import type { Contribution } from "../contribution.js";
 import type { Dos100Actor } from "../documents/actor.js";
 import type { DerivationLabels } from "../derivation/labels.js";
-import type { ProjectedAttack, ProjectedDamage } from "../derivation/attack-projection.js";
-import { attackTestFor } from "../derivation/attacks.js";
-import type { Resolved } from "../derivation/numeric-override.js";
+import { type ProjectedAttack, type ProjectedDamage, projectAttack } from "../derivation/attack-projection.js";
+import { attackTestFor, inboundAttackContributions } from "../derivation/attacks.js";
+import { type Resolved, applyNumericOverride } from "../derivation/numeric-override.js";
 import type { EffectiveSpecialRule } from "../derivation/special-rule-evaluation.js";
 import { orderedBodyLocations } from "../body-location.js";
 import { locationState } from "../body-state.js";
@@ -13,12 +13,11 @@ import { effectiveTests, type TestOption } from "../items/action-authoring.js";
 import { definitionKeyer } from "../items/ammunition-snapshot.js";
 import type { MagazineData } from "../items/magazine.js";
 import { isDiscreteStorage } from "../items/storage.js";
-import { SPECIAL_RULES, type SpecialRuleId } from "../items/special-rules.js";
 import type { WeaponData } from "../items/weapon.js";
 import { weaponTrainingFor } from "../weapon-training.js";
 import type { OutcomeOp, OutcomePatch, RoundDamage, RoundOutcome } from "./attack-execution.js";
 import { type FormulaScope, evaluateFormula } from "../derivation/formula.js";
-import type { DamageOverrides, NumericOverride } from "../items/overrides.js";
+import { type AttackOverrides, type DamageOverrides, type NumericOverride, isEmptyOverrides } from "../items/overrides.js";
 import { type TestNote, conditionalContributions, testNotes } from "../test-resolution/conditionals.js";
 import type { TestBase } from "../test-resolution/selection.js";
 import type { DeliverySource } from "./deliveries.js";
@@ -52,9 +51,22 @@ export function useSource(actor: Actor, itemId: string, actionId: string): UseSo
   return { actor: actor as Dos100Actor, item, actionId, action };
 }
 
-export function projectedAttack(source: UseSource): ProjectedAttack | null {
-  return source.actor.derivation?.attacks.find((a) => a.itemId === source.item.id && a.actionId === source.actionId) ?? null;
+// The Attack as prepared, or, with overrides chosen for one use, projected
+// again with them over every other layer. Their To Hit is the Test's own
+// adjustment (attackInputs), so it is named once whatever the Attack fires.
+export function projectedAttack(source: UseSource, use: UseOverrides | null = null): ProjectedAttack | null {
+  const derivation = source.actor.derivation;
+  const attack = derivation?.attacks.find((a) => a.itemId === source.item.id && a.actionId === source.actionId) ?? null;
+  if (!attack || !derivation || !use) return attack;
+  const overrides = { ...use.overrides };
+  delete overrides.toHit;
+  if (isEmptyOverrides(overrides)) return attack;
+  return { ...attack, projection: projectAttack(attack, source.action, derivation.collection, derivation.characteristics, use.labels, { source: use.label, overrides }) };
 }
+
+// The Attack Overrides one use chose for itself, never written to the
+// Action, and how its breakdowns name them.
+export type UseOverrides = { overrides: AttackOverrides; label: string; labels: DerivationLabels };
 
 const value = (resolved: Resolved | null | undefined): number | null => resolved?.value ?? null;
 
@@ -104,8 +116,19 @@ function measured(from: TokenDocument | null, to: TokenDocument): number | null 
   return Number.isFinite(distance) ? Math.round(distance * 10) / 10 : null;
 }
 
-// The user's targeted tokens, in targeting order.
-export function userTargets(from: TokenDocument | null): UseTarget[] {
+// The target's own Changes to an Attack against it, each naming the target.
+function inboundFor(actor: Dos100Actor | null, name: string, attack: InboundAttack): Contribution[] {
+  const derivation = actor?.derivation;
+  if (!derivation) return [];
+  return inboundAttackContributions(attack, derivation.collection, derivation.characteristics, attack.labels)
+    .map((entry) => ({ ...entry, label: attack.labels.term("inbound", { source: entry.label, target: name }) }));
+}
+
+type InboundAttack = { type: ActionData["type"]; weapon: boolean; labels: DerivationLabels };
+
+// The user's targeted tokens, in targeting order. With the Attack being
+// made, each carries what its own Changes do to it.
+export function userTargets(from: TokenDocument | null, attack: InboundAttack | null = null): UseTarget[] {
   const targets = Array.from(live.game.user?.targets ?? []);
   return targets.map(({ document, actor }) => ({
     id: document.id!,
@@ -118,6 +141,7 @@ export function userTargets(from: TokenDocument | null): UseTarget[] {
     anatomySource: (actor as Dos100Actor | null)?.derivation?.composition.anatomy?.source.itemId ?? null,
     tokenUuid: (document as unknown as { uuid?: string }).uuid ?? null,
     actorUuid: actor?.uuid ?? null,
+    inbound: attack ? inboundFor(actor as Dos100Actor | null, document.name ?? actor?.name ?? "", attack) : [],
   }));
 }
 
@@ -160,22 +184,6 @@ export function capacityPools(source: UseSource): FiringCapacity["pools"] {
   return [entry("item"), entry("action")];
 }
 
-// Special Rules changed for one use only (19.5 §§1, 5): an on/off rule
-// enabled or disabled for this execution, never written to the Action.
-export type RuleChanges = Readonly<Partial<Record<SpecialRuleId, "enable" | "disable">>>;
-
-// The on/off rules a use may change.
-export const USE_RULES = (Object.keys(SPECIAL_RULES) as SpecialRuleId[]).filter((id) => !SPECIAL_RULES[id].hasValue);
-
-export function adjustRules(rules: readonly EffectiveSpecialRule[], changes: RuleChanges, label: string): EffectiveSpecialRule[] {
-  const out = rules.filter((r) => changes[r.id] !== "disable");
-  for (const id of USE_RULES) {
-    if (changes[id] !== "enable" || out.some((r) => r.id === id && !r.unresolved)) continue;
-    out.push({ id, nameKey: SPECIAL_RULES[id].name, hasValue: false, value: null, unresolved: false, steps: [{ source: label, operation: "enable", operand: null }], problems: [] });
-  }
-  return out;
-}
-
 function rule(rules: readonly EffectiveSpecialRule[], id: string): EffectiveSpecialRule | undefined {
   return rules.find((r) => r.id === id && !r.unresolved);
 }
@@ -211,7 +219,7 @@ function roundFrom(position: number | null, name: string | null, standard: boole
 
 // The next `count` rounds in firing order, each as the attack would be
 // with it (Magazine and round overrides), and its To Hit change.
-function upcomingRounds(source: UseSource, attack: ProjectedAttack, count: number, adjust: (rules: readonly EffectiveSpecialRule[]) => EffectiveSpecialRule[] = (r) => [...r]): UseRound[] {
+function upcomingRounds(source: UseSource, attack: ProjectedAttack, count: number): UseRound[] {
   const weapon = source.item.system as WeaponData;
   const magazineId = weapon.ammunition && weapon.ammunition.type !== "none" ? weapon.ammunition.magazineId : null;
   const magazine = magazineId ? source.actor.items.get(magazineId) : undefined;
@@ -221,7 +229,7 @@ function upcomingRounds(source: UseSource, attack: ProjectedAttack, count: numbe
   if (!storage || !isDiscreteStorage(storage)) {
     // A Battery or Tank fires its own homogeneous supply.
     const delta = (value(projection.test) ?? baseline) - baseline;
-    return Array.from({ length: count }, (_, i) => roundFrom(i + 1, null, true, delta, projection.damage, adjust(projection.specialRules)));
+    return Array.from({ length: count }, (_, i) => roundFrom(i + 1, null, true, delta, projection.damage, projection.specialRules));
   }
   const keyOf = definitionKeyer();
   const variants = new Map(projection.variants.map((v) => [v.key, v]));
@@ -234,7 +242,7 @@ function upcomingRounds(source: UseSource, attack: ProjectedAttack, count: numbe
     const variant = variants.get(keyOf(snapshot));
     for (let i = 0; i < run.quantity && rounds.length < count; i++) {
       const delta = (value(variant?.test) ?? baseline) - baseline;
-      rounds.push(roundFrom(rounds.length + 1, snapshot.name, variant?.key === standard, delta, variant?.damage ?? projection.damage, adjust(variant?.specialRules ?? projection.specialRules), variant?.key ?? null));
+      rounds.push(roundFrom(rounds.length + 1, snapshot.name, variant?.key === standard, delta, variant?.damage ?? projection.damage, variant?.specialRules ?? projection.specialRules, variant?.key ?? null));
     }
     if (rounds.length >= count) break;
   }
@@ -329,7 +337,7 @@ export function attackInputs(
   attack: ProjectedAttack,
   // `base`: the option resolved through the 19.2 resolver for the chosen
   // Characteristic and Education (execution/test-choice.ts).
-  choice: { testId: string | null; hands: 1 | 2; braced: boolean; dual: boolean; arms: string[]; maxRounds: number; base?: TestBase | null; rules?: RuleChanges; rulesLabel?: string; conditionals?: readonly string[] },
+  choice: { testId: string | null; hands: 1 | 2; braced: boolean; dual: boolean; arms: string[]; maxRounds: number; base?: TestBase | null; use?: UseOverrides | null; conditionals?: readonly string[] },
   labels: DerivationLabels,
   text: { wield: WieldText; training: string; locations: string[] },
   targets: UseTarget[],
@@ -349,14 +357,18 @@ export function attackInputs(
   const notes = test.value === null ? [] : testNotes(derivation.collection.conditionalNotes, test.noteTargets);
   const stage = derivation.characteristics;
   const strength = { value: derivation.tests.characteristicTests.str.value, modifier: stage.characteristics.str.mod.value ?? 0, mythic: stage.mythic.str?.value ?? 0 };
-  // The effective rules for this use, with its own changes.
-  const adjust = (list: readonly EffectiveSpecialRule[]) => adjustRules(list, choice.rules ?? {}, choice.rulesLabel ?? "");
-  const rules = adjust(attack.projection.specialRules);
+  const rules = attack.projection.specialRules;
 
   // Wielding: a Weapon held by the Actor's current arms. Natural Attacks
   // need no grip.
   let wielded: WieldResult | null = null;
   const adjustments: Contribution[] = [];
+  // The use's own To Hit, over the prepared Test.
+  const toHit = choice.use?.overrides.toHit;
+  if (toHit && choice.use && test.value !== null) {
+    const changed = applyNumericOverride({ value: test.value, contributions: [], problems: [] }, toHit, choice.use.label, stage.scope, choice.use.labels);
+    if (changed.value !== null) adjustments.push({ label: choice.use.label, value: Math.floor(changed.value) - test.value });
+  }
   if (isWeapon && source.action.type !== "naturalAttack") {
     const weapon = source.item.system as WeaponData;
     const held = source.action.attack?.held ?? "default";
@@ -382,7 +394,7 @@ export function attackInputs(
   const firing: FiringOption[] = attack.projection.firingModes.map((mode) => ({ id: mode.id, type: mode.type, label: game.i18n.localize(mode.labelKey) + (mode.parameter?.value != null ? ` (${mode.parameter.value})` : ""), parameter: mode.parameter?.value ?? null }));
   const available = roundsAvailable(source, attack);
   const fires = available !== null;
-  const rounds = fires ? upcomingRounds(source, attack, Math.min(available, choice.maxRounds), adjust) : [];
+  const rounds = fires ? upcomingRounds(source, attack, Math.min(available, choice.maxRounds)) : [];
   const attackRound = roundFrom(null, null, true, 0, attack.projection.damage, rules);
   const outcomes: RoundOutcome[] = (source.action.outcomes ?? []).map((outcome) => ({ id: outcome.id, label: outcome.label, probability: outcome.probability, patch: outcomePatch(outcome.overrides, stage.scope) }));
   const wfmMod = stage.characteristics.wfm.mod.value ?? 0;

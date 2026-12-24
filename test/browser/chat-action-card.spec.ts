@@ -86,6 +86,18 @@ test("Auto A/B/A: grouped by target in first appearance, original numbers, no ov
   await expect(page.locator("details.dos100-action-card")).not.toHaveAttribute("open", "");
 });
 
+test("every hit names what it was: the Action or its Outcome, its damage types and its own Pierce", async ({ page }) => {
+  const handle = { id: "handle", label: "Handle Strike", probability: 25, patch: { pierce: { type: "set" as const, value: 0 }, types: ["bludgeoning" as const] } };
+  const knife = { ...round(1, ""), position: null, name: null, standard: true, damage: { count: 2, die: "d10" as const, base: 20, pierce: 21, specialDamage: 0, types: ["piercing" as const, "slashing" as const] }, outcomes: [handle] };
+  const thrown = plan([HUMAN, HUMAN, HUMAN]).map((p) => ({ ...p, rounds: [knife] }));
+  // Test 12 with the handle (25), Test 13 with the blade (26), a miss.
+  const execution = await executeAttacks(thrown, { critical: DEFAULT_CRITICAL, characteristicModifier: 9, rollOnMiss: true, earlyHalves: 0, drop: null }, dice([12, 25, 13, 26, 95]));
+  await render(page, attackCardView(meta({ actionName: "Thrown Attack", typeLabel: "Thrown Attack" }), execution, 3, text), 280);
+  await expect(page.locator("[data-card-hit-facts]")).toHaveText(["Handle Strike · Bludgeoning · Pierce 0", "Thrown Attack · Piercing / Slashing · Pierce 21"]);
+  await expect(page.locator("[data-card-row] [data-card-damage]")).toHaveText([/^34/, /^34/, /^34/]);
+  expect(await page.locator("details.dos100-action-card").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+});
+
 test("Burst children and a failed Drop that stops the sequence", async ({ page }) => {
   const burst = plan([HUMAN], 3);
   const one = await executeAttacks(burst, { critical: DEFAULT_CRITICAL, characteristicModifier: 6, rollOnMiss: true, earlyHalves: 0, drop: null }, dice([20]));
@@ -117,7 +129,7 @@ test("Areas: the Launcher's scattered landing and its final recipients, a thrown
   const knife = landing({ test: 2, hit: 1, succeeded: false, degreesOfFailure: 0, damage: 7, area: null }, { point: { x: 15, y: 0 }, direction: 0 }, shooter, { face: 1, dice: [9] }, { maximum: 18, wfm: false, reach: 18 });
   const areas = finalAreas([landed, knife], { origin: "selectedPoint" }, shooter, tokens);
   const names = new Map([["kestrel", "Kestrel"], ["finch", "Finch"]]);
-  await render(page, attackCardView(meta({ areas: cardAreas(areas, names, false, text) }), missed, 1, text), 280);
+  await render(page, attackCardView(meta({ areas: cardAreas(areas, names, false, text, new Map([["finch", "icons/svg/mystery-man.svg"]])) }), missed, 1, text), 280);
   const section = page.locator("[data-card-areas]");
   await expect(section).toHaveAttribute("aria-label", "Areas");
   await expect(section.locator("[data-card-area='0']")).toHaveText("Test 1 · Blast 8 m · Kill 3 m");
@@ -127,6 +139,8 @@ test("Areas: the Launcher's scattered landing and its final recipients, a thrown
   await expect(recipients.locator("strong")).toHaveText(["Finch", "Kestrel"]);
   await expect(recipients.locator("span")).toHaveText(["Kill ×2 · 1.4 m · 48", "Blast · 6.4 m · 24"]);
   await expect(recipients.first()).toHaveAttribute("data-zone", "kill");
+  await expect(recipients.locator("img")).toHaveCount(1);
+  expect((await recipients.locator("img").boundingBox())!.width).toBe(20);
   await expect(section.locator("[data-card-area='1']")).toHaveText("Test 2 · Displacement");
   await expect(section).toContainText("Limited · within the revised reach");
   const overflow = await page.locator("details.dos100-action-card").evaluate((el) => el.scrollWidth - el.clientWidth);

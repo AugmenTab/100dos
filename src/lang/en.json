@@ -465,7 +465,8 @@
         "operationFor": "Operation: {target}",
         "valueFor": "Value: {target}",
         "damageTypesHint": "Leave all unchecked to inherit the Attack's Damage Types.",
-        "effectsHint": "Each round fired with these overrides delivers these Effects on its own trigger. Loading delivers nothing."
+        "effectsHint": "Each round fired with these overrides delivers these Effects on its own trigger. Loading delivers nothing.",
+        "useEffectsHint": "This use delivers these Effects on their own triggers, beside the Action's own."
       },
       "delivers": "Delivers {name}"
     },
@@ -481,6 +482,7 @@
         "hit": "Hit",
         "round": "Round",
         "details": "Details",
+        "manualRange": "This range came from the aim or was entered by hand; it isn't the distance measured to the target.",
         "noToken": "No Token Targeted",
         "special": "Special Damage on a confirmed hit",
         "effects": "Delivered Effects",
@@ -622,6 +624,7 @@
           "ray": "Ray {size} × {width} m",
           "rectangle": "Rectangle {size} × {width} m"
         },
+        "kill": "Kill",
         "zone": {
           "kill": "Kill ×2",
           "blast": "Blast",
@@ -1209,6 +1212,12 @@
       "rangeOf": "Range of Test {n}",
       "tnOf": "Test {n} target {tn}",
       "restore": "Restore {value} m",
+      "rangeTip": {
+        "aim": "{value} m is the range to the aim.",
+        "hand": "{value} m was entered by hand.",
+        "measured": "{name} is {value} m away.",
+        "unmeasured": "No distance to a target is measured."
+      },
       "noToken": "No Token",
       "missingTarget": "Missing target",
       "group": "Custom Group",
@@ -1234,10 +1243,9 @@
       "pierceOverride": "Pierce Override",
       "overrideDetail": "Override · {formula} · Pierce {pierce}",
       "damageTypeDetail": "Damage Type · {type}",
-      "specialRule": "Special Rule",
+      "overrides": "Attack Overrides",
+      "removeOverride": "Remove {name}",
       "forThisUse": "For This Use",
-      "ruleChange": { "inherit": "Inherit", "enable": "Enable", "disable": "Disable" },
-      "ruleDetail": { "enable": "{rule} enabled for this use", "disable": "{rule} disabled for this use" },
       "supply": "Rounds {before} → {after}",
       "summary": "{tests} Tests",
       "summaryRounds": "{tests} Tests · {rounds} rounds",
@@ -1282,8 +1290,8 @@
       "edit": "Edit {name}",
       "remove": "Remove {name}",
       "effect": "Effect",
-      "chooseEffect": "Choose an Effect",
-      "empty": "No Effects delivered by this Action.",
+      "replace": "Drop another Effect here to replace it.",
+      "empty": "No Effects delivered.",
       "drop": "Drop an Effect here to deliver it.",
       "notEffect": "Only an Effect Item can be delivered.",
       "addTitle": "Add Delivered Effect",
@@ -1311,6 +1319,7 @@
         "label": "Duration",
         "override": "Override",
         "amount": "Amount",
+        "amountHint": "A whole number, or a formula kept as written: it is never rolled or calculated.",
         "expiration": "Expires",
         "anchor": "Relative To",
         "default": "Default",
@@ -1415,7 +1424,10 @@
         "duplicate": "Duplicate {name}",
         "delete": "Delete {name}",
         "useActions": "Use Actions: {name}",
-        "useSeveral": "This has several Actions. Attacks are used from the Combat tab; choosing another one isn't available yet.",
+        "useAction": "Use {name}",
+        "actionName": "Action",
+        "actionType": "Type",
+        "useSeveral": "This has several Actions. Use Attacks from the Combat tab, or pin it to Quick Use to choose among them.",
         "noType": "Not available yet."
       },
       "tabs": {
@@ -1923,8 +1935,9 @@
           "event": "At an Event"
         },
         "formula": "Formula",
-        "value": "Value",
-        "valueHint": "Leave blank when unknown; 0 is a duration of zero.",
+        "formulaHint": "A note of how the length is worked out, shown while Fixed Value is blank. It is never rolled or calculated: roll it yourself and enter the result.",
+        "value": "Fixed Value",
+        "valueHint": "The length in the chosen unit; it is shown instead of the formula. Leave blank when unknown; 0 is a duration of zero.",
         "unit": "Unit",
         "event": {
           "label": "Event",
@@ -1968,6 +1981,10 @@
         "label": "Grants Statuses",
         "none": "None",
         "edit": "Edit granted Statuses",
+        "row": "Granted Status",
+        "choose": "Choose a Status",
+        "add": "Add Status",
+        "remove": "Remove Status",
         "dialogTitle": "Granted Statuses",
         "errors": {
           "stale": "{name}'s granted Statuses changed while the picker was open; nothing was saved. Open it again to see the current set.",
@@ -2171,6 +2188,9 @@
           "twiceIntellectModifier": "2 × Intellect modifier",
           "intellectModifier": "Intellect modifier",
           "halfStrength": "Strength ÷ 2",
+          "fullStrengthModifier": "Full Strength Modifier",
+          "halfStrengthModifier": "Half Strength Modifier",
+          "inbound": "{source} ({target})",
           "halfToughness": "Toughness ÷ 2",
           "mythicStrengthCarry": "Mythic Strength × 5",
           "mythicToughnessCarry": "Mythic Toughness × 5",
@@ -3225,6 +3245,15 @@
         "healingBase": "Base Healing",
         "pierce": "Pierce",
         "specialDamageBonus": "Special Damage Bonus",
+        "strength": {
+          "none": "No Strength",
+          "half": "Half Strength",
+          "full": "Full Strength",
+          "base": "Strength added to Base Damage",
+          "pierce": "Strength added to Pierce",
+          "hint": "Adds the attacker's STR Modifier plus Mythic STR to the formula: all of it, or half rounded down.",
+          "twice": "The formula already names Strength, so it is counted twice. Remove it from the formula or choose No Strength."
+        },
         "dice": {
           "label": "Damage Dice",
           "healingLabel": "Healing Dice",
@@ -3853,6 +3882,8 @@
       "collapse": "Collapse {name}",
       "weapons": {
         "label": "Weapons",
+        "ranged": "Ranged Weapons",
+        "melee": "Melee Weapons",
         "empty": "No Weapon is equipped. Equip one below, or in the Inventory.",
         "unequipped": "Unequipped Carried Weapons ({count})",
         "equip": "Equip",

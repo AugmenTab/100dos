@@ -1,6 +1,6 @@
 {{!-- An open-ended list edited as a draft (list-editor-dialog.ts): one text
      row per entry, rows added and deleted, then Save or Cancel. Parameters:
-     rows; orderable (each row has a grip and drags); rowLabel, deleteLabel,
+     rows (text, or { options } for a select per row); orderable (each row has a grip and drags); rowLabel, deleteLabel,
      addLabel, emptyText; suggestions and suggestionsId (offered while
      typing); inheritLabel / inheriting (an Inherit checkbox, as an Action's
      identity sets have); inactiveText (instead of the rows and Add, while
@@ -16,7 +16,13 @@
       {{#each rows}}
         <li data-index="{{@index}}"{{#if ../orderable}} draggable="true"{{/if}}>
           {{#if ../orderable}}<i class="fa-solid fa-grip-lines" aria-hidden="true"></i>{{/if}}
-          <input type="text" data-index="{{@index}}" value="{{this}}" aria-label="{{../rowLabel}}"{{#if ../suggestions.length}} list="{{../suggestionsId}}"{{/if}} />
+          {{#if this.options}}
+            <select data-index="{{@index}}" aria-label="{{../rowLabel}}">
+              {{#each this.options}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}{{#if this.disabled}} disabled{{/if}}>{{this.label}}</option>{{/each}}
+            </select>
+          {{else}}
+            <input type="text" data-index="{{@index}}" value="{{this}}" aria-label="{{../rowLabel}}"{{#if ../suggestions.length}} list="{{../suggestionsId}}"{{/if}} />
+          {{/if}}
           <button type="button" class="icon-button" data-action="deleteRow" data-index="{{@index}}" aria-label="{{../deleteLabel}}"><i class="fa-solid fa-trash" inert></i></button>
         </li>
       {{else}}

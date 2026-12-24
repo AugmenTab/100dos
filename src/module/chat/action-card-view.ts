@@ -4,6 +4,7 @@ import type { AttackExecution, ExecutedAttack, ExecutedHit } from "../execution/
 import type { DamageResult } from "../execution/attack-resolution.js";
 import type { Area, Zone } from "../execution/area.js";
 import type { FinalArea } from "../execution/area-use.js";
+import { DAMAGE_TYPES } from "../items/damage.js";
 import { formatRoll } from "../test-resolution/rules.js";
 import { signedNumber } from "./test-card-view.js";
 
@@ -65,7 +66,7 @@ export type ActionCardMeta = {
 export type CardArea = {
   title: string;
   lines: string[];
-  recipients: { name: string; zone: Zone; text: string }[];
+  recipients: { name: string; img: string | null; zone: Zone; text: string }[];
   empty: string | null;
 };
 
@@ -90,7 +91,7 @@ export function areaShapeText(area: Area, text: DerivationText): string {
 // (face, direction, dice, multipliers, limits), any correction, and who
 // the final position catches with what they take from that projectile's
 // one roll. Frozen into the message: later Scene edits don't change it.
-export function cardAreas(areas: readonly FinalArea[], names: ReadonlyMap<string, string>, wfm: boolean, text: DerivationText): CardArea[] {
+export function cardAreas(areas: readonly FinalArea[], names: ReadonlyMap<string, string>, wfm: boolean, text: DerivationText, images: ReadonlyMap<string, string | null> = new Map()): CardArea[] {
   return areas.map(({ landing: l, recipients }) => {
     const title = !l.area
       ? text.format(`${P}.area.displacement`, { test: text.number(l.test) })
@@ -120,6 +121,7 @@ export function cardAreas(areas: readonly FinalArea[], names: ReadonlyMap<string
       lines,
       recipients: recipients.map((r) => ({
         name: names.get(r.id) ?? r.id,
+        img: images.get(r.id) ?? null,
         zone: r.zone,
         text: r.amount === null
           ? text.format(`${P}.area.recipient`, { zone: text.localize(`${P}.area.zone.${r.zone}`), distance: metres(r.distance, text) })
@@ -243,7 +245,7 @@ export type ActionCardView = {
   details: string[];
   effectNotes: string[];
   footnotes: string[];
-  labels: Record<"index" | "tn" | "roll" | "result" | "degrees" | "location" | "damage" | "hit" | "round" | "details" | "noToken" | "special" | "effects" | "areas", string>;
+  labels: Record<"index" | "tn" | "roll" | "result" | "degrees" | "location" | "damage" | "hit" | "round" | "details" | "noToken" | "special" | "effects" | "areas" | "manualRange", string>;
 };
 
 export const contributionRows = (contributions: readonly Contribution[], text: DerivationText): [string, string][] =>
@@ -273,6 +275,17 @@ function damageInspect(hit: ExecutedHit, row: ExecutedAttack, text: DerivationTe
   return inspect(value, tooltip([text.localize(`${P}.damage`), text.number(damage.total)], rows), text.format(`${P}.damageLabel`, { damage: value }));
 }
 
+// What one landed hit actually was, always in sight: the Outcome it
+// resolved to (a Handle Strike), else its round, else the Action, with the
+// damage types and Pierce it carries into damage review.
+function hitFacts(hit: ExecutedHit, name: string | null, text: DerivationText): string {
+  const types = hit.types.length ? hit.types : (["universal"] as const);
+  return [
+    hit.outcome?.label ?? name,
+    ...(hit.damage ? [types.map((type) => text.localize(DAMAGE_TYPES[type])).join(" / "), text.format(`${P}.pierceNote`, { pierce: text.number(hit.damage.pierce) })] : []),
+  ].filter((part): part is string => !!part).join(" · ");
+}
+
 function locationOf(row: ExecutedAttack, text: DerivationText): Inspect {
   const r = row.result;
   if (!r.hit) return inspect("—", tooltip([text.localize(`${P}.location`), "—"], [[text.localize(`${P}.noLocation`), ""]]), text.localize(`${P}.noLocation`));
@@ -291,7 +304,7 @@ function locationOf(row: ExecutedAttack, text: DerivationText): Inspect {
   return inspect(shown, tooltip([text.localize(`${P}.location`), shown], rows), found ? `${found.label} (${reversed})` : reversed);
 }
 
-function attackRow(row: ExecutedAttack, text: DerivationText): AttackCardRow {
+function attackRow(row: ExecutedAttack, action: string, text: DerivationText): AttackCardRow {
   const r = row.result;
   const outcomeKey = r.critical ? (r.hit ? "criticalSuccess" : "criticalFailure") : r.fallback ? "fallback" : r.hit ? "hit" : "miss";
   const tnRows = contributionRows(row.contributions, text);
@@ -310,10 +323,12 @@ function attackRow(row: ExecutedAttack, text: DerivationText): AttackCardRow {
         round: hit.round.name ?? "—",
         location: location.text,
         damage: damageInspect(hit, row, text),
-        note: hit.round.standard ? null : hit.damage && hit.damage.pierce !== hits[0]!.damage?.pierce ? text.format(`${P}.pierceNote`, { pierce: text.number(hit.damage.pierce) }) : null,
+        // Its round has a column of its own.
+        note: hitFacts(hit, null, text) || null,
       }))
     : [];
-  const roundNote = one && one.round.name && !one.round.standard ? (one.damage ? `${one.round.name} · ${text.format(`${P}.pierceNote`, { pierce: text.number(one.damage.pierce) })}` : one.round.name) : null;
+  // A miss only names the round it spent, when that isn't standard.
+  const roundNote = one && (r.hit || (one.round.name && !one.round.standard)) ? hitFacts(one, one.round.name ?? action, text) : null;
   const drop = row.drop
     ? inspect(
         text.format(`${P}.drop`, { roll: formatRoll(row.drop.roll), target: text.number(row.drop.target), result: text.localize(`${P}.${row.drop.passed ? "dropPassed" : "dropFailed"}`) }),
@@ -343,7 +358,7 @@ function attackRow(row: ExecutedAttack, text: DerivationText): AttackCardRow {
 }
 
 // Groups by target in order of first appearance; rows keep their order.
-function groupRows(execution: AttackExecution, text: DerivationText): AttackCardGroup[] {
+function groupRows(execution: AttackExecution, action: string, text: DerivationText): AttackCardGroup[] {
   const order: (string | null)[] = [];
   const byKey = new Map<string | null, ExecutedAttack[]>();
   for (const row of execution.rows) {
@@ -364,11 +379,11 @@ function groupRows(execution: AttackExecution, text: DerivationText): AttackCard
       : first.distance !== null
         ? { name: text.localize(`${P}.noToken`), img: null, distance: text.format(`${P}.metres`, { value: text.number(first.distance) }), manual: true }
         : null;
-    return { target, tally: many ? text.format(`${P}.tally`, { hits: text.number(hits), total: text.number(rows.length) }) : null, rows: rows.map((r) => attackRow(r, text)) };
+    return { target, tally: many ? text.format(`${P}.tally`, { hits: text.number(hits), total: text.number(rows.length) }) : null, rows: rows.map((r) => attackRow(r, action, text)) };
   });
 }
 
-const LABELS = ["index", "tn", "roll", "result", "degrees", "location", "damage", "hit", "round", "details", "noToken", "special", "effects", "areas"] as const;
+const LABELS = ["index", "tn", "roll", "result", "degrees", "location", "damage", "hit", "round", "details", "noToken", "special", "effects", "areas", "manualRange"] as const;
 
 function labels(text: DerivationText): ActionCardView["labels"] {
   return Object.fromEntries(LABELS.map((key) => [key, text.localize(`${P}.labels.${key}`)])) as ActionCardView["labels"];
@@ -403,7 +418,7 @@ export function attackCardView(meta: ActionCardMeta, execution: AttackExecution,
     mode: meta.modeLabel,
     summary,
     line: [meta.timeLabel, ...(meta.rangeLabel ? [meta.rangeLabel] : []), ...(meta.standard ? [text.format(`${P}.standard`, { formula: meta.standard.formula, pierce: text.number(meta.standard.pierce) })] : [])],
-    groups: groupRows(execution, text),
+    groups: groupRows(execution, meta.actionName, text),
     specialMarker: anyMax,
     notes,
     stop: execution.dropped

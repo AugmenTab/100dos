@@ -40,18 +40,19 @@ export type OutcomePatch = { count?: OutcomeOp; die?: DamageDie; base?: OutcomeO
 export type RoundOutcome = { id: string; label: string; probability: number; patch: OutcomePatch };
 
 // What the roller overrode for this use: an Outcome never undoes it.
-export type UseLock = { dice: boolean; pierce: boolean };
+// `dice` is the whole formula; the others one figure each.
+export type UseLock = { dice: boolean; pierce: boolean; count?: boolean; die?: boolean; base?: boolean; specialDamage?: boolean; types?: boolean };
 
 const operate = (value: number, op: OutcomeOp | undefined) => (!op ? value : op.type === "set" ? op.value : op.type === "add" ? value + op.value : value * op.value);
 
 export function applyOutcome(damage: RoundDamage, patch: OutcomePatch, locked: UseLock = { dice: false, pierce: false }): RoundDamage {
   return {
-    count: locked.dice ? damage.count : Math.max(0, Math.floor(operate(damage.count, patch.count))),
-    die: locked.dice ? damage.die : (patch.die ?? damage.die),
-    base: locked.dice ? damage.base : Math.floor(operate(damage.base, patch.base)),
+    count: locked.dice || locked.count ? damage.count : Math.max(0, Math.floor(operate(damage.count, patch.count))),
+    die: locked.dice || locked.die ? damage.die : (patch.die ?? damage.die),
+    base: locked.dice || locked.base ? damage.base : Math.floor(operate(damage.base, patch.base)),
     pierce: locked.pierce ? damage.pierce : Math.max(0, Math.floor(operate(damage.pierce, patch.pierce))),
-    specialDamage: Math.floor(operate(damage.specialDamage, patch.specialDamage)),
-    types: patch.types?.length ? [...patch.types] : damage.types,
+    specialDamage: locked.specialDamage ? damage.specialDamage : Math.floor(operate(damage.specialDamage, patch.specialDamage)),
+    types: patch.types?.length && !locked.types ? [...patch.types] : damage.types,
   };
 }
 

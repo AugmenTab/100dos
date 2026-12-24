@@ -48,6 +48,9 @@ export type ResolvedHit = {
   round: { position: number | null; name: string | null; key: string | null; standard: boolean };
   damage: { total: number; dice: number[]; base: number; pierce: number; types: string[]; specialDamage: number } | null;
   embedding: EmbeddingRules | null;
+  // The weighted Outcome it resolved to (a Handle Strike), whose changes
+  // `damage` already carries. Absent when none did, and on older cards.
+  outcome?: string;
   // 19.7: the die rolled, the round's effective rules, and Kinetic's
   // conditional die (rolled with the damage, counted only unshielded).
   // Absent on older cards.
@@ -294,6 +297,7 @@ export function attackResolution(
           die: h.die,
           rules: (planned.rules ?? []).map((r) => ({ ...r })),
           kinetic: h.kinetic ?? null,
+          ...(h.outcome ? { outcome: h.outcome.label } : {}),
           ...(planned.area !== undefined ? { area: planned.area } : {}),
         };
       }),

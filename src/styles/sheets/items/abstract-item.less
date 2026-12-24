@@ -298,6 +298,16 @@
   > textarea {
     resize: vertical;
   }
+
+  // Help text takes its own line beneath the field, never its width.
+  &:has(> p.dos100-hint) {
+    flex-wrap: wrap;
+
+    > p.dos100-hint {
+      flex: 1 0 100%;
+      margin: 0;
+    }
+  }
 }
 
 .dos100-action-sheet .dos100-form-group > div:not(:has(> input[type="text"])):has(input[type="checkbox"]) {
@@ -557,7 +567,8 @@
       }
     }
 
-    > input {
+    > input,
+    > select {
       flex: 1 1 auto;
       min-width: 0;
     }
@@ -760,17 +771,17 @@ input[type="range"].dos100-slider--fill-right {
 
     /* Fixed layout, so the header's column widths hold: dense-table's
        shrink-to-fit cells would otherwise squeeze the value column. */
-    table {
+    > table {
       table-layout: fixed;
       width: 100%;
     }
 
-    td {
+    > table td {
       vertical-align: middle;
       white-space: normal;
     }
 
-    td:not(.dense-table-flexible) {
+    > table td:not(.dense-table-flexible) {
       > select,
       > input[type="text"] {
         width: 100%;
@@ -779,11 +790,11 @@ input[type="range"].dos100-slider--fill-right {
     }
 
     /* Operation and value columns: wide enough for "Inherit" and a formula. */
-    thead th:nth-child(2) {
+    > table > thead th:nth-child(2) {
       width: 9rem;
     }
 
-    thead th:nth-child(3) {
+    > table > thead th:nth-child(3) {
       width: 14rem;
     }
 
