@@ -98,18 +98,23 @@ what is there:
 
 | Stopped | What users have | What a rerun does |
 |---|---|---|
-| Before publishing (checks, draft, upload) | The previous version | Replaces the draft's files, checks them, publishes |
+| Before publishing (checks, draft, upload) | The previous version | Uploads only the files the draft lacks, checks them all, publishes |
 | After publishing, before the `release` branch moved | The previous version; the new one is only on its release page | Checks the published files are this candidate's, then moves the branch |
 | After the branch moved | The new version | Checks it and finishes. GitHub can serve the old manifest for about five minutes |
 
-It stops, and changes nothing public, when:
+It never deletes or replaces a file. It stops, and changes nothing public,
+when:
 
 - **the published files aren't this candidate's.** Never replace them: release
   a new version;
+- **the draft holds a different file, an extra one, or an upload that broke
+  off.** Open the draft on the releases page, keep a copy of anything wanted,
+  delete those files or the whole draft by hand, and rerun;
 - **there is more than one draft** for the tag. Delete the unwanted drafts and
   rerun;
-- **the tag no longer names the commit** the candidate was built from. Never
-  move a tag: release a new version;
+- **the tag no longer names the commit** the candidate was built from. This is
+  checked at the start, before publishing, and again before the `release`
+  branch moves. Never move or delete a tag: release a new version;
 - **a higher version is already distributed.**
 
 If the checks fail because the tagged commit is wrong, fix it on `main` and
@@ -124,13 +129,17 @@ commit and tools make the same bytes, and different ones are refused.
 ## Restoring a previous manifest
 
 If a published version turns out to be broken, put the previous manifest back
-so that new installations get the older version:
+so that new installations get the older version. Start with nothing
+uncommitted:
 
 ```sh
+git status --short           # must print nothing
 git fetch origin release
 git switch release
+git pull --ff-only origin release
 git log --oneline            # one commit per version
-git restore --source <good commit> system.json
+git restore --source=<good commit> --staged --worktree -- system.json
+git diff --cached            # the version and download address go back
 git commit -m "Restore v<previous version>"
 git push origin release
 git switch main

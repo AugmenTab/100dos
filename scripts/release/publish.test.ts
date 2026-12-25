@@ -23,13 +23,14 @@ class Host implements ReleaseHost {
     this.log.push(name);
   }
   add(draft: boolean, files: Record<string, Buffer> = {}, prerelease = true) {
-    const release = { id: this.#id++, draft, prerelease, assets: [] as Asset[], bytes: new Map<string, Buffer>() };
+    const release = { id: this.#id++, tag: "v0.1.0-alpha.1", draft, prerelease, assets: [] as Asset[], bytes: new Map<string, Buffer>() };
     for (const [name, bytes] of Object.entries(files)) this.#put(release, name, bytes);
     this.found.push(release);
     return release;
   }
   #put(release: Host["found"][number], name: string, bytes: Buffer) {
-    release.assets.push({ id: this.#id++, name });
+    if (release.assets.some((a) => a.name === name)) throw new Error(`${name} is there already.`);
+    release.assets.push({ id: this.#id++, name, complete: true });
     release.bytes.set(name, bytes);
   }
   #holding = (asset: Asset) => this.found.find((r) => r.assets.some((a) => a.id === asset.id))!;
@@ -37,16 +38,12 @@ class Host implements ReleaseHost {
   tagCommit = async () => this.tag;
   releases = async () => this.found.map((r) => ({ ...r, assets: [...r.assets] }));
   release = async (id: number) => (await this.releases()).find((r) => r.id === id)!;
-  createDraft = async ({ prerelease }: { prerelease: boolean }) => (this.#step("draft"), this.add(true, {}, prerelease));
+  createDraft = async ({ tag, prerelease }: { tag: string; prerelease: boolean }) => (this.#step("draft"), Object.assign(this.add(true, {}, prerelease), { tag }));
   uploadAsset = async (release: Release, name: string, bytes: Buffer) => {
     this.#step(`upload ${name}`);
-    this.#put(this.found.find((r) => r.id === release.id)!, name, bytes);
-  };
-  deleteAsset = async (asset: Asset) => {
-    const release = this.#holding(asset);
-    if (!release.draft) throw new Error("A published asset was deleted.");
-    release.assets = release.assets.filter((a) => a.id !== asset.id);
-    this.log.push(`delete ${asset.name}`);
+    const held = this.found.find((r) => r.id === release.id)!;
+    if (!held.draft) throw new Error("A published release was written to.");
+    this.#put(held, name, bytes);
   };
   downloadAsset = async (asset: Asset) => this.#holding(asset).bytes.get(asset.name)!;
   publish = async (release: Release) => {
@@ -104,6 +101,88 @@ describe("publishing", () => {
       expect(host.current!.manifest, step).toEqual(candidate().manifest);
       expect(host.log.filter((l) => l === "publish"), step).toHaveLength(1);
     }
+  });
+
+  it("finishes a draft with only the files it lacks", async () => {
+    const { archive, manifest } = candidate();
+    for (const [held, uploads] of [[{}, FULL.slice(1, 3)], [{ [ARCHIVE]: archive }, [FULL[2]]], [{ [MANIFEST]: manifest }, [FULL[1]]], [files(), []]] as const) {
+      const host = new Host();
+      host.add(true, held as Record<string, Buffer>);
+      await run(host);
+      expect(host.log).toEqual([...uploads, "publish", "advance"]);
+    }
+  });
+
+  it("writes nothing to a draft holding anything else, and says how to settle it", async () => {
+    for (const held of [{ ...files(), "notes.pdf": Buffer.from("x") }, { "notes.pdf": Buffer.from("x") }, { [ARCHIVE]: Buffer.from("other") }] as Record<string, Buffer>[]) {
+      const host = new Host();
+      const draft = host.add(true, held);
+      await expect(run(host)).rejects.toThrow(/won't touch: [\s\S]*by hand, then re-run/);
+      expect([host.log, draft.draft, draft.assets.length]).toEqual([[], true, Object.keys(held).length]);
+    }
+    const broken = new Host();
+    broken.add(true, { [ARCHIVE]: candidate().archive }).assets[0]!.complete = false;
+    await expect(run(broken)).rejects.toThrow(/broke off/);
+    expect(broken.log).toEqual([]);
+  });
+
+  it("writes nothing to a release published since the list was read, or during the uploads", async () => {
+    for (const [held, passes] of [[files(), true], [{ ...files(), [ARCHIVE]: Buffer.from("other") }, false], [{}, false]] as const) {
+      const host = new Host();
+      const release = host.add(true, held as Record<string, Buffer>);
+      const { releases } = host;
+      let lists = 0;
+      host.releases = async () => {
+        const stale = await releases();
+        if (lists++ === 0) release.draft = false;
+        return stale;
+      };
+      const before = [...release.bytes];
+      if (passes) await run(host);
+      else await expect(run(host)).rejects.toThrow(/isn't this candidate's|not exactly/);
+      expect(host.log).toEqual(passes ? ["advance"] : []);
+      expect([...release.bytes]).toEqual(before);
+    }
+    const host = new Host();
+    const { uploadAsset } = host;
+    host.uploadAsset = async (...args) => {
+      await uploadAsset(...args);
+      host.found[0]!.draft = false;
+    };
+    await expect(run(host)).rejects.toThrow(/was published while/);
+    expect([host.log, host.current]).toEqual([["draft", `upload ${ARCHIVE}`], null]);
+  });
+
+  it("stops at a release moved to another tag", async () => {
+    const host = new Host();
+    const draft = host.add(true);
+    const { releases } = host;
+    host.releases = async () => {
+      const stale = await releases();
+      draft.tag = "v9.9.9";
+      return stale;
+    };
+    await expect(run(host)).rejects.toThrow(/now of v9\.9\.9/);
+    expect(host.log).toEqual([]);
+  });
+
+  it("keeps the previous manifest when the tag moves or goes during the public check, on a first run or a resumed one", async () => {
+    for (const published of [false, true])
+      for (const tag of ["c1", null]) {
+        const host = new Host();
+        const previous = { manifest: manifestOf("0.0.9"), sha: "old" };
+        host.current = previous;
+        if (published) host.add(false, files());
+        const { publicFile } = host;
+        host.publicFile = async (url) => {
+          host.tag = tag;
+          return publicFile(url);
+        };
+        await expect(run(host), `${published} ${tag}`).rejects.toThrow(/not the commit/);
+        expect(host.current).toBe(previous);
+        expect(host.log).not.toContain("advance");
+        expect(host.found[0]!.draft).toBe(false);
+      }
   });
 
   it("never touches a published release that isn't this candidate", async () => {

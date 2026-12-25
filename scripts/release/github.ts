@@ -1,10 +1,10 @@
 import { CHANNEL_BRANCH, MANIFEST, REPOSITORY } from "./manifest.ts";
-import type { Asset, Release, ReleaseHost } from "./publish.ts";
+import type { Release, ReleaseHost } from "./publish.ts";
 import { tagOf } from "./version.ts";
 
 const API = `https://api.github.com/repos/${REPOSITORY}`;
 
-type RawRelease = Release & { tag_name: string; upload_url: string };
+type RawRelease = { id: number; tag_name: string; draft: boolean; prerelease: boolean; upload_url: string; assets: { id: number; name: string; state: string }[] };
 
 // Without a token it reads what is public, which leaves drafts out.
 export function github(token?: string): ReleaseHost {
@@ -15,7 +15,7 @@ export function github(token?: string): ReleaseHost {
   const call = async <T>(path: string, method = "GET", body?: object): Promise<T> => {
     const response = await request(`${API}${path}`, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
     if (!response.ok) throw new Error(`GitHub answered ${response.status} to ${method} ${path}: ${(await response.text()).slice(0, 500)}`);
-    return (response.status === 204 ? undefined : await response.json()) as T;
+    return (await response.json()) as T;
   };
   // Null only for a 404; any other failure throws, never reading as absent.
   const find = async <T>(path: string): Promise<T | null> => {
@@ -27,7 +27,7 @@ export function github(token?: string): ReleaseHost {
   const uploads = new Map<number, string>();
   const seen = (raw: RawRelease): Release => {
     uploads.set(raw.id, raw.upload_url.replace(/\{.*$/, ""));
-    return { id: raw.id, draft: raw.draft, prerelease: raw.prerelease, assets: raw.assets.map(({ id, name }) => ({ id, name })) };
+    return { id: raw.id, tag: raw.tag_name, draft: raw.draft, prerelease: raw.prerelease, assets: raw.assets.map(({ id, name, state }) => ({ id, name, complete: state === "uploaded" })) };
   };
 
   return {
@@ -51,7 +51,6 @@ export function github(token?: string): ReleaseHost {
       const response = await request(`${uploads.get(release.id)}?name=${encodeURIComponent(name)}`, { method: "POST", body: new Uint8Array(bytes), headers: { "Content-Type": name.endsWith(".zip") ? "application/zip" : "application/json" } });
       if (!response.ok) throw new Error(`GitHub answered ${response.status} to the upload of ${name}: ${(await response.text()).slice(0, 500)}`);
     },
-    deleteAsset: (asset: Asset) => call<void>(`/releases/assets/${asset.id}`, "DELETE"),
     async downloadAsset(asset) {
       const response = await request(`${API}/releases/assets/${asset.id}`, { accept: "application/octet-stream" });
       if (!response.ok) throw new Error(`GitHub answered ${response.status} to the download of ${asset.name}.`);

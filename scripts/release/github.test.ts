@@ -10,7 +10,7 @@ const REPO = "https://api.github.com/repos/AugmenTab/100dos";
 const TAG = "v0.1.0-alpha.1";
 const candidate: Candidate = { version: "0.1.0-alpha.1", commit: "c0ffee", archive: Buffer.from([0x50, 0x4b, 0, 0xff, 0xfe]), manifest: Buffer.from('{"version":"0.1.0-alpha.1","title":"é"}\n'), notes: "Notes" };
 
-type Raw = { id: number; tag_name: string; draft: boolean; prerelease: boolean; name: string; body: string; make_latest?: string; upload_url: string; assets: { id: number; name: string }[] };
+type Raw = { id: number; tag_name: string; draft: boolean; prerelease: boolean; name: string; body: string; make_latest?: string; upload_url: string; assets: { id: number; name: string; state: string }[] };
 
 function standIn() {
   const releases: Raw[] = [];
@@ -48,7 +48,7 @@ function standIn() {
       return json(made, 201);
     }
     if (url.host === "uploads.github.com") {
-      const asset = { id: id++, name: url.searchParams.get("name")! };
+      const asset = { id: id++, name: url.searchParams.get("name")!, state: "uploaded" };
       bytes.set(asset.id, Buffer.from(init.body as Uint8Array));
       releases.find((r) => r.upload_url.startsWith(`${url.origin}${url.pathname}{`))!.assets.push(asset);
       return json(asset, 201);

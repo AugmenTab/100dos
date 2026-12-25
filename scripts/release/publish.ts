@@ -1,5 +1,5 @@
 import { sha256 } from "./archive.ts";
-import { ARCHIVE, MANIFEST, MANIFEST_URL, assetUrl } from "./manifest.ts";
+import { ARCHIVE, MANIFEST, MANIFEST_URL, PROJECT_URL, assetUrl } from "./manifest.ts";
 import { compareVersions, isPrerelease, tagOf } from "./version.ts";
 
 // ── Publishing one checked candidate ────────────────────────────────────
@@ -7,11 +7,12 @@ import { compareVersions, isPrerelease, tagOf } from "./version.ts";
 // In order: a draft, its assets, their check, the release, its public
 // check, and only then the manifest Foundry reads. Each step looks at what
 // is already there, so a run that stopped anywhere is finished by running
-// it again. What is public is never changed: a published release that isn't
-// this candidate stops the run.
+// it again. Nothing is ever deleted or replaced: a release or draft holding
+// anything but this candidate's files stops the run, for a person to settle.
 
-export type Asset = { id: number; name: string };
-export type Release = { id: number; draft: boolean; prerelease: boolean; assets: Asset[] };
+// `complete`: GitHub keeps an entry for an upload that broke off.
+export type Asset = { id: number; name: string; complete: boolean };
+export type Release = { id: number; tag: string; draft: boolean; prerelease: boolean; assets: Asset[] };
 
 export type ReleaseHost = {
   // The commit a tag names, through an annotated tag's own object.
@@ -23,7 +24,6 @@ export type ReleaseHost = {
   // Of a tag that exists: a release never makes one here.
   createDraft(input: { tag: string; body: string; prerelease: boolean }): Promise<Release>;
   uploadAsset(release: Release, name: string, bytes: Buffer): Promise<void>;
-  deleteAsset(asset: Asset): Promise<void>;
   downloadAsset(asset: Asset): Promise<Buffer>;
   publish(release: Release, input: { body: string; prerelease: boolean }): Promise<void>;
   // Fetched as anyone would, without credentials; null when it isn't there.
@@ -45,6 +45,22 @@ export function channelProblem(current: Buffer | null, version: string): string 
   if (!current) return null;
   const now = versionOf(current);
   return compareVersions(version, now) < 0 ? `${now} is already distributed, and ${version} precedes it.` : null;
+}
+
+// The candidate's files a draft doesn't hold yet. One it holds must be the
+// same bytes, and it may hold nothing else.
+async function missingAssets(host: ReleaseHost, draft: Release, wanted: ReadonlyMap<string, Buffer>): Promise<Map<string, Buffer>> {
+  const missing = new Map(wanted);
+  const wrong: string[] = [];
+  for (const asset of draft.assets) {
+    const want = wanted.get(asset.name);
+    if (!want) wrong.push(`${asset.name} isn't part of a release`);
+    else if (!asset.complete) wrong.push(`${asset.name} is an upload that broke off`);
+    else if (!(await host.downloadAsset(asset)).equals(want)) wrong.push(`${asset.name} isn't this candidate's`);
+    missing.delete(asset.name);
+  }
+  if (wrong.length) throw new Error(`The draft of ${draft.tag} holds files this run won't touch: ${wrong.join("; ")}. Look at the draft on ${PROJECT_URL}/releases, keep a copy of anything wanted, delete those files or the whole draft by hand, then re-run the failed jobs.`);
+  return missing;
 }
 
 async function requireAssets(host: ReleaseHost, release: Release, wanted: ReadonlyMap<string, Buffer>): Promise<void> {
@@ -91,24 +107,35 @@ export async function publishRelease(host: ReleaseHost, candidate: Candidate, op
     return found[0] ?? null;
   };
 
+  const current = async (id: number) => {
+    const release = await host.release(id);
+    if (release.tag !== tag) throw new Error(`Release ${id} is now of ${release.tag}, not ${tag}.`);
+    return release;
+  };
+
   await requireTag();
   await requireForward();
 
-  let release = await only();
+  // A list can be out of date, so what it names is read again by its id.
+  const listed = await only();
+  let release = listed && (await current(listed.id));
   if (release && !release.draft) {
     log(`${tag} is already published: checking that it is this candidate.`);
   } else {
-    // Nobody but maintainers has seen a draft, so its assets are replaced.
     release ??= await host.createDraft({ tag, body, prerelease });
-    for (const asset of release.assets) await host.deleteAsset(asset);
-    for (const [name, bytes] of assets) await host.uploadAsset(release, name, bytes);
-    release = await host.release(release.id);
-    if (!release.draft) throw new Error(`The draft of ${tag} changed while its assets were uploaded.`);
+    const { id } = release;
+    const missing = await missingAssets(host, release, assets);
+    for (const [name, bytes] of missing) {
+      if (!(await current(id)).draft) throw new Error(`The draft of ${tag} was published while its assets were being uploaded. Nothing more was written to it.`);
+      await host.uploadAsset(release, name, bytes);
+    }
+    release = await current(id);
     await requireAssets(host, release, assets);
+    if (!release.draft) throw new Error(`The draft of ${tag} was published before it was checked. Nothing was distributed.`);
     await requireTag();
     await host.publish(release, { body, prerelease });
     log(`Published ${tag}.`);
-    release = await host.release(release.id);
+    release = await current(id);
   }
   if (release.draft) throw new Error(`${tag} isn't published.`);
   if (release.prerelease !== prerelease) throw new Error(`${tag} is ${release.prerelease ? "" : "not "}marked as a prerelease.`);
@@ -116,6 +143,8 @@ export async function publishRelease(host: ReleaseHost, candidate: Candidate, op
   for (const [name, bytes] of assets) await awaitPublic(host, assetUrl(version, name), bytes, options);
 
   const channel = await requireForward();
+  // Again, last: the public checks above can take minutes.
+  await requireTag();
   if (channel?.manifest.equals(manifest)) log("The distribution manifest is already this release's.");
   else {
     await host.advanceChannel(manifest, channel?.sha ?? null, version);
