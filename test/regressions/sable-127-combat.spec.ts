@@ -317,6 +317,88 @@ test("Rattlesnake: six rounds at nobody are evaded and applied afterwards by who
   expect(await rounds(page, combat, IDS.magD)).toHaveLength(24);
 });
 
+// Two rounds at B and one at nobody, which B also takes; then a round that
+// Supercombines, fired at nobody.
+test("Rattlesnake: a mixed card keeps B's own hits apart from the one fired at nobody, and draws a Supercombine whoever it struck", async ({ foundryPage: page, fixtureLane }) => {
+  const embedding = { needle: 1, spike: false, arrow: false, impaled: false };
+  const combat = await setupCombat(page, fixtureLane, { [SHOOTER]: [10, 10], [B]: [60, 10], [C]: [60, 20] }, { [IDS.rattlesnake]: { "system.ammunition.magazineId": IDS.magD } });
+  await target(page, combat, [B]);
+  await openAction(page, combat, IDS.rattlesnake, IDS.fire);
+  await half(page);
+  await dialogOf(page).locator("[data-use-row='2'] select[name='target']").selectOption({ label: "No Token" });
+  const card = await roll(page, combat, Array(3).fill([[100, 5], [10, 2], [10, 3], [10, 5]]).flat() as [number, number][]);
+  expect(card.flag.resolution.tests.map((t) => [t.hit, t.target !== null])).toEqual([[true, true], [true, true], [true, false]]);
+  await select(page, combat, [B]);
+  const open = page.locator(`#chat [data-message-id="${card.id}"] [data-card-controls=""]`);
+  await expect(open.locator("button")).toHaveText(["Evade", "Apply Damage"]);
+  const chosen = responseForm(page).locator("[data-response-row][data-selected] td:nth-child(2)");
+  await press(page, open.locator("button[data-respond='evade']"));
+  await expect(responseForm(page).locator("[data-response-row]")).toHaveCount(1);
+  await expect(chosen).toHaveText(["3"]);
+  await responseForm(page).locator("[data-action='cancelDialog']").click();
+  await expect(responseForm(page)).toHaveCount(0);
+  await press(page, open.locator("button[data-apply-damage]"));
+  await expect(damageForm(page).locator("tr[data-damage-row] td:nth-child(2)")).toHaveText(["3"]);
+  await damageForm(page).locator("[data-action='cancelDialog']").click();
+  await expect(damageForm(page)).toHaveCount(0);
+  // B's own controls: the two aimed at B.
+  await control(page, card, combat, B, "button[data-respond='evade']");
+  await expect(chosen).toHaveText(["1", "2"]);
+  await responseForm(page).locator("[data-action='cancelDialog']").click();
+  await expect(responseForm(page)).toHaveCount(0);
+  await control(page, card, combat, B, "button[data-apply-damage]");
+  await expect(damageForm(page).locator("tr[data-damage-row] td:nth-child(2)")).toHaveText(["1", "2"]);
+  await damageForm(page).locator("[data-action='cancelDialog']").click();
+  await expect(damageForm(page)).toHaveCount(0);
+
+  // The same Attack at nobody, its first round now a Needle that detonates
+  // at one: posted as a card of its own. C is unlinked and unshielded.
+  const supercombine = await page.evaluate(async ({ id, embedding, systemId, sceneId, name }) => {
+    const source = game.messages.get(id)!;
+    type Test = { test: number; target: string | null; open?: true; hits: { embedding: unknown }[] };
+    const flags = JSON.parse(JSON.stringify(source.flags)) as Record<string, { actionCard: { execution: string; resolution: { execution: string; recipients: unknown[]; tests: Test[] } } }>;
+    const flag = flags[systemId]!.actionCard;
+    flag.execution = flag.resolution.execution = `e2eOpen${id}`;
+    flag.resolution.recipients = [];
+    flag.resolution.tests = flag.resolution.tests.map((t) => ({ ...t, target: null, open: true as const }));
+    flag.resolution.tests[0]!.hits[0]!.embedding = embedding;
+    const token = game.scenes.get(sceneId)!.tokens.getName(name) as unknown as { update(data: object): Promise<unknown>; actor: { toObject(): { system: unknown }; update(data: object): Promise<unknown> } };
+    await token.update({ actorLink: false });
+    const shields = Object.keys((token.actor.toObject().system as unknown as { energyShields: { sources: object } }).energyShields.sources);
+    await token.actor.update(Object.fromEntries(shields.map((key) => [`system.energyShields.sources.${key}.integrity`, 0])));
+    const { ChatMessage } = globalThis as unknown as { ChatMessage: { create(data: object): Promise<{ id: string }> } };
+    return (await ChatMessage.create({ content: source.content, flags, speaker: source.speaker })).id;
+  }, { id: card.id, embedding, systemId: SYSTEM_ID, sceneId: combat.sceneId, name: C });
+  const line = page.locator(`#chat [data-message-id="${supercombine}"] [data-card-supercombine]`);
+  await expect(line).toHaveCount(0);
+  await select(page, combat, [C]);
+  await press(page, page.locator(`#chat [data-message-id="${supercombine}"] [data-card-controls=""] button[data-apply-damage]`));
+  await chooseLocations(page, "Torso");
+  await fixDice(page, [[10, 8]]);
+  await apply(page);
+  await expect(line).toHaveCount(1);
+  await expect(line).toContainText(`${C}`);
+  await expect(line).toContainText("8 = 8");
+  // Beneath the first Test, and not on the Attack it was copied from.
+  expect(await line.evaluate((el) => { let at: Element | null = el; while (at && !at.matches("[data-card-row]")) at = at.previousElementSibling; return at?.getAttribute("data-card-row"); })).toBe("1");
+  await expect(page.locator(`#chat [data-message-id="${card.id}"] [data-card-supercombine]`)).toHaveCount(0);
+  // As a player sees it: shown, and not once C's token is hidden.
+  const asPlayer = (hidden: boolean) => page.evaluate(async ({ id, sceneId, name, hidden }) => {
+    const token = game.scenes.get(sceneId)!.tokens.getName(name) as unknown as { update(data: object): Promise<unknown> };
+    await token.update({ hidden });
+    const user = game.user!;
+    Object.defineProperty(user, "isGM", { configurable: true, value: false });
+    try {
+      const element = await (game.messages.get(id) as unknown as { renderHTML(): Promise<HTMLElement> }).renderHTML();
+      return element.querySelectorAll("[data-card-supercombine]").length;
+    } finally {
+      delete (user as { isGM?: boolean }).isGM;
+    }
+  }, { id: supercombine, sceneId: combat.sceneId, name: C, hidden });
+  expect([await asPlayer(false), await asPlayer(true)]).toEqual([1, 0]);
+  await page.evaluate((id) => game.messages.get(id)!.delete(), supercombine);
+});
+
 test("Toothpick: Full Strength on damage and Half on Pierce, chosen from Quick Use, against Evade, Parry and no defense", async ({ foundryPage: page, fixtureLane }) => {
   const combat = await setupCombat(page, fixtureLane, { [SHOOTER]: [10, 10], [B]: [12, 10] });
   await target(page, combat, [B]);

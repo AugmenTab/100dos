@@ -49,6 +49,21 @@ describe("an Attack fired at nobody", () => {
       expect(responseDamageRows(kept, rows).filter((r) => r.checked)).toHaveLength(4);
     }
   });
+
+  it("answers and applies only the hits fired at nobody on a mixed card, leaving the chosen defender's own hits and areas to their own controls", () => {
+    // #1 aimed at Sable; #3 at nobody; #6 at nobody, but a placed area
+    // caught Sable; #9 at nobody with one hit an area decided, one not.
+    const [one, three, six, nine] = [1, 3, 6, 9].map((n) => autoSnapshot().tests.find((t) => t.test === n)!) as [ResolvedTest, ResolvedTest, ResolvedTest, ResolvedTest];
+    const open = (t: ResolvedTest): ResolvedTest => ({ ...t, target: null, open: true });
+    const caught = (test: number): ResolvedArea => ({ test, hit: 1, part: 1, aim: { x: 0, y: 0 }, final: { x: 0, y: 0 }, direction: 0, scatter: null, moved: false, recipients: [{ target: SABLE, zone: "blast", amount: 12 }], regions: [] });
+    const mixed: ResolutionSnapshot = { ...autoSnapshot([one, open(three), open(six), open({ ...nine, hits: [nine.hits[0]!, { ...nine.hits[0]!, hit: 2 }] })]), areas: [caught(6), caught(9)] };
+    const chosen = boundTo(mixed, sable.ref);
+    expect(initialDrafts(chosen, sable, "evade").map((d) => [d.test, d.selected])).toEqual([[3, true], [9, true]]);
+    expect(attackDamageRows(chosen, sable).map((r) => [r.test, r.hit, r.part])).toEqual([[3, 1, null], [9, 2, null]]);
+    // Sable's own controls are as they were: the aimed hit and both areas.
+    expect(initialDrafts(mixed, sable, "evade").map((d) => [d.test, d.selected])).toEqual([[1, true], [3, false], [6, true], [9, true]]);
+    expect(attackDamageRows(mixed, sable).map((r) => [r.test, r.hit, r.part])).toEqual([[1, 1, null], [6, 1, 1], [9, 1, 1]]);
+  });
 });
 
 describe("the integrated example (Integrity 10, Wounds 68, TOU 5 + Mythic 4, Torso 17, Arm 14)", () => {

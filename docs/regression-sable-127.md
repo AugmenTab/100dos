@@ -135,6 +135,7 @@ npx playwright test --project=regressions sable-127-combat
 | Rattlesnake | APHE 4D10 + 6 / P8 with no Blast; AP ×4, Tracer from Magazine D, 30 → 27 → 24; Traced, Temporary, +5 on ranged Attacks at its bearer only, replaced and not stacked, deleted when ended |
 | Rattlesnake, Tracer first | Magazine D as Tracer, AP ×4: T/AP/AP, then AP/AP/T, 30 → 27 → 24; Apply Damage names each round T or AP |
 | Rattlesnake, untargeted | six rounds at nobody, T/AP/AP/AP/AP/T; the defender chosen after the roll evades and takes the original damage, with no die rolled again and no round spent; a choice among several |
+| Rattlesnake, mixed targets | two rounds at B and one at nobody: each row's controls cover only its own hits; a Supercombine from an untargeted card drawn beneath its hit, and not for a player once its token is hidden |
 | Toothpick | the Quick Use question; 63 twice, 2D10 + 20 / P13; both defenses failed 125 → 66; Evade at 84 then Parry at 53, mixed; None, Half and Full |
 | Thrown knife | 53, −10 for Dual Wielding and −5 when braced; 25% Handle Strike on both sides of its chance: 31 damage, P13 Piercing or P0 Bludgeoning, on the card and in Apply Damage; no longer carried |
 | M9 Frag | 23 and Kill 46, once each; 2.5 m Scatter reviewed, moved and restored; 30 to everyone in the Blast |

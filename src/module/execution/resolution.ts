@@ -432,16 +432,28 @@ export const openToAnyone = (snapshot: ResolutionSnapshot): boolean => snapshot.
 export const openTests = (snapshot: ResolutionSnapshot): ResolvedTest[] =>
   snapshot.kind !== "attack" ? [] : snapshot.tests.filter((t) => t.open && (!t.hits.length || t.hits.some((h) => !snapshot.areas.some((a) => a.test === t.test && a.hit === h.hit))));
 
-// The snapshot as it stands for whoever was chosen after the roll: every
-// Test fired at nobody is aimed at them. The dice, results, damage and
-// rounds are the card's own, and the card itself never changes.
+// What a card's "No Token Targeted" row covers, aimed at whoever was chosen
+// for it: only those Tests, and never a hit a placed area decided (kept as
+// decided, reaching nobody here). What was aimed at someone, and each
+// area's own recipients, answer under their own names. The dice, results,
+// damage and rounds are the card's own, and the card never changes.
 export function boundTo(snapshot: ResolutionSnapshot, ref: RecipientRef): ResolutionSnapshot {
   const key = recipientKey(ref);
+  const tests = openTests(snapshot);
+  const covered = new Set(tests.map((t) => t.test));
   return {
     ...snapshot,
     recipients: recipientIn(snapshot, key) ? snapshot.recipients : [...snapshot.recipients, ref],
-    tests: snapshot.tests.map((t) => (t.open ? { ...t, target: key } : t)),
+    tests: tests.map((t) => ({ ...t, target: key })),
+    areas: snapshot.areas.filter((a) => covered.has(a.test)).map((a) => ({ ...a, recipients: [] })),
   };
+}
+
+// Whether any of these recorded detonations came from a Test of this Attack
+// fired at nobody, whose recipient the card doesn't name.
+export function openSupercombine(snapshot: ResolutionSnapshot, events: Record<string, SupercombineEvent>): boolean {
+  const mine = Object.values(events).filter((e) => e.trigger.executionId === snapshot.execution);
+  return mine.length > 0 && openTests(snapshot).some((t) => mine.some((e) => e.trigger.testIndex === t.test));
 }
 
 // ── Audience ─────────────────────────────────────────────────────────────

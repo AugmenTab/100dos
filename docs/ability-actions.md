@@ -370,12 +370,11 @@ Beneath "No Token Targeted" there is one row anyone may use: its click
 acts for the clicking user's controlled tokens, or with none controlled
 their assigned Character. With several, the form asks which. The Tests
 are then judged against that defender as they were rolled: nothing is
-fired, rolled or spent again, and the card doesn't change. Apply Damage
-there takes only the Tests fired at nobody. A target merely hidden from
+fired, rolled or spent again, and the card doesn't change. Both forms
+cover only the Tests fired at nobody: what was aimed at someone, or caught
+someone in a placed area, stays under their own name. A target merely hidden from
 the public card never opens that row, nor does a Test whose every hit a
 placed area decided. Cards posted before this have no such row. A
-Supercombine this sets off isn't drawn on the Attack card, which names no
-recipient: whoever applied it is told, and a response card shows it. A
 card from before responses were automated says so once, and offers only
 Apply Damage.
 
@@ -504,7 +503,9 @@ automatically, and the form says to resolve it by hand.
   Special Damage it actually caused, which the reviewed form couldn't
   know: on the detonation, on a later row of the same run (`#1.2`), or on
   a Blast recipient, each with location and severity. It follows the
-  card's audience; nothing is posted to the chat log. Once no Attack card
+  card's audience; nothing is posted to the chat log. For a Test fired at
+  nobody the recipient is found by the record itself, and players aren't
+  shown one whose token is hidden. Once no Attack card
   the viewer can see remains, a response card shows its defender's lines
   instead. If the record can't be kept, or no card is left to show it,
   the applying user is told in a warning that stays until dismissed.

@@ -15,6 +15,7 @@ import { ApplyPayloadDamageDialog } from "../sheets/actors/apply-payload-damage-
 import { selfRecipient } from "../sheets/actors/chat-recipients.js";
 import { liveRecipient, methodLabel } from "../sheets/actors/defender.js";
 import { NamedResponseDialog } from "../sheets/actors/named-response-dialog.js";
+import { openRecipients } from "../sheets/actors/open-recipients.js";
 import { type Message, ResponseDialog, chatMessages } from "../sheets/actors/response-dialog.js";
 import type { ResponseCardFlag } from "./response-card-view.js";
 
@@ -334,7 +335,8 @@ export function addNamedResponseControls(message: ChatMessage, html: HTMLElement
 //
 // The card's existing consequence presentation (supercombineProjection):
 // for each recipient this card shows, a detonation recorded on that
-// recipient appears beneath the exact Test (and child) that triggered it,
+// recipient (and on anyone who took a Test fired at nobody:
+// open-recipients.ts) appears beneath the exact Test (and child) that triggered it,
 // beside that hit's own damage and never merged into it: the weapon, X D10
 // and, once applied, the dice as rolled. Read live from the recipient, so
 // it follows this card's own audience (a withheld recipient only on the
@@ -348,10 +350,11 @@ export function addSupercombines(message: ChatMessage, html: HTMLElement): void 
   const card = html.querySelector<HTMLElement>("[data-action-card='attack']");
   if (!card) return;
   const snapshot = flag.resolution;
-  for (const ref of snapshot.recipients) {
+  // The GMs' companion leaves those fired at nobody to the public card.
+  for (const ref of flag.withheld ? snapshot.recipients : [...snapshot.recipients, ...openRecipients(snapshot)]) {
     const actor = liveRecipient(ref)?.actor;
     if (!actor) continue;
-    for (const row of supercombineProjection(snapshot, ref.tokenUuid, storedEmbedded(actor).events)) {
+    for (const row of supercombineProjection(snapshot, recipientKey(ref), storedEmbedded(actor).events)) {
       const anchor = card.querySelector(`[data-card-row="${row.testIndex}"]`);
       const child = anchor ? supercombineAnchor(anchor, row.hitIndex) : card.querySelector(`[data-card-hidden="${ref.tokenUuid}"]`);
       child?.after(supercombineElement(row, ref, !anchor));
@@ -362,7 +365,7 @@ export function addSupercombines(message: ChatMessage, html: HTMLElement): void 
 function addResponseSupercombines(flag: ResponseCardFlag, html: HTMLElement): void {
   const actions = html.querySelector("[data-response-card] [data-response-actions]");
   const actor = liveRecipient(flag.defender)?.actor;
-  if (!flag.snapshot || !actions || !actor || attackCardShown(flag.snapshot.execution, recipientKey(flag.defender))) return;
+  if (!flag.snapshot || !actions || !actor || attackCardShown(flag.snapshot.execution, flag.defender)) return;
   for (const row of supercombineProjection(flag.snapshot, recipientKey(flag.defender), storedEmbedded(actor).events)) actions.before(supercombineElement(row, flag.defender, true));
 }
 

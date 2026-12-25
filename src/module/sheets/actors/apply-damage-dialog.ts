@@ -27,6 +27,7 @@ import { supercombineBystanders } from "./area-placement.js";
 import { chatRecipients } from "./chat-recipients.js";
 import { deliverConfirmed } from "./confirmed-effects.js";
 import { defenderView, liveRecipient } from "./defender.js";
+import { openRecipients } from "./open-recipients.js";
 import { chatMessages } from "./response-dialog.js";
 
 // ── Apply Damage (Phase 19.8) ──────────────────────────────────────────
@@ -188,10 +189,12 @@ async function blastAround(ref: RecipientRef, actor: Actor, eventId: string, dic
 
 // Whether an Attack card this user can see still presents the execution on
 // this recipient: where its Supercombine lines show.
-export function attackCardShown(execution: string, key: string): boolean {
+export function attackCardShown(execution: string, ref: RecipientRef): boolean {
+  const key = recipientKey(ref);
+  const actor = liveRecipient(ref)?.actor.uuid;
   return (chatMessages()?.contents ?? []).some((m) => {
     const card = (m.flags[game.system.id] as { actionCard?: ActionCardFlag } | undefined)?.actionCard;
-    return card?.version === 2 && card.execution === execution && (m as { visible?: boolean }).visible !== false && card.resolution.recipients.some((r) => recipientKey(r) === key);
+    return card?.version === 2 && card.execution === execution && (m as { visible?: boolean }).visible !== false && (card.resolution.recipients.some((r) => recipientKey(r) === key) || (!card.withheld && openRecipients(card.resolution).some((r) => r.actorUuid === actor)));
   });
 }
 
@@ -270,8 +273,7 @@ export class ApplyDamageDialog extends PromptDialog<boolean> {
   // Tests fired at nobody, and never another target's.
   #take(ref: RecipientRef): void {
     if (this.#candidates.length) {
-      const bound = boundTo(this.#source, ref);
-      this.#route = { ...this.#route, ref, snapshot: { ...bound, tests: bound.tests.filter((t) => t.open) } };
+      this.#route = { ...this.#route, ref, snapshot: boundTo(this.#source, ref) };
     }
     this.#drafts = initialDamageDrafts(this.#rows() ?? []);
     this.#expanded.clear();
@@ -462,7 +464,7 @@ export class ApplyDamageDialog extends PromptDialog<boolean> {
     // Whether what a Supercombine caused shows on a card: the Attack's, or
     // once that's gone the surviving response's.
     const { snapshot, ref } = this.#route;
-    const shown = attackCardShown(snapshot.execution, recipientKey(ref)) || (this.#route.kind === "response" && !!this.#route.flag.snapshot && !!chatMessages()?.get(this.#route.messageId));
+    const shown = attackCardShown(snapshot.execution, ref) || (this.#route.kind === "response" && !!this.#route.flag.snapshot && !!chatMessages()?.get(this.#route.messageId));
     for (const w of damageWarnings(run, name, shown, gameText())) ui.notifications?.warn(w.message, { permanent: w.permanent });
     switch (run.outcome) {
       case "applied":

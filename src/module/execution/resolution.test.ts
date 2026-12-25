@@ -6,7 +6,7 @@ import { resolvedPayload } from "./other-use.js";
 import type { RowMath } from "./attack-math.js";
 import type { FinalArea, Landing } from "./area-use.js";
 import type { PendingDelivery } from "./deliveries.js";
-import { type RecipientRef, attackResolution, audienceResolution, boundTo, hitConsequence, openTests, openToAnyone, otherResolution, recordedRecipient, supercombineProjection } from "./resolution.js";
+import { type RecipientRef, attackResolution, audienceResolution, boundTo, hitConsequence, openSupercombine, openTests, openToAnyone, otherResolution, recordedRecipient, supercombineProjection } from "./resolution.js";
 
 const scripted = (d100: number[]): Dice => ({ d100: async () => d100.shift()!, damage: async (count) => Array.from({ length: count }, () => 5) });
 const math = (target: number): RowMath => ({ contributions: [{ label: "WFR", value: target }], ordinary: target, target, calledPenalty: 0, blocked: null, damage: "full", automatic: false });
@@ -133,15 +133,20 @@ describe("an Attack's resolution snapshot", () => {
     // An assigned Character has no token: its Actor stands for it.
     const chosen = { tokenUuid: "", actorUuid: "Actor.vale", name: "Vale" };
     const bound = boundTo(snapshot, chosen);
-    expect(bound.tests.map((t) => t.target)).toEqual(["Scene.s.Token.t1", "Actor.vale"]);
+    // The Test aimed at Grunt stays Grunt's to answer.
+    expect(bound.tests.map((t) => [t.test, t.target])).toEqual([[2, "Actor.vale"]]);
     expect(bound.recipients.map((r) => r.name)).toEqual(["Grunt", "Vale"]);
-    expect(bound.tests.map((t) => [t.roll, t.hits])).toEqual(snapshot.tests.map((t) => [t.roll, t.hits]));
+    expect([bound.tests[0]!.roll, bound.tests[0]!.hits]).toEqual([snapshot.tests[1]!.roll, snapshot.tests[1]!.hits]);
     expect(boundTo(snapshot, refs.get("t1")!).recipients).toHaveLength(1);
     expect(snapshot.tests[1]!.target).toBeNull();
     // Every hit decided by a placed area: its own recipients answer, not
     // whoever clicks; one never placed is still resolved from the card.
     const area = { test: 2, hit: 1, part: 1, recipients: [] } as unknown as (typeof snapshot.areas)[number];
     expect([openTests({ ...snapshot, areas: [area] }), openTests({ ...snapshot, kind: "other" })]).toEqual([[], []]);
+    expect(boundTo({ ...snapshot, areas: [area] }, chosen).tests).toEqual([]);
+    // A detonation is this row's only from this execution's open Tests.
+    const from = (executionId: string, testIndex: number) => openSupercombine(snapshot, { e: { trigger: { executionId, testIndex } } } as unknown as Parameters<typeof openSupercombine>[1]);
+    expect([from("exec2b", 2), from("exec2b", 1), from("other", 2)]).toEqual([true, false, false]);
   });
 
   it("projects a confirmed Supercombine onto the exact Test and hit, its damage separate, from the snapshot alone", async () => {
