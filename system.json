@@ -1,0 +1,63 @@
+{
+  "id": "100dos",
+  "title": "100DOS",
+  "description": "A Foundry VTT implementation for the 100DOS TTRPG system.",
+  "version": "0.1.0-alpha.1",
+  "compatibility": {
+    "minimum": "14",
+    "verified": "14"
+  },
+  "authors": [
+    {
+      "name": "AugmenTab",
+      "discord": "augmentab"
+    }
+  ],
+  "esmodules": [
+    "100dos.mjs"
+  ],
+  "styles": [
+    "styles/100dos.css"
+  ],
+  "languages": [
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/en.json"
+    }
+  ],
+  "documentTypes": {
+    "Actor": {
+      "pc": {},
+      "npc": {},
+      "vehicle": {}
+    },
+    "Item": {
+      "ability": {},
+      "effect": {},
+      "trait": {},
+      "armor": {},
+      "gear": {},
+      "weapon": {},
+      "ammunition": {},
+      "magazine": {},
+      "container": {},
+      "skill": {},
+      "education": {},
+      "language": {},
+      "factionTraining": {},
+      "template": {},
+      "race": {},
+      "soldierType": {}
+    }
+  },
+  "grid": {
+    "type": 1,
+    "distance": 1,
+    "units": "m"
+  },
+  "socket": false,
+  "url": "https://github.com/AugmenTab/100dos",
+  "manifest": "https://raw.githubusercontent.com/AugmenTab/100dos/release/system.json",
+  "download": "https://github.com/AugmenTab/100dos/releases/download/v0.1.0-alpha.1/100dos.zip"
+}
