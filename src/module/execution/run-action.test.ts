@@ -147,7 +147,7 @@ describe("delivering an Effect", () => {
   });
 
   // An Actor that keeps what it is given, and the Effects a row can name.
-  function bearer() {
+  function bearer(authored: object = duration, stackingRule = "replace", tou = 0) {
     type Kept = { name: string; system: Record<string, unknown>; flags: Record<string, unknown>; getFlag(s: string, k: string): unknown; update(d: Record<string, unknown>): Promise<unknown> };
     const kept: Kept[] = [];
     const keep = (data: { name: string; system: Record<string, unknown>; flags: Record<string, unknown> }): Kept => {
@@ -163,10 +163,10 @@ describe("delivering an Effect", () => {
       return item;
     };
     (globalThis as unknown as Record<string, unknown>).fromUuid = async (uuid: string) => {
-      const system = { duration, stackingRule: "replace", changes: uuid };
+      const system = { duration: authored, stackingRule, changes: uuid };
       return { type: "effect", system, toObject: () => ({ _id: "fx", name: uuid, system }) };
     };
-    const actor = { isOwner: true, name: "Vale", items: { filter: (f: (i: Kept) => boolean) => kept.filter(f) }, createEmbeddedDocuments: async (_: string, all: Parameters<typeof keep>[0][]) => all.map(keep) };
+    const actor = { isOwner: true, name: "Vale", derivation: { characteristics: { scope: new Map([["tou.mod", tou]]) } }, items: { filter: (f: (i: Kept) => boolean) => kept.filter(f) }, createEmbeddedDocuments: async (_: string, all: Parameters<typeof keep>[0][]) => all.map(keep) };
     const deliver = async (effect: string, execution: string, from = "i", row = "d1") =>
       (await applyDeliveries({ actor, item: { uuid: `Actor.a.Item.${from}` }, actionId: "act", action: {} } as unknown as UseSource, [{ ...application, delivery: { ...delivery, id: row, effect: { uuid: effect, name: effect } } as DeliverySource }], [], null, () => "gone", execution)).map((l) => l.state);
     return { kept, keep, deliver, names: () => kept.map((i) => [i.name, i.system["changes"], (i.getFlag("100dos", "delivered") as { effectUuid?: string }).effectUuid]) };
@@ -183,6 +183,15 @@ describe("delivering an Effect", () => {
     expect(await deliver("Item.a", "3", "other", "d9")).toEqual(["applied"]);
     expect(names()).toHaveLength(2);
     expect(kept[0]!.getFlag("100dos", "delivered")).toMatchObject({ sourceUuid: "Actor.a.Item.other", deliveryId: "d9" });
+  });
+
+  it("extends by what a Duration formula comes to on the recipient", async () => {
+    const formula = { ...duration, formula: "@tou.mod + 2", value: null, remaining: null };
+    const { kept, deliver } = bearer(formula, "extend", 4);
+    await deliver("Item.a", "1");
+    expect(kept.map((i) => i.system["duration"])).toEqual([formula]);
+    await deliver("Item.a", "2");
+    expect(kept.map((i) => i.system["duration"])).toEqual([{ ...formula, remaining: 12 }]);
   });
 
   it("knows a record older than the Effect's identity by its delivery row", async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type EffectDuration, authorDuration, authoredDuration, durationReading, unusedFormula } from "./effect-duration.js";
+import { type EffectDuration, authorDuration, authoredDuration, durationCount, durationReading, unusedFormula } from "./effect-duration.js";
 import { durationText } from "../duration-text.js";
 
 const duration = (patch: Partial<EffectDuration> = {}): EffectDuration => ({
@@ -62,8 +62,16 @@ describe("durationReading", () => {
     expect(durationReading(duration({ kind: "treatment" }))).toEqual({ kind: "treatment" });
   });
 
-  it("reads a formula as written, whatever it holds", () => {
-    for (const formula of ["max(1, 1D5 - @tou.mod)", "@tou.mod + 2", "10"]) expect(durationReading(duration({ formula }))).toEqual({ kind: "formula", formula, unit: "round", boundary: null });
+  it("calculates a formula for its Actor, rounded down and never below 0, and reads dice and functions as written", () => {
+    const tou = new Map([["tou.mod", 5]]);
+    expect(durationReading(duration({ formula: "@tou.mod + 2" }), tou)).toEqual({ kind: "counted", value: 7, unit: "round", boundary: null, remaining: false });
+    expect(["@tou.mod / 2", "3 - @tou.mod", "10"].map((formula) => durationCount({ value: null, formula }, tou))).toEqual([2, 0, 10]);
+    // A number applies over an unused formula, and what remains over both.
+    expect(durationCount({ value: 0, formula: "@tou.mod" }, tou)).toBe(0);
+    expect(durationReading(duration({ formula: "@tou.mod", remaining: 1 }), tou)).toMatchObject({ value: 1, remaining: true });
+    for (const formula of ["max(1, 1D5 - @tou.mod)", "1d10", "@tou"]) expect(durationReading(duration({ formula }), tou), formula).toEqual({ kind: "formula", formula, unit: "round", boundary: null });
+    // On an Item no Actor has, there is no Toughness to read.
+    expect(durationReading(duration({ formula: "@tou.mod + 2" }))).toMatchObject({ kind: "formula", formula: "@tou.mod + 2" });
   });
 
   it("reads an occurrence's remaining time over the configured value, keeping both", () => {

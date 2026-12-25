@@ -1315,7 +1315,7 @@
         "label": "Duration",
         "override": "Override",
         "amount": "Amount",
-        "amountHint": "A whole number is a fixed length. Anything else is kept as a formula for the table to roll; 100DOS doesn't calculate it.",
+        "amountHint": "A whole number is a fixed length. A formula such as @tou.mod + 2 is calculated for the recipient; dice and functions are kept as written for the table to roll.",
         "expiration": "Expires",
         "anchor": "Relative To",
         "default": "Default",
@@ -1929,7 +1929,7 @@
           "treatment": "Until Treated",
           "event": "At an Event"
         },
-        "authoredHint": "How many of the chosen unit it lasts: a number, or a formula such as 1D5 + 2, shown as written for the table to roll and record. 100DOS doesn't roll or calculate it. 0 is a duration of zero; blank is unknown.",
+        "authoredHint": "How many of the chosen unit it lasts: a number, or a formula such as @tou.mod + 2, calculated for the Actor that has the Effect and rounded down. Dice and functions are kept as written for the table to roll. 0 is a duration of zero; blank is unknown.",
         "unusedHint": "This number is what applies. An older formula, {formula}, is also stored and not used. Changing or clearing the Duration removes that formula; to use it, enter it here.",
         "invalid": "“{text}” isn't a Duration: a number is whole, from 0 up.",
         "unit": "Unit",

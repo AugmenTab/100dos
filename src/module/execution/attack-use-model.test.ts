@@ -238,10 +238,19 @@ describe("delivered Effect reapplication", () => {
     expect(reapplication({ ...own, remaining: 1 }, own, "extend")).toMatchObject({ type: "update", duration: { remaining: 4, value: 6 } });
   });
 
-  it("delivers a formula as written, which Extend has no count to add to", () => {
-    const authored = { ...own, formula: "max(1, 1D5 - @tou.mod)", value: null, remaining: null };
-    expect(overrideDuration(authored, { choice: "default", amount: "", expiration: null, anchor: null })).toEqual(authored);
-    expect(reapplication({ ...authored, remaining: 1 }, authored, "extend")).toEqual({ type: "update", duration: authored });
+  it("delivers a formula as authored, and extends by what it comes to on the recipient", () => {
+    const tou = (mod: number) => new Map([["tou.mod", mod]]);
+    const formula = { ...own, formula: "@tou.mod", value: null, remaining: null };
+    expect(overrideDuration(formula, { choice: "default", amount: "", expiration: null, anchor: null })).toEqual(formula);
     expect(overrideDuration(own, { choice: "minute", amount: "@tou.mod + 1", expiration: null, anchor: null })).toMatchObject({ unit: "minute", formula: "@tou.mod + 1", value: null, remaining: null });
+    const extend = (existing: typeof own | typeof formula, incoming: typeof own | typeof formula, mod: number) => reapplication(existing, incoming, "extend", tou(mod));
+    expect(extend(formula, formula, 5)).toEqual({ type: "update", duration: { ...formula, remaining: 10 } });
+    expect(extend({ ...formula, remaining: 1 } as unknown as typeof own, formula, 2)).toEqual({ type: "update", duration: { ...formula, remaining: 3 } });
+    expect(extend(own, formula, 5)).toEqual({ type: "update", duration: { ...own, value: 8, remaining: 8 } });
+    expect(extend(formula, own, 5)).toEqual({ type: "update", duration: { ...formula, remaining: 8 } });
+    expect(reapplication(formula, formula, "replace", tou(5))).toEqual({ type: "update", duration: formula });
+    // Dice come to no count: the new occurrence replaces the old.
+    const dice = { ...formula, formula: "max(1, 1D5 - @tou.mod)" };
+    expect(extend({ ...dice, remaining: 1 } as unknown as typeof own, dice, 5)).toEqual({ type: "update", duration: dice });
   });
 });

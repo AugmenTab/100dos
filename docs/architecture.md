@@ -2357,7 +2357,7 @@ An Effect's duration (`items/effect-duration.ts`) has a kind:
 
 | Kind | Fields used | Reads as |
 | --- | --- | --- |
-| `counted` | formula, value, unit, optional turn boundary | the occurrence's `remaining`, else `value`, else the formula unevaluated, else Unknown |
+| `counted` | formula, value, unit, optional turn boundary | the occurrence's `remaining`, else `value`, else the formula's count for the Actor that has the Effect, else the formula as written, else Unknown |
 | `event` | Start of Turn, End of Turn or End of Combat | "Until End of Combat" |
 | `indefinite` | — | Indefinite |
 | `treatment` | — | Until treated |
@@ -2374,7 +2374,12 @@ A number that isn't a count is refused. What is entered is the whole
 Duration: it replaces both, and blank clears both. Older data can hold
 both; the number applies, as before, and the field names the unused
 formula and says an edit removes it. It never comes to apply by itself.
-Nothing evaluates a formula, ticks or expires in the alpha.
+A formula is calculated like any other (see "Formulas"), live in the scope
+of the Actor that has the Effect, rounded down and never below 0, as a
+pool's maximum is (`durationCount`). Dice and functions aren't formulas the
+evaluator takes, so they read as written for the table to roll. Extend adds
+what a formula comes to on the recipient to the time remaining. Nothing
+ticks or expires in the alpha.
 
 ### Statuses: one membership, many sources
 

@@ -1,3 +1,5 @@
+import { type FormulaScope, evaluateFormula } from "../derivation/formula.js";
+
 // An Effect's duration, its kinds and how it reads now, and the location
 // it concerns. Pure: shared by the data model (effect.ts), the sheets'
 // text and the Status sources.
@@ -94,8 +96,8 @@ export const unusedFormula = (duration: Authored): string | null => {
 };
 
 // What the Duration field's text stores, or null for a number that isn't a
-// count (whole, from 0). Any other text is a formula, kept as written:
-// nothing evaluates it. The text is the whole authored Duration, so it
+// count (whole, from 0). Any other text is a formula, kept as written,
+// whether or not durationCount can work it out. The text is the whole authored Duration, so it
 // replaces both parts, and blank clears both: a formula left unused beside
 // a number never comes to apply unless someone enters it.
 export function authorDuration(text: string): Authored | null {
@@ -105,10 +107,21 @@ export function authorDuration(text: string): Authored | null {
   return /^\d+$/.test(typed) && Number.isSafeInteger(Number(typed)) ? { value: Number(typed), formula: "" } : null;
 }
 
+// How many units an authored Duration lasts in an owning Actor's scope: its
+// number, or its formula rounded down and never below 0, as a pool's
+// maximum is (usesMaximum). Null when unknown or when the formula doesn't
+// resolve: dice and functions are for the table to roll. With no scope
+// only plain arithmetic resolves.
+export function durationCount({ value, formula }: Authored, scope: FormulaScope = new Map()): number | null {
+  if (value !== null) return value;
+  const result = evaluateFormula(formula, scope);
+  return result.ok ? Math.max(0, Math.floor(result.value)) : null;
+}
+
 // What a duration reads as now: a count (the occurrence's remaining time
-// if recorded, else the authored number) with its unit, or the kind that
-// has no count. A counted duration with neither reads as its formula,
-// unevaluated, or else as unknown. A stored 0 is a count of zero.
+// if recorded, else the authored duration, worked out in the owner's scope)
+// with its unit, or the kind that has no count. A formula that doesn't
+// resolve reads as written, and none at all as unknown. 0 is a count.
 export type DurationReading =
   | { kind: "counted"; value: number; unit: DurationUnit; boundary: EffectExpiration | null; remaining: boolean }
   | { kind: "formula"; formula: string; unit: DurationUnit; boundary: EffectExpiration | null }
@@ -117,7 +130,7 @@ export type DurationReading =
   | { kind: "treatment" }
   | { kind: "event"; event: DurationEvent | null };
 
-export function durationReading(duration: EffectDuration): DurationReading {
+export function durationReading(duration: EffectDuration, scope?: FormulaScope): DurationReading {
   switch (duration.kind) {
     case "indefinite":
     case "treatment":
@@ -125,7 +138,7 @@ export function durationReading(duration: EffectDuration): DurationReading {
     case "event":
       return { kind: "event", event: duration.event };
     default: {
-      const value = duration.remaining ?? duration.value;
+      const value = duration.remaining ?? durationCount(duration, scope);
       if (value === null) {
         const formula = duration.formula.trim();
         return formula ? { kind: "formula", formula, unit: duration.unit, boundary: duration.expiration } : { kind: "unknown", unit: duration.unit };

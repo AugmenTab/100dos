@@ -1,5 +1,7 @@
+import type { FormulaScope } from "../derivation/formula.js";
 import type { DeliveryDuration } from "../items/action-authoring.js";
-import type { EffectDuration, StackingRule } from "../items/effect.js";
+import { type EffectDuration, durationCount } from "../items/effect-duration.js";
+import type { StackingRule } from "../items/effect.js";
 
 // ── Applying a delivered Effect (Phase 19.5) ────────────────────────────
 //
@@ -29,11 +31,16 @@ export function overrideDuration(own: EffectDuration, override: DeliveryDuration
 
 export type Reapplication = { type: "create" } | { type: "update"; duration: EffectDuration };
 
-export function reapplication(existing: EffectDuration | null, incoming: EffectDuration, rule: StackingRule): Reapplication {
+// Extend adds counts, a formula's being the one it has on this recipient.
+// What an occurrence's own formula says stays its formula: the time added
+// goes to what remains.
+export function reapplication(existing: EffectDuration | null, incoming: EffectDuration, rule: StackingRule, recipient?: FormulaScope): Reapplication {
   if (!existing) return { type: "create" };
-  if (rule === "extend" && existing.kind === "counted" && incoming.kind === "counted" && existing.unit === incoming.unit && incoming.value !== null) {
-    const remaining = (existing.remaining ?? existing.value ?? 0) + incoming.value;
-    return { type: "update", duration: { ...existing, value: (existing.value ?? 0) + incoming.value, remaining } };
+  const added = durationCount(incoming, recipient);
+  if (rule === "extend" && existing.kind === "counted" && incoming.kind === "counted" && existing.unit === incoming.unit && added !== null) {
+    const authored = durationCount(existing, recipient);
+    const value = existing.value === null && authored !== null ? null : (existing.value ?? 0) + added;
+    return { type: "update", duration: { ...existing, value, remaining: (existing.remaining ?? authored ?? 0) + added } };
   }
   return { type: "update", duration: incoming };
 }

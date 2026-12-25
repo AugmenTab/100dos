@@ -5,6 +5,7 @@ import { inertInlineRolls } from "../chat/shareable-description.js";
 import { type TestMessageMode, speakerIsLive } from "../chat/test-card.js";
 import { DELIVERY_TRIGGERS, effectiveEvasion, effectiveOnFailure, effectiveResponses } from "../items/action-authoring.js";
 import type { RecipientRef, ResolutionInput, ResolutionSnapshot } from "./resolution.js";
+import type { Dos100Actor } from "../documents/actor.js";
 import type { EffectData } from "../items/effect.js";
 import type { MagazineData } from "../items/magazine.js";
 import { consumeRounds, isDiscreteStorage, pruneSnapshots } from "../items/storage.js";
@@ -340,7 +341,7 @@ export async function deliverEffects(
         continue;
       }
       const existing = ours[0];
-      const plan = reapplication(existing ? (existing.system as EffectData).duration : null, duration, data.stackingRule);
+      const plan = reapplication(existing ? (existing.system as EffectData).duration : null, duration, data.stackingRule, (recipient.actor as Dos100Actor).derivation?.characteristics.scope);
       const flag = { key, effectUuid, actionId: identity.actionId, sourceUuid: identity.itemUuid, deliveryId: delivery.id, anchor: delivery.duration.anchor, user: identity.userUuid, applied: markApplied(null, execution, applied) };
       if (plan.type === "create" || !existing) {
         const created = effect.toObject() as Record<string, unknown> & { system: Record<string, unknown>; flags?: Record<string, Record<string, unknown>> };

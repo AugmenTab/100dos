@@ -12,6 +12,7 @@
 import { SYSTEM_ID } from "./support/constants.js";
 import { expect, test } from "./support/diagnostics.js";
 import { ACTION, type Flagged, fireAtSable, fixDice, messages, press, sableState, setupAttack, teardownAttack } from "./support/attack-fixture.js";
+import { openPcSheet } from "./support/pc-sheet.js";
 import { openPlayerClient } from "./support/second-client.js";
 
 test.describe.configure({ mode: "serial" });
@@ -233,31 +234,44 @@ test("Apply Damage from the Attack and a response card: reviewed costs written o
   }
 });
 
-test("a delivered Effect keeps its Duration formula as written, dice and functions included", async ({ foundryPage: page, fixtureLane }) => {
+test("a delivered Effect's Duration formula is calculated for its target; dice and functions stay as written", async ({ foundryPage: page, fixtureLane }) => {
   const ids = await setupAttack(page, fixtureLane, "[E2E] Formula Duration");
   const form = page.locator(".dos100-apply-damage-window");
-  let world = "";
+  let world: string[] = [];
   try {
+    // TOU 70 on Sable and 40 on her shooter: 7 + 2 rounds, not 4 + 2.
     world = await page.evaluate(async ({ ids, action }) => {
-      const effect = (await Item.create({ name: "[E2E] Shaken", type: "effect", system: { stackingRule: "extend", duration: { kind: "counted", formula: "max(1, 1D5 - @tou.mod)", value: null, unit: "round", expiration: null, event: null, remaining: null } } }))!;
+      const duration = (formula: string) => ({ kind: "counted", formula, value: null, unit: "round", expiration: null, event: null, remaining: null });
+      const effects = await Item.createDocuments([
+        { name: "[E2E] Shaken", type: "effect", system: { duration: duration("@tou.mod + 2") } },
+        { name: "[E2E] Dazzled", type: "effect", system: { duration: duration("max(1, 1D5 - @tou.mod)") } },
+      ]);
+      await game.actors.get(ids.sableId)!.items.getName("Human")!.update({ "system.baseCharacteristics.tou": 70 });
       await game.actors.get(ids.actorId)!.items.get(ids.rifle)!.update({
-        [`system.actions.items.${action}.deliveries`]: [{ id: "shaken", effect: { uuid: effect.uuid, name: effect.name, img: effect.img }, recipient: "target", trigger: "hit", responseId: null, duration: { choice: "default", amount: "", expiration: null, anchor: null } }],
+        [`system.actions.items.${action}.deliveries`]: effects.map((effect, i) => ({ id: `effect${i}`, effect: { uuid: effect.uuid, name: effect.name, img: effect.img }, recipient: "target", trigger: "hit", responseId: null, duration: { choice: "default", amount: "", expiration: null, anchor: null } })),
       });
-      return effect.uuid;
+      return effects.map((effect) => effect.uuid);
     }, { ids, action: ACTION });
     const attack = await fireAtSable(page, ids);
-    const effects = () => page.evaluate((id) => game.actors.get(id)!.items.filter((i) => i.type === "effect").map((i) => (i.toObject().system as { duration: unknown }).duration), ids.sableId);
-    const apply = async () => {
-      await press(page, page.locator(`#chat [data-message-id="${attack.id}"] [data-card-controls] > button:last-child`));
-      // One of the two hits, so it is delivered once.
-      await form.locator("tr[data-damage-row='3.1'] input[name='damageSelect']").uncheck();
-      await form.locator("[data-damage-apply]").click();
-      await expect(form).toHaveCount(0);
-    };
-    await apply();
-    await expect.poll(effects).toEqual([{ kind: "counted", formula: "max(1, 1D5 - @tou.mod)", value: null, unit: "round", expiration: null, event: null, remaining: null }]);
+    await press(page, page.locator(`#chat [data-message-id="${attack.id}"] [data-card-controls] > button:last-child`));
+    // One of the two hits, so each is delivered once.
+    await form.locator("tr[data-damage-row='3.1'] input[name='damageSelect']").uncheck();
+    await form.locator("[data-damage-apply]").click();
+    await expect(form).toHaveCount(0);
+    const stored = () => page.evaluate((id) => game.actors.get(id)!.items.filter((i) => i.type === "effect").map((i) => { const { formula, value, remaining } = (i.toObject().system as { duration: Record<string, unknown> }).duration; return [i.name, formula, value, remaining]; }), ids.sableId);
+    // Each keeps its formula; what it comes to is read on the sheet.
+    await expect.poll(stored).toEqual([["[E2E] Shaken", "@tou.mod + 2", null, null], ["[E2E] Dazzled", "max(1, 1D5 - @tou.mod)", null, null]]);
+    const sheet = page.locator(`#${await openPcSheet(page, ids.sableId)}`);
+    await sheet.locator('[role="tab"][data-group="primary"][data-tab="effects"]').click();
+    const row = (name: string) => sheet.locator("tr", { hasText: name });
+    await expect(row("[E2E] Shaken")).toContainText(/\b9 /);
+    await expect(row("[E2E] Dazzled")).toContainText("max(1, 1D5 - @tou.mod)");
+    // Live, as every formula is: her Toughness falling changes it.
+    await page.evaluate(async (id) => { await game.actors.get(id)!.items.getName("Human")!.update({ "system.baseCharacteristics.tou": 50 }); }, ids.sableId);
+    await expect(row("[E2E] Shaken")).toContainText(/\b7 /);
+    await page.evaluate(async (id) => { await game.actors.get(id)!.sheet.close(); }, ids.sableId);
   } finally {
     await teardownAttack(page, ids.sceneId);
-    await page.evaluate(async (uuid) => { if (uuid) await (await fromUuid(uuid))?.delete(); }, world);
+    await page.evaluate(async (uuids) => { for (const uuid of uuids) await (await fromUuid(uuid))?.delete(); }, world);
   }
 });
