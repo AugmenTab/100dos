@@ -2080,6 +2080,13 @@
       "penalty": "Penalty"
     },
     "initiative": "Initiative",
+    "initiativeCard": {
+      "title": "Initiative Roll",
+      "die": "D10",
+      "modifier": "Modifier",
+      "modifierLabel": "Modifier {modifier}",
+      "total": "Total"
+    },
     "perceptiveRange": {
       "label": "Perceptive Range",
       "value": "{value} m"
@@ -3116,7 +3123,6 @@
           "noHealing": "Choose a healing option."
         },
         "rollInitiative": "Roll Initiative",
-        "rollInitiativeUnavailable": "Rolling Initiative from the sheet isn't available yet.",
         "quickUse": {
           "label": "Pinned Attacks & Abilities",
           "empty": "No pinned items",

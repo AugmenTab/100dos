@@ -5,6 +5,7 @@ import { derivationLabels } from "../../derivation/labels.js";
 import {
   type TestMessageMode,
   initialTestMessageMode,
+  postInitiativeCard,
   postTestCard,
   speakerIsLive,
 } from "../../chat/test-card.js";
@@ -105,6 +106,36 @@ export async function quickTest(
     if (posted === "gone") warnGone();
     if (typeof posted === "string" || !posted) return null;
     return posted;
+  } catch (error) {
+    warnFailed(error);
+    return null;
+  }
+}
+
+// The Dashboard's Initiative control: 1d10 plus the Actor's prepared
+// Initiative, posted at once under the user's current message mode.
+export async function rollInitiative(
+  speaker: ItemCardSpeaker,
+): Promise<ChatMessage | null> {
+  if (!speakerIsLive(speaker)) {
+    warnGone();
+    return null;
+  }
+  if (!canTest(speaker.actor)) return null;
+  const { value, contributions } = (speaker.actor.system as PcSystem)
+    .initiative;
+  if (value === null) {
+    warnUnavailable();
+    return null;
+  }
+  try {
+    const posted = await postInitiativeCard(
+      speaker,
+      { value, contributions },
+      initialTestMessageMode(),
+    );
+    if (posted === "gone") warnGone();
+    return posted === "gone" ? null : posted;
   } catch (error) {
     warnFailed(error);
     return null;

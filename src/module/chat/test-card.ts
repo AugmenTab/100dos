@@ -4,7 +4,7 @@ import { testSnapshot } from "../test-resolution/resolve.js";
 import type { TestEntry } from "../test-resolution/selection.js";
 import { type ItemCardSpeaker, itemCardSpeaker } from "./item-card.js";
 import { inertInlineRolls } from "./shareable-description.js";
-import { testCardView } from "./test-card-view.js";
+import { type TestCardView, initiativeCardView, testCardView } from "./test-card-view.js";
 
 // Posting a Test (Phase 19.2): evaluate one native 1d100 Roll per Test,
 // in order, then write one ChatMessage carrying all of them and a card
@@ -53,9 +53,13 @@ function rawResult(roll: Roll): number {
 /** The card's content, rendered once from the snapshot, with any `[[`
  * in authored text made inert. */
 export async function testCardContent(snapshot: TestSnapshot): Promise<string> {
+  return cardContent(testCardView(snapshot, gameText()));
+}
+
+async function cardContent(view: TestCardView): Promise<string> {
   const html = await foundry.applications.handlebars.renderTemplate(
     TEST_CARD_TEMPLATE,
-    testCardView(snapshot, gameText()),
+    view,
   );
   return inertInlineRolls(html);
 }
@@ -146,6 +150,45 @@ export async function postTestCard(
       content,
       rolls,
       flags: { [game.system.id]: { testCard: flag } },
+    },
+    { messageMode: mode, chatBubble: false },
+  );
+  return message ?? null;
+}
+
+/**
+ * Rolls Initiative for `speaker` and posts it in the Test card: one native
+ * 1d10 plus the prepared modifier, under `mode`. It goes to chat alone:
+ * nothing is written to an Actor or the Combat Tracker. "gone" when the
+ * source no longer exists, before or after the die.
+ */
+export async function postInitiativeCard(
+  speaker: ItemCardSpeaker,
+  initiative: { value: number; contributions: readonly { label: string; value: number }[] },
+  mode: TestMessageMode,
+): Promise<ChatMessage | "gone" | null> {
+  if (!speakerIsLive(speaker)) return "gone";
+  const roll = await new Roll("1d10 + @initiative", {
+    initiative: initiative.value,
+  }).evaluate();
+  const die = roll.dice[0]?.results[0]?.result;
+  if (die === undefined || roll.total !== die + initiative.value)
+    throw new Error(`Unexpected Initiative result: ${String(roll.total)}`);
+  const content = await cardContent(
+    initiativeCardView(die, initiative, gameText()),
+  );
+  if (!speakerIsLive(speaker)) return "gone";
+  const message = await ChatMessage.implementation.create(
+    {
+      author: game.user?.id,
+      speaker: itemCardSpeaker(speaker),
+      content,
+      rolls: [roll],
+      flags: {
+        [game.system.id]: {
+          initiativeCard: { version: 1, actorUuid: speaker.actor.uuid },
+        },
+      },
     },
     { messageMode: mode, chatBubble: false },
   );

@@ -38,7 +38,7 @@ export type TestCardCell = {
   target: string;
   targetLabel: string;
   targetTooltip: string;
-  outcome: "success" | "failure";
+  outcome: "success" | "failure" | null;
   outcomeLabel: string;
   degreesLabel: string;
 };
@@ -145,6 +145,51 @@ function cell(
       `${P}.degrees.${outcome === "success" ? "dos" : "dof"}`,
       { degrees: text.number(result.degrees) },
     ),
+  };
+}
+
+// An Initiative roll in the same card: 1d10 and the prepared modifier, and
+// their total where a Test has its outcome (it neither passes nor fails).
+export function initiativeCardView(
+  die: number,
+  initiative: { value: number; contributions: readonly { label: string; value: number }[] },
+  text: DerivationText,
+): TestCardView {
+  const label = text.localize("DOS100.initiative");
+  const I = "DOS100.initiativeCard";
+  const roll = text.number(die);
+  const modifier = signedNumber(initiative.value, text);
+  const total = text.number(die + initiative.value);
+  return {
+    kindLabel: label,
+    characteristicAbbr: text.localize("DOS100.characteristic.agi.abbr"),
+    educationName: null,
+    title: text.localize(`${I}.title`),
+    count: 1,
+    single: {
+      roll,
+      rollLabel: text.format(`${P}.card.rollLabel`, { roll }),
+      rollTooltip: tooltip([text.localize(`${I}.die`), roll], []),
+      target: modifier,
+      targetLabel: text.format(`${I}.modifierLabel`, { modifier }),
+      targetTooltip: tooltip(
+        [label, modifier],
+        initiative.contributions.map((c) => [c.label, signedNumber(c.value, text)]),
+      ),
+      outcome: null,
+      outcomeLabel: text.localize(`${I}.total`),
+      degreesLabel: total,
+    },
+    multiple: null,
+    notes: [],
+    labels: {
+      roll: text.localize(`${P}.card.roll`),
+      target: text.localize(`${I}.modifier`),
+      result: "",
+      degrees: "",
+      index: "",
+      notes: "",
+    },
   };
 }
 

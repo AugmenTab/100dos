@@ -44,7 +44,7 @@ import { deadStatusId, dismissDeath, pendingDeathCauses } from "../../death-prom
 import { type ItemCardSource, isRecordKind, itemCardSourceFromItem, itemCardSourceFromRecord } from "../../chat/item-card-source.js";
 import { postItemCard } from "../../chat/item-card.js";
 import { TestDialog } from "./test-dialog.js";
-import { quickTest, testEntryFrom, testEntryKey } from "./test-flow.js";
+import { quickTest, rollInitiative, testEntryFrom, testEntryKey } from "./test-flow.js";
 
 // game.i18n.format, or localize when there's nothing to fill in.
 const i18nFormat = (key: string, data?: Record<string, unknown>): string => (data ? game.i18n.format(key, data as Record<string, string>) : game.i18n.localize(key));
@@ -284,6 +284,7 @@ export class PcActorSheet extends Dos100ActorSheet {
       postItemDescription: PcActorSheet.prototype.onPostItemDescription,
       postRecordDescription: PcActorSheet.prototype.onPostRecordDescription,
       rollTest: PcActorSheet.prototype.onRollTest,
+      rollInitiative: PcActorSheet.prototype.onRollInitiative,
       addEmbedded: PcActorSheet.prototype.onAddEmbedded,
       editEmbedded: PcActorSheet.prototype.onEditEmbedded,
       removeEmbedded: PcActorSheet.prototype.onRemoveEmbedded,
@@ -318,6 +319,18 @@ export class PcActorSheet extends Dos100ActorSheet {
       await quickTest(speaker, entry);
     } finally {
       this.quickTesting.delete(key);
+    }
+  }
+
+  // The Dashboard's Initiative: one roll at once, straight to chat. A second
+  // click while the first is still posting rolls nothing.
+  private async onRollInitiative(): Promise<void> {
+    if (this.quickTesting.has("initiative")) return;
+    this.quickTesting.add("initiative");
+    try {
+      await rollInitiative({ actor: this.actor, token: this.token });
+    } finally {
+      this.quickTesting.delete("initiative");
     }
   }
 

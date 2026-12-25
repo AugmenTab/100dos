@@ -60,6 +60,9 @@ test("Dashboard renders identity, resources, Movement, Initiative, Perceptive Ra
   // height.
   const roll = initiative.getByRole("button", { name: "Roll Initiative" });
   await expect(roll).toHaveClass(/icon-button/);
+  await expect(roll).toBeEnabled();
+  await expect(roll).toHaveAttribute("data-action", "rollInitiative");
+  await expect(roll).not.toHaveAttribute("data-tooltip");
   await expect(roll.locator("i")).toHaveClass(/fa-dice-d10/);
   await expect(initiative.locator("h3")).not.toHaveAttribute("role");
   const headerHeights = await secondary.locator("> * > h3").evaluateAll((headers) => headers.map((h) => h.getBoundingClientRect().height));

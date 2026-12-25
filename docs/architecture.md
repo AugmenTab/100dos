@@ -1094,8 +1094,9 @@ CU1). Stored are only current values and purchases: Wounds `value`,
 | Perceptive Range | 2 × PER metres (pp.8, 26) | `perceptiveRange` |
 | Education limit | 2 × INT mod (p.105) | `educationLimit` |
 
-Initiative is the prepared modifier only; the 1d10 is rolled when
-Initiative is rolled. A maximum whose input is unavailable is null (a dash
+Initiative is the prepared modifier only. The Dashboard's d10 control rolls
+1d10 + it and posts the Test card (`postInitiativeCard`, chat/test-card.ts)
+under the user's message mode; the Combat Tracker isn't touched. A maximum whose input is unavailable is null (a dash
 on the sheet) and diagnosed.
 
 Preparation never heals, spends, refills or burns. If a maximum falls

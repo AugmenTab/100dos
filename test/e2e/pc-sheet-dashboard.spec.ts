@@ -2,6 +2,8 @@ import { expect, test } from "./support/diagnostics.js";
 import { resetFixtures } from "./support/fixtures.js";
 import { openPcSheet, rerenderPcSheet, resizePcSheet } from "./support/pc-sheet.js";
 import { type Page } from "@playwright/test";
+import { fixDice } from "./support/attack-fixture.js";
+import { SYSTEM_ID } from "./support/constants.js";
 
 // Damage Resistance is derived from the selected Race's Body Locations
 // (arbitrary keys; nothing assumes a humanoid shape), Toughness and worn
@@ -167,6 +169,33 @@ test("Initiative, Perceptive Range, Luck, Wounds and Fatigue show derived values
   const secondary = sheet.locator(".pc-dashboard-secondary-row");
   await expect(secondary.getByRole("group", { name: "Initiative" })).toContainText("+0");
   await expect(secondary.getByRole("group", { name: "Perceptive Range" })).toContainText("60 m");
+
+  // Initiative's d10 posts 1d10 + this Actor's Initiative at once, as this
+  // Actor, and writes nothing to it. Unfatigued first, so it adds a 5.
+  await updateActor(page, actorId, { "system.fatigue": { value: 0 } });
+  const initiative = secondary.getByRole("group", { name: "Initiative" });
+  await expect(initiative).toContainText("+5");
+  const posted = () => page.evaluate(({ actorId, systemId }) => game.messages.contents.flatMap((m) => {
+    const flag = (m.flags[systemId] as { initiativeCard?: { actorUuid: string } } | undefined)?.initiativeCard;
+    return flag?.actorUuid === `Actor.${actorId}` ? [{ id: m.id!, speaker: m.speaker.actor, rolls: (m.rolls as unknown as { formula: string; total: number; dice: { results: { result: number }[] }[] }[]).map((r) => [r.formula, r.dice[0]!.results[0]!.result, r.total]) }] : [];
+  }), { actorId, systemId: SYSTEM_ID });
+  const actorData = () => page.evaluate((id) => JSON.stringify(game.actors.get(id)!.toObject()), actorId);
+  const before = await actorData();
+  await page.evaluate(() => game.settings.set("core", "messageMode", "public"));
+  await fixDice(page, [[10, 7]]);
+  await initiative.getByRole("button", { name: "Roll Initiative" }).click();
+  await expect.poll(async () => (await posted()).length).toBe(1);
+  const [card] = await posted();
+  expect(card).toMatchObject({ speaker: actorId, rolls: [["1d10 + 5", 7, 12]] });
+  await page.evaluate(() => ui.sidebar.changeTab("chat", "primary"));
+  await expect(page.locator(`#chat [data-message-id="${card!.id}"] .dos100-test-card-score > div`)).toHaveText([/Roll\s*7/, /Modifier\s*\+5/, /Total\s*12/]);
+  expect(await actorData()).toBe(before);
+  await page.evaluate(async (id) => {
+    const holder = window as unknown as { originalUniform?: () => number };
+    if (holder.originalUniform) CONFIG.Dice.randomUniform = holder.originalUniform;
+    await game.messages.get(id)!.delete();
+  }, card!.id);
+  await updateActor(page, actorId, { "system.fatigue": { value: 1 } });
 
   // 6 + 2 purchased − 1 burnt.
   const luckGroup = sheet.getByRole("group", { name: "Luck" });
