@@ -456,6 +456,17 @@ export function openSupercombine(snapshot: ResolutionSnapshot, events: Record<st
   return mine.length > 0 && openTests(snapshot).some((t) => mine.some((e) => e.trigger.testIndex === t.test));
 }
 
+// Which of an Actor's linked tokens such a detonation struck, for its name:
+// the one its results were recorded on; else any, when they share a name.
+// Null when that can't be told: never a guess by the order Scenes come in.
+export function struckToken<T extends { uuid: string; name: string | null }>(snapshot: ResolutionSnapshot, events: Record<string, SupercombineEvent>, placed: readonly T[]): T | null {
+  const open = new Set(openTests(snapshot).map((t) => t.test));
+  const recorded = new Set(Object.values(events).filter((e) => e.trigger.executionId === snapshot.execution && open.has(e.trigger.testIndex)).flatMap((e) => (e.results ?? []).map((r) => r.tokenUuid)));
+  const struck = placed.filter((t) => recorded.has(t.uuid));
+  const among = struck.length ? struck : placed;
+  return among.length && among.every((t) => t.name === among[0]!.name) ? among[0]! : null;
+}
+
 // ── Audience ─────────────────────────────────────────────────────────────
 
 // The snapshot a public card may carry: no hidden token (by token UUID)

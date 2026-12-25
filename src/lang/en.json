@@ -923,6 +923,7 @@
       }
     },
     "damage": {
+      "unknownRecipient": "Unknown",
       "apply": "Apply Damage",
       "title": "Apply Damage · {name}",
       "fromAttack": "Attack",
