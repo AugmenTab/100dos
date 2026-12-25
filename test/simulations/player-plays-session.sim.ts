@@ -50,6 +50,8 @@ test("a player plays through a combat encounter", async ({ table }) => {
   };
 
   let pc!: PcSheetView;
+  // Other workers post to the same chat: only this hero's messages.
+  const heroMessages = () => table.page.locator("#chat .chat-message").filter({ hasText: hero });
 
   await table.beat("open the character from the Actors directory", async () => {
     pc = new PcSheetView(table, await table.open("actors", hero));
@@ -72,7 +74,7 @@ test("a player plays through a combat encounter", async ({ table }) => {
       ui.sidebar.expand();
       await ui.sidebar.changeTab("chat", "primary");
     });
-    const card = table.page.locator("#chat .dos100-action-card").last();
+    const card = heroMessages().locator(".dos100-action-card").last();
     await expect(card.locator("summary strong")).toContainText("Power Strike");
     await expect(card.locator("[data-card-row]").first()).toHaveAttribute("data-outcome", /success|failure/);
   });
@@ -162,7 +164,7 @@ test("a player plays through a combat encounter", async ({ table }) => {
       ui.sidebar.expand();
       await ui.sidebar.changeTab("chat", "primary");
     });
-    const card = table.page.locator("#chat .dos100-test-card").last();
+    const card = heroMessages().locator(".dos100-test-card").last();
     await expect(card.locator("summary strong")).toHaveText("Investigation Test");
     await expect(card.getByRole("button", { name: "Target 40" })).toBeVisible();
     await expect(card.locator("[data-test-outcome]")).toHaveText(/Success|Failure/);
