@@ -18,7 +18,10 @@ export type ReleaseHost = {
   tagCommit(tag: string): Promise<string | null>;
   // Every release of the tag, drafts included.
   releases(tag: string): Promise<Release[]>;
-  createDraft(input: { tag: string; commit: string; body: string; prerelease: boolean }): Promise<Release>;
+  // One release as it is now: a list can lag behind a change just made.
+  release(id: number): Promise<Release>;
+  // Of a tag that exists: a release never makes one here.
+  createDraft(input: { tag: string; body: string; prerelease: boolean }): Promise<Release>;
   uploadAsset(release: Release, name: string, bytes: Buffer): Promise<void>;
   deleteAsset(asset: Asset): Promise<void>;
   downloadAsset(asset: Asset): Promise<Buffer>;
@@ -96,18 +99,18 @@ export async function publishRelease(host: ReleaseHost, candidate: Candidate, op
     log(`${tag} is already published: checking that it is this candidate.`);
   } else {
     // Nobody but maintainers has seen a draft, so its assets are replaced.
-    release ??= await host.createDraft({ tag, commit, body, prerelease });
+    release ??= await host.createDraft({ tag, body, prerelease });
     for (const asset of release.assets) await host.deleteAsset(asset);
     for (const [name, bytes] of assets) await host.uploadAsset(release, name, bytes);
-    release = await only();
-    if (!release?.draft) throw new Error(`The draft of ${tag} changed while its assets were uploaded.`);
+    release = await host.release(release.id);
+    if (!release.draft) throw new Error(`The draft of ${tag} changed while its assets were uploaded.`);
     await requireAssets(host, release, assets);
     await requireTag();
     await host.publish(release, { body, prerelease });
     log(`Published ${tag}.`);
-    release = await only();
+    release = await host.release(release.id);
   }
-  if (!release || release.draft) throw new Error(`${tag} isn't published.`);
+  if (release.draft) throw new Error(`${tag} isn't published.`);
   if (release.prerelease !== prerelease) throw new Error(`${tag} is ${release.prerelease ? "" : "not "}marked as a prerelease.`);
   await requireAssets(host, release, assets);
   for (const [name, bytes] of assets) await awaitPublic(host, assetUrl(version, name), bytes, options);

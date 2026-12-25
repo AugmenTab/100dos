@@ -45,7 +45,8 @@ export function github(token?: string): ReleaseHost {
         if (batch.length < 100) return found;
       }
     },
-    createDraft: async ({ tag, commit, body, prerelease }) => seen(await call<RawRelease>("/releases", "POST", { tag_name: tag, target_commitish: commit, name: `100DOS ${tag.slice(1)}`, body, draft: true, prerelease })),
+    release: async (id) => seen(await call<RawRelease>(`/releases/${id}`)),
+    createDraft: async ({ tag, body, prerelease }) => seen(await call<RawRelease>("/releases", "POST", { tag_name: tag, name: `100DOS ${tag.slice(1)}`, body, draft: true, prerelease })),
     async uploadAsset(release, name, bytes) {
       const response = await request(`${uploads.get(release.id)}?name=${encodeURIComponent(name)}`, { method: "POST", body: new Uint8Array(bytes), headers: { "Content-Type": name.endsWith(".zip") ? "application/zip" : "application/json" } });
       if (!response.ok) throw new Error(`GitHub answered ${response.status} to the upload of ${name}: ${(await response.text()).slice(0, 500)}`);

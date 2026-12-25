@@ -115,6 +115,9 @@ It stops, and changes nothing public, when:
 If the checks fail because the tagged commit is wrong, fix it on `main` and
 release the next version. A tag that never published anything can stay.
 
+Releases are published one at a time. If several tags are pushed together,
+GitHub may cancel one that is still waiting: rerun it.
+
 A run's candidate is kept for 90 days. After that, rerun all jobs: the same
 commit and tools make the same bytes, and different ones are refused.
 

@@ -36,6 +36,7 @@ class Host implements ReleaseHost {
 
   tagCommit = async () => this.tag;
   releases = async () => this.found.map((r) => ({ ...r, assets: [...r.assets] }));
+  release = async (id: number) => (await this.releases()).find((r) => r.id === id)!;
   createDraft = async ({ prerelease }: { prerelease: boolean }) => (this.#step("draft"), this.add(true, {}, prerelease));
   uploadAsset = async (release: Release, name: string, bytes: Buffer) => {
     this.#step(`upload ${name}`);
