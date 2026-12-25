@@ -1,5 +1,4 @@
 import type { PcSystem } from "./actors/pc.js";
-import type { Dos100Item } from "./documents/item.js";
 import { type EffectData, durationReading, grantedStatuses } from "./items/effect.js";
 import { type MedicalSource, medicalStateUpdate } from "./medical.js";
 import { CONTROL_STATUSES, type ControlStatusId, type StatusId, isControlStatus, isStatusId } from "./status.js";
@@ -51,7 +50,7 @@ export function statusSources(actor: Actor): Map<StatusId, StatusSource[]> {
   for (const item of actor.items) {
     for (const effect of item.effects) {
       if (!effect.active || trackerFlag(effect, systemId())?.kind !== "item") continue;
-      const remaining = durationReading((item.system as EffectData).duration, (item as Dos100Item).usesScope);
+      const remaining = durationReading((item.system as EffectData).duration);
       for (const status of effect.statuses) {
         if (isStatusId(status)) entries.push({ status, source: { kind: "item", itemId: item.id, label: item.name, remaining } });
       }

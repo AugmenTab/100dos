@@ -1929,7 +1929,6 @@ export class PcActorSheet extends Dos100ActorSheet {
               treatment: data.medical.treatment,
               location: data.medical.location,
               duration: data.duration,
-              scope: item.usesScope,
             };
           }),
         grants,

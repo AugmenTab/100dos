@@ -1,5 +1,3 @@
-import { type FormulaScope, KNOWN_REFERENCES, evaluateFormula } from "../derivation/formula.js";
-
 // An Effect's duration, its kinds and how it reads now, and the location
 // it concerns. Pure: shared by the data model (effect.ts), the sheets'
 // text and the Status sources.
@@ -95,44 +93,23 @@ export const unusedFormula = (duration: Authored): string | null => {
   return duration.value !== null && formula !== "" && formula !== String(duration.value) ? formula : null;
 };
 
-// Every Characteristic reference an owning Actor resolves, each standing
-// for some number: whether an expression is one the evaluator takes.
-const ANY_ACTOR: FormulaScope = new Map([...KNOWN_REFERENCES].filter((name) => name !== "perceptiveRange").map((name) => [name, 1]));
-
-// What the Duration field's text stores, or null when it is neither a
-// whole number from 0 up nor an expression the formula evaluator takes.
-export function parseDuration(text: string): Authored | null {
-  const formula = text.trim();
-  if (formula === "") return { value: null, formula: "" };
-  if (/^\d+$/.test(formula)) return Number.isSafeInteger(Number(formula)) ? { value: Number(formula), formula: "" } : null;
-  const result = evaluateFormula(formula, ANY_ACTOR);
-  if (result.ok) return result.value < 0 && !formula.includes("@") ? null : { value: null, formula };
-  // Only this stand-in Actor's figures divide by zero or overflow.
-  return (result.errors.kind === "divisionByZero" || result.errors.kind === "notFinite") && formula.includes("@") ? { value: null, formula } : null;
-}
-
-// The Duration field's explanation: what it takes, or what an older
-// Effect's stored text does instead.
-export function durationHint(duration: Authored): { key: string; formula: string } {
-  const P = "DOS100.effect.duration";
-  const unused = unusedFormula(duration);
-  if (unused !== null) return { key: `${P}.unusedHint`, formula: unused };
-  return { key: `${P}.${parseDuration(authoredDuration(duration)) ? "authoredHint" : "unsupportedHint"}`, formula: "" };
-}
-
-// How many units an authored Duration lasts on an Actor with this scope,
-// rounded down and never below 0; null when unknown, or when its formula
-// doesn't resolve there. With no scope only plain arithmetic resolves.
-export function durationCount({ value, formula }: Authored, scope: FormulaScope = new Map()): number | null {
-  if (value !== null) return value;
-  const result = evaluateFormula(formula, scope);
-  return result.ok ? Math.max(0, Math.floor(result.value)) : null;
+// What the Duration field's text stores over what is stored now, or null
+// for a number that isn't a count (whole, from 0). Any other text is a
+// formula, kept as written: nothing evaluates it. The field shows the
+// number when there is one, so changing or clearing that number leaves an
+// older formula beside it alone; only another formula replaces it.
+export function authorDuration(text: string, stored: Authored): Authored | null {
+  const typed = text.trim();
+  const beside = unusedFormula(stored) ?? "";
+  if (typed === "") return { value: null, formula: beside };
+  if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(typed)) return { value: null, formula: typed };
+  return /^\d+$/.test(typed) && Number.isSafeInteger(Number(typed)) ? { value: Number(typed), formula: beside } : null;
 }
 
 // What a duration reads as now: a count (the occurrence's remaining time
-// if recorded, else the authored duration worked out in the owner's scope)
-// with its unit, or the kind that has no count. One that doesn't resolve
-// reads as its formula, as written, or else as unknown. 0 is a count.
+// if recorded, else the authored number) with its unit, or the kind that
+// has no count. A counted duration with neither reads as its formula,
+// unevaluated, or else as unknown. A stored 0 is a count of zero.
 export type DurationReading =
   | { kind: "counted"; value: number; unit: DurationUnit; boundary: EffectExpiration | null; remaining: boolean }
   | { kind: "formula"; formula: string; unit: DurationUnit; boundary: EffectExpiration | null }
@@ -141,7 +118,7 @@ export type DurationReading =
   | { kind: "treatment" }
   | { kind: "event"; event: DurationEvent | null };
 
-export function durationReading(duration: EffectDuration, scope?: FormulaScope): DurationReading {
+export function durationReading(duration: EffectDuration): DurationReading {
   switch (duration.kind) {
     case "indefinite":
     case "treatment":
@@ -149,7 +126,7 @@ export function durationReading(duration: EffectDuration, scope?: FormulaScope):
     case "event":
       return { kind: "event", event: duration.event };
     default: {
-      const value = duration.remaining ?? durationCount(duration, scope);
+      const value = duration.remaining ?? duration.value;
       if (value === null) {
         const formula = duration.formula.trim();
         return formula ? { kind: "formula", formula, unit: duration.unit, boundary: duration.expiration } : { kind: "unknown", unit: duration.unit };

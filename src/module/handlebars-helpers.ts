@@ -33,9 +33,8 @@ function gameDurationText(reading: DurationReading | null): string {
 
 export function registerHandlebarsHelpers(): void {
   // An Effect's duration as it reads now (items/effect.ts durationReading),
-  // in its owning Actor's scope when given one,
   // and any other duration reading (a Status source's), as short text.
-  Handlebars.registerHelper("effectDurationText", (duration: unknown, scope: unknown) => (duration && typeof duration === "object" ? gameDurationText(durationReading(duration as EffectDuration, scope instanceof Map ? scope : undefined)) : ""));
+  Handlebars.registerHelper("effectDurationText", (duration: unknown) => (duration && typeof duration === "object" ? gameDurationText(durationReading(duration as EffectDuration)) : ""));
   Handlebars.registerHelper("durationReadingText", (reading: unknown) => gameDurationText((reading ?? null) as DurationReading | null));
 
   // Generic string-join helper for building a localization key from a fixed

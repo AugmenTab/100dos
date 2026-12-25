@@ -1,4 +1,3 @@
-import type { FormulaScope } from "../../derivation/formula.js";
 import { BONE_INJURIES, type BodyFieldUse, type BodyStateSource, allowedConditions, bodyFieldUse, locationState } from "../../body-state.js";
 import type { Contributions } from "../../contribution.js";
 import type { LethalCause } from "../../death.js";
@@ -36,8 +35,6 @@ export type MedicalEffectInput = {
   treatment: string;
   location: EffectLocation;
   duration: EffectDuration;
-  // What its Duration's formula reads: the Actor's Characteristics.
-  scope?: FormulaScope | undefined;
 };
 
 export type MedicalInput = {
@@ -280,8 +277,8 @@ export function medicalContext(input: MedicalInput, text: MedicalText): MedicalC
     repeated: (label, n) => text.format("DOS100.bodyState.repeated", { label, n: text.number(n) }),
     sided: (label, side) => text.format(`DOS100.bodyState.sided.${side}`, { label }),
   });
-  const reading = (duration: EffectDuration, scope?: FormulaScope) =>
-    durationText(durationReading(duration, scope), { localize: (key) => text.format(key), format: (key, data) => text.format(key, data), number: text.number });
+  const reading = (duration: EffectDuration) =>
+    durationText(durationReading(duration), { localize: (key) => text.format(key), format: (key, data) => text.format(key, data), number: text.number });
 
   const effects: MedicalEffectRow[] = input.effects.map((effect) => {
     const resolved = resolveEffectLocation(effect.location, options);
@@ -303,7 +300,7 @@ export function medicalContext(input: MedicalInput, text: MedicalText): MedicalC
       urgent: effect.urgent,
       location,
       locationUnavailable: resolved.kind === "unavailable",
-      remaining: reading(effect.duration, effect.scope),
+      remaining: reading(effect.duration),
       treatment: effect.treatment,
     };
   });

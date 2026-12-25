@@ -233,16 +233,13 @@ test("Apply Damage from the Attack and a response card: reviewed costs written o
   }
 });
 
-test("a delivered Effect's Duration formula is worked out from its target, once, and keeps its formula", async ({ foundryPage: page, fixtureLane }) => {
+test("a delivered Effect keeps its Duration formula as written, dice and functions included", async ({ foundryPage: page, fixtureLane }) => {
   const ids = await setupAttack(page, fixtureLane, "[E2E] Formula Duration");
   const form = page.locator(".dos100-apply-damage-window");
   let world = "";
   try {
-    // TOU 70 on Sable and 40 on her shooter: 7 + 2 rounds, not 4 + 2.
     world = await page.evaluate(async ({ ids, action }) => {
-      const effect = (await Item.create({ name: "[E2E] Shaken", type: "effect", system: { stackingRule: "extend", duration: { kind: "counted", formula: "@tou.mod + 2", value: null, unit: "round", expiration: null, event: null, remaining: null } } }))!;
-      const sable = game.actors.get(ids.sableId)!;
-      await sable.items.getName("Human")!.update({ "system.baseCharacteristics.tou": 70 });
+      const effect = (await Item.create({ name: "[E2E] Shaken", type: "effect", system: { stackingRule: "extend", duration: { kind: "counted", formula: "max(1, 1D5 - @tou.mod)", value: null, unit: "round", expiration: null, event: null, remaining: null } } }))!;
       await game.actors.get(ids.actorId)!.items.get(ids.rifle)!.update({
         [`system.actions.items.${action}.deliveries`]: [{ id: "shaken", effect: { uuid: effect.uuid, name: effect.name, img: effect.img }, recipient: "target", trigger: "hit", responseId: null, duration: { choice: "default", amount: "", expiration: null, anchor: null } }],
       });
@@ -258,11 +255,7 @@ test("a delivered Effect's Duration formula is worked out from its target, once,
       await expect(form).toHaveCount(0);
     };
     await apply();
-    const held = (remaining: number) => [{ kind: "counted", formula: "@tou.mod + 2", value: null, unit: "round", expiration: null, event: null, remaining }];
-    await expect.poll(effects).toEqual(held(9));
-    // Her Toughness falling later doesn't rewrite what is left.
-    await page.evaluate(async (id) => { await game.actors.get(id)!.items.getName("Human")!.update({ "system.baseCharacteristics.tou": 50 }); }, ids.sableId);
-    expect(await effects()).toEqual(held(9));
+    await expect.poll(effects).toEqual([{ kind: "counted", formula: "max(1, 1D5 - @tou.mod)", value: null, unit: "round", expiration: null, event: null, remaining: null }]);
   } finally {
     await teardownAttack(page, ids.sceneId);
     await page.evaluate(async (uuid) => { if (uuid) await (await fromUuid(uuid))?.delete(); }, world);

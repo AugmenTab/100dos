@@ -322,7 +322,7 @@ test("every duration kind round-trips through the Effect sheet", async ({ foundr
   const field = (name: string) => sheet.locator(`[name="system.duration.${name}"]`);
 
   // One authored Duration: zero stays zero, a formula replaces the number
-  // and the other way round, text the evaluator doesn't take is refused
+  // and the other way round, and a number that isn't a count is refused
   // and what is stored shown again.
   const duration = sheet.getByLabel("Duration", { exact: true });
   const author = async (text: string) => {
@@ -338,12 +338,40 @@ test("every duration kind round-trips through the Effect sheet", async ({ foundr
   await expect.poll(stored).toEqual({ kind: "counted", formula: "", value: 0, unit: "halfAction", expiration: "endOfTurn", event: null, remaining: 2 });
   await author("@tou.mod + 2");
   await expect.poll(stored).toMatchObject({ value: null, formula: "@tou.mod + 2", remaining: 2 });
-  await author("1d10");
-  await expect(page.locator("#notifications")).toContainText("“1d10” isn't a Duration");
+  await author("1.5");
+  await expect(page.locator("#notifications")).toContainText("“1.5” isn't a Duration");
   await expect(duration).toHaveValue("@tou.mod + 2");
   await expect.poll(stored).toMatchObject({ value: null, formula: "@tou.mod + 2" });
-  // An older Effect's dice stay as they were while the rest is edited.
-  await page.evaluate(async ({ actorId, itemId }) => game.actors.get(actorId)!.items.get(itemId)!.update({ "system.duration.formula": "1d10" }), { actorId, itemId });
+
+  // Dice and functions, an older Effect's or newly typed, stay as written
+  // through another edit and the sheet closing and opening again.
+  const reopen = async () => {
+    await page.evaluate(async ({ actorId, itemId }) => {
+      const { sheet } = game.actors.get(actorId)!.items.get(itemId)!;
+      await sheet.close();
+      await sheet.render(true);
+    }, { actorId, itemId });
+    await sheet.locator('[data-tab="details"]').first().click();
+  };
+  const flash = "max(1, 1D5 - @tou.mod)";
+  await author(flash);
+  await expect.poll(stored).toMatchObject({ value: null, formula: flash });
+  await field("unit").selectOption("round");
+  await reopen();
+  await expect(duration).toHaveValue(flash);
+  expect(await stored()).toMatchObject({ value: null, formula: flash, unit: "round", remaining: 2 });
+
+  // Older data with both: the number applies and the field says what is
+  // beside it; editing the number, or clearing it, loses neither.
+  await page.evaluate(async ({ actorId, itemId }) => game.actors.get(actorId)!.items.get(itemId)!.update({ "system.duration.value": 0, "system.duration.formula": "1d10", "system.duration.unit": "halfAction" }), { actorId, itemId });
+  await expect(duration).toHaveValue("0");
+  await expect(sheet.getByText("An older formula, 1d10, is kept beside it")).toBeVisible();
+  await author("4");
+  await expect.poll(stored).toMatchObject({ value: 4, formula: "1d10" });
+  await reopen();
+  await expect(duration).toHaveValue("4");
+  await author("");
+  await expect.poll(stored).toMatchObject({ value: null, formula: "1d10", remaining: 2 });
   await expect(duration).toHaveValue("1d10");
 
   // An event, then each count-less kind: the counted fields keep their values.

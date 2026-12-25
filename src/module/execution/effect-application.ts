@@ -1,7 +1,5 @@
-import type { FormulaScope } from "../derivation/formula.js";
 import type { DeliveryDuration } from "../items/action-authoring.js";
-import { type EffectDuration, durationCount } from "../items/effect-duration.js";
-import type { StackingRule } from "../items/effect.js";
+import type { EffectDuration, StackingRule } from "../items/effect.js";
 
 // ── Applying a delivered Effect (Phase 19.5) ────────────────────────────
 //
@@ -29,27 +27,13 @@ export function overrideDuration(own: EffectDuration, override: DeliveryDuration
   }
 }
 
-// A delivered duration as its recipient receives it: a formula is worked
-// out from the recipient's Characteristics then, as this occurrence's
-// remaining time, and stays authored. One that doesn't resolve is left as
-// written.
-export function resolvedDuration(duration: EffectDuration, recipient: FormulaScope | undefined): EffectDuration {
-  if (duration.kind !== "counted" || duration.value !== null) return duration;
-  const count = durationCount(duration, recipient);
-  return count === null ? duration : { ...duration, remaining: count };
-}
-
 export type Reapplication = { type: "create" } | { type: "update"; duration: EffectDuration };
 
 export function reapplication(existing: EffectDuration | null, incoming: EffectDuration, rule: StackingRule): Reapplication {
   if (!existing) return { type: "create" };
-  if (rule === "extend" && existing.kind === "counted" && incoming.kind === "counted" && existing.unit === incoming.unit) {
-    // A formula's count is the one worked out for this delivery.
-    const added = incoming.value ?? incoming.remaining;
-    if (added !== null) {
-      const remaining = (existing.remaining ?? existing.value ?? 0) + added;
-      return { type: "update", duration: { ...existing, value: existing.value === null ? null : existing.value + added, remaining } };
-    }
+  if (rule === "extend" && existing.kind === "counted" && incoming.kind === "counted" && existing.unit === incoming.unit && incoming.value !== null) {
+    const remaining = (existing.remaining ?? existing.value ?? 0) + incoming.value;
+    return { type: "update", duration: { ...existing, value: (existing.value ?? 0) + incoming.value, remaining } };
   }
   return { type: "update", duration: incoming };
 }

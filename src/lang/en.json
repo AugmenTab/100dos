@@ -1315,7 +1315,7 @@
         "label": "Duration",
         "override": "Override",
         "amount": "Amount",
-        "amountHint": "A whole number is a fixed length. A calculation such as @tou.mod + 2 is worked out for the recipient; anything else is kept as written for the table to roll.",
+        "amountHint": "A whole number is a fixed length. Anything else is kept as a formula for the table to roll; 100DOS doesn't calculate it.",
         "expiration": "Expires",
         "anchor": "Relative To",
         "default": "Default",
@@ -1929,10 +1929,9 @@
           "treatment": "Until Treated",
           "event": "At an Event"
         },
-        "authoredHint": "How many of the chosen unit it lasts: a number, or a calculation such as @tou.mod + 2, worked out for the Actor that has the Effect and rounded down. 0 is a duration of zero; blank is unknown.",
-        "unsupportedHint": "Kept as written for the table to roll and record: 100DOS can't work this out. A new Duration is a number or a calculation such as @tou.mod + 2.",
-        "unusedHint": "This number is what applies. An older formula, {formula}, is also stored and not used; entering a Duration replaces both.",
-        "invalid": "“{text}” isn't a Duration: enter a number from 0 up, or a calculation such as @tou.mod + 2.",
+        "authoredHint": "How many of the chosen unit it lasts: a number, or a formula such as 1D5 + 2, shown as written for the table to roll and record. 100DOS doesn't roll or calculate it. 0 is a duration of zero; blank is unknown.",
+        "unusedHint": "This number is what applies. An older formula, {formula}, is kept beside it and not used; clear the number to show it instead.",
+        "invalid": "“{text}” isn't a Duration: a number is whole, from 0 up.",
         "unit": "Unit",
         "event": {
           "label": "Event",

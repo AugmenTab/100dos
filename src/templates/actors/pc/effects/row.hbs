@@ -21,7 +21,7 @@
       <span{{#if (eq this.item.system.active false)}} class="depleted"{{/if}}>{{this.item.name}}</span>
     </div>
   </td>
-  <td>{{effectDurationText this.item.system.duration this.item.usesScope}}</td>
+  <td>{{effectDurationText this.item.system.duration}}</td>
   <td>
     {{> "systems/100dos/templates/shared/use-action-button.hbs" itemId=this.item.id name=this.item.name use=this.use}}
   </td>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type EffectDuration, authoredDuration, durationCount, durationHint, durationReading, parseDuration, unusedFormula } from "./effect-duration.js";
+import { type EffectDuration, authorDuration, authoredDuration, durationReading, unusedFormula } from "./effect-duration.js";
 import { durationText } from "../duration-text.js";
 
 const duration = (patch: Partial<EffectDuration> = {}): EffectDuration => ({
@@ -20,34 +20,35 @@ const text = {
 };
 
 describe("the authored Duration", () => {
-  it("takes a whole number, zero included, blank, or an expression the evaluator supports", () => {
-    expect(parseDuration(" 3 ")).toEqual({ value: 3, formula: "" });
-    expect(parseDuration("0")).toEqual({ value: 0, formula: "" });
-    expect(parseDuration("  ")).toEqual({ value: null, formula: "" });
-    for (const formula of ["@tou.mod + 2", "(@mythic.tou + 1) * 2", "7 / 2", "10 / (@tou.mod - 1)", "1 - @tou.mod"]) expect(parseDuration(formula), formula).toEqual({ value: null, formula });
+  const blank = { value: null, formula: "" };
+
+  it("stores a whole number, zero included, as the count, and blank as unknown", () => {
+    expect(authorDuration(" 3 ", blank)).toEqual({ value: 3, formula: "" });
+    expect(authorDuration("0", blank)).toEqual({ value: 0, formula: "" });
+    expect(authorDuration("  ", { value: 3, formula: "" })).toEqual(blank);
   });
 
-  it("refuses dice, functions, unknown references, malformed text and a negative number", () => {
-    for (const text of ["1d5", "max(1, @tou.mod)", "@tou", "@perceptiveRange", "@nope.mod", "2 +", "three", "-1", "1 / 0"]) expect(parseDuration(text), text).toBeNull();
+  it("keeps any formula as written: dice, functions, references and prose", () => {
+    for (const formula of ["max(1, 1D5 - @tou.mod)", "1d10", "2D5 + 1", "@tou.mod + 2", "until the smoke clears"]) {
+      expect(authorDuration(formula, blank), formula).toEqual({ value: null, formula });
+      expect(authoredDuration({ value: null, formula })).toBe(formula);
+    }
   });
 
-  it("works a formula out in its Actor's scope, rounded down and never below 0; a number is itself", () => {
-    const scope = new Map([["tou.mod", 5]]);
-    expect(durationCount({ value: null, formula: "@tou.mod / 2" }, scope)).toBe(2);
-    expect(durationCount({ value: null, formula: "3 - @tou.mod" }, scope)).toBe(0);
-    expect(durationCount({ value: 0, formula: "@tou.mod" }, scope)).toBe(0);
-    expect(durationCount({ value: null, formula: "@tou.mod" })).toBeNull();
-    expect(durationCount({ value: null, formula: "" }, scope)).toBeNull();
-    expect(durationCount({ value: null, formula: "1d5" }, scope)).toBeNull();
+  it("refuses a number that isn't a count", () => {
+    for (const text of ["-1", "1.5", ".5", "99999999999999999999"]) expect(authorDuration(text, blank), text).toBeNull();
   });
 
-  it("shows older data as it applies, naming a formula left unused and one it can't work out", () => {
-    expect([authoredDuration({ value: 0, formula: "10" }), unusedFormula({ value: 0, formula: "10" })]).toEqual(["0", "10"]);
+  it("replaces only what the field shows: an older formula beside a number outlives an edit of the number", () => {
+    const both = { value: 0, formula: "10" };
+    expect([authoredDuration(both), unusedFormula(both)]).toEqual(["0", "10"]);
+    expect(authorDuration("4", both)).toEqual({ value: 4, formula: "10" });
+    expect(authorDuration("", both)).toEqual({ value: null, formula: "10" });
+    expect(authorDuration("1D5", both)).toEqual({ value: null, formula: "1D5" });
+    // A formula the field was showing is what a number replaces.
+    expect(authorDuration("4", { value: null, formula: "1D5" })).toEqual({ value: 4, formula: "" });
     // The same thing twice conflicts with nothing.
-    expect([authoredDuration({ value: 1, formula: "1" }), unusedFormula({ value: 1, formula: "1" })]).toEqual(["1", null]);
-    expect(authoredDuration({ value: null, formula: " 1d5 " })).toBe("1d5");
-    const key = (value: number | null, formula: string) => durationHint({ value, formula }).key.split(".").pop();
-    expect([key(3, ""), key(null, "@tou.mod"), key(null, "1d5"), key(0, "10")]).toEqual(["authoredHint", "authoredHint", "unsupportedHint", "unusedHint"]);
+    expect(unusedFormula({ value: 1, formula: "1" })).toBeNull();
   });
 });
 
@@ -60,11 +61,8 @@ describe("durationReading", () => {
     expect(durationReading(duration({ kind: "treatment" }))).toEqual({ kind: "treatment" });
   });
 
-  it("works a formula out for the owning Actor, and reads it as written where it can't", () => {
-    const authored = duration({ formula: "@tou.mod + 2" });
-    expect(durationReading(authored, new Map([["tou.mod", 4]]))).toEqual({ kind: "counted", value: 6, unit: "round", boundary: null, remaining: false });
-    expect(durationReading(authored)).toMatchObject({ kind: "formula", formula: "@tou.mod + 2" });
-    expect(durationReading(duration({ formula: "@tou.mod", remaining: 1 }), new Map([["tou.mod", 4]]))).toMatchObject({ value: 1, remaining: true });
+  it("reads a formula as written, whatever it holds", () => {
+    for (const formula of ["max(1, 1D5 - @tou.mod)", "@tou.mod + 2", "10"]) expect(durationReading(duration({ formula }))).toEqual({ kind: "formula", formula, unit: "round", boundary: null });
   });
 
   it("reads an occurrence's remaining time over the configured value, keeping both", () => {

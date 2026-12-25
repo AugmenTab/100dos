@@ -3,7 +3,7 @@
 // active defaulting to false (Effect's schema default), and a grantSource
 // field that may be null or { name, typeLabel }.
 import { type EffectData } from "../../../src/module/items/effect.js";
-import { DURATION_EVENTS, DURATION_KINDS, DURATION_UNITS, EFFECT_EXPIRATIONS, authoredDuration, durationHint } from "../../../src/module/items/effect-duration.js";
+import { DURATION_EVENTS, DURATION_KINDS, DURATION_UNITS, EFFECT_EXPIRATIONS, authoredDuration, unusedFormula } from "../../../src/module/items/effect-duration.js";
 import { type LinkedItemFixture } from "./ability-context.js";
 import { type DeepPartial } from "./deep-partial.js";
 
@@ -109,7 +109,7 @@ export function buildEffectContext(
     durationEvents: DURATION_EVENTS,
     effectExpirations: EFFECT_EXPIRATIONS,
     durationAuthored: authoredDuration(authored),
-    durationHint: durationHint(authored),
+    unusedFormula: unusedFormula(authored),
     durationRemaining: item.system?.duration?.remaining ?? "",
     owned: item.owned ?? false,
     // Localized by the sheet; the fixture gives the English names.

@@ -23,7 +23,7 @@
       </select>
     </div>
   </div>
-  <p class="dos100-hint" id="{{sheetId}}-duration-hint">{{localize durationHint.key formula=durationHint.formula}}</p>
+  <p class="dos100-hint" id="{{sheetId}}-duration-hint">{{#if unusedFormula}}{{localize "DOS100.effect.duration.unusedHint" formula=unusedFormula}}{{else}}{{localize "DOS100.effect.duration.authoredHint"}}{{/if}}</p>
   <div class="dos100-form-group">
     <label for="{{sheetId}}-end-timing">{{localize "DOS100.effect.endTiming"}}</label>
     <select id="{{sheetId}}-end-timing" name="system.duration.expiration" aria-describedby="{{sheetId}}-end-timing-hint">

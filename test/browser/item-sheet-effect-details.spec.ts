@@ -75,7 +75,7 @@ test("the duration editor shows only the chosen kind's fields: a count keeps bla
   await expect(page.getByLabel("Duration", { exact: true })).toHaveValue("0");
   await expect(page.locator('select[name="system.duration.unit"] option')).toHaveText(["Half Action", "Turn", "Round", "Minute", "Hour", "Day"]);
   await expect(page.locator('select[name="system.duration.unit"]')).toHaveValue("day");
-  await expect(page.getByLabel("Duration", { exact: true })).toHaveAccessibleDescription(/^How many of the chosen unit it lasts: a number, or a calculation/);
+  await expect(page.getByLabel("Duration", { exact: true })).toHaveAccessibleDescription(/^How many of the chosen unit it lasts: a number, or a formula such as 1D5 \+ 2, shown as written/);
   // Remaining time belongs to an owned occurrence only.
   await expect(page.locator('input[name="system.duration.remaining"]')).toHaveCount(0);
   await expect(page.locator('select[name="system.duration.event"]')).toHaveCount(0);
@@ -139,12 +139,12 @@ test("a duration's explanations sit under their fields, squeezing none of them",
   }
 });
 
-test("older data the Duration can't take is shown with what it does", async ({ page }) => {
+test("a formula shows as written, and an older one beside a number is named", async ({ page }) => {
   const field = page.getByLabel("Duration", { exact: true });
   await page.setContent(renderDetails({ system: { duration: { kind: "counted", formula: "10", value: 0 } } }));
   await expect(field).toHaveValue("0");
-  await expect(field).toHaveAccessibleDescription("This number is what applies. An older formula, 10, is also stored and not used; entering a Duration replaces both.");
+  await expect(field).toHaveAccessibleDescription("This number is what applies. An older formula, 10, is kept beside it and not used; clear the number to show it instead.");
   await page.setContent(renderDetails({ system: { duration: { kind: "counted", formula: "max(1, 1D5 - @tou.mod)" } } }));
   await expect(field).toHaveValue("max(1, 1D5 - @tou.mod)");
-  await expect(field).toHaveAccessibleDescription(/^Kept as written/);
+  await expect(field).toHaveAccessibleDescription(/shown as written for the table to roll/);
 });

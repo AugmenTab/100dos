@@ -1,4 +1,4 @@
-import { DURATION_EVENTS, DURATION_KINDS, DURATION_UNITS, EFFECT_EXPIRATIONS, type EffectData, STACKING_RULES, authoredDuration, durationHint, grantedStatuses, parseDuration } from "../../items/effect.js";
+import { DURATION_EVENTS, DURATION_KINDS, DURATION_UNITS, EFFECT_EXPIRATIONS, type EffectData, STACKING_RULES, authorDuration, authoredDuration, grantedStatuses, unusedFormula } from "../../items/effect.js";
 import { STATUS_ICONS } from "../../status.js";
 import { planGrantWrite } from "../../status-grants.js";
 import { StatusSetDialog } from "./status-set-dialog.js";
@@ -27,7 +27,7 @@ export class EffectItemSheet extends AbstractItemSheet {
       stackingRules: STACKING_RULES,
       // Blank is unknown, 0 is zero.
       durationAuthored: authoredDuration(system.duration),
-      durationHint: durationHint(system.duration),
+      unusedFormula: unusedFormula(system.duration),
       durationRemaining: system.duration.remaining ?? "",
       owned: this.item.actor !== null,
       grantedStatuses: grantedStatuses(system).map((id) => ({ id, label: game.i18n.localize(`DOS100.status.${id}`), img: STATUS_ICONS[id] })),
@@ -35,14 +35,14 @@ export class EffectItemSheet extends AbstractItemSheet {
   }
 
   // The Duration field has no name: its text is a number or a formula,
-  // stored apart and written together here, replacing whatever both held.
-  // Text that is neither is refused and what is stored shown again.
+  // stored apart and written together here (authorDuration). A number that
+  // isn't a count is refused and what is stored shown again.
   override _onRender(context: Record<string, unknown>, options: Record<string, unknown>): void {
     super._onRender(context, options);
     const input = this.element.querySelector<HTMLInputElement>("input[data-duration-authored]");
     input?.addEventListener("change", () => {
       if (!this.isEditable) return;
-      const authored = parseDuration(input.value);
+      const authored = authorDuration(input.value, (this.item.system as EffectData).duration);
       if (authored) {
         void this.item.update({ "system.duration.value": authored.value, "system.duration.formula": authored.formula });
         return;

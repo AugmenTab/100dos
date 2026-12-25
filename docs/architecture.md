@@ -2357,7 +2357,7 @@ An Effect's duration (`items/effect-duration.ts`) has a kind:
 
 | Kind | Fields used | Reads as |
 | --- | --- | --- |
-| `counted` | formula, value, unit, optional turn boundary | the occurrence's `remaining`, else `value`, else the formula's count for the Actor that has the Effect, else the formula as written, else Unknown |
+| `counted` | formula, value, unit, optional turn boundary | the occurrence's `remaining`, else `value`, else the formula unevaluated, else Unknown |
 | `event` | Start of Turn, End of Turn or End of Combat | "Until End of Combat" |
 | `indefinite` | — | Indefinite |
 | `treatment` | — | Until treated |
@@ -2368,17 +2368,12 @@ substituted for the other. `remaining` is edited on an owned Effect and
 never rewrites the formula or the configured value. Changing the kind
 hides the other kinds' fields without clearing them.
 
-The sheet authors one **Duration**: a whole number from 0, stored as
-`value`, or a formula the evaluator takes (see "Formulas"), stored as
-`formula`; entering either clears the other, and anything else is refused.
-A formula is worked out in the scope of the Actor that has the Effect,
-rounded down and never below 0. A delivery works it out once, from the
-recipient, and records the count as `remaining`, keeping the formula; a
-delivery's own amount is treated the same way. Older data isn't rewritten:
-a `value` stored beside a different `formula` is what applies, as before,
-and a formula the evaluator doesn't take (dice, `max()`) reads as written
-for the table to roll. The field says which. Nothing ticks or expires by
-itself.
+The sheet authors one **Duration** (`authorDuration`): a whole number from
+0 is stored as `value`, and any other text as `formula`, kept as written.
+A number that isn't a count is refused. Older data can hold both; the
+number applies, as before, and the field names the formula beside it.
+Changing or clearing the number keeps that formula; only another formula
+replaces it. Nothing evaluates a formula, ticks or expires in the alpha.
 
 ### Statuses: one membership, many sources
 
