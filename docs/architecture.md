@@ -607,6 +607,13 @@ quantity (`carrying-units.ts`): Ammunition's quantity, a Gear stack's
 (0 when exhausted), otherwise 1. Carrying Units are in every physical
 sidebar.
 
+**Redraws keep typing.** An open Container sheet is redrawn whenever a
+physical Item of its collection changes (`items/container-hooks.ts`). What
+is typed in it and not saved yet, in a field or the description, is carried
+to the redrawn sheet with its caret and is saved as usual on leaving the
+field, on Enter, or by the editor's Save
+(`sheets/items/unsaved-typing.ts`).
+
 **The Container Item.** `ContainerData` (`items/container.ts`) is
 `ActionItemData` and `PhysicalItemData` plus Breakpoints, `capacity` and
 `weightBehavior` (no nickname, as for Gear). It is always an individual

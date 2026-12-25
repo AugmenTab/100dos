@@ -590,6 +590,8 @@ declare namespace foundry {
         // positions from the prior element just before the new one
         // (rendered, not yet in the document) replaces it.
         _preSyncPartState(partId: string, newElement: HTMLElement, priorElement: HTMLElement, state: Record<string, unknown>): void;
+        // Restores them to the new element, now in the document.
+        _syncPartState(partId: string, newElement: HTMLElement, priorElement: HTMLElement, state: Record<string, unknown>): void;
         _prepareTabs(group: string): Record<string, ApplicationTab>;
         _getTabsConfig(group: string): ApplicationTabsConfiguration | null;
         changeTab(

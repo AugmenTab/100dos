@@ -202,6 +202,119 @@ test("a world Container is authored, populated and nested through its sheet, the
   expect(byName(owned, "Rucksack").containerId).toBeNull();
   for (const name of ["Rope", "Pouch", "Knife"]) expect(byName(owned, name).containerId, name).toBe(byName(owned, "Rucksack").id);
   expect(byName(owned, "Coins").containerId).toBe(byName(owned, "Pouch").id);
+  // ── Another Item's change redraws the sheet, keeping unsaved typing ──
+  // On the Actor's own copy, whose collection no other worker changes.
+  const kept = await page.evaluate(({ actorId, id }) => game.actors.get(actorId)!.items.get(id)!.uuid, { actorId, id: byName(owned, "Rucksack").id });
+  const own = await openSheet(page, kept);
+  await openTab(own, "details");
+  // A change that leaves the sheet's own Item alone, and its redraw.
+  const redraw = () => page.evaluate(async ({ p, kept, actorId }) => {
+    const element = (fromUuidSync(kept)!.sheet as unknown as { element: HTMLElement }).element;
+    const redrawn = async (change: () => Promise<unknown>) => {
+      const prior = element.querySelector("[data-application-part='body']");
+      await change();
+      while (element.querySelector("[data-application-part='body']") === prior || !element.querySelector("prose-mirror.active")) await new Promise((done) => setTimeout(done, 10));
+    };
+    const actor = game.actors.get(actorId)!;
+    await redrawn(() => actor.createEmbeddedDocuments("Item", [{ name: `${p} Other`, type: "gear" }]));
+    await redrawn(() => actor.items.getName(`${p} Other`)!.delete());
+  }, { p, kept, actorId });
+  const stored = () => page.evaluate((kept) => {
+    const item = fromUuidSync(kept)!;
+    const system = item.system as unknown as { capacity: { weight: number | null }; weightBehavior: { value: number }; description: string };
+    return { name: item.name, weight: system.capacity.weight, reduction: system.weightBehavior.value, description: system.description };
+  }, kept);
+  const saved = await stored();
+  // Half a number, redrawn twice, finished, and saved by leaving the field.
+  const weight = own.getByLabel("Weight Capacity (kgs)");
+  await weight.fill("1");
+  await redraw();
+  await redraw();
+  await expect(weight).toBeFocused();
+  await page.keyboard.type("2");
+  await expect(weight).toHaveValue("12");
+  // Nothing more is typed after this redraw: leaving still saves.
+  await redraw();
+  expect(await stored()).toEqual(saved);
+  await weight.press("Tab");
+  await expect.poll(stored).toEqual({ ...saved, weight: 12 });
+  // A field with its own handler, and a caret inside a name.
+  const reduction = own.locator("input[data-reduction-value]");
+  await reduction.fill("30");
+  await redraw();
+  await reduction.press("Tab");
+  await expect.poll(stored).toEqual({ ...saved, weight: 12, reduction: 30 });
+  const name = own.locator('input[name="name"]');
+  await name.fill(`${p} Rucack`);
+  await name.press("ArrowLeft");
+  await name.press("ArrowLeft");
+  await name.press("ArrowLeft");
+  await redraw();
+  await page.keyboard.type("ks");
+  await name.press("Tab");
+  await expect.poll(stored).toEqual({ ...saved, name: `${p} Rucksack`, weight: 12, reduction: 30 });
+  // Enter saves too, and a refused value is still put back.
+  await reduction.fill("101");
+  await redraw();
+  await expect(reduction).toHaveValue("101");
+  await reduction.press("Enter");
+  await expect(reduction).toHaveValue("30");
+  // Left while the sheet is being rendered, when Foundry ignores changes.
+  await weight.fill("14");
+  await page.evaluate(async (kept) => {
+    const sheet = fromUuidSync(kept)!.sheet as unknown as { render(): Promise<unknown>; _renderHTML(...args: unknown[]): Promise<unknown> };
+    const original = sheet._renderHTML;
+    sheet._renderHTML = function (...args) {
+      delete (sheet as { _renderHTML?: unknown })._renderHTML;
+      (document.activeElement as HTMLElement).blur();
+      return original.apply(this, args);
+    };
+    await sheet.render();
+  }, kept);
+  await expect.poll(async () => (await stored()).weight).toBe(14);
+  // Selected whole, a field is still replaced by what is typed next.
+  await weight.focus();
+  await page.keyboard.press("Control+a");
+  await redraw();
+  await page.keyboard.type("12");
+  await weight.press("Tab");
+  await expect.poll(async () => (await stored()).weight).toBe(12);
+  // The description editor: its text, its caret, and its Save.
+  await openTab(own, "description");
+  const editor = own.locator('prose-mirror[name="system.description"]');
+  await editor.locator(".ProseMirror").click();
+  // Clicked into and not typed in yet, it still takes what comes next.
+  await redraw();
+  await expect(editor.locator(".ProseMirror")).toBeFocused();
+  // With a space last, which HTML alone would drop.
+  await page.keyboard.type("Wax ");
+  await redraw();
+  // Selected, the text is still there after a redraw.
+  await page.keyboard.press("Control+a");
+  await redraw();
+  await expect(editor.locator(".ProseMirror p")).toHaveText(["Wax"]);
+  await page.keyboard.press("End");
+  await page.keyboard.type(" ");
+  await redraw();
+  await page.keyboard.type("canvas");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Two stras");
+  await page.keyboard.press("ArrowLeft");
+  await redraw();
+  await expect(editor.locator(".ProseMirror p")).toHaveText(["Wax canvas", "Two stras"]);
+  await expect(editor.locator(".ProseMirror")).toBeFocused();
+  await page.keyboard.type("p");
+  await redraw();
+  await expect(editor.locator(".ProseMirror p")).toHaveText(["Wax canvas", "Two straps"]);
+  expect((await stored()).description).toBe(saved.description);
+  await expect(editor.locator(".ProseMirror")).toBeFocused();
+  await page.keyboard.press("Control+s");
+  await expect.poll(async () => (await stored()).description).toBe("<p>Wax canvas</p><p>Two straps</p>");
+  // Saved, it is no longer carried: a later change elsewhere shows.
+  await page.evaluate(async (kept) => { await fromUuidSync(kept)!.update({ "system.description": "<p>Changed</p>", "system.capacity.weight": 10, "system.weightBehavior.value": 25 }); }, kept);
+  await expect(editor.locator(".ProseMirror p")).toHaveText(["Changed"]);
+  await closeSheet(page, kept);
+
   // The source is untouched.
   expect(await worldItems(page, fixtureLane)).toEqual(source);
 });

@@ -12,6 +12,7 @@ import { collectionDocument, collectionDocuments, collectionItemUuid, collection
 import { PHYSICAL_ITEM_TYPES } from "../../items/physical-item.js";
 import { containerContext, localizedBreakdownLabels } from "./container-context.js";
 import { PhysicalItemSheet } from "./physical-item-sheet.js";
+import { UnsavedTyping } from "./unsaved-typing.js";
 
 // The Container sheet: the shared physical sheet with a Contents tab after
 // Details. Its Details fields are the two advisory capacities and the
@@ -21,6 +22,10 @@ import { PhysicalItemSheet } from "./physical-item-sheet.js";
 // collection (an Actor's Items, the world's, or a compendium's): drop a
 // physical Item on it to store it there, drag a row elsewhere to move it,
 // open one (a nested Container opens its own sheet), or delete one.
+//
+// It is redrawn whenever a physical Item of its collection changes (see
+// container-hooks.ts), so also while someone is typing in it: what they
+// typed is kept (see unsaved-typing.ts).
 export class ContainerItemSheet extends PhysicalItemSheet {
   static override DEFAULT_OPTIONS = {
     classes: ["dos100", "sheet", "item", "container"],
@@ -47,6 +52,18 @@ export class ContainerItemSheet extends PhysicalItemSheet {
       ],
     },
   };
+
+  #typing = new UnsavedTyping();
+
+  override _preSyncPartState(partId: string, newElement: HTMLElement, priorElement: HTMLElement, state: Record<string, unknown>): void {
+    super._preSyncPartState(partId, newElement, priorElement, state);
+    state.restoreTyping = this.#typing.carry(priorElement, newElement);
+  }
+
+  override _syncPartState(partId: string, newElement: HTMLElement, priorElement: HTMLElement, state: Record<string, unknown>): void {
+    super._syncPartState(partId, newElement, priorElement, state);
+    (state.restoreTyping as () => void)();
+  }
 
   protected override get _hasActions(): boolean {
     return true;
@@ -120,12 +137,15 @@ export class ContainerItemSheet extends PhysicalItemSheet {
 
   override _onRender(context: Record<string, unknown>, options: Record<string, unknown>): void {
     super._onRender(context, options);
+    const body = this.element.querySelector<HTMLElement>("[data-application-part='body']");
+    if (body) this.#typing.watch(body, () => this.state === foundry.applications.api.ApplicationV2.RENDER_STATES.RENDERING);
     this._bindChange<HTMLInputElement>("input[data-reduction-value]", async (input) => {
       const current = this.containerSystem.weightBehavior;
       const value = Number(input.value);
       if (!isReductionBehavior(current) || input.value === "" || !Number.isFinite(value) || value < 0 || (current.type === "percent" && value > 100)) return this.render();
       return this.writeBehavior({ ...current, value });
     });
+    this.#typing.sendHeld();
     const section = this.element.querySelector<HTMLElement>("section[data-group='primary'][data-tab='contents']");
     if (!section || !this.isEditable) return;
     // A stored Item is dragged out by its row, as an ordinary Item drag:
