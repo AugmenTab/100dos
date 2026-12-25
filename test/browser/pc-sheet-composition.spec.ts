@@ -84,10 +84,7 @@ test("the Dashboard's active Effect Items post from their images; Status rows an
   expect(await effects.locator(".item-image-button img").evaluate((el) => el.getBoundingClientRect().width)).toBe(24);
   await expect(effects.locator('[data-status-id="prone"] .item-image-button')).toHaveCount(0);
   await expect(effects.locator('[data-action="useItemAction"][data-item-id="stim"]')).toHaveAttribute("data-action-id", "inject");
-  // Nothing rolls Initiative from the sheet yet: disabled, saying so.
-  const initiative = page.getByRole("button", { name: "Roll Initiative" });
-  await expect(initiative).toBeDisabled();
-  await expect(initiative).toHaveAttribute("data-tooltip", "Rolling Initiative from the sheet isn't available yet.");
+  await expect(page.getByRole("button", { name: "Roll Initiative" })).toHaveAttribute("data-action", "rollInitiative");
   await expect(page.locator(".pc-dashboard-quick-use-item")).toHaveAttribute("data-action", "useQuickItem");
   await expect(page.locator(".pc-dashboard-quick-use .item-image-button")).toHaveCount(0);
 });
