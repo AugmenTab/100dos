@@ -1,0 +1,7 @@
+#!/usr/bin/env sh
+set -eu
+
+# Everything the release workflow checks, on a clean `npm ci` of its own (an
+# empty node_modules only this container sees). Leaves the candidate in
+# release-build/. Publishes nothing, and leaves dist/ alone.
+docker compose run --rm -v /workspace/node_modules dev sh -c "npm ci && npm run release:check"

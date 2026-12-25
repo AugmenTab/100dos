@@ -1,0 +1,60 @@
+# Checks and packages a release candidate. Publishes nothing: it can only
+# read the repository. release.yml calls it for a tag.
+name: Package
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag:
+        description: The version tag being released
+        type: string
+        required: true
+    outputs:
+      sha256:
+        description: SHA-256 of 100dos.zip
+        value: ${{ jobs.package.outputs.sha256 }}
+      manifest-sha256:
+        description: SHA-256 of system.json
+        value: ${{ jobs.package.outputs.manifest-sha256 }}
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Check and package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      sha256: ${{ steps.candidate.outputs.sha256 }}
+      manifest-sha256: ${{ steps.candidate.outputs.manifest-sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: npm ci
+      - name: Check that the tag may be released
+        if: inputs.tag
+        env:
+          TAG: ${{ inputs.tag }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: npm run release:preflight -- --tag "$TAG"
+      - name: Check and package
+        id: candidate
+        run: npm run release:check
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: 100dos-candidate
+          path: |
+            release-build/100dos.zip
+            release-build/system.json
+          if-no-files-found: error
+          retention-days: 90
