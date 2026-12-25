@@ -16,7 +16,7 @@ import { effectiveDeliveries, effectiveOnFailure, effectiveTests, type TestOptio
 import { executeAttacks, type RoundDamage } from "../../execution/attack-execution.js";
 import type { RowText } from "../../execution/attack-math.js";
 import { damageResult, resolveAttackTest, DIE_FACES } from "../../execution/attack-resolution.js";
-import { type AttackUseModel, type AttackUseState, assignRange, attackUseModel, defaultRow, overriddenDamage, plannedAttacks, resizeRows } from "../../execution/attack-use-model.js";
+import { type AttackUseModel, type AttackUseState, LENGTHS, assignRange, attackUseModel, defaultRow, overriddenDamage, plannedAttacks, resizeRows } from "../../execution/attack-use-model.js";
 import { type DeliverySource, type TestEvent, selfDeliveries, targetsSelf } from "../../execution/deliveries.js";
 import { type ActionLength, affordTests } from "../../execution/firing-plan.js";
 import { type OtherTest, otherPlan, otherTest, payloadDamage, payloadFormula, resolvedPayload } from "../../execution/other-use.js";
@@ -65,8 +65,6 @@ export type ActionUseState = {
   through: number;
   grip: Grip;
 };
-
-const LENGTHS: ActionLength[] = ["half", "full", "custom"];
 
 function rowText(text: DerivationText): RowText {
   const l = (key: string) => text.localize(`${P}.math.${key}`);
@@ -583,7 +581,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const targetName = (id: string | null) => (id ? (input.targets.find((t) => t.id === id)?.name ?? game.i18n.localize(`${P}.missingTarget`)) : game.i18n.localize(`${P}.noToken`));
     const targetOptions = [{ value: "", label: game.i18n.localize(`${P}.noToken`) }, ...input.targets.map((t) => ({ value: t.id, label: t.name }))];
     // Only a Custom count can be a group of neither half.
-    const split = this.#state.attack.length !== "custom" || model.rows.some((r) => r.group > 0);
+    const split = model.length !== "custom" || model.rows.some((r) => r.group > 0);
     const locationsOf = (id: string | null) => (id && input.targets.find((t) => t.id === id)?.locations) || input.genericLocations;
     const allLocations = [...new Set([...input.genericLocations, ...input.targets.flatMap((t) => t.locations ?? [])])];
     const random = game.i18n.localize(`${P}.random`);
@@ -691,7 +689,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const rounds = model.roundsFired;
     const supply = fires ? game.i18n.format(`${P}.supply`, { before: String(input.roundsAvailable), after: String(Math.max(0, (input.roundsAvailable ?? 0) - rounds)) }) : null;
     const mode = model.mode;
-    const custom = this.#state.attack.length === "custom";
+    const custom = model.length === "custom";
     const ready = model.ready && computed.broken.length === 0 && !inputs.wield?.blocked && overrideResult !== "invalid" && !(isThrown && !releasable(source)) && throwCheck?.result.ok !== false && areaContext?.area !== "invalid";
     const conditionals = input.conditionals ?? [];
     const base = input.base.value === null ? null : input.base.value + contributionTotal(conditionals);
@@ -707,7 +705,8 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       base: { text: base === null ? "—" : String(base), tip: tooltip([label, base === null ? "—" : String(base)], contributionRows([...input.base.contributions, ...input.adjustments, ...conditionals], text)), label },
       testOptions: this.#testOptions(source, false),
       modes: input.family === "ranged" && input.firing.length > 0 ? input.firing.map((m) => ({ value: m.id, label: m.label })) : null,
-      lengths: input.family !== "thrown" && (input.family === "melee" || mode) ? LENGTHS.map((l) => ({ value: l, label: game.i18n.localize(`${P}.lengths.${l}`) })) : null,
+      lengths: input.family !== "thrown" && (input.family === "melee" || mode) ? model.lengths.map((l) => ({ value: l, label: game.i18n.localize(`${P}.lengths.${l}`) })) : null,
+      length: model.length,
       countLabel: game.i18n.localize(`${P}.${model.plan?.type === "burst" ? "bursts" : "attacks"}`),
       count: custom ? this.#state.attack.custom : tests,
       custom,
@@ -1046,7 +1045,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
         a.modeId = el.value;
         break;
       case "length":
-        if ((LENGTHS as string[]).includes(el.value)) a.length = el.value as ActionLength;
+        if ((LENGTHS as readonly string[]).includes(el.value)) a.length = el.value as ActionLength;
         break;
       case "custom":
         a.custom = Math.max(1, number(1));
@@ -1505,7 +1504,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const meta = cardMeta(source, {
       testLabel: this.#testLabel(inputs.option, chosen.test),
       modeLabel: model.mode?.label ?? null,
-      timeLabel: game.i18n.localize(`${P}.lengths.${this.#state.attack.length}`),
+      timeLabel: game.i18n.localize(`${P}.lengths.${model.length}`),
       standard: damage ? { formula: payloadFormula(damage), pierce: damage.pierce } : null,
       resources: spend.lines,
       details,

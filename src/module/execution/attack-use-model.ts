@@ -125,7 +125,15 @@ export type UseRowView = {
   math: RowMath | null;
 };
 
+// The lengths of Action a use can take, in the order they are offered.
+export const LENGTHS: readonly ActionLength[] = ["half", "full", "custom"];
+
 export type AttackUseModel = {
+  // The lengths this Attack can be made at, and the one it is planned at:
+  // the chosen one, or Full when nothing less will do. The choice itself is
+  // kept, for a firing mode that allows it.
+  lengths: readonly ActionLength[];
+  length: ActionLength;
   plan: FiringPlan | null;
   melee: MeleePlan | null;
   mode: FiringOption | null;
@@ -170,6 +178,14 @@ export function attackUseModel(input: AttackUseInput, state: AttackUseState, tex
   let plan: FiringPlan | null = null;
   let melee: MeleePlan | null = null;
   let firingBonus = 0;
+  let lengths = LENGTHS;
+  let length = state.length;
+  // A Half Action the plan refuses for want of a Full one leaves only Full.
+  const fullOnly = (atHalf: { refusal: string | null }) => {
+    if (atHalf.refusal !== "requiresFull") return;
+    lengths = ["full"];
+    length = "full";
+  };
   const fires = input.roundsAvailable !== null;
   let requested = 0;
   let limitedBy: AttackUseModel["limitedBy"] = null;
@@ -182,15 +198,21 @@ export function attackUseModel(input: AttackUseInput, state: AttackUseState, tex
     return wanted.slice(0, allowed.units);
   };
   if (input.family === "melee" && input.melee) {
-    melee = meleePlan({ perHalf: input.melee.perHalf, length: state.length, custom: state.custom, cost: input.melee.cost, slow: input.melee.slow });
+    const { perHalf, cost, slow } = input.melee;
+    const planAt = (at: ActionLength) => meleePlan({ perHalf, length: at, custom: state.custom, cost, slow });
+    fullOnly(planAt("half"));
+    melee = planAt(length);
     if (melee.refusal) problems.push(melee.refusal);
     tests = capped(melee.tests.map((t) => ({ index: t.index, group: t.group, rounds: 0 })));
     if (tests.length === 0 && melee.tests.length > 0) problems.push("noCapacity");
   } else if (input.family === "ranged" && mode) {
-    plan = firingPlan(
-      { type: mode.type, parameter: mode.parameter, length: state.length, custom: state.custom, strengthModifier: input.drawback.strengthModifier, mythicStrength: input.drawback.mythicStrength, drawn: state.drawn },
-      { rounds: input.roundsAvailable, pools: input.capacity },
-    );
+    const planAt = (at: ActionLength) =>
+      firingPlan(
+        { type: mode.type, parameter: mode.parameter, length: at, custom: state.custom, strengthModifier: input.drawback.strengthModifier, mythicStrength: input.drawback.mythicStrength, drawn: state.drawn },
+        { rounds: input.roundsAvailable, pools: input.capacity },
+      );
+    fullOnly(planAt("half"));
+    plan = planAt(length);
     if (plan.refusal) problems.push(plan.refusal);
     firingBonus = plan.bonus;
     requested = plan.requested;
@@ -272,7 +294,7 @@ export function attackUseModel(input: AttackUseInput, state: AttackUseState, tex
   });
   if (tests.length === 0 && problems.length === 0) problems.push("noCapacity");
   const unique = [...new Set(problems)];
-  return { plan, melee, mode, rows, roundsFired: cursor, requested, limitedBy, problems: unique, ready: unique.length === 0 && rows.length > 0 };
+  return { lengths, length, plan, melee, mode, rows, roundsFired: cursor, requested, limitedBy, problems: unique, ready: unique.length === 0 && rows.length > 0 };
 }
 
 // Applies per-use overrides to a round's damage: a dice formula "NdM±K"

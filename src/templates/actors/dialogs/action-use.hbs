@@ -104,7 +104,7 @@
     {{#if view.lengths}}
       <div class="dos100-form-group">
         <label for="{{dialogId}}-length">{{localize "DOS100.actionUse.length"}}</label>
-        <select id="{{dialogId}}-length" name="length">{{selectOptions view.lengths selected=state.attack.length}}</select>
+        <select id="{{dialogId}}-length" name="length">{{selectOptions view.lengths selected=view.length}}</select>
       </div>
       <div class="dos100-form-group">
         <label for="{{dialogId}}-custom">{{view.countLabel}}</label>

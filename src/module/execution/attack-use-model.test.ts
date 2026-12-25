@@ -83,6 +83,32 @@ describe("attackUseModel", () => {
     expect(attackUseModel(input(), state({ length: "custom", custom: 1 }), text).rows).toHaveLength(1);
   });
 
+  it("offers only a Full Action when nothing less will do, and keeps the choice for a mode that allows it", () => {
+    const firing: AttackUseInput["firing"] = [
+      { id: "auto", type: "automatic", label: "Auto (9)", parameter: 9 },
+      { id: "flint", type: "flintlock", label: "Flintlock", parameter: null },
+      { id: "one", type: "automatic", label: "Auto (1)", parameter: 1 },
+    ];
+    const shown = (modeId: string, length: AttackUseState["length"]) => {
+      const m = attackUseModel(input({ firing }), state({ modeId, length, custom: 3 }), text);
+      return [m.lengths, m.length, m.rows.length, m.ready];
+    };
+    for (const length of ["half", "full", "custom"] as const) {
+      expect(shown("flint", length)).toEqual([["full"], "full", 1, true]);
+      expect(shown("one", length)).toEqual([["full"], "full", 1, true]);
+    }
+    expect(shown("auto", "half")).toEqual([["half", "full", "custom"], "half", 4, true]);
+    // An empty Flintlock is still a Full Action, refused for its rounds.
+    const empty = attackUseModel(input({ firing, roundsAvailable: 0, rounds: [] }), state({ modeId: "flint", length: "half" }), text);
+    expect([empty.lengths, empty.problems]).toEqual([["full"], ["noCapacity"]]);
+
+    const melee = (cost: NonNullable<AttackUseInput["melee"]>["cost"]) =>
+      attackUseModel(input({ family: "melee", firing: [], roundsAvailable: null, melee: { perHalf: 3, cost, slow: false } }), state({ modeId: null, length: "half" }), text);
+    const full = melee({ type: "full" });
+    expect([full.lengths, full.length, full.rows.length, full.ready]).toEqual([["full"], "full", 1, true]);
+    expect(melee({ type: "half" }).lengths).toEqual(["half", "full", "custom"]);
+  });
+
   it("caps Burst by complete bursts and uses the least favourable round", () => {
     const rounds = [round(1, "Sabot", 10), round(2, "FMJ", 0), round(3, "Sabot", 10), round(4, "Sabot", 10), round(5, "Sabot", 10)];
     const model = attackUseModel(input({ roundsAvailable: 5, rounds }), state({ modeId: "burst", length: "half" }), text);
