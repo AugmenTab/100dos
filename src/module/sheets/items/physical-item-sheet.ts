@@ -29,9 +29,15 @@ export abstract class PhysicalItemSheet extends AbstractItemSheet {
   }
 
   // Inputs whose value isn't a plain field write: they are handled here
-  // and kept out of the form submit.
+  // and kept out of the form submit. Bound once: a redraw may leave a field
+  // in place (see unsaved-typing.ts).
+  #bound = new WeakMap<Element, Set<string>>();
+
   protected _bindChange<T extends HTMLElement & { value: string }>(selector: string, handler: (element: T) => Promise<unknown>): void {
     for (const element of Array.from(this.element.querySelectorAll<T>(selector))) {
+      const bound = this.#bound.get(element) ?? new Set();
+      if (bound.has(selector)) continue;
+      this.#bound.set(element, bound.add(selector));
       element.addEventListener("change", (event) => {
         event.stopImmediatePropagation();
         void handler(element);

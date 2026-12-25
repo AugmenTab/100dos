@@ -592,6 +592,8 @@ declare namespace foundry {
         _preSyncPartState(partId: string, newElement: HTMLElement, priorElement: HTMLElement, state: Record<string, unknown>): void;
         // Restores them to the new element, now in the document.
         _syncPartState(partId: string, newElement: HTMLElement, priorElement: HTMLElement, state: Record<string, unknown>): void;
+        // Replaces the rendered parts' elements, keyed by part.
+        _replaceHTML(result: Record<string, HTMLElement>, content: HTMLElement, options: Record<string, unknown>): void;
         _prepareTabs(group: string): Record<string, ApplicationTab>;
         _getTabsConfig(group: string): ApplicationTabsConfiguration | null;
         changeTab(

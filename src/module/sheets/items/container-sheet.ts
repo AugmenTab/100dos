@@ -55,14 +55,23 @@ export class ContainerItemSheet extends PhysicalItemSheet {
 
   #typing = new UnsavedTyping();
 
-  override _preSyncPartState(partId: string, newElement: HTMLElement, priorElement: HTMLElement, state: Record<string, unknown>): void {
-    super._preSyncPartState(partId, newElement, priorElement, state);
-    state.restoreTyping = this.#typing.carry(priorElement, newElement);
+  override async _onFirstRender(context: Record<string, unknown>, options: Record<string, unknown>): Promise<void> {
+    await super._onFirstRender(context, options);
+    this.#typing.watch(this.element, () => this.state === foundry.applications.api.ApplicationV2.RENDER_STATES.RENDERING);
   }
 
-  override _syncPartState(partId: string, newElement: HTMLElement, priorElement: HTMLElement, state: Record<string, unknown>): void {
-    super._syncPartState(partId, newElement, priorElement, state);
-    (state.restoreTyping as () => void)();
+  // The part's view is kept as Foundry's own replacement keeps it.
+  override _replaceHTML(result: Record<string, HTMLElement>, content: HTMLElement, options: Record<string, unknown>): void {
+    const prior = content.querySelector<HTMLElement>("[data-application-part='body']");
+    const next = result.body;
+    if (!prior || !next) return super._replaceHTML(result, content, options);
+    const active = prior.ownerDocument.activeElement;
+    const state: Record<string, unknown> = {};
+    this._preSyncPartState("body", next, prior, state);
+    if (!this.#typing.redrawAround(prior, next)) return super._replaceHTML(result, content, options);
+    // Focusing an editor again would move its caret.
+    if (active?.isConnected) state.focus = undefined;
+    this._syncPartState("body", prior, prior, state);
   }
 
   protected override get _hasActions(): boolean {
@@ -137,8 +146,6 @@ export class ContainerItemSheet extends PhysicalItemSheet {
 
   override _onRender(context: Record<string, unknown>, options: Record<string, unknown>): void {
     super._onRender(context, options);
-    const body = this.element.querySelector<HTMLElement>("[data-application-part='body']");
-    if (body) this.#typing.watch(body, () => this.state === foundry.applications.api.ApplicationV2.RENDER_STATES.RENDERING);
     this._bindChange<HTMLInputElement>("input[data-reduction-value]", async (input) => {
       const current = this.containerSystem.weightBehavior;
       const value = Number(input.value);

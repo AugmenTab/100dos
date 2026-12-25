@@ -211,9 +211,10 @@ test("a world Container is authored, populated and nested through its sheet, the
   const redraw = () => page.evaluate(async ({ p, kept, actorId }) => {
     const element = (fromUuidSync(kept)!.sheet as unknown as { element: HTMLElement }).element;
     const redrawn = async (change: () => Promise<unknown>) => {
-      const prior = element.querySelector("[data-application-part='body']");
+      // Never around a field, so always replaced.
+      const prior = element.querySelector(".dos100-item-tabs");
       await change();
-      while (element.querySelector("[data-application-part='body']") === prior || !element.querySelector("prose-mirror.active")) await new Promise((done) => setTimeout(done, 10));
+      while (element.querySelector(".dos100-item-tabs") === prior || !element.querySelector("prose-mirror.active")) await new Promise((done) => setTimeout(done, 10));
     };
     const actor = game.actors.get(actorId)!;
     await redrawn(() => actor.createEmbeddedDocuments("Item", [{ name: `${p} Other`, type: "gear" }]));
@@ -238,10 +239,36 @@ test("a world Container is authored, populated and nested through its sheet, the
   expect(await stored()).toEqual(saved);
   await weight.press("Tab");
   await expect.poll(stored).toEqual({ ...saved, weight: 12 });
+  // A caret between two digits, then one digit selected.
+  await weight.fill("13");
+  await weight.press("ArrowLeft");
+  await redraw();
+  await page.keyboard.type("2");
+  await expect(weight).toHaveValue("123");
+  await weight.press("Tab");
+  await expect.poll(stored).toEqual({ ...saved, weight: 123 });
+  await weight.focus();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Shift+ArrowRight");
+  await redraw();
+  await page.keyboard.type("9");
+  await expect(weight).toHaveValue("193");
+  await weight.press("Tab");
+  await expect.poll(stored).toEqual({ ...saved, weight: 193 });
+  // Typed straight through redraws, no key is lost.
+  await weight.fill("");
+  await Promise.all([redraw(), page.keyboard.type("1234567890.12345", { delay: 5 })]);
+  await expect(weight).toHaveValue("1234567890.12345");
+  await weight.fill("12");
+  await weight.press("Tab");
+  await expect.poll(stored).toEqual({ ...saved, weight: 12 });
   // A field with its own handler, and a caret inside a name.
   const reduction = own.locator("input[data-reduction-value]");
-  await reduction.fill("30");
+  await reduction.fill("35");
+  await reduction.press("Shift+ArrowLeft");
   await redraw();
+  await page.keyboard.type("0");
   await reduction.press("Tab");
   await expect.poll(stored).toEqual({ ...saved, weight: 12, reduction: 30 });
   const name = own.locator('input[name="name"]');
@@ -294,8 +321,6 @@ test("a world Container is authored, populated and nested through its sheet, the
   await redraw();
   await expect(editor.locator(".ProseMirror p")).toHaveText(["Wax"]);
   await page.keyboard.press("End");
-  await page.keyboard.type(" ");
-  await redraw();
   await page.keyboard.type("canvas");
   await page.keyboard.press("Enter");
   await page.keyboard.type("Two stras");
@@ -308,9 +333,18 @@ test("a world Container is authored, populated and nested through its sheet, the
   await expect(editor.locator(".ProseMirror p")).toHaveText(["Wax canvas", "Two straps"]);
   expect((await stored()).description).toBe(saved.description);
   await expect(editor.locator(".ProseMirror")).toBeFocused();
+  const long = " and a lid, with two buckles that never quite close";
+  await Promise.all([redraw(), page.keyboard.type(long, { delay: 5 })]);
+  await expect(editor.locator(".ProseMirror p")).toHaveText(["Wax canvas", `Two strap${long}s`]);
+  for (const _ of long) await page.keyboard.press("Backspace");
+  // Unsaved, it is kept after the focus has moved on too.
+  await name.focus();
+  await redraw();
+  await expect(editor.locator(".ProseMirror p")).toHaveText(["Wax canvas", "Two straps"]);
+  await editor.locator(".ProseMirror").focus();
   await page.keyboard.press("Control+s");
   await expect.poll(async () => (await stored()).description).toBe("<p>Wax canvas</p><p>Two straps</p>");
-  // Saved, it is no longer carried: a later change elsewhere shows.
+  // Saved, it is no longer kept: a later change elsewhere shows.
   await page.evaluate(async (kept) => { await fromUuidSync(kept)!.update({ "system.description": "<p>Changed</p>", "system.capacity.weight": 10, "system.weightBehavior.value": 25 }); }, kept);
   await expect(editor.locator(".ProseMirror p")).toHaveText(["Changed"]);
   await closeSheet(page, kept);

@@ -608,11 +608,12 @@ quantity (`carrying-units.ts`): Ammunition's quantity, a Gear stack's
 sidebar.
 
 **Redraws keep typing.** An open Container sheet is redrawn whenever a
-physical Item of its collection changes (`items/container-hooks.ts`). What
-is typed in it and not saved yet, in a field or the description, is carried
-to the redrawn sheet with its caret and is saved as usual on leaving the
-field, on Enter, or by the editor's Save
-(`sheets/items/unsaved-typing.ts`).
+physical Item of its collection changes (`items/container-hooks.ts`). A
+field or editor that has the focus, or text not saved yet, stays in the
+document untouched, and everything around it is replaced
+(`sheets/items/unsaved-typing.ts`). It is saved as usual. Its listeners stay
+with it, so one added in `_onRender` must not be added twice (`_bindChange`
+sees to its own).
 
 **The Container Item.** `ContainerData` (`items/container.ts`) is
 `ActionItemData` and `PhysicalItemData` plus Breakpoints, `capacity` and

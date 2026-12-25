@@ -1,16 +1,14 @@
-// What was typed into a sheet and not saved yet, kept when the sheet is
-// redrawn for some other reason. Foundry restores a redrawn part's focus and
-// scroll, but not its text.
+// What is being typed into a sheet, kept when the sheet is redrawn for some
+// other reason. Foundry replaces a redrawn part whole. Its focus and scroll
+// are restored, but not its text, and a number field's caret can't even be
+// read. So the fields in use stay in the document, untouched, and the redraw
+// replaces everything around them.
 //
-// A field is unsaved from the first key until its `change` event, which is
-// what submits it. A redrawn field that is given its text back stays unsaved.
-// The browser sends no `change` for text a script put there, so leaving the
-// field, or Enter in it, sends it. A field whose `change` was already sent
-// isn't carried: its save redraws the sheet itself, or a refused value is
-// being put back.
+// In use are the focused text field or editor, and any with text not saved
+// yet: from the first key until the `change` event that submits it.
 //
 // Foundry ignores a `change` sent while the sheet is being rendered. That one
-// is held, and sent from the redrawn field instead.
+// is held, and sent again once the sheet is ready.
 
 type TextField = HTMLInputElement | HTMLTextAreaElement;
 
@@ -18,58 +16,46 @@ type TextField = HTMLInputElement | HTMLTextAreaElement;
 // last saved. Its `save` compares the two.
 type RichText = HTMLElement & { name: string; value: string; _value: string; isDirty(): boolean };
 
-// A caret or selection as child indexes from the editor's root, since the
-// redrawn editor has new nodes. `text` is that of the node it is in.
-type Point = { path: number[]; offset: number; text: string };
+type Field = TextField | RichText;
 
-// An editor's unsaved text (null for none), and its caret while it has the
-// focus: clicked into, it is about to be typed in.
-type Editing = { text: string | null; caret: [Point, Point] | null };
+const isRichText = (element: Element): element is RichText => element.matches("prose-mirror");
+const isTextField = (element: Element): element is TextField => element.matches("input:not([type=checkbox], [type=radio]), textarea");
 
-const isTextField = (target: unknown): target is TextField => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
-
-function pointIn(root: Element, node: Node | null, offset: number): Point | null {
-  if (!node || !root.contains(node)) return null;
-  const path: number[] = [];
-  for (let at = node; at !== root; at = at.parentNode!) path.unshift(Array.from(at.parentNode!.childNodes).indexOf(at as ChildNode));
-  return { path, offset, text: node.nodeType === Node.TEXT_NODE ? (node.nodeValue ?? "") : "" };
+// The field an element is, or is inside: an editor has inner ones.
+function fieldOf(element: Element | null): Field | null {
+  const editor = element?.closest("prose-mirror");
+  if (editor && isRichText(editor)) return editor;
+  return element && isTextField(element) ? element : null;
 }
 
-function nodeAt(root: Element, point: Point): [Node, number] | null {
-  let node: Node | undefined = root;
-  for (const index of point.path) node = node?.childNodes[index];
-  if (!node) return null;
-  return [node, Math.min(point.offset, node.nodeType === Node.TEXT_NODE ? (node.nodeValue ?? "").length : node.childNodes.length)];
-}
-
-// The spaces typed just before the caret that the redrawn text ends without:
-// HTML drops those at the end of a paragraph.
-function droppedSpaces(point: Point, node: Node): string {
-  const now = node.nodeType === Node.TEXT_NODE ? (node.nodeValue ?? "") : "";
-  const dropped = point.text.slice(now.length, point.offset);
-  return point.text.startsWith(now) && dropped.trim() === "" ? dropped : "";
+function syncAttributes(from: Element, to: Element): void {
+  for (const name of from.getAttributeNames()) {
+    if (!to.hasAttribute(name) && !(name === "open" && from.matches("details"))) from.removeAttribute(name);
+  }
+  for (const name of to.getAttributeNames()) {
+    if (from.getAttribute(name) !== to.getAttribute(name)) from.setAttribute(name, to.getAttribute(name)!);
+  }
 }
 
 export class UnsavedTyping {
   #unsaved = new WeakSet<Element>();
-  // Fields whose `change` was held.
-  #held = new Set<HTMLElement>();
-  // Redrawn editors that haven't opened yet, with what they are to be given.
-  #opening = new WeakMap<Element, Editing>();
+  #held = new Set<Field>();
 
-  // Follows a part's fields. Captured, so that it runs before a field's own
-  // handlers and whether or not they stop the event.
-  watch(part: HTMLElement, rendering: () => boolean): void {
-    part.addEventListener("input", (event) => {
-      if (isTextField(event.target)) this.#unsaved.add(event.target);
+  // Follows the fields of a sheet's own element, which outlives its redraws.
+  // Captured, so that it runs before a field's own handlers and whether or
+  // not they stop the event.
+  watch(sheet: HTMLElement, rendering: () => boolean): void {
+    sheet.addEventListener("input", (event) => {
+      const field = event.target as Element;
+      if (isTextField(field)) this.#unsaved.add(field);
     }, true);
-    part.addEventListener("change", (event) => {
-      const field = event.target as HTMLElement;
-      if (rendering() && (isTextField(field) || field.matches("prose-mirror"))) {
+    sheet.addEventListener("change", (event) => {
+      const target = event.target as Element;
+      if (!isTextField(target) && !isRichText(target)) return;
+      if (rendering()) {
         event.stopImmediatePropagation();
-        this.#unsaved.add(field);
-        this.#held.add(field);
-      } else this.#unsaved.delete(field);
+        this.#held.add(target);
+      } else this.#unsaved.delete(target);
     }, true);
   }
 
@@ -77,101 +63,81 @@ export class UnsavedTyping {
   sendHeld(): void {
     const held = [...this.#held];
     this.#held.clear();
-    for (const field of held) field.dispatchEvent(new Event("change", { bubbles: true, cancelable: true }));
+    for (const field of held) if (field.isConnected) field.dispatchEvent(new Event("change", { bubbles: true, cancelable: true }));
   }
 
-  // Before the new part replaces the prior one: gives the new fields the
-  // unsaved text. Returns what is left to do once they are in the document
-  // and Foundry has restored the focus.
-  carry(prior: HTMLElement, next: HTMLElement): () => void {
-    const after: (() => void)[] = [];
-    for (const from of Array.from(prior.querySelectorAll<TextField>("input, textarea"))) {
-      const unsaved = this.#unsaved.delete(from), held = this.#held.delete(from), focused = from.matches(":focus");
-      if (!(unsaved || focused) || from.closest("prose-mirror")) continue;
-      const to = next.querySelector<TextField>(from.id ? `#${CSS.escape(from.id)}` : `${from.tagName}[name="${CSS.escape(from.name)}"]`);
-      if (!to || to.disabled) continue;
-      if (focused) after.push(this.#carrySelection(from, to));
-      if (!unsaved || to.value === from.value) continue;
-      to.value = from.value;
-      if (held) this.#held.add(to);
-      this.#unsaved.add(to);
-      const save = () => {
-        if (this.#unsaved.has(to)) to.dispatchEvent(new Event("change", { bubbles: true }));
-      };
-      to.addEventListener("blur", save);
-      // By keyup the browser has sent its own, if it had one to send.
-      to.addEventListener("keyup", (event) => {
-        if ((event as KeyboardEvent).key === "Enter" && to instanceof HTMLInputElement) save();
-      });
+  // Turns the prior content into the next around the fields in use, which
+  // never leave the document. False, with nothing changed, when none is.
+  redrawAround(prior: HTMLElement, next: HTMLElement): boolean {
+    const kept = new Map<Element, Element>();
+    const focused = fieldOf(prior.ownerDocument.activeElement);
+    for (const field of Array.from(prior.querySelectorAll<Field>("input, textarea, prose-mirror"))) {
+      if (fieldOf(field) !== field) continue;
+      const counterpart = next.querySelector<Field>(field.id ? `#${CSS.escape(field.id)}` : `${field.tagName}[name="${CSS.escape(field.name)}"]`);
+      if (counterpart && this.#inUse(field, counterpart, field === focused)) kept.set(field, counterpart);
     }
-    for (const from of Array.from(prior.querySelectorAll<RichText>("prose-mirror"))) {
-      // One redrawn again before it opened passes on what it was given.
-      const editing = this.#opening.get(from) ?? this.#editing(from);
-      this.#unsaved.delete(from);
-      const held = this.#held.delete(from);
-      if (editing.text === null && !editing.caret) continue;
-      const to = next.querySelector<RichText>(`prose-mirror[name="${CSS.escape(from.name)}"]`);
-      if (!to) continue;
-      if (held) this.#held.add(to);
-      after.push(this.#carryRichText(editing, to));
+    if (kept.size === 0 || !this.#sameShape(prior, next, kept)) return false;
+    this.#merge(prior, next, kept);
+    return true;
+  }
+
+  #unsavedIn(field: Field): boolean {
+    return this.#held.has(field) || (isRichText(field) ? field.value !== field._value && field.isDirty() : this.#unsaved.has(field));
+  }
+
+  // An editor can't be given another text, so a focused one with nothing
+  // unsaved is only kept while the stored text is still what it shows.
+  #inUse(field: Field, counterpart: Field, focused: boolean): boolean {
+    if (this.#unsavedIn(field)) return true;
+    return focused && (!isRichText(field) || (counterpart.getAttribute("value") ?? "") === field._value);
+  }
+
+  // The children on the way to a kept field, each with its counterpart.
+  #paths(prior: Element, next: Element, kept: Map<Element, Element>): [Element, Element | undefined][] {
+    return Array.from(prior.children).flatMap((child) => {
+      const field = Array.from(kept.keys()).find((f) => child.contains(f));
+      return field ? [[child, Array.from(next.children).find((n) => n.contains(kept.get(field)!))] as [Element, Element | undefined]] : [];
+    });
+  }
+
+  // Whether every kept field is reached the same way in both.
+  #sameShape(prior: Element, next: Element, kept: Map<Element, Element>): boolean {
+    if (kept.has(prior)) return kept.get(prior) === next;
+    if (prior.tagName !== next.tagName) return false;
+    const order = Array.from(next.children);
+    let last = -1;
+    return this.#paths(prior, next, kept).every(([child, counterpart]) => {
+      const at = counterpart ? order.indexOf(counterpart) : -1;
+      if (at <= last) return false;
+      last = at;
+      return this.#sameShape(child, counterpart!, kept);
+    });
+  }
+
+  #merge(prior: Element, next: Element, kept: Map<Element, Element>): void {
+    if (kept.has(prior)) return this.#refresh(prior as Field, next as Field);
+    const paths = this.#paths(prior, next, kept);
+    syncAttributes(prior, next);
+    const staying = new Set<Node>(paths.map(([child]) => child));
+    for (const node of Array.from(prior.childNodes)) if (!staying.has(node)) node.remove();
+    const nodes = Array.from(next.childNodes);
+    for (const [child, counterpart] of paths) {
+      while (nodes[0] !== counterpart) child.before(nodes.shift()!);
+      nodes.shift();
+      this.#merge(child, counterpart!, kept);
     }
-    return () => after.forEach((step) => step());
+    prior.append(...nodes);
   }
 
-  // A number field has no selection to read or set (null), but can be
-  // selected whole, as it is when tabbed into: typing then replaces it.
-  #carrySelection(from: TextField, to: TextField): () => void {
-    const { selectionStart, selectionEnd } = from;
-    const whole = from.value !== "" && document.getSelection()?.toString() === from.value;
-    return () => {
-      if (!to.matches(":focus")) return;
-      if (selectionStart !== null) to.setSelectionRange(selectionStart, selectionEnd);
-      else if (whole) to.select();
-    };
-  }
-
-  #editing(editor: RichText): Editing {
-    const unsaved = this.#held.has(editor) || editor.value !== editor._value && (editor.isDirty() || this.#unsaved.has(editor));
-    return { text: unsaved ? editor.value : null, caret: this.#caret(editor) };
-  }
-
-  // Where the caret is in an editor that is being typed in; null elsewhere.
-  #caret(editor: RichText): [Point, Point] | null {
-    const root = editor.querySelector(".ProseMirror");
-    const selection = document.getSelection();
-    if (!root?.matches(":focus") || !selection) return null;
-    const anchor = pointIn(root, selection.anchorNode, selection.anchorOffset);
-    const focus = pointIn(root, selection.focusNode, selection.focusOffset);
-    return anchor && focus && [anchor, focus];
-  }
-
-  // The editor opens with the text a moment after it is in the document.
-  // Then its saved value is put back, so that saving it still finds a change.
-  #carryRichText(editing: Editing, to: RichText): () => void {
-    return () => {
-      const { text, caret } = editing;
-      const saved = to._value;
-      if (text !== null && text !== saved) {
-        to._value = text;
-        this.#unsaved.add(to);
-      }
-      this.#opening.set(to, editing);
-      to.addEventListener("open", () => {
-        this.#opening.delete(to);
-        to._value = saved;
-        const root = to.querySelector<HTMLElement>(".ProseMirror");
-        if (!caret || !root) return;
-        root.focus();
-        const anchor = nodeAt(root, caret[0]), focus = nodeAt(root, caret[1]);
-        if (!anchor || !focus) return;
-        document.getSelection()?.setBaseAndExtent(...anchor, ...focus);
-        // The browser's own event comes later: a key pressed before it would
-        // act where the editor thinks the caret is, at the start.
-        document.dispatchEvent(new Event("selectionchange"));
-        // Only at a caret: over a selection they would replace it.
-        const spaces = document.getSelection()?.isCollapsed ? droppedSpaces(caret[1], focus[0]) : "";
-        if (spaces) document.execCommand("insertText", false, spaces);
-      }, { once: true });
-    };
+  // A kept field takes what is stored, unless it holds something unsaved: a
+  // refused value is so put back.
+  #refresh(field: Field, next: Field): void {
+    if (isRichText(field)) {
+      // Another field's save submits the editor's text along with its own.
+      if (next.getAttribute("value") === field.value) field._value = field.value;
+      return;
+    }
+    syncAttributes(field, next);
+    if (!this.#unsavedIn(field) && field.value !== next.value) field.value = next.value;
   }
 }
