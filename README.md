@@ -2,6 +2,25 @@
 
 A Foundry VTT implementation for the 100DOS TTRPG system, targeting Foundry Virtual Tabletop v14.
 
+## Installing
+
+> **100DOS is in alpha.** Expect bugs, missing features and changes that can break existing characters and Items. Try it in a new world, and back up any world before installing or updating.
+
+Requires **Foundry VTT version 14**.
+
+1. On Foundry's Setup screen, open **Game Systems** and choose **Install System**.
+2. Paste this into **Manifest URL** and choose **Install**:
+   ```
+   https://raw.githubusercontent.com/AugmenTab/100dos/release/system.json
+   ```
+3. Create a world and pick **100DOS** as its game system.
+
+**Updating.** Back up your worlds, then on the Setup screen open **Game Systems** and use the update button on 100DOS, or **Update All**. The same address always leads to the current release. What changed is on the [releases page](https://github.com/AugmenTab/100dos/releases).
+
+**Reporting a problem.** Open an [issue](https://github.com/AugmenTab/100dos/issues) with your Foundry version, the 100DOS version, the steps, what you expected and any error from the browser console (F12). Check first whether it still happens with all modules turned off.
+
+The rest of this page is for developers.
+
 ## Local Development with Docker
 
 Docker runs a local Foundry instance with the `100dos` system mounted directly from `dist/`.
@@ -51,6 +70,7 @@ The `dev` service is excluded from `docker compose up` by default (it uses a Doc
 | `foundrydata/` | **No** | Foundry data and license |
 | `foundrytestdata/` | **No** | Dedicated Foundry data for `scripts/ui-test` |
 | `dist/` | **No** | Build output |
+| `release-build/` | **No** | Release candidate made by `npm run release:package` |
 | `test-results/`, `playwright-report/` | **No** | Generated UI test artifacts |
 
 ## Scripts
@@ -67,6 +87,11 @@ The `dev` service is excluded from `docker compose up` by default (it uses a Doc
 | `npm run test:ui` | E2E tests and player simulations (Playwright; needs a running test Foundry) |
 | `npm run format` | Format source files with Prettier |
 | `npm run format:check` | Check formatting without writing |
+| `npm run typecheck:node` | Type-check the build and release scripts |
+| `npm run release:check` | Every release check, then the package in `release-build/` |
+| `npm run release:package` | Only build and check the package |
+| `npm run release:preflight` | Whether the current commit may be released (reads only) |
+| `scripts/release-check` | `release:check` in Docker, after a clean `npm ci` |
 | `scripts/build` | Full static/unit validation: typecheck, lint, unit tests, build |
 | `scripts/test` | Unit tests only (Vitest) |
 | `scripts/ui-test` | Automated Foundry UI test harness (see below) |
@@ -119,7 +144,7 @@ requires Foundry credentials, a browser image, or a running world.
 
 ## Manifest
 
-`static/system.json` is the Foundry system manifest. The `url`, `manifest`, and `download` fields are intentionally empty — they will be filled in once the project has a public release.
+`static/system.json` is the Foundry system manifest. The `url`, `manifest`, and `download` fields are intentionally empty, so a development build never advertises a release; packaging fills them in. [docs/releasing.md](docs/releasing.md) covers releasing a version.
 
 ## Project Structure
 
