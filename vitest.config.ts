@@ -5,6 +5,6 @@ export default defineConfig({
     environment: "node",
     // The Sable regression's comparison helpers are tested here too: they
     // run without Foundry (test/regressions/support).
-    include: ["src/**/*.test.ts", "test/regressions/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "test/regressions/**/*.test.ts", "scripts/release/**/*.test.ts"],
   },
 });

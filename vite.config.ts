@@ -7,7 +7,7 @@ import less from "less";
 const STATIC_COPY_SOURCES = ["static/system.json", "src/templates", "src/lang", "src/assets"];
 
 const LESS_ENTRY = "src/styles/100dos.less";
-const LESS_OUTPUT = "dist/styles/100dos.css";
+const LESS_OUTPUT = "styles/100dos.css";
 
 function listFiles(path: string): string[] {
   const stat = readdirSync(path, { withFileTypes: true, recursive: true }).filter((entry) => entry.isFile());
@@ -32,22 +32,27 @@ function watchStaticCopySources(): Plugin {
 }
 
 // Compiles src/styles/100dos.less (which @imports every partial under
-// src/styles/) into a single dist/styles/100dos.css, matching the fixed
+// src/styles/) into a single styles/100dos.css, matching the fixed
 // stylesheet path system.json's manifest expects. Not routed through Vite's
 // own CSS-import pipeline (import "*.less" from a JS/TS module) because
 // this stylesheet isn't imported by any module — it's delivered to Foundry
 // as its own static file, the same way templates/lang/assets are.
 function compileLess(): Plugin {
+  let output = "";
   return {
     name: "compile-less",
+    // In whichever folder this build writes to: a release's isn't dist/.
+    configResolved(config) {
+      output = resolve(config.root, config.build.outDir, LESS_OUTPUT);
+    },
     buildStart() {
       for (const file of listFiles("src/styles")) this.addWatchFile(file);
     },
     async writeBundle() {
       const source = readFileSync(LESS_ENTRY, "utf-8");
       const result = await less.render(source, { filename: resolve(LESS_ENTRY) });
-      mkdirSync(dirname(LESS_OUTPUT), { recursive: true });
-      writeFileSync(LESS_OUTPUT, result.css);
+      mkdirSync(dirname(output), { recursive: true });
+      writeFileSync(output, result.css);
     },
   };
 }
