@@ -361,27 +361,38 @@ test("every duration kind round-trips through the Effect sheet", async ({ foundr
   await expect(duration).toHaveValue(flash);
   expect(await stored()).toMatchObject({ value: null, formula: flash, unit: "round", remaining: 2 });
 
-  // Older data with both: the number applies and the field says what is
-  // beside it; editing the number, or clearing it, loses neither.
-  await page.evaluate(async ({ actorId, itemId }) => game.actors.get(actorId)!.items.get(itemId)!.update({ "system.duration.value": 0, "system.duration.formula": "1d10", "system.duration.unit": "halfAction" }), { actorId, itemId });
-  await expect(duration).toHaveValue("0");
-  await expect(sheet.getByText("An older formula, 1d10, is kept beside it")).toBeVisible();
-  await author("4");
-  await expect.poll(stored).toMatchObject({ value: 4, formula: "1d10" });
-  await reopen();
-  await expect(duration).toHaveValue("4");
+  // Clearing it leaves no Duration, not what was there before.
   await author("");
-  await expect.poll(stored).toMatchObject({ value: null, formula: "1d10", remaining: 2 });
-  await expect(duration).toHaveValue("1d10");
+  await expect.poll(stored).toMatchObject({ value: null, formula: "" });
+  await reopen();
+  await expect(duration).toHaveValue("");
+
+  // Older data with both: the number applies and the field names the other,
+  // through reopening and another field's edit. Clearing, changing or
+  // switching the Duration then stores only what was entered: the unused
+  // formula never comes to apply by itself.
+  for (const [text, left] of [["", { value: null, formula: "" }], ["4", { value: 4, formula: "" }], ["2D5", { value: null, formula: "2D5" }]] as const) {
+    await page.evaluate(async ({ actorId, itemId }) => game.actors.get(actorId)!.items.get(itemId)!.update({ "system.duration.value": 0, "system.duration.formula": "1d10", "system.duration.unit": "round" }), { actorId, itemId });
+    await expect(sheet.getByText("An older formula, 1d10, is also stored and not used")).toBeVisible();
+    await field("unit").selectOption("halfAction");
+    await expect.poll(stored).toMatchObject({ value: 0, formula: "1d10", unit: "halfAction" });
+    await reopen();
+    await expect(duration).toHaveValue("0");
+    await author(text);
+    await expect.poll(stored).toMatchObject({ ...left, remaining: 2 });
+    await reopen();
+    await expect(duration).toHaveValue(text);
+    await expect(sheet.getByText("An older formula")).toHaveCount(0);
+  }
 
   // An event, then each count-less kind: the counted fields keep their values.
   await field("kind").selectOption("event");
   await expect(field("event")).toBeVisible();
   await field("event").selectOption("endOfCombat");
-  await expect.poll(stored).toEqual({ kind: "event", formula: "1d10", value: null, unit: "halfAction", expiration: "endOfTurn", event: "endOfCombat", remaining: 2 });
+  await expect.poll(stored).toEqual({ kind: "event", formula: "2D5", value: null, unit: "halfAction", expiration: "endOfTurn", event: "endOfCombat", remaining: 2 });
   for (const kind of ["indefinite", "treatment", "counted"]) {
     await field("kind").selectOption(kind);
-    await expect.poll(stored).toMatchObject({ kind, formula: "1d10", unit: "halfAction", event: "endOfCombat", remaining: 2 });
+    await expect.poll(stored).toMatchObject({ kind, formula: "2D5", unit: "halfAction", event: "endOfCombat", remaining: 2 });
   }
   for (const unit of ["turn", "round", "minute", "hour", "day"]) {
     await field("unit").selectOption(unit);

@@ -42,7 +42,7 @@ export class EffectItemSheet extends AbstractItemSheet {
     const input = this.element.querySelector<HTMLInputElement>("input[data-duration-authored]");
     input?.addEventListener("change", () => {
       if (!this.isEditable) return;
-      const authored = authorDuration(input.value, (this.item.system as EffectData).duration);
+      const authored = authorDuration(input.value);
       if (authored) {
         void this.item.update({ "system.duration.value": authored.value, "system.duration.formula": authored.formula });
         return;

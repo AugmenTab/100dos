@@ -2370,10 +2370,11 @@ hides the other kinds' fields without clearing them.
 
 The sheet authors one **Duration** (`authorDuration`): a whole number from
 0 is stored as `value`, and any other text as `formula`, kept as written.
-A number that isn't a count is refused. Older data can hold both; the
-number applies, as before, and the field names the formula beside it.
-Changing or clearing the number keeps that formula; only another formula
-replaces it. Nothing evaluates a formula, ticks or expires in the alpha.
+A number that isn't a count is refused. What is entered is the whole
+Duration: it replaces both, and blank clears both. Older data can hold
+both; the number applies, as before, and the field names the unused
+formula and says an edit removes it. It never comes to apply by itself.
+Nothing evaluates a formula, ticks or expires in the alpha.
 
 ### Statuses: one membership, many sources
 

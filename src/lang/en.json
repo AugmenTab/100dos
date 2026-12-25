@@ -1930,7 +1930,7 @@
           "event": "At an Event"
         },
         "authoredHint": "How many of the chosen unit it lasts: a number, or a formula such as 1D5 + 2, shown as written for the table to roll and record. 100DOS doesn't roll or calculate it. 0 is a duration of zero; blank is unknown.",
-        "unusedHint": "This number is what applies. An older formula, {formula}, is kept beside it and not used; clear the number to show it instead.",
+        "unusedHint": "This number is what applies. An older formula, {formula}, is also stored and not used. Changing or clearing the Duration removes that formula; to use it, enter it here.",
         "invalid": "“{text}” isn't a Duration: a number is whole, from 0 up.",
         "unit": "Unit",
         "event": {

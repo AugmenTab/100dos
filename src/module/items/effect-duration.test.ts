@@ -23,32 +23,33 @@ describe("the authored Duration", () => {
   const blank = { value: null, formula: "" };
 
   it("stores a whole number, zero included, as the count, and blank as unknown", () => {
-    expect(authorDuration(" 3 ", blank)).toEqual({ value: 3, formula: "" });
-    expect(authorDuration("0", blank)).toEqual({ value: 0, formula: "" });
-    expect(authorDuration("  ", { value: 3, formula: "" })).toEqual(blank);
+    expect(authorDuration(" 3 ")).toEqual({ value: 3, formula: "" });
+    expect(authorDuration("0")).toEqual({ value: 0, formula: "" });
+    expect(authorDuration("  ")).toEqual(blank);
   });
 
   it("keeps any formula as written: dice, functions, references and prose", () => {
     for (const formula of ["max(1, 1D5 - @tou.mod)", "1d10", "2D5 + 1", "@tou.mod + 2", "until the smoke clears"]) {
-      expect(authorDuration(formula, blank), formula).toEqual({ value: null, formula });
+      expect(authorDuration(formula), formula).toEqual({ value: null, formula });
       expect(authoredDuration({ value: null, formula })).toBe(formula);
     }
   });
 
   it("refuses a number that isn't a count", () => {
-    for (const text of ["-1", "1.5", ".5", "99999999999999999999"]) expect(authorDuration(text, blank), text).toBeNull();
+    for (const text of ["-1", "1.5", ".5", "99999999999999999999"]) expect(authorDuration(text), text).toBeNull();
   });
 
-  it("replaces only what the field shows: an older formula beside a number outlives an edit of the number", () => {
+  it("replaces the whole Duration, so an unused older formula is named and never comes to apply by itself", () => {
     const both = { value: 0, formula: "10" };
     expect([authoredDuration(both), unusedFormula(both)]).toEqual(["0", "10"]);
-    expect(authorDuration("4", both)).toEqual({ value: 4, formula: "10" });
-    expect(authorDuration("", both)).toEqual({ value: null, formula: "10" });
-    expect(authorDuration("1D5", both)).toEqual({ value: null, formula: "1D5" });
-    // A formula the field was showing is what a number replaces.
-    expect(authorDuration("4", { value: null, formula: "1D5" })).toEqual({ value: 4, formula: "" });
     // The same thing twice conflicts with nothing.
     expect(unusedFormula({ value: 1, formula: "1" })).toBeNull();
+    // Cleared, changed or switched: only what was entered is left.
+    for (const [text, stored] of [["", blank], ["4", { value: 4, formula: "" }], ["1D5", { value: null, formula: "1D5" }]] as const) {
+      const authored = authorDuration(text)!;
+      expect(authored, text).toEqual(stored);
+      expect([authoredDuration(authored), unusedFormula(authored)]).toEqual([text, null]);
+    }
   });
 });
 

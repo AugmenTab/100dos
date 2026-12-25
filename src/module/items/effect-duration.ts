@@ -93,17 +93,16 @@ export const unusedFormula = (duration: Authored): string | null => {
   return duration.value !== null && formula !== "" && formula !== String(duration.value) ? formula : null;
 };
 
-// What the Duration field's text stores over what is stored now, or null
-// for a number that isn't a count (whole, from 0). Any other text is a
-// formula, kept as written: nothing evaluates it. The field shows the
-// number when there is one, so changing or clearing that number leaves an
-// older formula beside it alone; only another formula replaces it.
-export function authorDuration(text: string, stored: Authored): Authored | null {
+// What the Duration field's text stores, or null for a number that isn't a
+// count (whole, from 0). Any other text is a formula, kept as written:
+// nothing evaluates it. The text is the whole authored Duration, so it
+// replaces both parts, and blank clears both: a formula left unused beside
+// a number never comes to apply unless someone enters it.
+export function authorDuration(text: string): Authored | null {
   const typed = text.trim();
-  const beside = unusedFormula(stored) ?? "";
-  if (typed === "") return { value: null, formula: beside };
+  if (typed === "") return { value: null, formula: "" };
   if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(typed)) return { value: null, formula: typed };
-  return /^\d+$/.test(typed) && Number.isSafeInteger(Number(typed)) ? { value: Number(typed), formula: beside } : null;
+  return /^\d+$/.test(typed) && Number.isSafeInteger(Number(typed)) ? { value: Number(typed), formula: "" } : null;
 }
 
 // What a duration reads as now: a count (the occurrence's remaining time

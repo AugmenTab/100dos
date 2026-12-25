@@ -143,7 +143,7 @@ test("a formula shows as written, and an older one beside a number is named", as
   const field = page.getByLabel("Duration", { exact: true });
   await page.setContent(renderDetails({ system: { duration: { kind: "counted", formula: "10", value: 0 } } }));
   await expect(field).toHaveValue("0");
-  await expect(field).toHaveAccessibleDescription("This number is what applies. An older formula, 10, is kept beside it and not used; clear the number to show it instead.");
+  await expect(field).toHaveAccessibleDescription("This number is what applies. An older formula, 10, is also stored and not used. Changing or clearing the Duration removes that formula; to use it, enter it here.");
   await page.setContent(renderDetails({ system: { duration: { kind: "counted", formula: "max(1, 1D5 - @tou.mod)" } } }));
   await expect(field).toHaveValue("max(1, 1D5 - @tou.mod)");
   await expect(field).toHaveAccessibleDescription(/shown as written for the table to roll/);
