@@ -8,9 +8,10 @@ import { liveRecipient } from "./defender.js";
 // The card names no recipient for those Tests, so they are found by what
 // was recorded on them: a detonation naming this execution and one of its
 // open Tests. Only whom this viewer may be told of: a player never learns
-// of a hidden token, nor of a token-less Actor they have no view of. Where
-// an Actor's linked tokens go by different names and none was recorded, it
-// is the Actor's name, or "Unknown" to a player who can't see the Actor.
+// of a hidden token, nor of a token-less Actor they have no view of. A
+// linked Actor goes by the token recorded as struck; with that token gone
+// or never recorded, by its own name, or "Unknown" to a player who can't
+// see the Actor.
 
 type Token = { uuid: string; name: string | null; hidden: boolean; actorLink: boolean; actorId: string | null; actor: Actor | null; _source: { delta?: { system?: { embedded?: { events?: Record<string, SupercombineEvent> } } } | null } };
 

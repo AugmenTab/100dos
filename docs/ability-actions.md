@@ -505,10 +505,11 @@ automatically, and the form says to resolve it by hand.
   a Blast recipient, each with location and severity. It follows the
   card's audience; nothing is posted to the chat log. For a Test fired at
   nobody the recipient is found by the record itself, and players aren't
-  shown one whose token is hidden. If the Actor's linked tokens have
-  different names, it is named by the token the results were recorded on,
-  else by the Actor ("Unknown" to a player who can't see it). Once no Attack card
-  the viewer can see remains, a response card shows its defender's lines
+  shown one whose token is hidden. A linked Actor is named by the token
+  struck, which is recorded with the dice; if that token has been deleted
+  or none was recorded, by the Actor's own name ("Unknown" to a player who
+  can't see it), never by another of its tokens. Once no Attack card the
+  viewer can see remains, a response card shows its defender's lines
   instead. If the record can't be kept, or no card is left to show it,
   the applying user is told in a warning that stays until dismissed.
 - **Hidden Blast recipients.** The record is on the recipient's Actor,
