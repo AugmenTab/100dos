@@ -24,9 +24,10 @@ test.describe("Action editor", () => {
   let sheetId: string;
 
   test.beforeAll(async ({ foundryPage: page, fixtureLane }) => {
-    for (const btn of await page.locator(".action-sheet [data-action='close']").all()) {
-      await btn.click();
-    }
+    // Closed through Foundry: another window may cover a leftover's button.
+    await page.evaluate(async () => {
+      for (const app of [...foundry.applications.instances.values()]) if (app.element?.matches(".action-sheet")) await app.close();
+    });
     const { actorId, itemId } = await resetFixtures(page, fixtureLane);
     const actionId = await page.evaluate(() => foundry.utils.randomID());
     await seedAction(page, actorId, itemId, actionId, "Slash");

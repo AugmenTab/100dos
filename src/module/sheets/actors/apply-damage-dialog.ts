@@ -127,7 +127,7 @@ function foundryPorts(route: DamageRoute, actor: Actor): DamagePorts {
       if (event.roll) return { dice: [...event.roll.dice], trigger };
       const roll = await new Roll(`${event.dice}d10`).evaluate();
       const dice = roll.dice.flatMap((d) => d.results.map((r) => r.result));
-      const recorded = await recordDetonation(actor, eventId, dice);
+      const recorded = await recordDetonation(actor, eventId, dice, ref.tokenUuid || null);
       if (!recorded.ok) return null;
       const kept = storedEmbedded(actor).events[eventId]?.roll;
       return kept ? { dice: [...kept.dice], trigger } : null;

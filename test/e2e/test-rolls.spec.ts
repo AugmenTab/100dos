@@ -47,7 +47,9 @@ async function deleteCards(page: Page, actorId: string): Promise<void> {
       const stale = game.messages.contents.filter((m) => {
         const flags = m.flags[systemId] as { testCard?: { actorUuid: string }; itemCard?: { actorUuid: string } } | undefined;
         const owner = flags?.testCard?.actorUuid ?? flags?.itemCard?.actorUuid;
-        return owner !== undefined && (owner.endsWith(`Actor.${actorId}`) || !fromUuidSync(owner));
+        // Its own alone: a test running beside this one deletes its Actor
+        // and still counts that Actor's cards.
+        return owner !== undefined && owner.endsWith(`Actor.${actorId}`);
       });
       for (const message of stale) await message.delete();
     },
@@ -165,7 +167,8 @@ test("Click opens the Test dialog and Roll posts one card of native Rolls; Shift
     expect(posted[0]!.whisper).toEqual([]);
     expect(posted[0]!.flag).toMatchObject({ entry: { kind: "skill", identifier: "investigation" }, count: 1 });
     // The flag is provenance only; the results are the card and its Rolls.
-    expect(JSON.stringify(posted[0]!.flag)).not.toContain("32");
+    // (An Actor's random id may hold any digits.)
+    expect(JSON.stringify(posted[0]!.flag).replaceAll(actorId, "")).not.toContain("32");
 
     // Bartering defaults to its selected route: 53 + 5 = 58. Test Using
     // Intellect is 33 + 5 = 38. Cancel posts nothing.
@@ -322,6 +325,8 @@ test("Click opens the Test dialog and Roll posts one card of native Rolls; Shift
     await expect(card.locator(".inline-roll, .dice-roll")).toHaveCount(0);
     const tooltip = page.locator("#tooltip");
     const target9 = card.locator("[data-test-row='9'] [aria-label='Target 4']");
+    // Off the card: a pointer resting on another row shows that row's.
+    await page.mouse.move(0, 0);
     await target9.focus();
     await expect(tooltip).toBeVisible();
     await expect(tooltip).toContainText("-80");

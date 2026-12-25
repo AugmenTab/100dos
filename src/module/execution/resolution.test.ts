@@ -6,7 +6,7 @@ import { resolvedPayload } from "./other-use.js";
 import type { RowMath } from "./attack-math.js";
 import type { FinalArea, Landing } from "./area-use.js";
 import type { PendingDelivery } from "./deliveries.js";
-import { type RecipientRef, attackResolution, audienceResolution, boundTo, hitConsequence, openSupercombine, openTests, openToAnyone, otherResolution, recordedRecipient, supercombineProjection } from "./resolution.js";
+import { type RecipientRef, attackResolution, audienceResolution, boundTo, hitConsequence, openSupercombine, openTests, openToAnyone, otherResolution, recordedRecipient, struckToken, supercombineProjection } from "./resolution.js";
 
 const scripted = (d100: number[]): Dice => ({ d100: async () => d100.shift()!, damage: async (count) => Array.from({ length: count }, () => 5) });
 const math = (target: number): RowMath => ({ contributions: [{ label: "WFR", value: target }], ordinary: target, target, calledPenalty: 0, blocked: null, damage: "full", automatic: false });
@@ -147,6 +147,15 @@ describe("an Attack's resolution snapshot", () => {
     // A detonation is this row's only from this execution's open Tests.
     const from = (executionId: string, testIndex: number) => openSupercombine(snapshot, { e: { trigger: { executionId, testIndex } } } as unknown as Parameters<typeof openSupercombine>[1]);
     expect([from("exec2b", 2), from("exec2b", 1), from("other", 2)]).toEqual([true, false, false]);
+    // One Actor's linked tokens under two names, in either Scene order: the
+    // one struck or none, never whichever is left, whatever its results say.
+    const ridge = { uuid: "Scene.a.Token.1", name: "Ridge" };
+    const shade = { uuid: "Scene.b.Token.2", name: "Shade" };
+    const event = (tokenUuid?: string | null, testIndex = 2) => ({ trigger: { executionId: "exec2b", testIndex }, struck: tokenUuid, results: [{ tokenUuid: shade.uuid }] });
+    const struck = (placed: (typeof ridge)[], ...events: ReturnType<typeof event>[]) => struckToken(snapshot, { ...events } as unknown as Parameters<typeof struckToken>[1], placed)?.name ?? null;
+    for (const placed of [[ridge, shade], [shade, ridge]])
+      expect([struck(placed, event(ridge.uuid)), struck(placed, event(shade.uuid)), struck(placed, event(ridge.uuid), event(shade.uuid)), struck(placed, event(ridge.uuid, 1))]).toEqual(["Ridge", "Shade", null, null]);
+    expect([struck([shade], event(ridge.uuid)), struck([shade], event(null)), struck([shade], event()), struck([], event(ridge.uuid))]).toEqual([null, null, null, null]);
   });
 
   it("projects a confirmed Supercombine onto the exact Test and hit, its damage separate, from the snapshot alone", async () => {

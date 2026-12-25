@@ -396,6 +396,62 @@ test("Rattlesnake: a mixed card keeps B's own hits apart from the one fired at n
     }
   }, { id: supercombine, sceneId: combat.sceneId, name: C, hidden });
   expect([await asPlayer(false), await asPlayer(true)]).toEqual([1, 0]);
+
+  // The same detonation recorded on B, whose linked tokens go by two names
+  // on several Scenes, in either Scene order: the token struck. Once that token
+  // is deleted, or where none was recorded, the Actor and never its other
+  // token; a player who can't see the Actor isn't told its name.
+  const names = await page.evaluate(async ({ id, sceneId, b, c, systemId, lane }) => {
+    type Token = { uuid: string; update(data: object): Promise<unknown>; actor: { toObject(): { system: unknown } } };
+    const scene = game.scenes.get(sceneId)!;
+    const ridge = scene.tokens.getName("Sable-127 B") as unknown as Token;
+    await ridge.update({ name: "Ridge" });
+    const alias = async (name: string) => {
+      const other = (await Scene.create({ name: `[E2E] ${name}`, width: 1000, height: 1000, flags: { [systemId]: { e2eLane: lane } } }))!;
+      await other.createEmbeddedDocuments("Token", [{ name, actorId: b, actorLink: true, x: 0, y: 0 }]);
+      return { other, token: other.tokens.getName(name) as unknown as Token };
+    };
+    const { token: shade } = await alias("Shade");
+    const { other: gone, token: echo } = await alias("Echo");
+    const { events } = (((scene.tokens.getName(c) as unknown as Token).actor.toObject().system) as { embedded: { events: Record<string, { struck?: string | null }> } }).embedded;
+    const event = Object.values(events)[0]!;
+    const applied = event.struck === (scene.tokens.getName(c) as unknown as Token).uuid;
+    const actor = game.actors.get(b)! as unknown as { testUserPermission: unknown; update(data: object): Promise<unknown> };
+    const read = async (struck: string | null, player = false) => {
+      await actor.update({ "system.embedded.events": { e2eAlias: { ...event, struck, results: [{ name: "", tokenUuid: shade.uuid, key: null, location: null, severity: 1 }] } } });
+      const scenes = game.scenes.filter(() => true);
+      const seen: (string | undefined)[] = [];
+      for (const order of [scenes, [...scenes].reverse()]) {
+        const own = Object.getOwnPropertyDescriptor(game, "scenes");
+        Object.defineProperty(game, "scenes", { configurable: true, writable: true, value: order });
+        if (player) Object.defineProperty(game.user!, "isGM", { configurable: true, value: false });
+        const { testUserPermission } = actor;
+        if (player) actor.testUserPermission = () => false;
+        try {
+          const element = await (game.messages.get(id) as unknown as { renderHTML(): Promise<HTMLElement> }).renderHTML();
+          seen.push(Array.from(element.querySelectorAll("[data-card-supercombine]")).map((l) => l.textContent!.split(" · ")[1]!).find((name) => name !== c));
+        } finally {
+          if (own) Object.defineProperty(game, "scenes", own);
+          else delete (game as { scenes?: unknown }).scenes;
+          delete (game.user as { isGM?: boolean }).isGM;
+          if (player) actor.testUserPermission = testUserPermission;
+        }
+      }
+      return seen;
+    };
+    const placed = [await read(ridge.uuid), await read(shade.uuid), await read(ridge.uuid, true), await read(null), await read(null, true)];
+    // With its Scene: deleting a token alone throws in Foundry, in every
+    // client, while no canvas is drawn.
+    const echoed = await read(echo.uuid);
+    await gone.delete();
+    return { applied, placed, echoed, deleted: [await read(echo.uuid), await read(echo.uuid, true)] };
+  }, { id: supercombine, sceneId: combat.sceneId, b: combat.actors[B]!, c: C, systemId: SYSTEM_ID, lane: fixtureLane });
+  expect(names).toEqual({
+    applied: true,
+    placed: [["Ridge", "Ridge"], ["Shade", "Shade"], ["Ridge", "Ridge"], [B, B], ["Unknown", "Unknown"]],
+    echoed: ["Echo", "Echo"],
+    deleted: [[B, B], ["Unknown", "Unknown"]],
+  });
   await page.evaluate((id) => game.messages.get(id)!.delete(), supercombine);
 });
 

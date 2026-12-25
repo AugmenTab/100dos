@@ -141,15 +141,16 @@ describe("ingestConsequences", () => {
 
     // Its dice are kept once (19.8): shown on the card; a second roll changes nothing.
     const eventId = Object.keys(change.events)[0]!;
-    const rolled = planEmbedded(after, { kind: "detonate", eventId, dice: [3, 4, 5, 6, 7] });
+    const rolled = planEmbedded(after, { kind: "detonate", eventId, dice: [3, 4, 5, 6, 7], struck: "Scene.a.Token.1" });
     expect(rolled.ok).toBe(true);
     const kept = apply(after, (rolled as { ok: true; change: ReturnType<typeof ingestConsequences> }).change);
     expect(embeddedLanded(kept, (rolled as { ok: true; change: ReturnType<typeof ingestConsequences> }).change)).toBe(true);
     expect(supercombineCardRows(kept.events, "e3")[0]!.roll).toEqual({ dice: [3, 4, 5, 6, 7], total: 25 });
-    const again = planEmbedded(kept, { kind: "detonate", eventId, dice: [1, 1, 1, 1, 1] });
+    expect(kept.events[eventId]!.struck).toBe("Scene.a.Token.1");
+    const again = planEmbedded(kept, { kind: "detonate", eventId, dice: [1, 1, 1, 1, 1], struck: "Scene.b.Token.2" });
     expect(again.ok && again.change.events).toEqual({});
-    expect(planEmbedded(after, { kind: "detonate", eventId, dice: [3, 4] }).ok).toBe(false);
-    expect(planEmbedded(after, { kind: "detonate", eventId: "missing", dice: [1] })).toEqual({ ok: false, reason: "notFound" });
+    expect(planEmbedded(after, { kind: "detonate", eventId, dice: [3, 4], struck: null }).ok).toBe(false);
+    expect(planEmbedded(after, { kind: "detonate", eventId: "missing", dice: [1], struck: null })).toEqual({ ok: false, reason: "notFound" });
 
     // What it caused, kept once beside the dice for the card.
     const caused = [{ name: "Grunt A", tokenUuid: null, key: "2.1", location: "Torso", severity: 6 }];

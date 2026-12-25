@@ -85,6 +85,9 @@ export type SupercombineEvent = {
   // The X D10 as rolled when the detonation was applied (19.8): rolled
   // once, kept here, shown on the Attack card at the triggering child.
   roll?: { dice: number[]; total: number };
+  // The token struck, kept with those dice; null when applied to an Actor
+  // without one. Absent on an event recorded before this was kept.
+  struck?: string | null;
   // The Special Damage it actually caused once applied (19.8), which the
   // reviewed form couldn't know: on the recipient (the detonation, or a
   // later hit of the same run from the state it left) and on whoever its
@@ -268,9 +271,9 @@ export type EmbeddedPlan =
   | { kind: "remove"; id: string; expected: EmbeddedObject }
   | { kind: "clearGroup"; group: string; expectedIds: string[] }
   | { kind: "ingest"; consequences: EmbeddedConsequence[] }
-  // A Supercombine's X D10 as rolled, kept on its event: once. A retry
-  // finds the dice already there and changes nothing.
-  | { kind: "detonate"; eventId: string; dice: number[] }
+  // A Supercombine's X D10 as rolled and the token struck, kept on its
+  // event: once. A retry finds the dice already there and changes nothing.
+  | { kind: "detonate"; eventId: string; dice: number[]; struck: string | null }
   // The Special Damage it caused, kept on its event: once.
   | { kind: "results"; eventId: string; results: SupercombineResult[] };
 
@@ -357,7 +360,7 @@ export function planEmbedded(state: EmbeddedState, plan: EmbeddedPlan): Embedded
       const change = noChange(state);
       if (event.roll) return { ok: true, change };
       if (plan.dice.length !== event.dice || !plan.dice.every((d) => Number.isSafeInteger(d) && d >= 1 && d <= 10)) return { ok: false, reason: "invalid", problems: [] };
-      change.events[plan.eventId] = { ...event, roll: { dice: [...plan.dice], total: plan.dice.reduce((a, b) => a + b, 0) } };
+      change.events[plan.eventId] = { ...event, roll: { dice: [...plan.dice], total: plan.dice.reduce((a, b) => a + b, 0) }, struck: plan.struck };
       return { ok: true, change };
     }
     case "results": {
