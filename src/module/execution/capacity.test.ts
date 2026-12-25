@@ -21,6 +21,7 @@ describe("meleePlan", () => {
     expect(meleeAttacksPerHalf(1)).toBe(1);
     expect(meleePlan({ perHalf: 4, length: "full", custom: 1, cost: { type: "half" }, slow: false }).tests).toHaveLength(2);
     expect(meleePlan({ perHalf: 1, length: "half", custom: 1, cost: { type: "attacks", attacks: 2 }, slow: false }).refusal).toBe("noCapacity");
+    expect(meleePlan({ perHalf: 4, length: "half", custom: 1, cost: { type: "full" }, slow: false }).refusal).toBe("requiresFull");
   });
 });
 

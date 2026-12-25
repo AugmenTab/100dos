@@ -3,8 +3,9 @@ import { itemCardSpeaker } from "../chat/item-card.js";
 import { type ActionCardMeta, type ActionCardView, type DeliveryLine, type ResourceLine } from "../chat/action-card-view.js";
 import { inertInlineRolls } from "../chat/shareable-description.js";
 import { type TestMessageMode, speakerIsLive } from "../chat/test-card.js";
-import { DELIVERY_TRIGGERS, effectiveEvasion, effectiveOnFailure, effectiveResponses } from "../items/action-authoring.js";
+import { DELIVERY_TRIGGERS, dealsPayload, effectiveEvasion, effectiveOnFailure, effectiveResponses } from "../items/action-authoring.js";
 import type { RecipientRef, ResolutionInput, ResolutionSnapshot } from "./resolution.js";
+import type { Dos100Actor } from "../documents/actor.js";
 import type { EffectData } from "../items/effect.js";
 import type { MagazineData } from "../items/magazine.js";
 import { consumeRounds, isDiscreteStorage, pruneSnapshots } from "../items/storage.js";
@@ -281,7 +282,7 @@ export async function applyDeliveries(
   const identity: DeliveryIdentity = { itemUuid: source.item.uuid, actionId: source.actionId, userUuid: source.actor.uuid, user: { actor: source.actor, name: speakerToken?.name ?? source.actor.name ?? "" } };
   const lines = await deliverEffects(identity, applications, target, execution);
   for (const { delivery, reason } of pending) {
-    lines.push({ name: delivery.effect.name, detail: triggerText(delivery), state: "pending", stateLabel: game.i18n.localize(`${P}.pendingReason.${reason}`) });
+    lines.push({ name: delivery.effect.name, detail: triggerText(delivery), state: "pending", stateLabel: game.i18n.localize(`${P}.pendingReason.${reason}`), definition: JSON.stringify([delivery.effect.uuid, delivery.recipient, delivery.duration]) });
   }
   return lines;
 }
@@ -321,10 +322,17 @@ export async function deliverEffects(
       const data = effect.system as EffectData;
       const duration = overrideDuration(data.duration, delivery.duration);
       const key = `${identity.itemUuid}.${identity.actionId}.${delivery.id}`;
+      const effectUuid = delivery.effect.uuid;
       const sys = game.system.id;
-      type Delivered = { key?: string; applied?: unknown };
+      type Delivered = { key?: string; effectUuid?: string; applied?: unknown };
       const marked = (i: Item) => i.getFlag(sys, "delivered") as Delivered | undefined;
-      const ours = recipient.actor.items.filter((i) => marked(i)?.key === key);
+      // The same Effect, whoever and whatever delivered it: its stacking
+      // rule is its own, so a second Tracer's Traced replaces the first.
+      // A delivery row can come to name another Effect, so its key speaks
+      // only for a record older than the Effect's own identity.
+      const same = recipient.actor.items.filter((i) => marked(i)?.effectUuid === effectUuid);
+      const older = recipient.actor.items.filter((i) => !marked(i)?.effectUuid && marked(i)?.key === key);
+      const ours = [...same, ...older];
       // Written already by this execution (an attempt whose record wasn't
       // saved): applied, never created or extended twice.
       const applied = applicationKey(application);
@@ -333,18 +341,25 @@ export async function deliverEffects(
         continue;
       }
       const existing = ours[0];
-      const plan = reapplication(existing ? (existing.system as EffectData).duration : null, duration, data.stackingRule);
-      const flag = { key, actionId: identity.actionId, sourceUuid: identity.itemUuid, deliveryId: delivery.id, anchor: delivery.duration.anchor, user: identity.userUuid, applied: markApplied(null, execution, applied) };
+      const plan = reapplication(existing ? (existing.system as EffectData).duration : null, duration, data.stackingRule, (recipient.actor as Dos100Actor).derivation?.characteristics.scope);
+      const flag = { key, effectUuid, actionId: identity.actionId, sourceUuid: identity.itemUuid, deliveryId: delivery.id, anchor: delivery.duration.anchor, user: identity.userUuid, applied: markApplied(null, execution, applied) };
       if (plan.type === "create" || !existing) {
         const created = effect.toObject() as Record<string, unknown> & { system: Record<string, unknown>; flags?: Record<string, Record<string, unknown>> };
         delete (created as { _id?: string })._id;
-        created.system = { ...created.system, active: true, duration };
+        // Delivered by play: temporary, deleted when it ends.
+        created.system = { ...created.system, active: true, duration, deleteOnExpire: true };
         created.flags = { ...(created.flags ?? {}), [sys]: { ...(created.flags?.[sys] ?? {}), delivered: flag } };
         // A creation refused (by a hook or the server) applied nothing.
         const made = await recipient.actor.createEmbeddedDocuments("Item", [created]);
         if (!Array.isArray(made) || made.length === 0) throw new Error("The Effect wasn't created");
       } else {
-        const updated = await existing.update({ "system.active": true, "system.duration": plan.duration, [`flags.${sys}.delivered.applied`]: markApplied(marked(existing)?.applied, execution, applied) });
+        const updated = await existing.update({
+          "system.active": true,
+          "system.duration": plan.duration,
+          "system.deleteOnExpire": true,
+          // Whose it is now, with every application that wrote it.
+          [`flags.${sys}.delivered`]: { ...flag, applied: markApplied(marked(existing)?.applied, execution, applied) },
+        });
         if (!updated || !alreadyApplied(marked(existing)?.applied, execution, applied)) throw new Error("The Effect wasn't extended");
       }
       lines.push({ name: delivery.effect.name, detail, state: "applied", stateLabel: state("applied"), recipient: to });
@@ -410,6 +425,7 @@ export function resolutionBase(source: UseSource, execution: string, kind: "atta
     source: { actorUuid: source.actor.uuid, itemUuid: source.item.uuid, actionId: source.actionId, itemName: source.item.name ?? "", actionName: source.action.name, actionType: source.action.type },
     shooter,
     // Copies: the snapshot never shares an object with the Action's data.
+    ...(dealsPayload(source.action) ? {} : { harmless: true }),
     responses: { evasion: foundry.utils.deepClone(effectiveEvasion(source.action)), named: foundry.utils.deepClone(effectiveResponses(source.action, legacy)) },
   };
 }

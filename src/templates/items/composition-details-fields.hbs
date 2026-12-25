@@ -220,5 +220,10 @@
       </tbody>
     </table>
   </div>
+  {{#unless foundation.bodyLocations.length}}
+    <div class="dos100-button-row">
+      <button type="button" class="dos100-button-secondary" data-action="addHumanoidLocations">{{localize "DOS100.foundation.bodyLocations.addHumanoid"}}</button>
+    </div>
+  {{/unless}}
 
 {{/with}}

@@ -86,12 +86,25 @@ test("Auto A/B/A: grouped by target in first appearance, original numbers, no ov
   await expect(page.locator("details.dos100-action-card")).not.toHaveAttribute("open", "");
 });
 
+test("each hit says what it resolved to: an Outcome's own name, type and Pierce, never the Attack's", async ({ page }) => {
+  const [knife] = plan([HUMAN]);
+  const outcomes: PlannedRound["outcomes"] = [{ id: "handle", label: "Handle Strike", probability: 25, patch: { pierce: { type: "set", value: 0 }, types: ["bludgeoning"] } }];
+  const thrown: PlannedAttack = { ...knife!, rounds: [{ ...knife!.rounds[0]!, name: null, standard: true, outcomes, damage: { ...damage, pierce: 21, types: ["piercing"] } }] };
+  // A Test of 20 hits; the 25% Outcome's own d100 then decides the branch.
+  for (const [outcome, resolved] of [[26, "Thrown Attack · Piercing · Pierce 21"], [25, "Handle Strike · Bludgeoning · Pierce 0"]] as const) {
+    const done = await executeAttacks([thrown], { critical: DEFAULT_CRITICAL, characteristicModifier: 6, rollOnMiss: true, earlyHalves: 0, drop: null }, dice([20, outcome]));
+    await render(page, attackCardView(meta({ actionName: "Thrown Attack" }), done, 1, text), 280);
+    await expect(page.locator("[data-card-resolved]")).toHaveText(resolved);
+    await expect(page.locator("[data-card-damage]")).toHaveText(/27/);
+  }
+});
+
 test("Burst children and a failed Drop that stops the sequence", async ({ page }) => {
   const burst = plan([HUMAN], 3);
   const one = await executeAttacks(burst, { critical: DEFAULT_CRITICAL, characteristicModifier: 6, rollOnMiss: true, earlyHalves: 0, drop: null }, dice([20]));
   await render(page, attackCardView(meta({ modeLabel: "Burst (3)" }), one, 1, text), 340);
   await expect(page.locator("[data-card-child]")).toHaveCount(3);
-  await expect(page.locator("[data-card-child='3']")).toContainText("Tracer");
+  await expect(page.locator("[data-card-resolved]")).toHaveText(["FMJ · Pierce 12", "FMJ · Pierce 12", "Tracer · Pierce 12"]);
 
   const heavy = plan([HUMAN, HUMAN, HUMAN, HUMAN, HUMAN, HUMAN, HUMAN, HUMAN, HUMAN]);
   const dropped = await executeAttacks(heavy, { critical: DEFAULT_CRITICAL, characteristicModifier: 6, rollOnMiss: true, earlyHalves: 0, drop: { target: 40, penalty: 40, mitigation: 0 } }, dice([20], [1, 8, 91]));
@@ -116,7 +129,7 @@ test("Areas: the Launcher's scattered landing and its final recipients, a thrown
   const landed = landing({ test: 1, hit: 1, succeeded: false, degreesOfFailure: 1, damage: 24, area }, { point: { x: 40, y: 0 }, direction: 0 }, shooter, { face: 4, dice: [4, 6] }, { maximum: 100, wfm: false, reach: null });
   const knife = landing({ test: 2, hit: 1, succeeded: false, degreesOfFailure: 0, damage: 7, area: null }, { point: { x: 15, y: 0 }, direction: 0 }, shooter, { face: 1, dice: [9] }, { maximum: 18, wfm: false, reach: 18 });
   const areas = finalAreas([landed, knife], { origin: "selectedPoint" }, shooter, tokens);
-  const names = new Map([["kestrel", "Kestrel"], ["finch", "Finch"]]);
+  const names = new Map([["kestrel", { name: "Kestrel", img: "icons/svg/mystery-man.svg" }], ["finch", { name: "Finch", img: null }]]);
   await render(page, attackCardView(meta({ areas: cardAreas(areas, names, false, text) }), missed, 1, text), 280);
   const section = page.locator("[data-card-areas]");
   await expect(section).toHaveAttribute("aria-label", "Areas");
@@ -127,6 +140,8 @@ test("Areas: the Launcher's scattered landing and its final recipients, a thrown
   await expect(recipients.locator("strong")).toHaveText(["Finch", "Kestrel"]);
   await expect(recipients.locator("span")).toHaveText(["Kill ×2 · 1.4 m · 48", "Blast · 6.4 m · 24"]);
   await expect(recipients.first()).toHaveAttribute("data-zone", "kill");
+  await expect(recipients.locator("img")).toHaveCount(1);
+  await expect(recipients.nth(1).locator("img")).toHaveAttribute("src", /mystery-man/);
   await expect(section.locator("[data-card-area='1']")).toHaveText("Test 2 · Displacement");
   await expect(section).toContainText("Limited · within the revised reach");
   const overflow = await page.locator("details.dos100-action-card").evaluate((el) => el.scrollWidth - el.clientWidth);

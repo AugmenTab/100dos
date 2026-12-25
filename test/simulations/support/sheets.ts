@@ -42,6 +42,11 @@ export class ItemSheetView {
     await enter(this.root.locator(`[name="${name}"]`), value);
   }
 
+  /** An Effect's Duration, a number or a formula, by its label. */
+  async enterDuration(value: string): Promise<void> {
+    await enter(this.root.getByLabel("Duration", { exact: true }), value);
+  }
+
   /** Add Action in Details, then fill it in through the Action editor. */
   async addAction(spec: ActionSpec): Promise<void> {
     const details = await this.tab("details");

@@ -654,6 +654,7 @@ test("a Conditional's Modifier is a whole number or blank, kept through the Targ
   await expect(picker).not.toBeVisible();
   await expect(modifier).toHaveValue("10");
   await save.click();
+  await expect(dialog).toHaveCount(0);
   await expect.poll(stored).toEqual({ modifiers: [10], ids: 1 });
 
   await panel.locator('button[data-action="duplicateConditional"]').first().click();

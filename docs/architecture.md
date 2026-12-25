@@ -467,7 +467,9 @@ describes any anatomy (a centaur's four legs, a tail) without a fixed
 slot list. Regions display in Body Location order
 (`orderedArmorProtections`). The standard humanoid profile (Head, Torso,
 two Arms, two Legs) is an optional shortcut on an empty profile, never a
-default.
+default. Race and Soldier Type offer the same body while they have no Body
+Locations, with the rulebook's hit ranges (p. 41); both come from
+`STANDARD_HUMANOID` (`body-location.ts`).
 
 **Hardpoints.** `weaponHardpoints` is one Item-wide capacity.
 Permutation Hardpoints are per region, and the Item's total is derived
@@ -604,6 +606,14 @@ its Weight). What an Item occupies is `carryingUnits` × its effective
 quantity (`carrying-units.ts`): Ammunition's quantity, a Gear stack's
 (0 when exhausted), otherwise 1. Carrying Units are in every physical
 sidebar.
+
+**Redraws keep typing.** An open Container sheet is redrawn whenever a
+physical Item of its collection changes (`items/container-hooks.ts`). A
+field or editor that has the focus, or text not saved yet, stays in the
+document untouched, and everything around it is replaced
+(`sheets/items/unsaved-typing.ts`). It is saved as usual. Its listeners stay
+with it, so one added in `_onRender` must not be added twice (`_bindChange`
+sees to its own).
 
 **The Container Item.** `ContainerData` (`items/container.ts`) is
 `ActionItemData` and `PhysicalItemData` plus Breakpoints, `capacity` and
@@ -1084,8 +1094,9 @@ CU1). Stored are only current values and purchases: Wounds `value`,
 | Perceptive Range | 2 × PER metres (pp.8, 26) | `perceptiveRange` |
 | Education limit | 2 × INT mod (p.105) | `educationLimit` |
 
-Initiative is the prepared modifier only; the 1d10 is rolled when
-Initiative is rolled. A maximum whose input is unavailable is null (a dash
+Initiative is the prepared modifier only. The Dashboard's d10 control rolls
+1d10 + it and posts the Test card (`postInitiativeCard`, chat/test-card.ts)
+under the user's message mode; the Combat Tracker isn't touched. A maximum whose input is unavailable is null (a dash
 on the sheet) and diagnosed.
 
 Preparation never heals, spends, refills or burns. If a maximum falls
@@ -1310,12 +1321,13 @@ possession from readiness; a depleted Item's Attacks aren't offered.
   - handedness and Action cost;
   - the target and its inbound and defense modifiers;
   - the swimming penalty;
-  - every kind of damage (including Mythic STR on melee damage) and
-    damage Changes;
+  - every kind of damage and damage Changes;
   - critical results, Degrees and the zero-Characteristic rule.
 
-Damage and inbound-Attack Change targets are therefore deliberately left
-unconsumed (listed in `pendingTargets`). An execution captures the notes
+Damage Change targets are therefore deliberately left unconsumed (listed
+in `pendingTargets`). A target's inbound-Attack Changes are read when an
+Attack's Test is aimed at it. The Strength an Attack asks for (None, Half
+or Full, on Base Damage and on Pierce) is part of its projection. An execution captures the notes
 and Contribution labels it used as an immutable snapshot on its chat
 message. Existing `useAction` resource spending is unchanged.
 
@@ -2335,23 +2347,18 @@ both stable keys (`sourceItemId`, `locationId`; `effect-location.ts`). A
 world or compendium Effect never holds an Actor's ids (`Dos100Item`
 clears a specific location on an unowned creation); the location is bound
 on the owned copy. A link the current anatomy doesn't have stays, shown
-unavailable, until someone reassigns it, and is never matched to another
-limb by label or position. Repeated labels read numbered in anatomy order
+unavailable, and is never matched to another limb by label or position. Repeated labels read numbered in anatomy order
 ("Leg 1", "Leg 2"); a blank label reads as its category. Existing Items
 default to non-medical.
 
-The Effect sheet's location selector writes only if the link it showed is
-still stored and the choice is None, Whole Body or a location of the
-Actor's anatomy now, by both keys (`planLocationWrite`). A sheet left open
-while the anatomy changed therefore can't bind a former limb, even one
-whose location id the new source reuses; the refusal says why and the
-sheet re-renders with the current choices. A stored unavailable link is
-kept until something else is chosen.
+The Effect sheet has no fields for any of it (removed 2026-12-24): how an
+Effect is treated or ends goes in its Description. What is stored is kept,
+and the Medical tab still reads it and still creates medical Effects;
+what replaces that is for after the alpha.
 
 The keys are unique only on their Actor. An Effect dropped on another
 Actor's sheet (`Dos100ActorSheet._onDropItem`) leaves a specific location
-behind (`clearCopiedLocation`), with a notification to choose it on the
-new character, since the same keys there could name a different limb.
+behind (`clearCopiedLocation`), with a notification, since the same keys there could name a different limb.
 None and Whole Body copy as they are; a whole Actor's duplicate keeps
 its Effects' links, as its anatomy is the same copy.
 
@@ -2359,7 +2366,7 @@ An Effect's duration (`items/effect-duration.ts`) has a kind:
 
 | Kind | Fields used | Reads as |
 | --- | --- | --- |
-| `counted` | formula, value, unit, optional turn boundary | the occurrence's `remaining`, else `value`, else the formula unevaluated, else Unknown |
+| `counted` | formula, value, unit, optional turn boundary | the occurrence's `remaining`, else `value`, else the formula's count for the Actor that has the Effect, else the formula as written, else Unknown |
 | `event` | Start of Turn, End of Turn or End of Combat | "Until End of Combat" |
 | `indefinite` | — | Indefinite |
 | `treatment` | — | Until treated |
@@ -2368,8 +2375,22 @@ Units are Half Actions, Turns, Rounds, Minutes, Hours and Days. A blank
 count (`null`) is unknown and 0 is a count of zero; neither is
 substituted for the other. `remaining` is edited on an owned Effect and
 never rewrites the formula or the configured value. Changing the kind
-hides the other kinds' fields without clearing them. Nothing evaluates a
-formula, applies stacking, ticks, expires or deletes in the alpha.
+hides the other kinds' fields without clearing them.
+
+The sheet authors one **Duration** (`authorDuration`): a whole number from
+0 is stored as `value`, and any other text as `formula`, kept as written.
+A number that isn't a count is refused. What is entered is the whole
+Duration: it replaces both, and blank clears both. Older data can hold
+both; the number applies, as before, and the field names the unused
+formula and says an edit removes it. It never comes to apply by itself.
+A formula is calculated like any other (see "Formulas"), live in the scope
+of the Actor that has the Effect, rounded down and never below 0, as a
+pool's maximum is (`durationCount`). Dice and functions aren't formulas the
+evaluator takes, so they read as written for the table to roll. Extend adds
+what a formula comes to on the recipient to the time remaining. When the
+time on either side can't be worked out (dice, and nothing recorded as
+remaining), nothing is added and the new duration replaces the old. Nothing
+ticks or expires in the alpha.
 
 ### Statuses: one membership, many sources
 

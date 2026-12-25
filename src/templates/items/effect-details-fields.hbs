@@ -1,6 +1,6 @@
-{{!-- How the Effect ends (items/effect-duration.ts): a count with its
-     unit and optional turn boundary, an event with no count, or no end
-     until removed or treated. Only the fields of the chosen kind show; the
+{{!-- How the Effect ends (items/effect-duration.ts): one Duration (a number
+     or a formula) with its unit and optional turn boundary, an event with
+     no count, or no end until removed or treated. Only the fields of the chosen kind show; the
      others keep what they hold. A blank count is unknown, 0 is zero. --}}
 <div class="dos100-form-group">
   <label for="{{sheetId}}-duration-kind">{{localize "DOS100.effect.duration.kindLabel"}}</label>
@@ -12,38 +12,35 @@
 </div>
 {{#if (eq item.system.duration.kind "counted")}}
   <div class="dos100-form-group">
-    <label for="{{sheetId}}-duration-formula">{{localize "DOS100.effect.duration.formula"}}</label>
-    <input type="text" id="{{sheetId}}-duration-formula" name="system.duration.formula" value="{{item.system.duration.formula}}" />
-  </div>
-  <div class="dos100-form-group">
-    <label for="{{sheetId}}-duration-value">{{localize "DOS100.effect.duration.value"}}</label>
+    <label for="{{sheetId}}-duration">{{localize "DOS100.effect.duration.label"}}</label>
     <div>
-      <input type="number" id="{{sheetId}}-duration-value" name="system.duration.value" value="{{durationValue}}" min="0" step="1"
-        aria-describedby="{{sheetId}}-duration-value-hint" />
+      <input type="text" id="{{sheetId}}-duration" data-duration-authored value="{{durationAuthored}}"
+        aria-describedby="{{sheetId}}-duration-hint" />
       <select name="system.duration.unit" aria-label="{{localize "DOS100.effect.duration.unit"}}">
         {{#each durationUnits}}
           <option value="{{@key}}" {{#if (eq @key ../item.system.duration.unit)}}selected{{/if}}>{{localize this}}</option>
         {{/each}}
       </select>
     </div>
-    <p class="dos100-hint" id="{{sheetId}}-duration-value-hint">{{localize "DOS100.effect.duration.valueHint"}}</p>
   </div>
+  <p class="dos100-hint" id="{{sheetId}}-duration-hint">{{#if unusedFormula}}{{localize "DOS100.effect.duration.unusedHint" formula=unusedFormula}}{{else}}{{localize "DOS100.effect.duration.authoredHint"}}{{/if}}</p>
   <div class="dos100-form-group">
     <label for="{{sheetId}}-end-timing">{{localize "DOS100.effect.endTiming"}}</label>
-    <select id="{{sheetId}}-end-timing" name="system.duration.expiration">
-      <option value="" {{#unless item.system.duration.expiration}}selected{{/unless}}>—</option>
+    <select id="{{sheetId}}-end-timing" name="system.duration.expiration" aria-describedby="{{sheetId}}-end-timing-hint">
+      <option value="" {{#unless item.system.duration.expiration}}selected{{/unless}}>{{localize "DOS100.effect.endTimingNone"}}</option>
       {{#each effectExpirations}}
         <option value="{{@key}}" {{#if (eq @key ../item.system.duration.expiration)}}selected{{/if}}>{{localize this}}</option>
       {{/each}}
     </select>
   </div>
+  <p class="dos100-hint" id="{{sheetId}}-end-timing-hint">{{localize "DOS100.effect.endTimingHint"}}</p>
   {{#if owned}}
     <div class="dos100-form-group">
       <label for="{{sheetId}}-duration-remaining">{{localize "DOS100.effect.duration.remaining"}}</label>
       <input type="number" id="{{sheetId}}-duration-remaining" name="system.duration.remaining" value="{{durationRemaining}}" min="0" step="1"
         aria-describedby="{{sheetId}}-duration-remaining-hint" />
-      <p class="dos100-hint" id="{{sheetId}}-duration-remaining-hint">{{localize "DOS100.effect.duration.remainingHint"}}</p>
     </div>
+    <p class="dos100-hint" id="{{sheetId}}-duration-remaining-hint">{{localize "DOS100.effect.duration.remainingHint"}}</p>
   {{/if}}
 {{else if (eq item.system.duration.kind "event")}}
   <div class="dos100-form-group">
@@ -85,38 +82,3 @@
     </button>
   </div>
 </div>
-
-{{!-- Medical designation (the Medical tab): an injury or medical effect,
-     optionally an Immediate Concern, how it is treated, and the location
-     it concerns. --}}
-<fieldset data-effect-medical>
-  <legend class="eyebrow-label">{{localize "DOS100.effect.medical.label"}}</legend>
-  <div class="dos100-form-group">
-    <label for="{{sheetId}}-medical-enabled">{{localize "DOS100.effect.medical.enabled"}}</label>
-    <input type="checkbox" id="{{sheetId}}-medical-enabled" name="system.medical.enabled" {{#if item.system.medical.enabled}}checked{{/if}} />
-  </div>
-  {{#if item.system.medical.enabled}}
-    <div class="dos100-form-group">
-      <label for="{{sheetId}}-medical-urgent">{{localize "DOS100.effect.medical.urgent"}}</label>
-      <input type="checkbox" id="{{sheetId}}-medical-urgent" name="system.medical.urgent" {{#if item.system.medical.urgent}}checked{{/if}} />
-    </div>
-    <div class="dos100-form-group">
-      <label for="{{sheetId}}-medical-treatment">{{localize "DOS100.effect.medical.treatment"}}</label>
-      <input type="text" id="{{sheetId}}-medical-treatment" name="system.medical.treatment" value="{{item.system.medical.treatment}}" />
-    </div>
-    <div class="dos100-form-group">
-      <label for="{{sheetId}}-medical-location">{{localize "DOS100.effect.medical.location.label"}}</label>
-      <div>
-        <select id="{{sheetId}}-medical-location" data-medical-location data-shown="{{medicalLocation.value}}"
-          {{#unless medicalLocation.owned}}aria-describedby="{{sheetId}}-medical-location-hint"{{/unless}}>
-          {{#each medicalLocation.choices}}
-            <option value="{{this.value}}" {{#if (eq this.value ../medicalLocation.value)}}selected{{/if}}>{{this.label}}</option>
-          {{/each}}
-        </select>
-      </div>
-      {{#unless medicalLocation.owned}}
-        <p class="dos100-hint" id="{{sheetId}}-medical-location-hint">{{localize "DOS100.effect.medical.location.unboundHint"}}</p>
-      {{/unless}}
-    </div>
-  {{/if}}
-</fieldset>

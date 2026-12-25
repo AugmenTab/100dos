@@ -144,7 +144,18 @@ async function launchExistingWorld(page: Page): Promise<void> {
   // The launch control is only revealed on hover of the world card.
   await card.hover();
   await clickThroughOverlays(page, card.locator('a[data-action="worldLaunch"]'));
-  await page.waitForURL(/\/(players|join|game)/, { timeout: 60_000 });
+  // Last opened on an older system version, the world is migrated first:
+  // Foundry asks, offering a backup. This world is the suite's own and
+  // disposable, so it takes none.
+  const migrate = page.getByRole("button", { name: "Begin Migration" });
+  const migration = async () => {
+    await migrate.waitFor({ timeout: 60_000 });
+    await page.locator("dialog, .application").filter({ has: migrate }).getByRole("checkbox").uncheck();
+    await migrate.click();
+  };
+  const launched = page.waitForURL(/\/(players|join|game)/, { timeout: 60_000 });
+  await Promise.race([launched, migration().catch(() => undefined)]);
+  await launched;
 
   if (new URL(page.url()).pathname === "/players") {
     await dismissOverlaysIfPresent(page);

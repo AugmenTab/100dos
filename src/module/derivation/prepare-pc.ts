@@ -17,7 +17,7 @@ import { LOAD_STAGE_TARGETS, type LoadStage, prepareLoad } from "./load.js";
 import { MOVEMENT_STAGE_TARGETS, type PreparedMovement, type Speed, prepareMovement } from "./movement.js";
 import { DR_STAGE_TARGETS, type DrStage, prepareDamageResistance } from "./damage-resistance.js";
 import { SKILL_STAGE_TARGETS, type SkillStage, prepareSkills } from "./skills.js";
-import { ATTACK_STAGE_TARGETS, prepareAttacks, restrictedSkillBase } from "./attacks.js";
+import { ATTACK_STAGE_TARGETS, INBOUND_ATTACK_TARGETS, prepareAttacks, restrictedSkillBase } from "./attacks.js";
 import { type ProjectedAttack, projectAttacks } from "./attack-projection.js";
 import { type PreparedWeapon, prepareWeapons } from "./weapons.js";
 import { ENERGY_SHIELD_STAGE_TARGETS, type EnergyShieldStage, prepareEnergyShields } from "./energy-shields.js";
@@ -185,6 +185,7 @@ const CONSUMED_TARGETS: ReadonlySet<string> = new Set([
   ...DR_STAGE_TARGETS,
   ...SKILL_STAGE_TARGETS,
   ...ATTACK_STAGE_TARGETS,
+  ...INBOUND_ATTACK_TARGETS,
   ...ENERGY_SHIELD_STAGE_TARGETS,
 ]);
 

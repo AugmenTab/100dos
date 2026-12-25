@@ -2,7 +2,7 @@
   "id": "100dos",
   "title": "100DOS",
   "description": "A Foundry VTT implementation for the 100DOS TTRPG system.",
-  "version": "0.0.1",
+  "version": "0.1.0-alpha.1",
   "compatibility": {
     "minimum": "14",
     "verified": "14"
@@ -46,6 +46,11 @@
       "race": {},
       "soldierType": {}
     }
+  },
+  "grid": {
+    "type": 1,
+    "distance": 1,
+    "units": "m"
   },
   "socket": false,
   "url": "",

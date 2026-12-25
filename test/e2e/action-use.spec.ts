@@ -12,7 +12,7 @@ import { openPcSheet } from "./support/pc-sheet.js";
 const RIFLE_ACTION = "fireAuto00000001";
 const KIT_ACTION = "treatWounds00001";
 
-type Card = { content: string; rolls: number; flag: { actorUuid: string; itemUuid: string; actionId: string; resolution?: { conditionals?: { label: string; value: number }[]; tests: { tn: number }[] } } };
+type Card = { content: string; rolls: number; flag: { actorUuid: string; itemUuid: string; actionId: string; resolution?: { conditionals?: { label: string; value: number }[]; tests: { tn: number }[]; pending: object[] } } };
 
 async function cards(page: Page, actorId: string): Promise<Card[]> {
   return page.evaluate(
@@ -139,21 +139,30 @@ test("Attacks and Healing are used through one dialog: plan, cancel, roll once, 
   await sheet.locator(`[data-attack="${ids.rifle}.${RIFLE_ACTION}"] [data-action="rollAttack"]`).click();
   await expect(dialog).toHaveCount(1);
   const form = dialog.locator("form[data-action-use='attack']");
+  // It opens at a Half Action, one Test, with the three lengths in order.
+  const length = form.locator("select[name='length']");
+  await expect(length).toHaveValue("half");
+  await expect(length.locator("option")).toHaveText(["Half Action", "Full Action", "Custom"]);
+  await expect(form.locator("[data-use-row]")).toHaveCount(1);
   // Auto (3) on a Full Action: three Tests, no token, rounds #1–#3.
+  await length.selectOption("full");
   await expect(form.locator("[data-use-row]")).toHaveCount(3);
   await expect(form.locator("[data-use-row='0'] td").nth(3)).toContainText("#1");
   await expect(form.locator("[data-use-supply]")).toHaveText("Rounds 10 → 7");
+  await expect(form).toContainText("First Half Action");
+  await expect(form).toContainText("Second Half Action");
   // WFR 50, −20 for the established Weapon Training this Actor lacks.
   const tn = form.locator("[data-use-row='0'] [data-test-tooltip]");
   await expect(tn).toHaveText("30");
   expect(await tn.getAttribute("data-tooltip-html")).toContain("Weapon Training missing");
-  // A Half Action is one Test; Custom 2 is two; a typed distance is manual.
+  // Back to a Half Action, one Test; Custom 2 is two; a typed distance is manual.
   await form.locator("select[name='length']").selectOption("half");
   await expect(form.locator("[data-use-row]")).toHaveCount(1);
   await form.locator("select[name='length']").selectOption("custom");
   await form.locator("input[name='custom']").fill("2");
   await form.locator("input[name='custom']").press("Tab");
   await expect(form.locator("[data-use-row]")).toHaveCount(2);
+  await expect(form).toContainText("Custom Group");
   await form.locator("input[name='distance'][data-row='0']").fill("2");
   await form.locator("input[name='distance'][data-row='0']").press("Tab");
   // Point Blank +20 at 2 m (and Close +5 under an optimal minimum, if any).
@@ -170,6 +179,7 @@ test("Attacks and Healing are used through one dialog: plan, cancel, roll once, 
   // With a Conditional on ranged Attacks chosen from the keyboard: +10 once
   // on each of the three Tests, named by its source.
   await expect(dialog).toHaveCount(1);
+  await form.locator("select[name='length']").selectOption("full");
   const eagle = dialog.getByRole("checkbox", { name: "Eagle Eye" });
   await expect(eagle).not.toBeChecked();
   await eagle.focus();
@@ -192,6 +202,7 @@ test("Attacks and Healing are used through one dialog: plan, cancel, roll once, 
   expect((await state(page, ids)).rifleCharges).toBe(2);
   // Only two charges are left: the plan shortens to two Tests and says so.
   await use(page, actorId, ids.rifle, RIFLE_ACTION);
+  await dialog.locator("select[name='length']").selectOption("full");
   await expect(dialog.locator("[data-use-row]")).toHaveCount(2);
   // The next use starts with none chosen.
   await expect(eagle).not.toBeChecked();
@@ -294,4 +305,155 @@ test("Attacks and Healing are used through one dialog: plan, cancel, roll once, 
   await expect(dialog).toHaveCount(0);
   await expect.poll(async () => (await cards(page, actorId)).length).toBe(4);
   expect(await traitCharges()).toBe(2);
+});
+
+test("A use's own Overrides start from the chosen Test, are refused for any round they break and offer only what the Attack takes; a delivery row naming another Effect leaves the first alone", async ({ foundryPage: page, fixtureLane }) => {
+  const ids = await setup(page, fixtureLane);
+  const { actorId } = ids;
+  // The rifle tests WFR 50 or, by choice, WFR 50 + 20, and holds one
+  // four-dice round before its ordinary two-dice ones.
+  const mixed = await page.evaluate(async ({ actorId, rifle, action }) => {
+    const actor = game.actors.get(actorId)!;
+    const die = { type: "add", value: "2" };
+    await actor.createEmbeddedDocuments("Item", [
+      { name: "Heavy", type: "ammunition", system: { carried: true, caliber: "9mm", abbreviation: "HV", quantity: 1, attackOverrides: { dice: { count: die } } } },
+      { name: "Ball", type: "ammunition", system: { carried: true, caliber: "9mm", abbreviation: "BL", quantity: 9 } },
+      { name: "Mixed", type: "magazine", system: { carried: true, equipped: false, family: "STANAG", caliber: "9mm", capacity: 10 } },
+    ]);
+    const id = (name: string) => actor.items.getName(name)!.id;
+    const api = game.dos100.inventory;
+    const plan = api.planners.planRefill(api.view(actor), id("Mixed"), [{ snapshot: api.snapshot(actor.items.get(id("Heavy"))), quantity: 1 }, { snapshot: api.snapshot(actor.items.get(id("Ball"))), quantity: 9 }]);
+    if (!plan.ok) throw new Error(JSON.stringify(plan));
+    await api.submit(actor, plan.value, "[E2E] setup");
+    const test = (id: string, bonus: string) => ({ id, basis: { type: "characteristic", characteristic: "wfr" }, bonus, critical: { success: 1, failure: 100 } });
+    await actor.items.get(rifle)!.update({ "system.ammunition.magazineId": id("Mixed"), [`system.actions.items.${action}.tests`]: [test("plain", ""), test("aimed", "20")] });
+    return id("Mixed");
+  }, { actorId, rifle: ids.rifle, action: RIFLE_ACTION });
+  const before = await state(page, { ...ids, box: mixed });
+
+  const dialog = page.locator(".dos100-action-use-window");
+  const overrides = page.locator(".override-editor-dialog");
+  const row = (id: string) => overrides.locator(`[data-override-target="${id}"]`);
+  const edit = () => dialog.locator("[data-action='editAttackOverrides']").click();
+  const change = async (id: string, operation: string, value: string) => {
+    await edit();
+    await row(id).locator("select").selectOption(operation);
+    await row(id).locator("input").fill(value);
+    await overrides.locator("[data-action='saveOverrides']").click();
+    await expect(overrides).toHaveCount(0);
+  };
+  const clear = () => dialog.locator("[data-action='clearUseOverrides']").click();
+  const tns = dialog.locator("[data-use-row] [data-test-tooltip]");
+
+  await use(page, actorId, ids.rifle, RIFLE_ACTION);
+  await dialog.locator("select[name='length']").selectOption("full");
+  // Every target takes -20 for the missing Weapon Training, after it.
+  await expect(tns).toHaveText(["30", "30", "30"]);
+  await change("toHit", "set", "60");
+  await expect(tns).toHaveText(["40", "40", "40"]);
+  await dialog.locator("select[name='testId']").selectOption("aimed");
+  await expect(tns).toHaveText(["40", "40", "40"]);
+  await clear();
+  await expect(tns).toHaveText(["50", "50", "50"]);
+  // Half of 70, not of 50.
+  await change("toHit", "scale", "0.5");
+  await expect(tns).toHaveText(["15", "15", "15"]);
+  await clear();
+
+  // Four fewer dice: none for the first round, below none for the next.
+  await change("dice.count", "add", "-4");
+  const refused = dialog.getByText("An Attack Override doesn't work with Ball");
+  await expect(refused).toHaveCount(1);
+  await expect(dialog.locator("[data-use-roll]")).toBeDisabled();
+  // One Test fires the first round alone.
+  await dialog.locator("select[name='length']").selectOption("half");
+  await expect(refused).toHaveCount(0);
+  await expect(dialog.locator("[data-use-roll]")).toBeEnabled();
+  await clear();
+
+  // This rifle has no Optimal Range to change; given one, it has, and
+  // losing it takes the override back out of what is in force.
+  await edit();
+  await expect(row("toHit")).toHaveCount(1);
+  await expect(row("range.max")).toHaveCount(0);
+  await overrides.locator("[data-action='cancelDialog']").click();
+  await expect(overrides).toHaveCount(0);
+  await dialog.locator("[data-action='cancelDialog']").click();
+  await expect(dialog).toHaveCount(0);
+  const range = (optimal: { min: string; max: string } | null) => page.evaluate(async ({ actorId, rifle, optimal }) => { await game.actors.get(actorId)!.items.get(rifle)!.update({ "system.range.optimal": optimal }); }, { actorId, rifle: ids.rifle, optimal });
+  await range({ min: "5", max: "100" });
+  await use(page, actorId, ids.rifle, RIFLE_ACTION);
+  await dialog.locator("select[name='length']").selectOption("full");
+  await change("range.max", "set", "10");
+  await expect(dialog.locator("[data-overrides] .dos100-pills")).toContainText("= 10");
+  await dialog.locator("input[name='distance'][data-row='0']").fill("15");
+  await dialog.locator("input[name='distance'][data-row='0']").press("Tab");
+  // 15 m, filled down, is now Long Range, within twice the maximum: -40.
+  await expect(tns).toHaveText(["-10", "-10", "-10"]);
+  await dialog.locator("[data-action='cancelDialog']").click();
+  await expect(dialog).toHaveCount(0);
+  expect(await state(page, { ...ids, box: mixed })).toEqual(before);
+
+  // The kit's one delivery row names Stimmed, then Dulled, then Stimmed
+  // again: two Effects, each itself, and the second Stimmed replaces.
+  const dulled = await page.evaluate(async ({ actorId }) => {
+    const [item] = await game.actors.get(actorId)!.createEmbeddedDocuments("Item", [{ name: "Dulled", type: "effect", system: { statuses: [], duration: { kind: "counted", formula: "", value: 3, unit: "round", expiration: null, event: null, remaining: 3 } } }]);
+    return item!.id;
+  }, { actorId });
+  const give = async (effect: string, amount: string, posted: number) => {
+    await page.evaluate(async ({ actorId, kit, action, effect, amount }) => {
+      const actor = game.actors.get(actorId)!;
+      const item = actor.items.get(effect)!;
+      const kitItem = actor.items.get(kit)!;
+      const [row] = (kitItem.toObject().system as unknown as { actions: { items: Record<string, { deliveries: { duration: object }[] }> } }).actions.items[action]!.deliveries;
+      await kitItem.update({ [`system.actions.items.${action}.deliveries`]: [{ ...row, effect: { uuid: item.uuid, name: item.name, img: item.img }, duration: { ...row!.duration, amount } }] });
+    }, { actorId, kit: ids.kit, action: KIT_ACTION, effect, amount });
+    await use(page, actorId, ids.kit, KIT_ACTION);
+    await dialog.locator("[data-use-roll]").click();
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(async () => (await cards(page, actorId)).length).toBe(posted);
+    return page.evaluate(({ actorId, systemId }) => {
+      const actor = game.actors.get(actorId)!;
+      return actor.items.filter((i) => Boolean(i.getFlag(systemId, "delivered"))).map((i) => [i.name, actor.items.get((i.getFlag(systemId, "delivered") as { effectUuid: string }).effectUuid.split(".").at(-1)!)!.name, (i.system as unknown as { duration: { value: number } }).duration.value]).sort();
+    }, { actorId, systemId: SYSTEM_ID });
+  };
+  expect(await give(ids.effect!, "2", 1)).toEqual([["Stimmed", "Stimmed", 2]]);
+  expect(await give(dulled!, "5", 2)).toEqual([["Dulled", "Dulled", 5], ["Stimmed", "Stimmed", 2]]);
+  expect(await give(ids.effect!, "7", 3)).toEqual([["Dulled", "Dulled", 5], ["Stimmed", "Stimmed", 7]]);
+
+  // A use's own Delivered Effect takes this Action's triggers and
+  // responses: no damage to wait for, no Evasion, and Shield Eyes by name.
+  const stimmed = await page.evaluate(async ({ actorId, rifle, action, effect }) => {
+    const actor = game.actors.get(actorId)!;
+    const path = `system.actions.items.${action}`;
+    const option = { id: "agi", basis: { type: "characteristic", characteristic: "agi" }, bonus: "", critical: { success: 1, failure: 100 } };
+    await actor.items.get(rifle)!.update({ [`${path}.dealsDamage`]: false, [`${path}.evasion`]: { rangedAttack: { disabled: true } }, [`${path}.responses`]: [{ id: "eyes", name: "Shield Eyes", resolution: "resistance", options: [option] }] });
+    return actor.items.get(effect)!.uuid;
+  }, { actorId, rifle: ids.rifle, action: RIFLE_ACTION, effect: ids.effect! });
+  await use(page, actorId, ids.rifle, RIFLE_ACTION);
+  await edit();
+  await overrides.locator("[data-drop-zone='delivery']").evaluate((zone, uuid) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", JSON.stringify({ type: "Item", uuid }));
+    zone.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true }));
+  }, stimmed);
+  const own = overrides.locator("tr[data-delivery-id]");
+  await own.locator("[data-action='editDelivery']").click();
+  const delivery = page.locator(".action-authoring-dialog");
+  const values = (name: string) => delivery.locator(`select[name='${name}'] option`).evaluateAll((all) => all.map((o) => (o as HTMLOptionElement).value));
+  expect(await values("trigger")).toEqual(["use", "success", "failure", "criticalSuccess", "criticalFailure", "hit", "responseSuccess", "responseFailure"]);
+  await delivery.locator("select[name='trigger']").selectOption("responseFailure");
+  expect(await values("response")).toEqual(["eyes"]);
+  await delivery.locator("select[name='response']").selectOption("eyes");
+  await delivery.locator("[data-action='saveDelivery']").click();
+  await expect(delivery).toHaveCount(0);
+  await expect(own).toContainText("Shield Eyes");
+  await overrides.locator("[data-action='saveOverrides']").click();
+  await expect(overrides).toHaveCount(0);
+  await dialog.locator("[data-use-roll]").click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(async () => (await cards(page, actorId)).length).toBe(4);
+  expect((await cards(page, actorId)).at(-1)!.flag.resolution!.pending).toMatchObject([{ trigger: "responseFailure", responseId: "eyes", effect: { name: "Stimmed" } }]);
+  // And its one Test is all that was rolled: no stored damage.
+  expect((await cards(page, actorId)).at(-1)!.rolls).toBe(1);
 });

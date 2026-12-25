@@ -321,37 +321,85 @@ test("every duration kind round-trips through the Effect sheet", async ({ foundr
   await sheet.locator('[data-tab="details"]').first().click();
   const field = (name: string) => sheet.locator(`[name="system.duration.${name}"]`);
 
-  // A count: zero stays zero, blank goes back to unknown, the formula and
-  // the configured value survive an edit of the remaining time.
-  await field("formula").fill("1d10");
-  await field("formula").blur();
-  await field("value").fill("0");
-  await field("value").blur();
-  await expect.poll(stored).toMatchObject({ formula: "1d10", value: 0 });
+  // One authored Duration: zero stays zero, a formula replaces the number
+  // and the other way round, and a number that isn't a count is refused
+  // and what is stored shown again.
+  const duration = sheet.getByLabel("Duration", { exact: true });
+  const author = async (text: string) => {
+    await duration.fill(text);
+    await duration.blur();
+  };
+  await author("0");
+  await expect.poll(stored).toMatchObject({ formula: "", value: 0 });
   await field("unit").selectOption("halfAction");
   await field("expiration").selectOption("endOfTurn");
   await field("remaining").fill("2");
   await field("remaining").blur();
-  await expect.poll(stored).toEqual({ kind: "counted", formula: "1d10", value: 0, unit: "halfAction", expiration: "endOfTurn", event: null, remaining: 2 });
-  await field("value").fill("");
-  await field("value").blur();
-  await expect.poll(stored).toMatchObject({ value: null, formula: "1d10", remaining: 2 });
+  await expect.poll(stored).toEqual({ kind: "counted", formula: "", value: 0, unit: "halfAction", expiration: "endOfTurn", event: null, remaining: 2 });
+  await author("@tou.mod + 2");
+  await expect.poll(stored).toMatchObject({ value: null, formula: "@tou.mod + 2", remaining: 2 });
+  await author("1.5");
+  await expect(page.locator("#notifications")).toContainText("“1.5” isn't a Duration");
+  await expect(duration).toHaveValue("@tou.mod + 2");
+  await expect.poll(stored).toMatchObject({ value: null, formula: "@tou.mod + 2" });
+
+  // Dice and functions, an older Effect's or newly typed, stay as written
+  // through another edit and the sheet closing and opening again.
+  const reopen = async () => {
+    await page.evaluate(async ({ actorId, itemId }) => {
+      const { sheet } = game.actors.get(actorId)!.items.get(itemId)!;
+      await sheet.close();
+      await sheet.render(true);
+    }, { actorId, itemId });
+    await sheet.locator('[data-tab="details"]').first().click();
+  };
+  const flash = "max(1, 1D5 - @tou.mod)";
+  await author(flash);
+  await expect.poll(stored).toMatchObject({ value: null, formula: flash });
+  await field("unit").selectOption("round");
+  await reopen();
+  await expect(duration).toHaveValue(flash);
+  expect(await stored()).toMatchObject({ value: null, formula: flash, unit: "round", remaining: 2 });
+
+  // Clearing it leaves no Duration, not what was there before.
+  await author("");
+  await expect.poll(stored).toMatchObject({ value: null, formula: "" });
+  await reopen();
+  await expect(duration).toHaveValue("");
+
+  // Older data with both: the number applies and the field names the other,
+  // through reopening and another field's edit. Clearing, changing or
+  // switching the Duration then stores only what was entered: the unused
+  // formula never comes to apply by itself.
+  for (const [text, left] of [["", { value: null, formula: "" }], ["4", { value: 4, formula: "" }], ["2D5", { value: null, formula: "2D5" }]] as const) {
+    await page.evaluate(async ({ actorId, itemId }) => game.actors.get(actorId)!.items.get(itemId)!.update({ "system.duration.value": 0, "system.duration.formula": "1d10", "system.duration.unit": "round" }), { actorId, itemId });
+    await expect(sheet.getByText("An older formula, 1d10, is also stored and not used")).toBeVisible();
+    await field("unit").selectOption("halfAction");
+    await expect.poll(stored).toMatchObject({ value: 0, formula: "1d10", unit: "halfAction" });
+    await reopen();
+    await expect(duration).toHaveValue("0");
+    await author(text);
+    await expect.poll(stored).toMatchObject({ ...left, remaining: 2 });
+    await reopen();
+    await expect(duration).toHaveValue(text);
+    await expect(sheet.getByText("An older formula")).toHaveCount(0);
+  }
 
   // An event, then each count-less kind: the counted fields keep their values.
   await field("kind").selectOption("event");
   await expect(field("event")).toBeVisible();
   await field("event").selectOption("endOfCombat");
-  await expect.poll(stored).toEqual({ kind: "event", formula: "1d10", value: null, unit: "halfAction", expiration: "endOfTurn", event: "endOfCombat", remaining: 2 });
+  await expect.poll(stored).toEqual({ kind: "event", formula: "2D5", value: null, unit: "halfAction", expiration: "endOfTurn", event: "endOfCombat", remaining: 2 });
   for (const kind of ["indefinite", "treatment", "counted"]) {
     await field("kind").selectOption(kind);
-    await expect.poll(stored).toMatchObject({ kind, formula: "1d10", unit: "halfAction", event: "endOfCombat", remaining: 2 });
+    await expect.poll(stored).toMatchObject({ kind, formula: "2D5", unit: "halfAction", event: "endOfCombat", remaining: 2 });
   }
   for (const unit of ["turn", "round", "minute", "hour", "day"]) {
     await field("unit").selectOption(unit);
     await expect.poll(stored).toMatchObject({ unit });
   }
 
-  // Granted Statuses are edited in one dialog; Save writes once and makes
+  // Granted Statuses are edited in one dialog, a row each; Save writes once and makes
   // the tracker, closing without saving writes nothing.
   const system = () => page.evaluate(({ actorId, itemId }) => {
     const item = game.actors.get(actorId)!.items.get(itemId)!;
@@ -359,23 +407,33 @@ test("every duration kind round-trips through the Effect sheet", async ({ foundr
     return { statuses: source.statuses, medical: JSON.parse(JSON.stringify(source.medical)) as { enabled: boolean; location: object }, trackers: item.effects.size };
   }, { actorId, itemId });
   await sheet.locator('[data-action="editGrantedStatuses"]').click();
-  const dialog = page.locator(".application.choice-set-dialog");
-  await dialog.getByLabel("Stunned").check();
+  const dialog = page.locator(".application.dos100-list-editor-dialog");
+  const rows = dialog.locator("li select");
+  const grant = async (label: string) => {
+    const at = await rows.count();
+    await dialog.locator('[data-action="addRow"]').click();
+    await rows.nth(at).selectOption({ label });
+    await expect(dialog.locator('[data-action="addRow"]')).toBeEnabled();
+  };
+  await grant("Stunned");
   await dialog.locator('header [data-action="close"]').click();
   await expect(dialog).toHaveCount(0);
   expect(await system()).toMatchObject({ statuses: [], trackers: 0 });
   await sheet.locator('[data-action="editGrantedStatuses"]').click();
-  await dialog.getByLabel("Blinded").check();
-  await dialog.getByLabel("Deafened").check();
+  await grant("Blinded");
+  await grant("Deafened");
+  // No other row offers a Status already chosen.
+  await expect(rows.first().locator('option[value="deafened"]')).toHaveCount(0);
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect.poll(system).toMatchObject({ statuses: ["blinded", "deafened"], trackers: 1 });
   await expect(sheet.locator("[data-granted-statuses] .dos100-pill")).toHaveText(["Blinded", "Deafened"]);
-
-  // The Medical designation, and a location bound on the owned copy.
-  await sheet.getByLabel("Medical Effect").check();
-  await expect(sheet.getByLabel("Location")).toBeVisible();
-  await sheet.getByLabel("Location").selectOption("wholeBody");
-  await expect.poll(system).toMatchObject({ medical: { enabled: true, location: { scope: "wholeBody", sourceItemId: null, locationId: null } } });
+  // Reopened with what is stored, one removed.
+  await sheet.locator('[data-action="editGrantedStatuses"]').click();
+  await expect(rows).toHaveCount(2);
+  await dialog.locator('[data-action="deleteRow"]').first().click();
+  await expect(rows).toHaveCount(1);
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect.poll(system).toMatchObject({ statuses: ["deafened"], trackers: 1 });
 
   await page.evaluate(async (actorId) => game.actors.get(actorId)!.delete(), actorId);
 });

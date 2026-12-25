@@ -2,7 +2,7 @@ import type { Contribution } from "../contribution.js";
 import type { CharacteristicStage } from "../derivation/characteristics.js";
 import { type FormulaScope, evaluateFormula } from "../derivation/formula.js";
 import type { ActionDamage } from "../items/action.js";
-import type { FailureHandling, TestOption } from "../items/action-authoring.js";
+import { type AuthoredAction, type FailureHandling, type TestOption, dealsPayload } from "../items/action-authoring.js";
 import type { RoundDamage } from "./attack-execution.js";
 import type { DamageResult } from "./attack-resolution.js";
 import type { PayloadKind, ResolvedPayload, ResolvedRule } from "./resolution.js";
@@ -48,6 +48,13 @@ export function payloadDamage(damage: ActionDamage, scope: FormulaScope): RoundD
   const special = read(damage.specialDamageBonus);
   if (count === null || base === null || pierce === null || count < 0 || !Number.isInteger(count)) return null;
   return { count, die: damage.dice.die, base, pierce, specialDamage: special ?? 0, types: [...damage.types] };
+}
+
+// What a use of the Action rolls: its authored payload, and what this use
+// entered over it. An Action that deals none rolls neither.
+export function usePayload(action: AuthoredAction & { damage?: ActionDamage }, scope: FormulaScope, entered: { formula: string; pierce: string }): { authored: RoundDamage | null; entered: { formula: string; pierce: string } } {
+  if (!dealsPayload(action)) return { authored: null, entered: { formula: "", pierce: "" } };
+  return { authored: action.damage ? payloadDamage(action.damage, scope) : null, entered };
 }
 
 export function payloadFormula(damage: RoundDamage): string {

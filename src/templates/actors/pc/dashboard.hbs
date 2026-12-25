@@ -311,16 +311,15 @@
 
       <div class="simple-stat-table" role="group" aria-label="{{localize "DOS100.initiative"}}">
         {{!-- The roll is the header's d10 control alone, like every other
-             roll control; the label isn't clickable. Combat Tracker
-             automation is deferred, so it is disabled and says so. --}}
+             roll control; the label isn't clickable. A click posts 1d10 +
+             Initiative to chat; the Combat Tracker isn't touched. --}}
         <h3 class="stat-table-header-control">
           <span aria-hidden="true">{{localize "DOS100.initiative"}}</span>
           <button
             type="button"
             class="icon-button"
-            disabled
+            data-action="rollInitiative"
             aria-label="{{localize "DOS100.pc.dashboard.rollInitiative"}}"
-            data-tooltip="{{localize "DOS100.pc.dashboard.rollInitiativeUnavailable"}}"
           ><i class="fa-solid fa-dice-d10" inert></i></button>
         </h3>
         <div>
@@ -428,7 +427,7 @@
                     {{localizeNumber this.uses.value}} / {{localizeNumber this.uses.max}}
                   {{/if}}
                 </span>
-                <span>{{effectDurationText this.item.system.duration}}</span>
+                <span>{{effectDurationText this.item.system.duration this.item.usesScope}}</span>
               </li>
             {{/each}}
           </ul>

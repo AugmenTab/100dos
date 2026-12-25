@@ -77,13 +77,14 @@ function rebuilt(): Actor {
   out.items.reverse();
   out.effects.reverse();
   out._stats.modifiedTime = 1;
+  out._stats.systemVersion = "another";
   for (const item of out.items) item._stats.createdTime = 2;
   for (const entry of out.system.xp.ledger) entry.realTime = 3;
   return out;
 }
 
 describe("normalized exports", () => {
-  it("compare equal after a rebuild with fresh ids, another user, new timestamps and another Item order", () => {
+  it("compare equal after a rebuild with fresh ids, another user, new timestamps, another system version and another Item order", () => {
     expect(compare(rebuilt())).toEqual([]);
   });
 

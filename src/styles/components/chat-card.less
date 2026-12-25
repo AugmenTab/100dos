@@ -663,6 +663,55 @@
     > .dos100-form-group {
       flex-direction: column;
       align-items: stretch;
+      gap: 0.125rem;
+
+      /* The row's shares are widths; stacked, each keeps its own height. */
+      > * {
+        flex: 0 0 auto;
+      }
+    }
+  }
+
+  .dos100-button-row {
+    align-items: center;
+  }
+
+  /* Called Shot and the Test assignment share a line, each choice beside
+     its label and no wider than it needs. */
+  [data-use-bulk] {
+    > label {
+      display: flex;
+      align-items: center;
+      gap: 0.375rem;
+    }
+
+    select {
+      width: auto;
+      max-width: 9rem;
+    }
+  }
+
+  /* A Half Action's Called Shots: as many targets to a line as fit. */
+  [data-use-calls] {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+    gap: 0.25rem 0.75rem;
+
+    > label {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: center;
+      gap: 0.375rem;
+
+      > span {
+        overflow-wrap: anywhere;
+        white-space: normal;
+      }
+
+      > .dos100-hint {
+        grid-column: 1 / -1;
+        margin: 0;
+      }
     }
   }
 
@@ -692,6 +741,12 @@
   .dense-table input {
     width: 100%;
     min-width: 0;
+  }
+
+  /* A row's range notes go under its target, wrapping in that column. */
+  .dense-table-flexible > .dos100-hint {
+    display: block;
+    white-space: normal;
   }
 
   footer {

@@ -4,6 +4,13 @@
      re-renders from the model (execution/apply-damage-view.ts). Shares the
      response dialog's form, table and outcome styles. --}}
 <form class="dos100-foundation-form dos100-test-dialog dos100-action-use dos100-response" data-apply-damage autocomplete="off" novalidate>
+  {{#if recipients}}
+    <div class="dos100-form-group">
+      <label for="{{dialogId}}-recipient">{{localize "DOS100.payloadDamage.recipient"}}</label>
+      <select id="{{dialogId}}-recipient" name="recipient"{{#if busy}} disabled{{/if}}>{{#each recipients}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}</select>
+    </div>
+  {{/if}}
+
   {{#if view}}
     <div class="dos100-test-target">
       <div>
@@ -54,14 +61,14 @@
               <td><input type="checkbox" name="damageSelect" data-damage-row="{{this.key}}"{{#if this.selected}} checked{{/if}}{{#if ../busy}} disabled{{/if}} aria-label="{{localize "DOS100.damage.include" key=this.label}}" /></td>
               <td>{{this.label}}</td>
               <td data-result="{{this.status.kind}}">{{this.status.text}}</td>
-              <td><span tabindex="0" data-tooltip="{{this.round.title}}" aria-label="{{this.round.title}}">{{this.round.abbr}}</span></td>
+              <td><span tabindex="0" data-tooltip="{{this.round.title}}" aria-label="{{this.round.title}}">{{this.round.abbr}}</span>{{#if this.resolved}}<br /><small data-damage-resolved>{{this.resolved}}</small>{{/if}}</td>
               <td class="dense-table-flexible" data-damage-location>{{#if this.location.choose}}<em>{{localize "DOS100.response.chooseLocation"}}</em>{{else}}{{this.location.text}}{{#if this.location.corrected}} *{{/if}}{{/if}}</td>
               <td class="dense-table-value">{{this.damage}}</td>
               <td class="dense-table-value">{{this.pierce}}</td>
               <td class="dense-table-value" data-damage-shield><span data-tooltip="{{this.shieldLost.tip}}" aria-label="{{this.shieldLost.tip}}">{{this.shieldLost.text}}</span></td>
               <td class="dense-table-value" data-damage-wounds><span data-tooltip="{{this.woundsLost.tip}}" aria-label="{{this.woundsLost.tip}}">{{this.woundsLost.text}}</span></td>
               <td class="dense-table-value" data-damage-special>{{this.special}}</td>
-              <td><button type="button" class="icon-button" data-damage-toggle="{{this.key}}" aria-expanded="{{this.open}}" aria-label="{{localize "DOS100.damage.details" key=this.label}}"><i class="fa-solid {{#if this.open}}fa-minus{{else}}fa-plus{{/if}}" inert></i></button></td>
+              <td><button type="button" class="icon-button" data-damage-toggle="{{this.key}}" aria-expanded="{{this.open}}" aria-label="{{localize "DOS100.damage.details" key=this.label}}"><i class="fa-solid {{#if this.open}}fa-chevron-down{{else}}fa-chevron-right{{/if}}" inert></i></button></td>
             </tr>
             {{#if this.expansion}}
               <tr class="dense-table-detail">

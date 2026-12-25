@@ -39,18 +39,20 @@ export type OutcomeOp = { type: "add" | "scale" | "set"; value: number };
 export type OutcomePatch = { count?: OutcomeOp; die?: DamageDie; base?: OutcomeOp; pierce?: OutcomeOp; specialDamage?: OutcomeOp; types?: DamageType[] };
 export type RoundOutcome = { id: string; label: string; probability: number; patch: OutcomePatch };
 
-// What the roller overrode for this use: an Outcome never undoes it.
-export type UseLock = { dice: boolean; pierce: boolean };
+// What the roller set for this use, field by field: an Outcome never
+// undoes it, and still changes the rest.
+export type UseLock = { count: boolean; die: boolean; base: boolean; pierce: boolean; specialDamage: boolean };
+export const NO_LOCK: UseLock = { count: false, die: false, base: false, pierce: false, specialDamage: false };
 
 const operate = (value: number, op: OutcomeOp | undefined) => (!op ? value : op.type === "set" ? op.value : op.type === "add" ? value + op.value : value * op.value);
 
-export function applyOutcome(damage: RoundDamage, patch: OutcomePatch, locked: UseLock = { dice: false, pierce: false }): RoundDamage {
+export function applyOutcome(damage: RoundDamage, patch: OutcomePatch, locked: UseLock = NO_LOCK): RoundDamage {
   return {
-    count: locked.dice ? damage.count : Math.max(0, Math.floor(operate(damage.count, patch.count))),
-    die: locked.dice ? damage.die : (patch.die ?? damage.die),
-    base: locked.dice ? damage.base : Math.floor(operate(damage.base, patch.base)),
+    count: locked.count ? damage.count : Math.max(0, Math.floor(operate(damage.count, patch.count))),
+    die: locked.die ? damage.die : (patch.die ?? damage.die),
+    base: locked.base ? damage.base : Math.floor(operate(damage.base, patch.base)),
     pierce: locked.pierce ? damage.pierce : Math.max(0, Math.floor(operate(damage.pierce, patch.pierce))),
-    specialDamage: Math.floor(operate(damage.specialDamage, patch.specialDamage)),
+    specialDamage: locked.specialDamage ? damage.specialDamage : Math.floor(operate(damage.specialDamage, patch.specialDamage)),
     types: patch.types?.length ? [...patch.types] : damage.types,
   };
 }

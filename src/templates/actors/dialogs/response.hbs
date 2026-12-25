@@ -5,6 +5,17 @@
      (execution/response-use-view.ts); each TN and Taken cell explains
      itself on hover, focus or tap. --}}
 <form class="dos100-foundation-form dos100-test-dialog dos100-action-use dos100-response" data-response-dialog autocomplete="off" novalidate>
+  {{#if choosing}}
+  <div class="dos100-form-group">
+    <label for="{{dialogId}}-defender">{{localize "DOS100.response.respondingAs"}}</label>
+    <select id="{{dialogId}}-defender" name="defender">{{#each choosing}}<option value="{{this.value}}">{{this.label}}</option>{{/each}}</select>
+  </div>
+
+  <footer>
+    <button type="button" data-action="cancelDialog">{{localize "DOS100.test.cancel"}}</button>
+    <button type="submit" data-response-roll disabled>{{localize "DOS100.namedResponse.roll"}}</button>
+  </footer>
+  {{else}}
   <div class="dos100-test-target">
     <div>
       <span class="eyebrow-label">{{view.subtitle}}</span>
@@ -98,7 +109,7 @@
               {{else}}—{{/if}}
             </td>
             <td class="dense-table-value">{{#if this.tn}}<span tabindex="0" data-test-tooltip data-tooltip-html="{{this.tn.tip}}" aria-label="{{this.tn.text}}" data-response-tn>{{this.tn.text}}</span>{{else}}—{{/if}}</td>
-            <td><button type="button" class="icon-button" data-toggle-row="{{this.test}}" aria-expanded="{{this.open}}" aria-label="{{localize "DOS100.response.expand" test=this.test}}"><i class="fa-solid {{#if this.open}}fa-minus{{else}}fa-plus{{/if}}" inert></i></button></td>
+            <td><button type="button" class="icon-button" data-toggle-row="{{this.test}}" aria-expanded="{{this.open}}" aria-label="{{localize "DOS100.response.expand" test=this.test}}"><i class="fa-solid {{#if this.open}}fa-chevron-down{{else}}fa-chevron-right{{/if}}" inert></i></button></td>
           </tr>
           {{#if this.expansion}}
             <tr class="dense-table-detail">
@@ -149,4 +160,5 @@
     <button type="button" data-action="cancelDialog">{{localize "DOS100.test.cancel"}}</button>
     <button type="submit" data-response-roll{{#unless view.canRoll}} disabled{{/unless}}>{{view.rollLabel}}</button>
   </footer>
+  {{/if}}
 </form>

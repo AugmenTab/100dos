@@ -3,7 +3,7 @@ import type { FinalArea, Landing } from "../execution/area-use.js";
 import type { DerivationText } from "../derivation/labels.js";
 import { type Dice, type PlannedAttack, executeAttacks } from "../execution/attack-execution.js";
 import { DEFAULT_CRITICAL } from "../execution/attack-resolution.js";
-import { type ActionCardMeta, type DeliveryLine, attackCardView, audienceSplit, publicHidden, withheldCardView, withoutTargets } from "./action-card-view.js";
+import { type ActionCardMeta, type DeliveryLine, attackCardView, audienceSplit, deliverySummary, publicHidden, withheldCardView, withoutTargets } from "./action-card-view.js";
 
 const landing = (test: number) => ({ test, hit: 1, succeeded: true, area: { kind: "radii", blast: 6, kill: 2, sector: null }, damage: 20 }) as unknown as Landing;
 const area = (test: number, ids: string[]): FinalArea => ({
@@ -12,6 +12,20 @@ const area = (test: number, ids: string[]): FinalArea => ({
   recipients: ids.map((id) => ({ id, zone: "blast", distance: 3, amount: 20 })),
 });
 const line = (recipient: string | null): DeliveryLine => ({ name: "Burning", detail: `Hit · ${recipient}`, state: "applied", stateLabel: "Applied", recipient });
+
+describe("a card's delivered Effects", () => {
+  const traced = (extra: Partial<DeliveryLine> = {}): DeliveryLine => ({ name: "Traced", detail: "On Hit", state: "pending", stateLabel: "Pending", definition: "traced|1 round", ...extra });
+
+  it("names an identical delivery once, in the order first seen", () => {
+    const burning = traced({ name: "Burning", definition: "burning" });
+    expect(deliverySummary([traced(), burning, traced()])).toEqual([traced(), burning]);
+  });
+
+  it("keeps deliveries apart that differ in trigger, state, recipient or definition", () => {
+    const lines = [traced(), traced({ detail: "On Critical" }), traced({ state: "applied", stateLabel: "Applied", recipient: "a" }), traced({ state: "applied", stateLabel: "Applied", recipient: "b" }), traced({ definition: "traced|3 rounds" })];
+    expect(deliverySummary(lines)).toEqual(lines);
+  });
+});
 
 describe("audienceSplit", () => {
   it("leaves hidden recipients off a public card and gives the GMs only those", () => {

@@ -22,6 +22,7 @@ import {
   effectiveTests,
   linkableResponses,
   moveTest,
+  newDelivery,
   normalizeDeliveryDuration,
   repairDeliveries,
   responseProblems,
@@ -183,6 +184,17 @@ describe("payload and delivery triggers", () => {
     expect(normalizeDeliveryDuration({ choice: "turn", amount: " 1 ", expiration: null, anchor: null })).toEqual({ choice: "turn", amount: "1", expiration: "endOfTurn", anchor: "recipient" });
     expect(normalizeDeliveryDuration({ choice: "minute", amount: "10", expiration: "startOfTurn", anchor: "user" })).toEqual({ choice: "minute", amount: "10", expiration: null, anchor: null });
     expect(normalizeDeliveryDuration({ choice: "endOfCombat", amount: "3", expiration: "endOfTurn", anchor: "user" })).toEqual({ choice: "endOfCombat", amount: "", expiration: null, anchor: null });
+  });
+});
+
+describe("a dropped Effect", () => {
+  const effect = { uuid: "Item.stun", name: "Stunned", img: "" };
+  it("becomes a delivery to the target on the Action's own success, or on use without a Test", () => {
+    expect(newDelivery("d1", effect, { type: "rangedAttack" })).toMatchObject({ id: "d1", effect, recipient: "target", trigger: "hit", duration: DEFAULT_DELIVERY_DURATION });
+    expect(newDelivery("d1", effect, { type: "other", tests: [characteristicTest("ldr")] }).trigger).toBe("success");
+    const bare = newDelivery("d1", effect, { type: "other", tests: [] });
+    expect(bare.trigger).toBe("use");
+    expect(deliveryProblems(bare, { type: "other", tests: [] })).toEqual([]);
   });
 });
 

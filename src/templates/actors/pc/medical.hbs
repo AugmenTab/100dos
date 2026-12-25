@@ -369,7 +369,8 @@
               <tr data-item-id="{{this.id}}">
                 <td>
                   <input type="checkbox" data-action="toggleEffectActive" data-item-id="{{this.id}}" {{#if this.active}}checked{{/if}}
-                    aria-label="{{localize "DOS100.effects.table.toggleActive" name=this.name}}" />
+                    {{#if (and this.ends this.active)}}data-tooltip="{{localize "DOS100.effects.table.endHint"}}"{{/if}}
+                    aria-label="{{#if (and this.ends this.active)}}{{localize "DOS100.effects.table.end" name=this.name}}{{else}}{{localize "DOS100.effects.table.toggleActive" name=this.name}}{{/if}}" />
                 </td>
                 <td class="dense-table-flexible">
                   <div class="dense-table-name-inner">

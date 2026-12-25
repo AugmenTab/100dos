@@ -10,6 +10,7 @@ import {
   type EffectDelivery,
   type TestOption,
   DELIVERY_TRIGGERS,
+  EVASION_RESPONSE_ID,
   SCATTER_MODES,
   TEMPLATE_SHAPES,
   dealsPayload,
@@ -99,6 +100,10 @@ export function durationText(duration: DeliveryDuration, text: EditorText): { te
   return { text: main, detail };
 }
 
+// The responses a delivery may link to, named for the reader.
+export const responseChoices = (action: AuthoredAction, text: Pick<EditorText, "localize">): { id: string; name: string }[] =>
+  linkableResponses(action, text.localize("DOS100.action.responses.legacyName")).map((r) => (r.id === EVASION_RESPONSE_ID ? { ...r, name: text.localize("DOS100.action.evasion.name") } : r));
+
 export function deliveryRows(deliveries: readonly EffectDelivery[], responses: readonly { id: string; name: string }[], text: EditorText): DeliveryRow[] {
   return deliveries.map((delivery) => {
     const duration = durationText(delivery.duration, text);
@@ -137,7 +142,7 @@ export function authoringContext(action: AuthoredAction & { name?: string; speci
   const tests = effectiveTests(action);
   const failure = effectiveOnFailure(action);
   const legacyName = text.localize("DOS100.action.responses.legacyName");
-  const linkable = linkableResponses(action, legacyName).map((r) => (r.id === "evasion" ? { ...r, name: text.localize("DOS100.action.evasion.name") } : r));
+  const linkable = responseChoices(action, text);
   const evasion = effectiveEvasion(action);
   const template = effectiveTemplate(action);
   const uses = templateUses(template.shape);

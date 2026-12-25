@@ -53,7 +53,7 @@ export type RecordedAttack = {
   reach: HitPlan[];
   // Hits ("test.hit") with an area: their recipients come from coverage.
   areaHits: string[];
-  rounds: { key: string | null; embedding: EmbeddingRules | null; rules?: { id: string; value: number | null }[] }[][];
+  rounds: { key: string | null; abbreviation?: string; embedding: EmbeddingRules | null; rules?: { id: string; value: number | null }[] }[][];
   anatomy: Record<string, string>;
   area: RecordedArea | null;
 };
@@ -189,7 +189,7 @@ function publication(record: PendingUse) {
   const placed = (record.steps.regions as Placed | undefined) ?? { ids: [], refused: false };
   const regions = new Map(placed.ids);
   const named = frozen.named;
-  const names = new Map(named.map((c) => [c.id, c.name]));
+  const names = new Map(named.map((c) => [c.id, { name: c.name, img: c.img }]));
   const refs = refsOf(record, named);
   // A public card never names a hidden token, whether an area caught it or
   // the use targeted it: rows, firing order, recipients, Effect lines and

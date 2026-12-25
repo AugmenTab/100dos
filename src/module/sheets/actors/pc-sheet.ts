@@ -44,7 +44,7 @@ import { deadStatusId, dismissDeath, pendingDeathCauses } from "../../death-prom
 import { type ItemCardSource, isRecordKind, itemCardSourceFromItem, itemCardSourceFromRecord } from "../../chat/item-card-source.js";
 import { postItemCard } from "../../chat/item-card.js";
 import { TestDialog } from "./test-dialog.js";
-import { quickTest, testEntryFrom, testEntryKey } from "./test-flow.js";
+import { quickTest, rollInitiative, testEntryFrom, testEntryKey } from "./test-flow.js";
 
 // game.i18n.format, or localize when there's nothing to fill in.
 const i18nFormat = (key: string, data?: Record<string, unknown>): string => (data ? game.i18n.format(key, data as Record<string, string>) : game.i18n.localize(key));
@@ -73,7 +73,8 @@ import { independentItemCopy } from "../../items/grant-relationships.js";
 import { PHYSICAL_ITEM_TYPES } from "../../items/physical-item.js";
 import { containerInventoryRows, rootInventoryItems } from "./container-inventory-context.js";
 import { derivationNotices } from "./derivation-notices.js";
-import { type RowUse, quickUseRows, rowUse, usableActionIds } from "./quick-use-context.js";
+import { chooseAction } from "./action-chooser.js";
+import { type RowUse, quickUseRows, rowUse } from "./quick-use-context.js";
 import { duplicateTree, hasTreeToCopy, moveToContainer, placeDroppedItem } from "../../items/container-operations.js";
 import { deleteItem } from "../delete-item.js";
 import { shieldDashboard } from "../energy-shield-context.js";
@@ -153,6 +154,8 @@ type ItemActionsRow = {
   item: Dos100Item;
   use: RowUse | null;
   uses: { value: number; max: number | null } | null;
+  // A temporary Effect: switching it off ends and removes it.
+  ends?: boolean;
 };
 
 // The Dashboard's independent, exclusive selectors, in display order.
@@ -281,6 +284,7 @@ export class PcActorSheet extends Dos100ActorSheet {
       postItemDescription: PcActorSheet.prototype.onPostItemDescription,
       postRecordDescription: PcActorSheet.prototype.onPostRecordDescription,
       rollTest: PcActorSheet.prototype.onRollTest,
+      rollInitiative: PcActorSheet.prototype.onRollInitiative,
       addEmbedded: PcActorSheet.prototype.onAddEmbedded,
       editEmbedded: PcActorSheet.prototype.onEditEmbedded,
       removeEmbedded: PcActorSheet.prototype.onRemoveEmbedded,
@@ -315,6 +319,18 @@ export class PcActorSheet extends Dos100ActorSheet {
       await quickTest(speaker, entry);
     } finally {
       this.quickTesting.delete(key);
+    }
+  }
+
+  // The Dashboard's Initiative: one roll at once, straight to chat. A second
+  // click while the first is still posting rolls nothing.
+  private async onRollInitiative(): Promise<void> {
+    if (this.quickTesting.has("initiative")) return;
+    this.quickTesting.add("initiative");
+    try {
+      await rollInitiative({ actor: this.actor, token: this.token });
+    } finally {
+      this.quickTesting.delete("initiative");
     }
   }
 
@@ -934,15 +950,6 @@ export class PcActorSheet extends Dos100ActorSheet {
     return { kind: source.kind, label, itemId: source.kind === "item" ? source.itemId : null, remaining: source.remaining };
   }
 
-  // An Effect Item's lifecycle group — derived, never a stored category
-  // field. Linked takes precedence over deleteOnExpire, using the existing
-  // grant/source relationship (Dos100Item#grantingItem) rather than a new
-  // field.
-  private effectGroup(item: Dos100Item): "linked" | "permanent" | "temporary" {
-    if (item.grantingItem !== null) return "linked";
-    return (item.system as EffectData).deleteOnExpire ? "temporary" : "permanent";
-  }
-
   // The (already alphabetized) Effect Items split into their lifecycle
   // groups, plus the Dashboard's currently-active subset across all groups
   // — one pass over the Effects rather than one scan per table.
@@ -960,8 +967,9 @@ export class PcActorSheet extends Dos100ActorSheet {
       active: [],
     };
     for (const item of effects) {
-      const row = this.itemActionsRow(item);
-      rows[this.effectGroup(item)].push(row);
+      const ownership = item.effectOwnership ?? "permanent";
+      const row = { ...this.itemActionsRow(item), ends: ownership === "temporary" };
+      rows[ownership].push(row);
       if (contributing.has(item.id)) rows.active.push(row);
     }
     return rows;
@@ -1141,14 +1149,14 @@ export class PcActorSheet extends Dos100ActorSheet {
   // One named Action, from a Combat Attack row or an Item row's Use
   // Actions control: the same Action use as every other entry point.
   private async onUseItemAction(_event: PointerEvent, target: HTMLElement): Promise<void> {
-    const { itemId, actionId } = target.dataset;
-    const item = itemId ? this.actor.items.get(itemId) : undefined;
+    const item = target.dataset.itemId ? this.actor.items.get(target.dataset.itemId) : undefined;
+    const actionId = target.dataset.actionId ?? (item ? await chooseAction(item) : null);
     if (item && actionId) await (item as Dos100Item).useAction(actionId);
   }
 
   // A pinned Effect's quick-use click toggles `active` rather than
-  // invoking an Action. Any other Item uses its first Action that isn't
-  // passive. TODO: multi-Action selection is a future workflow.
+  // invoking an Action. Any other Item uses its one usable Action, or the
+  // one chosen among several.
   private async onUseQuickItem(event: PointerEvent, target: HTMLElement): Promise<void> {
     const itemId = target.dataset.itemId;
     const item = itemId ? this.actor.items.get(itemId) : undefined;
@@ -1160,8 +1168,7 @@ export class PcActorSheet extends Dos100ActorSheet {
       return;
     }
 
-    const actions = (item.system as { actions?: Actions }).actions;
-    const actionId = actions ? usableActionIds(actions.items)[0] : undefined;
+    const actionId = await chooseAction(item);
     if (!actionId) return;
     await (item as Dos100Item).useAction(actionId);
   }
@@ -1880,7 +1887,7 @@ export class PcActorSheet extends Dos100ActorSheet {
   // Permanent/Temporary Effects each get their own manual Add control —
   // the group determines the created Effect's initial deleteOnExpire,
   // which is what actually drives its table placement on the next render
-  // (see effectGroup() above). Medical's Add makes a medical Effect (a
+  // (effect-ownership.ts). Medical's Add makes a medical Effect (a
   // permanent one, like any other until authored otherwise), active, since
   // it records something happening, and opens it for authoring.
   private async onCreateEffect(event: PointerEvent, target: HTMLElement): Promise<void> {
@@ -1929,11 +1936,13 @@ export class PcActorSheet extends Dos100ActorSheet {
               name: item.name,
               img: item.img,
               active: data.active,
+              ends: item.effectOwnership === "temporary",
               effective: contributing.has(item.id),
               urgent: data.medical.urgent,
               treatment: data.medical.treatment,
               location: data.medical.location,
               duration: data.duration,
+              scope: item.usesScope,
             };
           }),
         grants,

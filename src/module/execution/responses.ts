@@ -1,3 +1,4 @@
+import { recipientKey } from "./recipients.js";
 import { type AnatomyLocation, locationKeyOf, resolveHitLocation } from "../body-location.js";
 import { EVASION_RESPONSE_ID } from "../items/action-authoring.js";
 import { type DamageType, isDamageType } from "../items/damage.js";
@@ -285,7 +286,7 @@ function rowLocation(test: ResolvedTest, draft: RowDraft, facts: AttackFacts, de
 export function rowFacts(snapshot: ResolutionSnapshot, draft: RowDraft, defender: DefenderView): RowFacts | null {
   const test = snapshot.tests.find((t) => t.test === draft.test);
   if (!test) return null;
-  const me = defender.ref.tokenUuid;
+  const me = recipientKey(defender.ref);
   const corrected = correctedFacts(snapshot, test, draft.attackModifier);
   const location = rowLocation(test, draft, corrected, defender);
   const caughtMe = snapshot.areas.some((a) => a.test === test.test && a.recipients.some((r) => r.target === me));

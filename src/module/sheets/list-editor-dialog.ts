@@ -1,7 +1,7 @@
 import { PromptDialog } from "./prompt-dialog.js";
 
 // An open-ended list edited as a draft (templates/shared/list-editor.hbs):
-// one text row per entry, rows added and deleted, then Save once or
+// one row per entry, typed or chosen from a list, rows added and deleted, then Save once or
 // Cancel. Nothing is written while it's open; closing it any way but Save
 // answers cancelResult (PromptDialog). Tags keep their order, so their
 // rows can be dragged; an unordered set (Materials, Attack Properties,
@@ -62,7 +62,7 @@ export abstract class ListEditorDialog<TResult> extends PromptDialog<TResult> {
 
   // The rows as currently typed (the inputs hold the draft between renders).
   protected captureRows(): void {
-    const inputs = this.element.querySelectorAll<HTMLInputElement>("li[data-index] > input");
+    const inputs = this.element.querySelectorAll<HTMLInputElement | HTMLSelectElement>("li[data-index] > :is(input, select)");
     if (inputs.length > 0 || this.rows.length === 0) this.rows = Array.from(inputs).map((input) => input.value);
   }
 
@@ -70,7 +70,7 @@ export abstract class ListEditorDialog<TResult> extends PromptDialog<TResult> {
     this.captureRows();
     this.rows.push("");
     await this.render();
-    this.element.querySelector<HTMLInputElement>(`li[data-index="${this.rows.length - 1}"] > input`)?.focus();
+    this.element.querySelector<HTMLElement>(`li[data-index="${this.rows.length - 1}"] > :is(input, select)`)?.focus();
   }
 
   protected async _onDeleteRow(_event: PointerEvent, target: HTMLElement): Promise<void> {

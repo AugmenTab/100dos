@@ -1,11 +1,10 @@
 const { HandlebarsApplicationMixin } = foundry.applications.api;
 
-// One checkbox: a value, its label key, an optional tag after the label
-// and an optional icon before it.
-export type Choice = { value: string; label: string; tag?: string; img?: string; selected: boolean };
+// One checkbox: a value, its label key and an optional tag after the label.
+export type Choice = { value: string; label: string; tag?: string; selected: boolean };
 
-// A checkbox list of choices saved as one set: Damage Types on an Action,
-// the Statuses an Effect grants. Save writes the checked values once;
+// A checkbox list of choices saved as one set: Damage Types on an Action.
+// Save writes the checked values once;
 // closing without saving writes nothing.
 export class ChoiceSetDialog extends HandlebarsApplicationMixin(foundry.applications.api.ApplicationV2) {
   #choices: Choice[];

@@ -36,6 +36,22 @@ export type AnatomyLocation = BodyLocation & { hit?: HitRange | null };
 // the key is the location's stable identity, not its position.
 export type BodyLocations = Record<string, AnatomyLocation>;
 
+// The standard humanoid body, each region with the reversed hit numbers
+// the rulebook's Hit Location table gives it. Labels are localization keys.
+export const STANDARD_HUMANOID: readonly { key: string; type: BodyLocationType; placement: LocationPlacement; labelKey: string; hit: HitRange }[] = [
+  { key: "head", type: "head", placement: "none", labelKey: "DOS100.humanoid.head", hit: { from: 1, to: 10 } },
+  { key: "torso", type: "torso", placement: "none", labelKey: "DOS100.humanoid.torso", hit: { from: 61, to: 100 } },
+  { key: "leftArm", type: "arm", placement: "left", labelKey: "DOS100.humanoid.leftArm", hit: { from: 11, to: 20 } },
+  { key: "rightArm", type: "arm", placement: "right", labelKey: "DOS100.humanoid.rightArm", hit: { from: 21, to: 30 } },
+  { key: "leftLeg", type: "leg", placement: "left", labelKey: "DOS100.humanoid.leftLeg", hit: { from: 31, to: 45 } },
+  { key: "rightLeg", type: "leg", placement: "right", labelKey: "DOS100.humanoid.rightLeg", hit: { from: 46, to: 60 } },
+];
+
+// That body as an anatomy, for the Body Locations editors' shortcut.
+export function standardHumanoidLocations(label: (key: string) => string): BodyLocations {
+  return Object.fromEntries(STANDARD_HUMANOID.map(({ key, type, placement, labelKey, hit }) => [key, { type, label: label(labelKey), placement, order: 0, hit: { ...hit } }]));
+}
+
 // Which location a reversed hit number falls in, against an anatomy's own
 // ranges. Manual when any location lacks a range, nothing covers it, or
 // more than one does: never a guessed (human) table.

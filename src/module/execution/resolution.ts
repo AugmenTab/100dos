@@ -12,6 +12,7 @@ import type { Zone } from "./area.js";
 import type { FinalArea } from "./area-use.js";
 import type { Contribution } from "../contribution.js";
 import type { DeliverySource, PendingDelivery } from "./deliveries.js";
+import { recipientKey } from "./recipients.js";
 
 // ── What a use resolved, kept for what comes next (19.5–19.6 review) ────
 //
@@ -45,9 +46,14 @@ export type ResolvedRule = { id: string; value: number | null };
 
 export type ResolvedHit = {
   hit: number;
-  round: { position: number | null; name: string | null; key: string | null; standard: boolean };
+  // `abbreviation`: the Ammunition's authored one, as fired. Absent when
+  // it has none, and on older cards.
+  round: { position: number | null; name: string | null; key: string | null; standard: boolean; abbreviation?: string };
   damage: { total: number; dice: number[]; base: number; pierce: number; types: string[]; specialDamage: number } | null;
   embedding: EmbeddingRules | null;
+  // The weighted Outcome the hit became (Handle Strike), whose changes its
+  // damage already has. Absent when none did, and on older cards.
+  outcome?: string;
   // 19.7: the die rolled, the round's effective rules, and Kinetic's
   // conditional die (rolled with the damage, counted only unshielded).
   // Absent on older cards.
@@ -85,6 +91,10 @@ export type ResolvedTest = {
   // (a fallback's location is the digits'), so a corrected result can move
   // between them. Absent on older cards and where the target is withheld.
   calledAt?: { label: string; key: string | null; anatomy: string | null } | null;
+  // Fired at nobody: whoever is chosen afterwards may answer it or take its
+  // damage. A target only withheld from this copy never reads as that.
+  // Absent on a targeted Test, and on older cards.
+  open?: true;
 };
 
 // 19.7: the attacker's side of an opposition, frozen: the Test option's
@@ -219,6 +229,8 @@ export type ResolutionInput = {
   refs: ReadonlyMap<string, RecipientRef>;
   pending: readonly PendingDelivery[];
   responses: ResolvedResponses;
+  // The Action deals no damage (absent when it does).
+  harmless?: boolean;
 };
 
 // A recorded recipient, found again: the token its UUID names (on the
@@ -244,9 +256,14 @@ const recipientsOf = (refs: ReadonlyMap<string, RecipientRef>, ids: Iterable<str
   return [...out.values()];
 };
 
-const recipientIn = (snapshot: ResolutionSnapshot, uuid: string) => snapshot.recipients.find((r) => r.tokenUuid === uuid) ?? null;
+const recipientIn = (snapshot: ResolutionSnapshot, key: string) => snapshot.recipients.find((r) => recipientKey(r) === key) ?? null;
 
 const uuidOf = (refs: ReadonlyMap<string, RecipientRef>, id: string | null) => (id ? (refs.get(id)?.tokenUuid ?? null) : null);
+
+// A hit of an Attack that deals no damage, when something waits on the hit
+// itself (an On Hit Effect, a Needle to lodge): confirmed like any other,
+// for 0. Nothing was rolled, and the card shows none.
+const HARMLESS_HIT = { total: 0, dice: [], base: 0, pierce: 0, types: [], specialDamage: 0 };
 
 // An Attack's snapshot. `round(test, hit)` gives a planned child's round
 // key and embedding rules (both 0-based); `anatomy(tokenId)` the anatomy
@@ -255,15 +272,17 @@ const uuidOf = (refs: ReadonlyMap<string, RecipientRef>, id: string | null) => (
 export function attackResolution(
   input: ResolutionInput,
   execution: AttackExecution,
-  round: (test: number, hit: number) => { key: string | null; embedding: EmbeddingRules | null; rules?: ResolvedRule[]; area?: boolean },
+  round: (test: number, hit: number) => { key: string | null; abbreviation?: string; embedding: EmbeddingRules | null; rules?: ResolvedRule[]; area?: boolean },
   areas: readonly FinalArea[] | null,
   anatomy: (tokenId: string | null) => string | null,
   regions: (test: number, hit: number, part: number) => string[] = () => [],
 ): ResolutionSnapshot {
   const { refs } = input;
+  const onHit = input.pending.some((p) => p.reason === "hit");
   const tests: ResolvedTest[] = execution.rows.map((row, i) => {
     const r = row.result;
     const id = row.target?.id ?? null;
+    const target = uuidOf(refs, id);
     let location: ResolvedLocation | null = null;
     if (r.hit) {
       if (r.location?.kind === "choose") location = { kind: "choose" };
@@ -282,15 +301,17 @@ export function attackResolution(
       degrees: r.degrees,
       roll: r.roll,
       tn: row.tn,
-      target: uuidOf(refs, id),
+      target,
+      ...(target === null ? { open: true as const } : {}),
       location,
       hits: row.hits.map((h, j) => {
         const planned = round(i, j);
         return {
           hit: j + 1,
-          round: { position: h.round.position, name: h.round.name, key: planned.key, standard: h.round.standard },
-          damage: h.damage ? { total: h.damage.total, dice: [...h.damage.dice], base: h.damage.base, pierce: h.damage.pierce, types: [...h.types], specialDamage: h.specialDamage } : null,
+          round: { position: h.round.position, name: h.round.name, key: planned.key, standard: h.round.standard, ...(planned.abbreviation ? { abbreviation: planned.abbreviation } : {}) },
+          damage: h.damage ? { total: h.damage.total, dice: [...h.damage.dice], base: h.damage.base, pierce: h.damage.pierce, types: [...h.types], specialDamage: h.specialDamage } : input.harmless && (onHit || (planned.embedding?.needle ?? null) !== null) ? { ...HARMLESS_HIT, dice: [], types: [] } : null,
           embedding: planned.embedding,
+          ...(h.outcome ? { outcome: h.outcome.label } : {}),
           die: h.die,
           rules: (planned.rules ?? []).map((r) => ({ ...r })),
           kinetic: h.kinetic ?? null,
@@ -404,6 +425,36 @@ export function otherResolution(
 // Whether a Healing or Other card is open to whoever its click resolves
 // to: nobody was targeted. A list emptied for its audience isn't that.
 export const openToAnyone = (snapshot: ResolutionSnapshot): boolean => snapshot.recipients.length === 0 && !snapshot.targeted;
+
+// An Attack's Tests fired at nobody that someone chosen afterwards could
+// still answer or take: one whose every hit a placed area decided is its
+// final recipients', under their own names.
+export const openTests = (snapshot: ResolutionSnapshot): ResolvedTest[] =>
+  snapshot.kind !== "attack" ? [] : snapshot.tests.filter((t) => t.open && (!t.hits.length || t.hits.some((h) => !snapshot.areas.some((a) => a.test === t.test && a.hit === h.hit))));
+
+// What a card's "No Token Targeted" row covers, aimed at whoever was chosen
+// for it: only those Tests, and never a hit a placed area decided (kept as
+// decided, reaching nobody here). What was aimed at someone, and each
+// area's own recipients, answer under their own names. The dice, results,
+// damage and rounds are the card's own, and the card never changes.
+export function boundTo(snapshot: ResolutionSnapshot, ref: RecipientRef): ResolutionSnapshot {
+  const key = recipientKey(ref);
+  const tests = openTests(snapshot);
+  const covered = new Set(tests.map((t) => t.test));
+  return {
+    ...snapshot,
+    recipients: recipientIn(snapshot, key) ? snapshot.recipients : [...snapshot.recipients, ref],
+    tests: tests.map((t) => ({ ...t, target: key })),
+    areas: snapshot.areas.filter((a) => covered.has(a.test)).map((a) => ({ ...a, recipients: [] })),
+  };
+}
+
+// Whether any of these recorded detonations came from a Test of this Attack
+// fired at nobody, whose recipient the card doesn't name.
+export function openSupercombine(snapshot: ResolutionSnapshot, events: Record<string, SupercombineEvent>): boolean {
+  const mine = Object.values(events).filter((e) => e.trigger.executionId === snapshot.execution);
+  return mine.length > 0 && openTests(snapshot).some((t) => mine.some((e) => e.trigger.testIndex === t.test));
+}
 
 // ── Audience ─────────────────────────────────────────────────────────────
 

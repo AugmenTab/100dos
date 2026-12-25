@@ -169,10 +169,12 @@ test("Body Locations: a Race's empty anatomy is flagged, a Soldier Type's absent
   const raceTable = details.locator(".dos100-body-locations");
   await expect(raceTable.locator(".dense-table-empty-state")).toHaveText("No Body Locations defined yet. A complete anatomy needs at least one.");
   await expect(raceTable.locator('button[data-action="addBodyLocation"]')).toBeVisible();
+  await expect(details.getByRole("button", { name: "Add Standard Humanoid Body Locations" })).toBeVisible();
   await expect(raceTable.locator('button[data-action="removeBodyLocations"]')).toHaveCount(0);
 
   details = await renderSheet(page, "soldierType");
   await expect(details.locator(".dos100-body-locations .dense-table-empty-state")).toHaveText("Not supplied");
+  await expect(details.getByRole("button", { name: "Add Standard Humanoid Body Locations" })).toBeVisible();
   await expect(details.locator('button[data-action="removeBodyLocations"]')).toHaveCount(0);
 });
 
@@ -198,6 +200,8 @@ test("Body Locations render arbitrary non-humanoid anatomy in display order with
   await expect(rows.nth(0).locator('button[data-action="editBodyLocation"]')).toHaveAttribute("data-identifier", "head1");
   await expect(rows.nth(0).locator('button[data-action="deleteBodyLocation"]')).toHaveAttribute("aria-label", "Delete Left Head");
   await expect(details.locator('button[data-action="removeBodyLocations"]')).toBeVisible();
+  // An authored anatomy is never replaced by the standard one.
+  await expect(details.locator('[data-action="addHumanoidLocations"]')).toHaveCount(0);
 });
 
 test("the composition Details tab stays usable, without overflow, at representative sheet widths", async ({ page }) => {

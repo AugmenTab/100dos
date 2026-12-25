@@ -18,13 +18,16 @@ import { type BlastOutcome, type DamagePorts, type RunReport, type ShieldWrite, 
 import { damageWarnings } from "../../execution/apply-damage-report.js";
 import { damageView } from "../../execution/apply-damage-view.js";
 import type { SequenceResult } from "../../execution/damage-engine.js";
-import type { RecipientRef, ResolutionSnapshot } from "../../execution/resolution.js";
+import { recipientKey } from "../../execution/recipients.js";
+import { type RecipientRef, type ResolutionSnapshot, boundTo } from "../../execution/resolution.js";
 import { type ActionCardFlag, serially } from "../../execution/run-action.js";
 import { bindFocusTooltips } from "../../tooltip-focus.js";
 import { PromptDialog } from "../prompt-dialog.js";
 import { supercombineBystanders } from "./area-placement.js";
+import { chatRecipients } from "./chat-recipients.js";
 import { deliverConfirmed } from "./confirmed-effects.js";
 import { defenderView, liveRecipient } from "./defender.js";
+import { openRecipients } from "./open-recipients.js";
 import { chatMessages } from "./response-dialog.js";
 
 // ── Apply Damage (Phase 19.8) ──────────────────────────────────────────
@@ -142,7 +145,7 @@ function foundryPorts(route: DamageRoute, actor: Actor): DamagePorts {
 // anyone else, and anyone it doesn't resolve on, is left for the GM. One
 // that fails never stops the others. Null when it can't be measured.
 async function blastAround(ref: RecipientRef, actor: Actor, eventId: string, dice: readonly number[]): Promise<BlastOutcome[] | null> {
-  const caught = supercombineBystanders(fromUuidSync(ref.tokenUuid) as { id: string; parent?: { id: string } | null } | null);
+  const caught = supercombineBystanders(ref.tokenUuid ? (fromUuidSync(ref.tokenUuid) as { id: string; parent?: { id: string } | null } | null) : null);
   if (!caught) return null;
   const event = storedEmbedded(actor).events[eventId];
   const trigger = { test: event?.trigger.testIndex ?? 0, hit: event?.trigger.hitIndex ?? 0 };
@@ -186,10 +189,12 @@ async function blastAround(ref: RecipientRef, actor: Actor, eventId: string, dic
 
 // Whether an Attack card this user can see still presents the execution on
 // this recipient: where its Supercombine lines show.
-export function attackCardShown(execution: string, tokenUuid: string): boolean {
+export function attackCardShown(execution: string, ref: RecipientRef): boolean {
+  const key = recipientKey(ref);
+  const actor = liveRecipient(ref)?.actor.uuid;
   return (chatMessages()?.contents ?? []).some((m) => {
     const card = (m.flags[game.system.id] as { actionCard?: ActionCardFlag } | undefined)?.actionCard;
-    return card?.version === 2 && card.execution === execution && (m as { visible?: boolean }).visible !== false && card.resolution.recipients.some((r) => r.tokenUuid === tokenUuid);
+    return card?.version === 2 && card.execution === execution && (m as { visible?: boolean }).visible !== false && (card.resolution.recipients.some((r) => recipientKey(r) === key) || (!card.withheld && openRecipients(card.resolution).some((r) => r.actorUuid === actor)));
   });
 }
 
@@ -201,6 +206,12 @@ export class ApplyDamageDialog extends PromptDialog<boolean> {
   protected readonly cancelResult = false;
 
   #route: DamageRoute;
+  // Tests fired at nobody: the snapshot as posted, and whoever the click
+  // resolved to. Empty for a card's own recipient.
+  #source: ResolutionSnapshot;
+  #candidates: readonly RecipientRef[];
+  // Several could take it: nothing is shown or written until one is chosen.
+  #awaiting: boolean;
   #drafts: DamageDraft[] = [];
   #expanded = new Set<string>();
   #reviewed: Reviewed | null = null;
@@ -210,22 +221,37 @@ export class ApplyDamageDialog extends PromptDialog<boolean> {
   #focus: string | null = null;
   #key: string;
 
-  static async open(route: DamageRoute): Promise<boolean> {
+  // Tests fired at nobody: the click resolves who takes them
+  // (chat-recipients.ts), and the form switches between them.
+  static async openTo(messageId: string, snapshot: ResolutionSnapshot): Promise<boolean> {
+    const { route, recipients } = chatRecipients(null);
+    const ref = recipients[0];
+    if (!ref) {
+      ui.notifications?.warn(game.i18n.localize(`DOS100.payloadDamage.warning.${route === "none" ? "none" : "ineligible"}`));
+      return false;
+    }
+    return ApplyDamageDialog.open({ kind: "attack", messageId, snapshot, ref }, recipients);
+  }
+
+  static async open(route: DamageRoute, candidates: readonly RecipientRef[] = []): Promise<boolean> {
     if (!recipient(route.ref)) return false;
-    const key = `${route.kind}:${route.messageId}:${route.ref.tokenUuid}`;
+    const key = `${route.kind}:${route.messageId}:${candidates.length ? `open:${candidates.map(recipientKey).join(",")}` : recipientKey(route.ref)}`;
     const existing = ApplyDamageDialog.#open.get(key);
     if (existing) {
       existing.bringToFront();
       return false;
     }
-    return new ApplyDamageDialog(route, key).wait();
+    return new ApplyDamageDialog(route, candidates, key).wait();
   }
 
-  constructor(route: DamageRoute, key: string) {
+  constructor(route: DamageRoute, candidates: readonly RecipientRef[], key: string) {
     super({});
     this.#route = route;
+    this.#source = route.snapshot;
+    this.#candidates = candidates;
+    this.#awaiting = candidates.length > 1;
     this.#key = key;
-    this.#drafts = initialDamageDrafts(this.#rows() ?? []);
+    this.#take(route.ref);
     ApplyDamageDialog.#open.set(key, this);
   }
 
@@ -240,7 +266,17 @@ export class ApplyDamageDialog extends PromptDialog<boolean> {
   };
 
   get title(): string {
-    return game.i18n.format(`${D}.title`, { name: this.#route.ref.name });
+    return this.#awaiting ? game.i18n.localize(`${D}.apply`) : game.i18n.format(`${D}.title`, { name: this.#route.ref.name });
+  }
+
+  // Fresh rows for this recipient. One chosen after the roll takes the
+  // Tests fired at nobody, and never another target's.
+  #take(ref: RecipientRef): void {
+    if (this.#candidates.length) {
+      this.#route = { ...this.#route, ref, snapshot: boundTo(this.#source, ref) };
+    }
+    this.#drafts = initialDamageDrafts(this.#rows() ?? []);
+    this.#expanded.clear();
   }
 
   // The Attack's message, as provenance for lodged objects.
@@ -263,7 +299,7 @@ export class ApplyDamageDialog extends PromptDialog<boolean> {
     const rows = live ? this.#rows(live.actor) : null;
     if (!live || !view || !rows) return null;
     const plan = planDamage(view.state, rows, this.#drafts);
-    const consequences = damageConsequences(this.#route.snapshot, plan, this.#route.ref.tokenUuid, view.anatomySource ?? null, this.#sourceId);
+    const consequences = damageConsequences(this.#route.snapshot, plan, recipientKey(this.#route.ref), view.anatomySource ?? null, this.#sourceId);
     const embedded = consequences.length ? previewEmbedded(storedEmbedded(live.actor), consequences) : [];
     // What the user is looking at is what a click must still find.
     this.#reviewed = { result: plan.result, embedded };
@@ -273,11 +309,14 @@ export class ApplyDamageDialog extends PromptDialog<boolean> {
 
   // Tests whose area wasn't placed (nobody reached automatically).
   #unplaced(view: NonNullable<ReturnType<typeof defenderView>>): number[] {
-    return this.#route.snapshot.tests.filter((t) => t.target === view.ref.tokenUuid && t.hits.some((h) => h.area && !this.#route.snapshot.areas.some((a) => a.test === t.test && a.hit === h.hit))).map((t) => t.test);
+    return this.#route.snapshot.tests.filter((t) => t.target === recipientKey(view.ref) && t.hits.some((h) => h.area && !this.#route.snapshot.areas.some((a) => a.test === t.test && a.hit === h.hit))).map((t) => t.test);
   }
 
   override async _prepareContext(_options: Record<string, unknown>): Promise<Record<string, unknown>> {
-    return { dialogId: this.id, view: this.#viewModel(), busy: this.#busy };
+    const chosen = this.#awaiting ? null : recipientKey(this.#route.ref);
+    const placeholder = chosen === null ? [{ value: "", label: game.i18n.localize("DOS100.payloadDamage.chooseRecipient"), selected: true }] : [];
+    const recipients = this.#candidates.length > 1 ? [...placeholder, ...this.#candidates.map((r) => ({ value: recipientKey(r), label: r.name, selected: recipientKey(r) === chosen }))] : null;
+    return { dialogId: this.id, view: this.#awaiting ? null : this.#viewModel(), recipients, busy: this.#busy };
   }
 
   // ── Events ────────────────────────────────────────────────────────────
@@ -332,6 +371,15 @@ export class ApplyDamageDialog extends PromptDialog<boolean> {
   #onChange(event: Event): void {
     if (this.#busy) return;
     const el = event.target as HTMLInputElement | HTMLSelectElement;
+    if (el.name === "recipient") {
+      const ref = this.#candidates.find((r) => recipientKey(r) === el.value);
+      if (ref && recipient(ref)) {
+        this.#awaiting = false;
+        this.#take(ref);
+      }
+      this.#focus = "select[name='recipient']";
+      return void this.render(false, { window: { title: this.title } });
+    }
     const key = el.dataset.damageRow;
     if (!key) return;
     if (el.name === "damageLocation") {
@@ -387,7 +435,7 @@ export class ApplyDamageDialog extends PromptDialog<boolean> {
         const rows = this.#rows(live.actor) ?? [];
         const view = defenderView(this.#route.ref, live.actor);
         return runDamage(
-          { snapshot: this.#route.snapshot, rows, drafts: this.#drafts, recipient: this.#route.ref.tokenUuid, name: this.#route.ref.name, anatomySource: view?.anatomySource ?? null, messageId: this.#sourceId, reviewed },
+          { snapshot: this.#route.snapshot, rows, drafts: this.#drafts, recipient: recipientKey(this.#route.ref), name: this.#route.ref.name, anatomySource: view?.anatomySource ?? null, messageId: this.#sourceId, reviewed },
           foundryPorts(this.#route, live.actor),
         );
       });
@@ -416,7 +464,7 @@ export class ApplyDamageDialog extends PromptDialog<boolean> {
     // Whether what a Supercombine caused shows on a card: the Attack's, or
     // once that's gone the surviving response's.
     const { snapshot, ref } = this.#route;
-    const shown = attackCardShown(snapshot.execution, ref.tokenUuid) || (this.#route.kind === "response" && !!this.#route.flag.snapshot && !!chatMessages()?.get(this.#route.messageId));
+    const shown = attackCardShown(snapshot.execution, ref) || (this.#route.kind === "response" && !!this.#route.flag.snapshot && !!chatMessages()?.get(this.#route.messageId));
     for (const w of damageWarnings(run, name, shown, gameText())) ui.notifications?.warn(w.message, { permanent: w.permanent });
     switch (run.outcome) {
       case "applied":

@@ -1,9 +1,8 @@
 import { type Dos100Item } from "../../documents/item.js";
-import { ACTION_TYPES, ATTACK_ACTION_TYPES, ACTIVATION_TYPES, COST_HIDDEN_TYPES, DAMAGE_DICE, DAMAGE_TYPE_TAGS, DURATION_TYPES, DURATION_VALUE_TYPES, HELD_TYPES, RANGE_TYPES, RANGE_VALUE_TYPES, SPECIAL_RULES, USAGE_PERIODS, availableRangeTypes, changeFiringType, isFiringTypeId, normalizeFiring, ordinaryOutcomeProbability, type ActionDamage, type ActionData, type ActionDurationType, type ActionOutcome, type ActionRangeType, type ActionSpecialRules, type ActionType, type Actions, type ActivationType, type DamageDie, type FiringMode, type FiringModes, type ItemRef, type SpecialRuleId, type SpecialRuleOverride, type WeaponRange } from "../../items/action.js";
+import { ACTION_TYPES, ATTACK_ACTION_TYPES, ACTIVATION_TYPES, COST_HIDDEN_TYPES, DAMAGE_DICE, DAMAGE_TYPE_TAGS, DURATION_TYPES, DURATION_VALUE_TYPES, HELD_TYPES, RANGE_TYPES, RANGE_VALUE_TYPES, SPECIAL_RULES, STRENGTH_ACTION_TYPES, STRENGTH_SCALES, USAGE_PERIODS, availableRangeTypes, changeFiringType, isFiringTypeId, normalizeFiring, ordinaryOutcomeProbability, type ActionDamage, type ActionData, type ActionDurationType, type ActionOutcome, type ActionRangeType, type ActionSpecialRules, type ActionType, type Actions, type ActivationType, type DamageDie, type FiringMode, type FiringModes, type ItemRef, type SpecialRuleId, type SpecialRuleOverride, type StrengthScale, type WeaponRange } from "../../items/action.js";
 import {
   DEFAULT_ATTACK_CHARACTERISTIC,
   EVASION_ALLOWED,
-  EVASION_RESPONSE_ID,
   availableTriggers,
   characteristicTest,
   danglingDeliveries,
@@ -15,7 +14,7 @@ import {
   effectiveResponses,
   effectiveTemplate,
   effectiveTests,
-  linkableResponses,
+  newDelivery,
   moveTest,
   repairDeliveries,
   responseProblems,
@@ -30,8 +29,9 @@ import {
 import { type SkillData } from "../../items/skill.js";
 import { authoredSpecialRuleText } from "../../items/special-rules.js";
 import { buildActionUpdates, firingModeRows, inheritedRangeLabel, onFailureFromForm, outcomeRows, rangeFormData, templateFromForm } from "./action-updates.js";
-import { authoringContext, type EditorText } from "./action-editor-context.js";
+import { authoringContext, type EditorText, responseChoices } from "./action-editor-context.js";
 import { DeliveryDialog, EvasionDialog, ResponseDialog, TestOptionDialog } from "./action-authoring-dialogs.js";
+import { effectRef, markDropZone } from "./item-drop.js";
 import { OverrideEditorDialog } from "./override-editor-dialog.js";
 import { DamageTypeDialog } from "./damage-type-dialog.js";
 import { SpecialRulesDialog, specialRulesUpdate } from "./special-rules-dialog.js";
@@ -92,7 +92,6 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       addResponse: ActionSheet.prototype._onAddResponse,
       editResponse: ActionSheet.prototype._onEditResponse,
       removeResponse: ActionSheet.prototype._onRemoveResponse,
-      addDelivery: ActionSheet.prototype._onAddDelivery,
       editDelivery: ActionSheet.prototype._onEditDelivery,
       removeDelivery: ActionSheet.prototype._onRemoveDelivery,
       addFiringMode: ActionSheet.prototype._onAddFiringMode,
@@ -201,6 +200,10 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       label,
       selected: value === damageData.dice.die,
     }));
+    // Only an Attack that takes Strength offers it.
+    const strengthChoice = (figure: "base" | "pierce") =>
+      (Object.entries(STRENGTH_SCALES) as [StrengthScale, string][]).map(([value, label]) => ({ value, label, selected: value === (action.damage?.strength?.[figure] ?? "none") }));
+    const strengthOptions = STRENGTH_ACTION_TYPES.has(action.type) ? { base: strengthChoice("base"), pierce: strengthChoice("pierce") } : null;
     const damageTypeLabel = damageData.types.map(t => DAMAGE_TYPE_TAGS[t]).join(" ");
 
     const specialRulesMap: ActionSpecialRules = action.specialRules ?? {};
@@ -239,6 +242,7 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       heldTypes,
       damageData,
       diceTypes,
+      strengthOptions,
       damageTypeLabel,
       specialRulePills,
       authoring,
@@ -402,12 +406,7 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
 
     const dropZone = this.element.querySelector<HTMLElement>("[data-drop-zone='delivery']");
     if (dropZone !== null) {
-      dropZone.addEventListener("dragenter", (e) => { e.preventDefault(); dropZone.classList.add("drop-target"); });
-      dropZone.addEventListener("dragover", (e) => { e.preventDefault(); });
-      dropZone.addEventListener("dragleave", (e) => {
-        if (!dropZone.contains(e.relatedTarget as Node)) dropZone.classList.remove("drop-target");
-      });
-      dropZone.addEventListener("drop", () => { dropZone.classList.remove("drop-target"); });
+      markDropZone(dropZone);
     }
 
     const actionForm = this.element.querySelector<HTMLFormElement>("form");
@@ -431,7 +430,7 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
   }
 
   // A dropped Skill becomes an initiating Test (on the Action tab); a
-  // dropped Effect starts a delivery.
+  // dropped Effect is delivered at once, shown on the Effects tab.
   override _onDrop(event: DragEvent): void | Promise<void> {
     return (async () => {
       const raw = event.dataTransfer?.getData("text/plain");
@@ -444,7 +443,7 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
       if (dropped.type === "skill") {
         await this.#onDropSkill(dropped);
       } else if (dropped.type === "effect") {
-        await this.#addDelivery({ uuid: dropped.uuid, name: dropped.name ?? "", img: dropped.img ?? "" });
+        await this.#addDelivery(effectRef(dropped));
       }
     })();
   }
@@ -643,46 +642,28 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
     await this.#commit({ responses: effectiveResponses(this.#action, legacyName()).filter((r) => r.id !== id) });
   }
 
-  // The Effect Items a delivery can name: the owning Actor's and the
-  // world's.
-  #effectChoices(): ItemRef[] {
-    const refs = new Map<string, ItemRef>();
-    const add = (item: Item): void => {
-      if (item.type === "effect") refs.set(item.uuid, { uuid: item.uuid, name: item.name ?? "", img: item.img ?? "" });
-    };
-    for (const item of this.#item.actor?.items ?? []) add(item as Item);
-    for (const item of game.items ?? []) add(item as Item);
-    return [...refs.values()];
-  }
-
-  #deliveryDialog(delivery: EffectDelivery | null, effect: ItemRef | null): Promise<EffectDelivery | null> {
+  #deliveryDialog(delivery: EffectDelivery): Promise<EffectDelivery | null> {
     const action = this.#action;
-    const evasionName = game.i18n.localize("DOS100.action.evasion.name");
     return DeliveryDialog.prompt({
       delivery,
-      effect,
-      effects: this.#effectChoices(),
       triggers: availableTriggers(action, legacyName()),
-      responses: linkableResponses(action, legacyName()).map((r) => (r.id === EVASION_RESPONSE_ID ? { ...r, name: evasionName } : r)),
+      responses: responseChoices(action, game.i18n),
       validate: (candidate) => deliveryProblems(candidate, this.#liveAction() ?? action, legacyName()),
     });
   }
 
-  async #addDelivery(effect: ItemRef | null): Promise<void> {
-    const delivery = await this.#deliveryDialog(null, effect);
+  async #addDelivery(effect: ItemRef): Promise<void> {
     const live = this.#liveAction();
-    if (delivery && live) await this.#commit({ deliveries: [...effectiveDeliveries(live), delivery] });
-  }
-
-  protected async _onAddDelivery(): Promise<void> {
-    await this.#addDelivery(null);
+    if (!live) return;
+    this.tabGroups["primary"] = "effects";
+    await this.#commit({ deliveries: [...effectiveDeliveries(live), newDelivery(foundry.utils.randomID(), effect, live, legacyName())] });
   }
 
   protected async _onEditDelivery(_event: PointerEvent, target: HTMLElement): Promise<void> {
     const id = this.#recordId(target, "deliveryId");
     const opened = effectiveDeliveries(this.#action).find((d) => d.id === id);
     if (!opened) return;
-    const delivery = await this.#deliveryDialog(opened, null);
+    const delivery = await this.#deliveryDialog(opened);
     const live = this.#liveAction();
     if (!delivery || !live) return;
     const deliveries = effectiveDeliveries(live);

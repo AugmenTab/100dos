@@ -5,7 +5,7 @@
 // recipients are the live tier's (test/e2e/test-rolls.spec.ts).
 import { type Page, expect, test } from "@playwright/test";
 import { formatLang, renderPage } from "./support/render.js";
-import { testCardView } from "../../src/module/chat/test-card-view.js";
+import { initiativeCardView, testCardView } from "../../src/module/chat/test-card-view.js";
 import type { TestResult, TestSnapshot } from "../../src/module/test-resolution/resolve.js";
 import { classifyRoll } from "../../src/module/test-resolution/rules.js";
 
@@ -222,3 +222,17 @@ for (const width of [280, 340, 420]) {
     expect(await roll.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("solid");
   });
 }
+
+test("Initiative uses the same card: the die, the signed modifier with its sources, and their total, neither a success nor a failure", async ({ page }) => {
+  await page.setViewportSize({ width: 312, height: 600 });
+  const initiative = { value: -3, contributions: [{ label: "Agility modifier", value: 2 }, { label: "Fatigue <b>", value: -5 }] };
+  await page.setContent(renderPage("chat/test-card.hbs", initiativeCardView(4, initiative, text)));
+  const card = page.locator("[data-test-card]");
+  await expect(card.locator("summary strong")).toHaveText("Initiative Roll");
+  await expect(card.locator("summary .eyebrow-label")).toHaveText("Initiative · AGI");
+  await expect(card.locator(".dos100-test-card-score > div")).toHaveText([/Roll\s*4/, /Modifier\s*-3/, /Total\s*1/]);
+  const tip = await card.getByRole("button", { name: "Modifier -3" }).getAttribute("data-tooltip-html");
+  for (const part of ["Agility modifier", "+2", "Fatigue &lt;b&gt;", "-5"]) expect(tip).toContain(part);
+  await expect(card.locator("[data-outcome='success'], [data-outcome='failure']")).toHaveCount(0);
+  expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+});

@@ -32,14 +32,14 @@ export type MeleePlan = {
   tests: MeleeTest[];
   // Melee Attacks (or Half Actions) the plan spends.
   spent: number;
-  refusal: "noCapacity" | "invalidCost" | null;
+  refusal: "noCapacity" | "requiresFull" | "invalidCost" | null;
 };
 
 export function meleePlan(input: MeleeInput): MeleePlan {
   const halves = input.length === "half" ? 1 : 2;
   // A fixed Full Action: one Test, both halves.
   if (input.cost.type === "full") {
-    if (halves < 2) return { capacity: 0, maximum: 0, tests: [], spent: 0, refusal: "noCapacity" };
+    if (halves < 2) return { capacity: 0, maximum: 0, tests: [], spent: 0, refusal: "requiresFull" };
     return { capacity: 1, maximum: 1, tests: [{ index: 0, group: 0, slots: null }], spent: 2, refusal: null };
   }
   if (input.cost.type === "half") {

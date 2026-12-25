@@ -2,7 +2,8 @@ import type { DeliveryLine } from "../../chat/action-card-view.js";
 import { type ResponseCardFlag, responseCardView, responseSnapshot, responseSource } from "../../chat/response-card-view.js";
 import { TEST_MESSAGE_MODES, type TestMessageMode, initialTestMessageMode } from "../../chat/test-card.js";
 import { gameText } from "../../derivation/foundry-adapter.js";
-import type { RecipientRef, ResolutionSnapshot } from "../../execution/resolution.js";
+import { recipientKey } from "../../execution/recipients.js";
+import { type RecipientRef, type ResolutionSnapshot, boundTo } from "../../execution/resolution.js";
 import { type DisplayMethod, responseView } from "../../execution/response-use-view.js";
 import { type ResponseDice, type RowDraft, initialDrafts, responseEvents, rollResponses, rowFacts } from "../../execution/responses.js";
 import type { TestOption } from "../../items/action-authoring.js";
@@ -10,6 +11,7 @@ import { bindFocusTooltips } from "../../tooltip-focus.js";
 import { type TestNote, noteRows, standingConditionals } from "../../test-resolution/conditionals.js";
 import { PromptDialog } from "../prompt-dialog.js";
 import { toggledConditional } from "../test-notes.js";
+import { chatRecipients } from "./chat-recipients.js";
 import { deliverConfirmed } from "./confirmed-effects.js";
 import { type DefenderMethod, type MethodChoice, defenderMethods, defenderView, liveRecipient } from "./defender.js";
 
@@ -75,7 +77,11 @@ export class ResponseDialog extends PromptDialog<boolean> {
   protected readonly cancelResult = false;
 
   #messageId: string;
-  #snapshot: ResolutionSnapshot;
+  #source: ResolutionSnapshot;
+  // Opened for Tests fired at nobody: the defender was chosen on the click.
+  #chosen: boolean;
+  // Several could respond: nothing rolls until one is chosen.
+  #awaiting: boolean;
   #candidates: RecipientRef[];
   #ref: RecipientRef;
   #method: string;
@@ -95,23 +101,33 @@ export class ResponseDialog extends PromptDialog<boolean> {
 
   // From a card's control: this defender, with the clicked method on every
   // eligible row. A dialog already open for that card and defender comes
-  // to the front instead.
-  static async open(message: ChatMessage, snapshot: ResolutionSnapshot, ref: RecipientRef, method: string): Promise<boolean> {
+  // to the front instead. Without one (`bound` null: Tests fired at
+  // nobody), the click resolves who responds (chat-recipients.ts).
+  static async open(message: ChatMessage, snapshot: ResolutionSnapshot, bound: RecipientRef | null, method: string): Promise<boolean> {
+    const resolved = bound ? null : chatRecipients(null);
+    const chosen = resolved?.recipients ?? [];
+    const ref = bound ?? chosen[0];
+    if (!ref) {
+      ui.notifications?.warn(game.i18n.localize(`DOS100.namedResponse.warning.${resolved?.route === "none" ? "none" : "ineligible"}`));
+      return false;
+    }
     if (!responder(ref)) return false;
-    const key = `${(message as Message).id}:${ref.tokenUuid}`;
+    const key = `${(message as Message).id}:${bound ? recipientKey(bound) : `open:${chosen.map(recipientKey).join(",")}`}`;
     const existing = ResponseDialog.#open.get(key);
     if (existing) {
       existing.bringToFront();
       return false;
     }
-    const candidates = snapshot.recipients.filter((r) => responder(r, true));
-    return new ResponseDialog(message as Message, snapshot, candidates, ref, method, key).wait();
+    const candidates = bound ? snapshot.recipients.filter((r) => responder(r, true)) : chosen;
+    return new ResponseDialog(message as Message, snapshot, candidates, ref, method, key, !bound).wait();
   }
 
-  constructor(message: Message, snapshot: ResolutionSnapshot, candidates: RecipientRef[], ref: RecipientRef, method: string, key: string) {
+  constructor(message: Message, snapshot: ResolutionSnapshot, candidates: RecipientRef[], ref: RecipientRef, method: string, key: string, chosen: boolean) {
     super({});
     this.#messageId = message.id;
-    this.#snapshot = snapshot;
+    this.#source = snapshot;
+    this.#chosen = chosen;
+    this.#awaiting = chosen && candidates.length > 1;
     this.#candidates = candidates.length ? candidates : [ref];
     this.#ref = ref;
     this.#method = method;
@@ -132,6 +148,11 @@ export class ResponseDialog extends PromptDialog<boolean> {
 
   get title(): string {
     return this.#viewModel()?.title ?? game.i18n.localize(`${P}.title.respond`);
+  }
+
+  // What the card recorded, aimed at the defender chosen for it.
+  get #snapshot(): ResolutionSnapshot {
+    return this.#chosen ? boundTo(this.#source, this.#ref) : this.#source;
   }
 
   #defender() {
@@ -216,7 +237,8 @@ export class ResponseDialog extends PromptDialog<boolean> {
     this.#pruneConditionals();
     const d = this.#defender();
     this.#shown = d ? this.#applied(this.#methods(d.live.actor)) : null;
-    return { dialogId: this.id, view: this.#viewModel() };
+    const choosing = this.#awaiting ? [{ value: "", label: game.i18n.localize("DOS100.namedResponse.chooseResponder") }, ...this.#candidates.map((r) => ({ value: recipientKey(r), label: r.name }))] : null;
+    return { dialogId: this.id, view: this.#viewModel(), choosing };
   }
 
   // ── Events ────────────────────────────────────────────────────────────
@@ -281,9 +303,10 @@ export class ResponseDialog extends PromptDialog<boolean> {
     };
     switch (el.name || (el.dataset.rowSelect ? "select" : "")) {
       case "defender": {
-        const ref = this.#candidates.find((r) => r.tokenUuid === el.value);
+        const ref = this.#candidates.find((r) => recipientKey(r) === el.value);
         if (ref && responder(ref)) {
           this.#ref = ref;
+          this.#awaiting = false;
           this.#reset();
         }
         break;
@@ -363,7 +386,7 @@ export class ResponseDialog extends PromptDialog<boolean> {
   // ── Rolling ───────────────────────────────────────────────────────────
 
   async #submit(): Promise<void> {
-    if (this.#busy) return;
+    if (this.#busy || this.#awaiting) return;
     this.#busy = true;
     try {
       const message = chatMessages()?.get(this.#messageId);
@@ -385,9 +408,9 @@ export class ResponseDialog extends PromptDialog<boolean> {
       const { dice, rolls } = nativeResponseDice();
       const rows = await rollResponses(this.#snapshot, facts, this.#drafts, byId, this.#situational, dice);
       const id = foundry.utils.randomID();
-      const deliveries = await deliverConfirmed(this.#snapshot, responseEvents(rows, this.#ref.tokenUuid, id), this.#ref);
+      const deliveries = await deliverConfirmed(this.#snapshot, responseEvents(rows, recipientKey(this.#ref), id), this.#ref);
       const mode = responseMode(message, !!live.token?.hidden, this.#mode);
-      const names = Object.fromEntries([...this.#snapshot.recipients, this.#ref].map((r) => [r.tokenUuid, r.name]));
+      const names = Object.fromEntries([...this.#snapshot.recipients, this.#ref].map((r) => [recipientKey(r), r.name]));
       const flag: ResponseCardFlag = {
         version: 1,
         id,

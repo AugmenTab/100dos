@@ -7,6 +7,7 @@ import {
   orderedBodyLocations,
   resolveHitLocation,
   sortLocationsForDisplay,
+  standardHumanoidLocations,
 } from "./body-location.js";
 import { FakeElementField, FakeSchemaField, fake, installFakeFoundryFields } from "../test-support/fake-fields.js";
 
@@ -141,5 +142,26 @@ describe("bodyLocationsField", () => {
       nullable: true,
       initial: null,
     });
+  });
+});
+
+describe("the standard humanoid body", () => {
+  const body = standardHumanoidLocations((key) => key.split(".").pop()!);
+
+  it("has the rulebook's Hit Location ranges, covering 1 to 100 once each", () => {
+    expect(Object.fromEntries(Object.entries(body).map(([key, l]) => [key, [l.type, l.placement, l.hit!.from, l.hit!.to]]))).toEqual({
+      head: ["head", "none", 1, 10],
+      leftArm: ["arm", "left", 11, 20],
+      rightArm: ["arm", "right", 21, 30],
+      leftLeg: ["leg", "left", 31, 45],
+      rightLeg: ["leg", "right", 46, 60],
+      torso: ["torso", "none", 61, 100],
+    });
+    for (let n = 1; n <= 100; n++) expect(resolveHitLocation(body, String(n % 100).padStart(2, "0")).kind, String(n)).toBe("resolved");
+  });
+
+  it("resolves the table's boundaries, 00 as 100", () => {
+    const at = (digits: string) => { const r = resolveHitLocation(body, digits); return r.kind === "resolved" ? r.key : r.reason; };
+    expect(["01", "10", "11", "20", "21", "30", "31", "45", "46", "60", "61", "00"].map(at)).toEqual(["head", "head", "leftArm", "leftArm", "rightArm", "rightArm", "leftLeg", "leftLeg", "rightLeg", "rightLeg", "torso", "torso"]);
   });
 });

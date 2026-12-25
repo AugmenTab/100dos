@@ -6,13 +6,16 @@ import {
   FIRING_TYPES,
   type FiringTypeId,
   type WeaponRange,
+  STRENGTH_ACTION_TYPES,
+  type StrengthScale,
   WEAPON_RANGE_INHERITANCE,
   firingParameter,
+  scaledStrength,
 } from "../items/action.js";
 import type { DamageDie, DamageType } from "../items/damage.js";
 import type { MagazineData } from "../items/magazine.js";
-import type { AttackOverrides } from "../items/overrides.js";
-import { type EffectDelivery, effectiveDeliveries } from "../items/action-authoring.js";
+import type { AttackOverrides, OverrideTakes } from "../items/overrides.js";
+import { type EffectDelivery, dealsPayload, effectiveDeliveries } from "../items/action-authoring.js";
 import { type AmmunitionStorage, isDiscreteStorage, sequenceTotals } from "../items/storage.js";
 import type { WeaponAmmunition } from "../items/weapon-ammunition.js";
 import type { PreparedAttack } from "./attacks.js";
@@ -43,6 +46,9 @@ import { type EffectiveSpecialRule, effectiveSpecialRules } from "./special-rule
 // (no Magazine, empty storage, a flat Battery) it isn't `ready`: its
 // baseline stays inspectable but isn't presented as fireable. How many
 // rounds an Attack spends is execution's decision.
+//
+//   4. this one use's own Attack Overrides (the Attack dialog), on any
+//      Attack, ammunition or not; never part of the preparation
 //
 // Every value keeps its Contributions; one that can't be evaluated stays
 // unresolved with its problem, never 0. `toHit` overrides are applied
@@ -138,21 +144,47 @@ type WeaponSystem = {
   attackProperties?: string[];
 };
 
-type Layer = { source: string; origin: "magazine" | "round"; overrides: AttackOverrides };
+type Layer = { source: string; origin: ProjectedDelivery["origin"]; overrides: AttackOverrides };
+
+// What one use changes for itself, named in every Contribution it makes.
+export type UseOverrides = { label: string; overrides: AttackOverrides };
 
 type Context = { scope: FormulaScope; labels: DerivationLabels; reach: Resolved };
 
 // ── Pieces ──────────────────────────────────────────────────────────────
 
+// The Strength an Attack's figure takes on top of its formula, explained
+// as its own terms: the modifier and Mythic Strength in full, or half of
+// the two together. Attacks that take no Strength ignore a stored scale.
+function withStrength(current: Resolved, action: ActionData, figure: "base" | "pierce", source: string, context: Context): Resolved {
+  const scale: StrengthScale = action.damage?.strength?.[figure] ?? "none";
+  if (scale === "none" || current.value === null || !STRENGTH_ACTION_TYPES.has(action.type)) return current;
+  const { scope, labels } = context;
+  const read = (reference: string) => scope.get(reference) ?? null;
+  const modifier = read("str.mod");
+  const mythic = read("mythic.str");
+  if (modifier === null || mythic === null) {
+    return withProblem(current, { source, formula: "@str.mod", error: { kind: "unavailableReference", reference: modifier === null ? "str.mod" : "mythic.str" } });
+  }
+  const total = scaledStrength(scale, modifier, mythic);
+  const terms = scale === "full"
+    ? [{ label: labels.term("strengthModifier"), value: modifier }, { label: labels.term("mythicStrength"), value: mythic }]
+    : [{ label: labels.term("halfFullStrength"), value: total }];
+  return { ...current, value: current.value + total, contributions: [...current.contributions, ...terms.filter((term) => term.value !== 0)] };
+}
+
+// Null for an Attack that deals none, whatever figures it still stores:
+// no layer (a round's extra dice) gives it any.
 function projectDamage(action: ActionData, source: string, layers: readonly Layer[], context: Context): ProjectedDamage | null {
   const damage = action.damage;
-  if (!damage) return null;
+  if (!damage || !dealsPayload(action)) return null;
   const { scope, labels } = context;
   // Base, Pierce and Special Damage are optional terms, like the Test
   // bonus: blank (or absent, on an Action stored before the field
   // existed) is no term, 0, not an unresolved formula.
-  const numeric = (formula: string | undefined, pick: (o: AttackOverrides) => Parameters<typeof applyNumericOverride>[1], optional = true): Resolved => {
-    const start = optional && (formula ?? "").trim() === "" ? resolvedValue(0, source) : resolveFormula(formula ?? "", scope, source);
+  const numeric = (formula: string | undefined, pick: (o: AttackOverrides) => Parameters<typeof applyNumericOverride>[1], optional = true, figure: "base" | "pierce" | null = null): Resolved => {
+    const authored = optional && (formula ?? "").trim() === "" ? resolvedValue(0, source) : resolveFormula(formula ?? "", scope, source);
+    const start = figure ? withStrength(authored, action, figure, source, context) : authored;
     return layers.reduce((value, layer) => applyNumericOverride(value, pick(layer.overrides), layer.source, scope, labels), start);
   };
   let die = damage.dice.die;
@@ -167,8 +199,8 @@ function projectDamage(action: ActionData, source: string, layers: readonly Laye
   const count = rounded.value !== null && rounded.value < 0 ? withProblem(rounded, { source, formula: damage.dice.count, error: { kind: "negative" } }) : rounded;
   return {
     dice: { count, die },
-    base: numeric(damage.base, (o) => o.baseDamage),
-    pierce: numeric(damage.pierce, (o) => o.pierce),
+    base: numeric(damage.base, (o) => o.baseDamage, true, "base"),
+    pierce: numeric(damage.pierce, (o) => o.pierce, true, "pierce"),
     specialDamage: numeric(damage.specialDamageBonus, (o) => o.specialDamage),
     types,
   };
@@ -282,7 +314,7 @@ function isReady(supply: AmmunitionSupply): boolean {
 
 // ── The projection ──────────────────────────────────────────────────────
 
-export function projectAttack(attack: PreparedAttack, action: ActionData, collection: ActorCollection, stage: CharacteristicStage, labels: DerivationLabels): AttackProjection {
+export function projectAttack(attack: PreparedAttack, action: ActionData, collection: ActorCollection, stage: CharacteristicStage, labels: DerivationLabels, use: UseOverrides | null = null): AttackProjection {
   const item = collection.itemsById.get(attack.itemId)!;
   const weapon = item.type === "weapon" ? (item.system as WeaponSystem) : null;
   const weaponName = weapon ? weapon.nickname || item.name : item.name;
@@ -300,7 +332,10 @@ export function projectAttack(attack: PreparedAttack, action: ActionData, collec
   const source = attack.name;
   const weaponIdentity = weapon ? { materials: weapon.materials ?? [], attackProperties: weapon.attackProperties ?? [], feedsAmmunition: !!weapon.ammunition && weapon.ammunition.type !== "none" } : null;
   const project = (round: AmmunitionSnapshot | null) => {
-    const layers = feedsAmmunition ? layersFor(supplied.magazine, round) : [];
+    const layers: Layer[] = [
+      ...(feedsAmmunition ? layersFor(supplied.magazine, round) : []),
+      ...(use ? [{ source: use.label, origin: "action" as const, overrides: use.overrides }] : []),
+    ];
     return {
       test: projectTest(attack, layers, context),
       damage: projectDamage(action, source, layers, context),
@@ -354,6 +389,39 @@ export function projectAttack(attack: PreparedAttack, action: ActionData, collec
     deliveries: current.deliveries,
     variants,
   };
+}
+
+// A figure a use's own overrides leave without the value it had (a formula
+// that doesn't resolve, dice below zero): on the Attack itself (`round`
+// null), or on one loaded definition, which may not be the next round.
+export type BrokenOverride = { round: { key: string; name: string } | null };
+
+type Figures = Pick<AttackProjection, "test" | "damage" | "range" | "specialRules">;
+
+function breaks(authored: Figures, used: Figures): boolean {
+  const figures = (p: Figures): Resolved[] => [
+    p.test,
+    ...(p.damage ? [p.damage.dice.count, p.damage.base, p.damage.pierce, p.damage.specialDamage] : []),
+    ...(p.range.type === "optimal" ? [p.range.min, p.range.max] : []),
+  ];
+  const before = figures(authored);
+  return figures(used).some((f, i) => f.value === null && before[i]?.value !== null) || used.specialRules.some((r) => r.unresolved && !authored.specialRules.some((a) => a.id === r.id && a.unresolved));
+}
+
+// Everything a use's overrides break, by loaded definition when the Attack
+// fires them: which of those the use would fire is the plan's to say.
+export function brokenBy(authored: AttackProjection, used: AttackProjection): BrokenOverride[] {
+  if (used.variants.length === 0) return breaks(authored, used) ? [{ round: null }] : [];
+  return used.variants
+    .filter((variant) => breaks(authored.variants.find((v) => v.key === variant.key) ?? authored, variant))
+    .map(({ key, name }) => ({ round: { key, name } }));
+}
+
+// What a use's own overrides can change on this Attack: damage only when
+// it deals some, and range only when it has an Optimal Range (a reach, a
+// thrown distance or a fixed one takes none).
+export function overrideTakes(projection: AttackProjection): OverrideTakes {
+  return { damage: projection.damage !== null, range: projection.range.type === "optimal" };
 }
 
 // Every prepared Attack with its projection, in the same order.

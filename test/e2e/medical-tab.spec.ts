@@ -579,42 +579,41 @@ test("open windows and independent sources: authored control-Status effects surv
     await player.close();
   }
 
-  // 5. The location selector of an Effect sheet left open while the Actor
-  // changed anatomy to one reusing every location id: the former limb is
-  // refused; the new source's own limb is written.
-  const twin = await page.evaluate(async ({ actorId, body, lineup, fever }) => {
-    const actor = game.actors.get(actorId)!;
-    const [race] = await actor.createEmbeddedDocuments("Item", [{ name: "Twin", type: "race", system: { active: false, baseCharacteristics: lineup, baseMythicCharacteristics: { str: null, tou: null, agi: null }, baseSize: "normal", bodyLocations: body } }]);
-    await actor.items.get(fever)!.sheet.render(true);
-    return race!.id;
-  }, { actorId, body: CENTAUR, lineup: LINEUP, fever: ids.fever });
+  // 5. An Effect's sheet authors nothing medical; what is stored stays
+  // through an edit there and still reads on the Medical tab.
+  await page.evaluate(async ({ actorId, fever }) => {
+    await game.actors.get(actorId)!.items.get(fever)!.sheet.render(true);
+  }, { actorId, fever: ids.fever });
   const fever = await itemSheet(page, actorId, "Fever");
   await fever.locator('[data-tab="details"]').first().click();
-  const location = fever.getByLabel("Location");
-  await expect(location.locator(`option[value="location:${ids.race1}:hl"]`)).toHaveCount(1);
-  await page.evaluate(async ({ actorId, twin }) => game.actors.get(actorId)!.items.get(twin)!.update({ "system.active": true }), { actorId, twin });
-  const feverLocation = () => page.evaluate(({ actorId, fever }) => JSON.parse(JSON.stringify((game.actors.get(actorId)!.items.get(fever)!.toObject().system as { medical: { location: object } }).medical.location)) as object, { actorId, fever: ids.fever });
-  await location.selectOption(`location:${ids.race1}:hl`);
-  await expect(notifications).toContainText("no longer part of the character's anatomy");
-  expect(await feverLocation()).toEqual({ scope: "wholeBody", sourceItemId: null, locationId: null });
-  await expect(location.locator(`option[value="location:${twin}:hl"]`)).toHaveCount(1);
-  await location.selectOption(`location:${twin}:hl`);
-  await expect.poll(feverLocation).toEqual({ scope: "location", sourceItemId: twin, locationId: "hl" });
+  await expect(fever.locator('[name^="system.medical"]')).toHaveCount(0);
+  const medicalOf = () => page.evaluate(({ actorId, fever }) => JSON.parse(JSON.stringify((game.actors.get(actorId)!.items.get(fever)!.toObject().system as { medical: object }).medical)) as object, { actorId, fever: ids.fever });
+  const authored = await medicalOf();
+  expect(authored).toMatchObject({ enabled: true, location: { scope: "wholeBody" } });
+  await fever.locator('[name="system.stackingRule"]').selectOption("extend");
+  await expect.poll(() => page.evaluate(({ actorId, fever }) => (game.actors.get(actorId)!.items.get(fever)!.system as unknown as { stackingRule: string }).stackingRule, { actorId, fever: ids.fever })).toBe("extend");
+  expect(await medicalOf()).toEqual(authored);
+  await expect(tab.locator(`tr[data-item-id='${ids.fever}']`)).toBeVisible();
 
   // 6. The Status picker saved after another window changed the grants is
   // refused, keeping that window's grant; one saved after the Effect was
   // deleted writes nothing.
   const grants = () => page.evaluate(({ actorId, fever }) => [...(game.actors.get(actorId)!.items.get(fever)?.toObject().system as { statuses: string[] } | undefined)?.statuses ?? []], { actorId, fever: ids.fever });
-  const dialog = page.locator(".application.choice-set-dialog");
+  const dialog = page.locator(".application.dos100-list-editor-dialog");
+  const pick = async () => {
+    const at = await dialog.locator("li select").count();
+    await dialog.locator('[data-action="addRow"]').click();
+    await dialog.locator("li select").nth(at).selectOption({ label: "Blinded" });
+  };
   await fever.locator('[data-action="editGrantedStatuses"]').click();
   await page.evaluate(async ({ actorId, fever }) => game.actors.get(actorId)!.items.get(fever)!.update({ "system.statuses": ["stunned", "deafened"] }), { actorId, fever: ids.fever });
-  await dialog.getByLabel("Blinded").check();
+  await pick();
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(notifications).toContainText("Fever's granted Statuses changed while the picker was open");
   expect(await grants()).toEqual(["stunned", "deafened"]);
   await expect(dialog).toHaveCount(0);
   await fever.locator('[data-action="editGrantedStatuses"]').click();
-  await dialog.getByLabel("Blinded").check();
+  await pick();
   await page.evaluate(async ({ actorId, fever }) => game.actors.get(actorId)!.items.get(fever)!.delete(), { actorId, fever: ids.fever });
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(notifications).toContainText("Fever was deleted while the picker was open");

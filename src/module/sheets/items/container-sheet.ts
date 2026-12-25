@@ -12,6 +12,7 @@ import { collectionDocument, collectionDocuments, collectionItemUuid, collection
 import { PHYSICAL_ITEM_TYPES } from "../../items/physical-item.js";
 import { containerContext, localizedBreakdownLabels } from "./container-context.js";
 import { PhysicalItemSheet } from "./physical-item-sheet.js";
+import { UnsavedTyping } from "./unsaved-typing.js";
 
 // The Container sheet: the shared physical sheet with a Contents tab after
 // Details. Its Details fields are the two advisory capacities and the
@@ -21,6 +22,10 @@ import { PhysicalItemSheet } from "./physical-item-sheet.js";
 // collection (an Actor's Items, the world's, or a compendium's): drop a
 // physical Item on it to store it there, drag a row elsewhere to move it,
 // open one (a nested Container opens its own sheet), or delete one.
+//
+// It is redrawn whenever a physical Item of its collection changes (see
+// container-hooks.ts), so also while someone is typing in it: what they
+// typed is kept (see unsaved-typing.ts).
 export class ContainerItemSheet extends PhysicalItemSheet {
   static override DEFAULT_OPTIONS = {
     classes: ["dos100", "sheet", "item", "container"],
@@ -47,6 +52,27 @@ export class ContainerItemSheet extends PhysicalItemSheet {
       ],
     },
   };
+
+  #typing = new UnsavedTyping();
+
+  override async _onFirstRender(context: Record<string, unknown>, options: Record<string, unknown>): Promise<void> {
+    await super._onFirstRender(context, options);
+    this.#typing.watch(this.element, () => this.state === foundry.applications.api.ApplicationV2.RENDER_STATES.RENDERING);
+  }
+
+  // The part's view is kept as Foundry's own replacement keeps it.
+  override _replaceHTML(result: Record<string, HTMLElement>, content: HTMLElement, options: Record<string, unknown>): void {
+    const prior = content.querySelector<HTMLElement>("[data-application-part='body']");
+    const next = result.body;
+    if (!prior || !next) return super._replaceHTML(result, content, options);
+    const active = prior.ownerDocument.activeElement;
+    const state: Record<string, unknown> = {};
+    this._preSyncPartState("body", next, prior, state);
+    if (!this.#typing.redrawAround(prior, next)) return super._replaceHTML(result, content, options);
+    // Focusing an editor again would move its caret.
+    if (active?.isConnected) state.focus = undefined;
+    this._syncPartState("body", prior, prior, state);
+  }
 
   protected override get _hasActions(): boolean {
     return true;
@@ -126,6 +152,7 @@ export class ContainerItemSheet extends PhysicalItemSheet {
       if (!isReductionBehavior(current) || input.value === "" || !Number.isFinite(value) || value < 0 || (current.type === "percent" && value > 100)) return this.render();
       return this.writeBehavior({ ...current, value });
     });
+    this.#typing.sendHeld();
     const section = this.element.querySelector<HTMLElement>("section[data-group='primary'][data-tab='contents']");
     if (!section || !this.isEditable) return;
     // A stored Item is dragged out by its row, as an ordinary Item drag:

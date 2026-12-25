@@ -6,7 +6,7 @@ import { resolvedPayload } from "./other-use.js";
 import type { RowMath } from "./attack-math.js";
 import type { FinalArea, Landing } from "./area-use.js";
 import type { PendingDelivery } from "./deliveries.js";
-import { type RecipientRef, attackResolution, audienceResolution, hitConsequence, openToAnyone, otherResolution, recordedRecipient, supercombineProjection } from "./resolution.js";
+import { type RecipientRef, attackResolution, audienceResolution, boundTo, hitConsequence, openSupercombine, openTests, openToAnyone, otherResolution, recordedRecipient, supercombineProjection } from "./resolution.js";
 
 const scripted = (d100: number[]): Dice => ({ d100: async () => d100.shift()!, damage: async (count) => Array.from({ length: count }, () => 5) });
 const math = (target: number): RowMath => ({ contributions: [{ label: "WFR", value: target }], ordinary: target, target, calledPenalty: 0, blocked: null, damage: "full", automatic: false });
@@ -47,6 +47,17 @@ async function volley() {
 }
 
 describe("an Attack's resolution snapshot", () => {
+  it("keeps a harmless hit as 0 only where something waits on the hit itself", async () => {
+    const none = { ...test(0, "t1"), rounds: [{ ...round(1), damage: null }] };
+    const fired = await executeAttacks([none], { critical: DEFAULT_CRITICAL, characteristicModifier: 4, rollOnMiss: true, earlyHalves: 0, drop: null }, { d100: async () => 21, damage: async () => { throw new Error("rolled damage"); } });
+    const kept = (patch: Partial<Parameters<typeof attackResolution>[0]>, embedding: typeof needles | null = null) =>
+      attackResolution({ ...input("exec0"), ...patch }, fired, () => ({ key: null, embedding }), null, () => null).tests[0]!.hits[0]!.damage;
+    const zero = { total: 0, dice: [], base: 0, pierce: 0, types: [], specialDamage: 0 };
+    const response: PendingDelivery = { ...pendingNeedle, reason: "response" };
+    expect([kept({ harmless: true }), kept({ harmless: true, pending: [response] }), kept({ pending: [pendingNeedle] })]).toEqual([null, null, null]);
+    expect([kept({ harmless: true, pending: [pendingNeedle] }), kept({ harmless: true }, needles)]).toEqual([zero, zero]);
+  });
+
   it("keeps every Test, hit, round, location and recipient by token, so same-named tokens stay apart", async () => {
     const rules = [{ id: "needle", value: 5 }, { id: "penetrating", value: null }];
     const snapshot = attackResolution({ ...input("exec1"), opposition: { critical: { success: 3, failure: 98 }, characteristicModifier: 4 } }, await volley(), (_t, _h) => ({ key: "needleRound", embedding: needles, rules }), null, () => "race1");
@@ -72,6 +83,12 @@ describe("an Attack's resolution snapshot", () => {
     expect(attackResolution({ ...input("exec1d"), conditionals }, await volley(), () => ({ key: null, embedding: null }), null, () => null).conditionals).toEqual(conditionals);
     expect(otherResolution({ ...input("exec1e"), kind: "other", conditionals }, null, []).conditionals).toEqual(conditionals);
     expect(attackResolution({ ...input("exec1f"), conditionals: [] }, await volley(), () => ({ key: null, embedding: null }), null, () => null)).not.toHaveProperty("conditionals");
+  });
+
+  it("records each round's authored Abbreviation as fired, and nothing for a round without one", async () => {
+    const snapshot = attackResolution(input("exec1"), await volley(), (t) => ({ key: "k", embedding: null, ...(t === 0 ? { abbreviation: "AP" } : {}) }), null, () => null);
+    expect(snapshot.tests.map((t) => t.hits[0]!.round.abbreviation)).toEqual(["AP", undefined]);
+    expect("abbreviation" in snapshot.tests[1]!.hits[0]!.round).toBe(false);
   });
 
   it("records which children's rounds had an area, and a Called Shot's choice apart from where it fell", async () => {
@@ -104,6 +121,32 @@ describe("an Attack's resolution snapshot", () => {
       [48, "Scene.s.Token.t2", { kind: "resolved", key: "torso", label: "Torso", anatomy: "spyRace" }],
     ]);
     expect(JSON.stringify(hiddenTarget.tests[0])).not.toMatch(/head|Head|spyRace|t1/);
+  });
+
+  it("marks a Test fired at nobody as open, never one whose target is only withheld, and aims just those at whoever is chosen", async () => {
+    const nobody = { ...test(1, "t2"), target: null } as PlannedAttack;
+    const execution = await executeAttacks([test(0, "t1"), nobody], { critical: DEFAULT_CRITICAL, characteristicModifier: 4, rollOnMiss: true, earlyHalves: 0, drop: null }, scripted([21, 48]));
+    const snapshot = attackResolution(input("exec2b"), execution, () => ({ key: null, embedding: null }), null, () => null);
+    expect(snapshot.tests.map((t) => [t.target, t.open])).toEqual([["Scene.s.Token.t1", undefined], [null, true]]);
+    const shown = audienceResolution(snapshot, new Set(["Scene.s.Token.t1"]));
+    expect([shown.tests.map((t) => t.target), openTests(shown).map((t) => t.test)]).toEqual([[null, null], [2]]);
+    // An assigned Character has no token: its Actor stands for it.
+    const chosen = { tokenUuid: "", actorUuid: "Actor.vale", name: "Vale" };
+    const bound = boundTo(snapshot, chosen);
+    // The Test aimed at Grunt stays Grunt's to answer.
+    expect(bound.tests.map((t) => [t.test, t.target])).toEqual([[2, "Actor.vale"]]);
+    expect(bound.recipients.map((r) => r.name)).toEqual(["Grunt", "Vale"]);
+    expect([bound.tests[0]!.roll, bound.tests[0]!.hits]).toEqual([snapshot.tests[1]!.roll, snapshot.tests[1]!.hits]);
+    expect(boundTo(snapshot, refs.get("t1")!).recipients).toHaveLength(1);
+    expect(snapshot.tests[1]!.target).toBeNull();
+    // Every hit decided by a placed area: its own recipients answer, not
+    // whoever clicks; one never placed is still resolved from the card.
+    const area = { test: 2, hit: 1, part: 1, recipients: [] } as unknown as (typeof snapshot.areas)[number];
+    expect([openTests({ ...snapshot, areas: [area] }), openTests({ ...snapshot, kind: "other" })]).toEqual([[], []]);
+    expect(boundTo({ ...snapshot, areas: [area] }, chosen).tests).toEqual([]);
+    // A detonation is this row's only from this execution's open Tests.
+    const from = (executionId: string, testIndex: number) => openSupercombine(snapshot, { e: { trigger: { executionId, testIndex } } } as unknown as Parameters<typeof openSupercombine>[1]);
+    expect([from("exec2b", 2), from("exec2b", 1), from("other", 2)]).toEqual([true, false, false]);
   });
 
   it("projects a confirmed Supercombine onto the exact Test and hit, its damage separate, from the snapshot alone", async () => {

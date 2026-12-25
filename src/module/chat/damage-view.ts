@@ -20,11 +20,13 @@ export function shieldBox(state: DefenderState): PoolBox | null {
 
 export const woundsBox = (state: DefenderState): PoolBox => ({ value: state.wounds, max: state.woundsMax });
 
-// A round's short name and its full one: Standard reads STD, the rest by
-// their initials (Armor Piercing → AP), at most six letters.
-export function roundAbbr(round: { name: string | null; standard: boolean } | null): { abbr: string; title: string } | null {
+// A round's short name and its full one: the Ammunition's own Abbreviation,
+// as fired. Without one, Standard reads STD, the rest by their initials
+// (Armor Piercing → AP), at most six letters.
+export function roundAbbr(round: { name: string | null; abbreviation?: string; standard: boolean } | null): { abbr: string; title: string } | null {
   if (!round) return null;
   const name = round.name ?? "";
+  if (round.abbreviation) return { abbr: round.abbreviation, title: name || round.abbreviation };
   if (round.standard || !name) return { abbr: "STD", title: name || "Standard" };
   const words = name.split(/[\s\-–]+/).filter(Boolean);
   const abbr = words.length > 1 ? words.map((w) => w[0]!.toUpperCase()).join("").slice(0, 6) : name.slice(0, 1).toUpperCase();

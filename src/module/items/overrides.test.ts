@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { attackOverridesErrors, damageOverridesErrors, numericOverrideRows, overridesFromEditor, summarizeOverrides } from "./overrides.js";
+import { type AttackOverrides, attackOverridesErrors, damageOverridesErrors, numericOverrideRows, overridesFromEditor, summarizeOverrides, takenOverrides } from "./overrides.js";
 import { applySpecialRuleOverride, authoredSpecialRuleText, specialRuleModes, specialRuleText, specialRulesErrors } from "./special-rules.js";
 
 // Keys read as themselves, except the shared Special Rule patterns, which
@@ -56,6 +56,18 @@ describe("overridesFromEditor", () => {
     const result = overridesFromEditor({ numeric: { toHit: { operation: "add", value: "5" }, "range.max": { operation: "scale", value: "2" } } }, "attack");
     expect(result).toEqual({ toHit: { type: "add", value: "5" }, range: { max: { type: "scale", value: "2" } } });
     expect(numericOverrideRows(result, "attack").find((row) => row.id === "toHit")).toMatchObject({ operation: "add", value: "5" });
+  });
+});
+
+describe("what a known Attack takes", () => {
+  it("leaves out range, or damage, in the rows and in what is kept", () => {
+    const all: AttackOverrides = { toHit: { type: "add", value: "5" }, pierce: { type: "add", value: "1" }, dice: { die: "d5" }, damageTypes: ["piercing"], range: { max: { type: "set", value: "1" } }, specialRules: { headshot: { mode: "disabled" } } };
+    const ids = (takes: { damage: boolean; range: boolean }) => numericOverrideRows(all, "attack", takes).map((r) => r.id);
+    expect(ids({ damage: true, range: false })).toEqual(["dice.count", "baseDamage", "pierce", "specialDamage", "toHit"]);
+    expect(ids({ damage: false, range: true })).toEqual(["toHit", "range.min", "range.max"]);
+    expect(Object.keys(takenOverrides(all, { damage: true, range: false }))).toEqual(["toHit", "pierce", "dice", "damageTypes", "specialRules"]);
+    expect(Object.keys(takenOverrides(all, { damage: false, range: false }))).toEqual(["toHit", "specialRules"]);
+    expect(takenOverrides(all, { damage: true, range: true })).toEqual(all);
   });
 });
 

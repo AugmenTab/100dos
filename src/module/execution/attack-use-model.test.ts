@@ -3,10 +3,8 @@ import type { RowText } from "./attack-math.js";
 import { NO_TARGET_STATE } from "./attack-math.js";
 import { type AttackUseInput, type AttackUseState, type UseRound, assignRange, attackUseModel, defaultRow, overriddenDamage, plannedAttacks, resizeRows } from "./attack-use-model.js";
 import { overrideDuration, reapplication } from "./effect-application.js";
-import { otherPlan, otherTest, payloadFormula } from "./other-use.js";
+import { otherPlan, otherTest, payloadFormula, usePayload } from "./other-use.js";
 import { type TestOption, needsResolution } from "../items/action-authoring.js";
-import type { EffectiveSpecialRule } from "../derivation/special-rule-evaluation.js";
-import { USE_RULES, adjustRules } from "./use-context.js";
 
 const text = new Proxy({}, { get: (_t, key) => String(key) }) as RowText;
 const damage = { count: 3, die: "d10" as const, base: 6, pierce: 12, specialDamage: 0, types: [] };
@@ -42,7 +40,7 @@ function input(patch: Partial<AttackUseInput> = {}): AttackUseInput {
 }
 
 function state(patch: Partial<AttackUseState> = {}): AttackUseState {
-  return { modeId: "auto", length: "full", custom: 1, situational: 0, braced: false, rows: [], calledGlobal: null, calls: new Map(), drawn: null, damageOverride: "", pierceOverride: "", damageType: null, rules: {}, ...patch };
+  return { modeId: "auto", length: "full", custom: 1, situational: 0, braced: false, rows: [], calledGlobal: null, calls: new Map(), drawn: null, damageOverride: "", pierceOverride: "", damageType: null, overrides: {}, ...patch };
 }
 
 describe("attackUseModel", () => {
@@ -83,6 +81,32 @@ describe("attackUseModel", () => {
   it("keeps Custom 5 in one group and Custom 1 as one Test", () => {
     expect(attackUseModel(input(), state({ length: "custom", custom: 5 }), text).rows.map((r) => r.group)).toEqual([0, 0, 0, 0, 0]);
     expect(attackUseModel(input(), state({ length: "custom", custom: 1 }), text).rows).toHaveLength(1);
+  });
+
+  it("offers only a Full Action when nothing less will do, and keeps the choice for a mode that allows it", () => {
+    const firing: AttackUseInput["firing"] = [
+      { id: "auto", type: "automatic", label: "Auto (9)", parameter: 9 },
+      { id: "flint", type: "flintlock", label: "Flintlock", parameter: null },
+      { id: "one", type: "automatic", label: "Auto (1)", parameter: 1 },
+    ];
+    const shown = (modeId: string, length: AttackUseState["length"]) => {
+      const m = attackUseModel(input({ firing }), state({ modeId, length, custom: 3 }), text);
+      return [m.lengths, m.length, m.rows.length, m.ready];
+    };
+    for (const length of ["half", "full", "custom"] as const) {
+      expect(shown("flint", length)).toEqual([["full"], "full", 1, true]);
+      expect(shown("one", length)).toEqual([["full"], "full", 1, true]);
+    }
+    expect(shown("auto", "half")).toEqual([["half", "full", "custom"], "half", 4, true]);
+    // An empty Flintlock is still a Full Action, refused for its rounds.
+    const empty = attackUseModel(input({ firing, roundsAvailable: 0, rounds: [] }), state({ modeId: "flint", length: "half" }), text);
+    expect([empty.lengths, empty.problems]).toEqual([["full"], ["noCapacity"]]);
+
+    const melee = (cost: NonNullable<AttackUseInput["melee"]>["cost"]) =>
+      attackUseModel(input({ family: "melee", firing: [], roundsAvailable: null, melee: { perHalf: 3, cost, slow: false } }), state({ modeId: null, length: "half" }), text);
+    const full = melee({ type: "full" });
+    expect([full.lengths, full.length, full.rows.length, full.ready]).toEqual([["full"], "full", 1, true]);
+    expect(melee({ type: "half" }).lengths).toEqual(["half", "full", "custom"]);
   });
 
   it("caps Burst by complete bursts and uses the least favourable round", () => {
@@ -157,19 +181,6 @@ describe("overriddenDamage", () => {
   });
 });
 
-describe("adjustRules", () => {
-  it("enables or disables an on/off Special Rule for one use, leaving the authored list as it was", () => {
-    const authored = [{ id: "spike", nameKey: "spike", hasValue: false, value: null, unresolved: false, steps: [], problems: [] }] as EffectiveSpecialRule[];
-    const used = adjustRules(authored, { spike: "disable", nonlethal: "enable" }, "This use");
-    expect(used.map((r) => [r.id, r.steps.map((s) => s.source)])).toEqual([["nonlethal", ["This use"]]]);
-    expect(authored.map((r) => r.id)).toEqual(["spike"]);
-    expect(adjustRules(authored, {}, "")).toEqual(authored);
-    // Only rules without a value can be changed per use.
-    expect(USE_RULES).toContain("nonlethal");
-    expect(USE_RULES).not.toContain("blast");
-  });
-});
-
 describe("Healing and Other", () => {
   it("adds chosen Conditionals to the initiating Test beside the Situational Modifier", () => {
     const option: TestOption = { id: "int", basis: { type: "characteristic", characteristic: "int" }, bonus: "", critical: { success: 1, failure: 100 } };
@@ -192,6 +203,18 @@ describe("Healing and Other", () => {
     expect(payloadFormula({ ...damage, count: 0 })).toBe("6");
   });
 
+  it("rolls nothing for an Action that deals no damage, stored or entered", () => {
+    const stored = { dice: { count: "2", die: "d10" as const }, base: "3", pierce: "1", types: [], specialDamageBonus: "" };
+    const entered = { formula: "1d10+5", pierce: "" };
+    const scope = new Map<string, number>();
+    const off = usePayload({ type: "other", damage: stored, dealsDamage: false }, scope, entered);
+    expect(otherPlan(off.authored, off.entered, { consume: true, roll: true }).payload).toBeNull();
+    const on = usePayload({ type: "other", damage: stored }, scope, { formula: "", pierce: "" });
+    expect(on.authored).toMatchObject({ count: 2, base: 3 });
+    // Healing always has a payload.
+    expect(usePayload({ type: "healing", damage: stored, dealsDamage: false }, scope, entered)).toMatchObject({ authored: { count: 2 }, entered });
+  });
+
   it("sends only Actions with something to resolve through the dialog", () => {
     expect(needsResolution({ type: "rangedAttack" })).toBe(true);
     expect(needsResolution({ type: "healing", damage: { dice: { count: "0" }, base: "" } })).toBe(false);
@@ -205,6 +228,18 @@ describe("Healing and Other", () => {
   });
 });
 
+describe("a target's inbound Attack Changes", () => {
+  it("count on the Tests aimed at that target only, and join its breakdown", () => {
+    const [human, centaur] = input().targets;
+    const traced = { label: "Traced", value: 5 };
+    const model = attackUseModel(input({ targets: [{ ...human!, inbound: [traced] }, centaur!] }), state({ rows: assignRange(resizeRows([], 9, input().targets), 4, 8, "centaur") }), text);
+    const plain = attackUseModel(input(), state({ rows: assignRange(resizeRows([], 9, input().targets), 4, 8, "centaur") }), text);
+    expect(model.rows.map((r, i) => r.math!.target - plain.rows[i]!.math!.target)).toEqual([5, 5, 5, 5, 0, 0, 0, 0, 0]);
+    expect(model.rows[0]!.math!.contributions).toContainEqual(traced);
+    expect(model.rows[4]!.math!.contributions).not.toContainEqual(traced);
+  });
+});
+
 describe("delivered Effect reapplication", () => {
   const own = { kind: "counted" as const, formula: "", value: 3, unit: "round" as const, expiration: null, event: null, remaining: 3 };
   it("overrides the duration and follows Replace or Extend", () => {
@@ -213,5 +248,27 @@ describe("delivered Effect reapplication", () => {
     expect(reapplication(null, own, "replace")).toEqual({ type: "create" });
     expect(reapplication({ ...own, remaining: 1 }, own, "replace")).toEqual({ type: "update", duration: own });
     expect(reapplication({ ...own, remaining: 1 }, own, "extend")).toMatchObject({ type: "update", duration: { remaining: 4, value: 6 } });
+  });
+
+  it("delivers a formula as authored, and extends by what it comes to on the recipient", () => {
+    const tou = (mod: number) => new Map([["tou.mod", mod]]);
+    const formula = { ...own, formula: "@tou.mod", value: null, remaining: null };
+    expect(overrideDuration(formula, { choice: "default", amount: "", expiration: null, anchor: null })).toEqual(formula);
+    expect(overrideDuration(own, { choice: "minute", amount: "@tou.mod + 1", expiration: null, anchor: null })).toMatchObject({ unit: "minute", formula: "@tou.mod + 1", value: null, remaining: null });
+    const extend = (existing: typeof own | typeof formula, incoming: typeof own | typeof formula, mod: number) => reapplication(existing, incoming, "extend", tou(mod));
+    expect(extend(formula, formula, 5)).toEqual({ type: "update", duration: { ...formula, remaining: 10 } });
+    expect(extend({ ...formula, remaining: 1 } as unknown as typeof own, formula, 2)).toEqual({ type: "update", duration: { ...formula, remaining: 3 } });
+    expect(extend(own, formula, 5)).toEqual({ type: "update", duration: { ...own, value: 8, remaining: 8 } });
+    expect(extend(formula, own, 5)).toEqual({ type: "update", duration: { ...formula, remaining: 8 } });
+    expect(reapplication(formula, formula, "replace", tou(5))).toEqual({ type: "update", duration: formula });
+    // Dice come to no count: the new occurrence replaces the old, on either
+    // side, unless time is recorded as remaining to add to.
+    const dice = { ...formula, formula: "max(1, 1D5 - @tou.mod)" };
+    const plus = overrideDuration(dice, { choice: "round", amount: "@tou.mod + 2", expiration: null, anchor: null }) as typeof formula;
+    expect(extend(dice, plus, 7)).toEqual({ type: "update", duration: plus });
+    expect(extend({ ...dice, formula: "" }, own, 7)).toEqual({ type: "update", duration: own });
+    expect(extend({ ...dice, remaining: 3 } as unknown as typeof own, plus, 7)).toEqual({ type: "update", duration: { ...dice, remaining: 12 } });
+    expect(extend({ ...dice, remaining: 0 } as unknown as typeof own, plus, 7)).toEqual({ type: "update", duration: { ...dice, remaining: 9 } });
+    expect(extend({ ...dice, remaining: 1 } as unknown as typeof own, dice, 5)).toEqual({ type: "update", duration: dice });
   });
 });

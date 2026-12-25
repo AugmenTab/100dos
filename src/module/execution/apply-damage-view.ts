@@ -57,6 +57,8 @@ export type DamageRowView = {
   open: boolean;
   status: { text: string; kind: "hit" | "miss" | "avoided" };
   round: { abbr: string; title: string };
+  // The weighted Outcome and damage type it deals, as its card says.
+  resolved: string;
   location: { text: string; choose: boolean; corrected: boolean };
   damage: string;
   pierce: string;
@@ -151,6 +153,7 @@ export function damageView(input: DamageViewInput, text: DerivationText): Damage
       open: input.open.has(row.key),
       status: { text: text.localize(statusKey), kind },
       round,
+      resolved: [row.outcome, row.event.types.map((t) => text.localize(DAMAGE_TYPES[t])).join(" / ")].filter(Boolean).join(" · "),
       location: { text: locationText, choose: selected && cost?.problem === "location", corrected },
       damage: n(row.event.damage),
       pierce: n(row.event.pierce),
