@@ -258,9 +258,10 @@ test("a delivered Effect's Duration formula is calculated for its target; dice a
     await form.locator("tr[data-damage-row='3.1'] input[name='damageSelect']").uncheck();
     await form.locator("[data-damage-apply]").click();
     await expect(form).toHaveCount(0);
-    const stored = () => page.evaluate((id) => game.actors.get(id)!.items.filter((i) => i.type === "effect").map((i) => { const { formula, value, remaining } = (i.toObject().system as { duration: Record<string, unknown> }).duration; return [i.name, formula, value, remaining]; }), ids.sableId);
-    // Each keeps its formula; what it comes to is read on the sheet.
-    await expect.poll(stored).toEqual([["[E2E] Shaken", "@tou.mod + 2", null, null], ["[E2E] Dazzled", "max(1, 1D5 - @tou.mod)", null, null]]);
+    const stored = () => page.evaluate((id) => game.actors.get(id)!.items.filter((i) => i.type === "effect").map((i) => { const { formula, value, remaining } = (i.toObject().system as { duration: Record<string, unknown> }).duration; return [i.name, formula, value, remaining]; }).sort(), ids.sableId);
+    // Each keeps its formula; what it comes to is read on the sheet. By name:
+    // a batch's results needn't come back in the order given.
+    await expect.poll(stored).toEqual([["[E2E] Dazzled", "max(1, 1D5 - @tou.mod)", null, null], ["[E2E] Shaken", "@tou.mod + 2", null, null]]);
     const sheet = page.locator(`#${await openPcSheet(page, ids.sableId)}`);
     await sheet.locator('[role="tab"][data-group="primary"][data-tab="effects"]').click();
     const row = (name: string) => sheet.locator("tr", { hasText: name });
