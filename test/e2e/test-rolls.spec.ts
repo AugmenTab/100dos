@@ -47,7 +47,9 @@ async function deleteCards(page: Page, actorId: string): Promise<void> {
       const stale = game.messages.contents.filter((m) => {
         const flags = m.flags[systemId] as { testCard?: { actorUuid: string }; itemCard?: { actorUuid: string } } | undefined;
         const owner = flags?.testCard?.actorUuid ?? flags?.itemCard?.actorUuid;
-        return owner !== undefined && (owner.endsWith(`Actor.${actorId}`) || !fromUuidSync(owner));
+        // Its own alone: a test running beside this one deletes its Actor
+        // and still counts that Actor's cards.
+        return owner !== undefined && owner.endsWith(`Actor.${actorId}`);
       });
       for (const message of stale) await message.delete();
     },
