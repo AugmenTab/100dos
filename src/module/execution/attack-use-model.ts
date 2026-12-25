@@ -327,7 +327,8 @@ export function overriddenDamage(damage: RoundDamage | null, formula: string, pi
 
 // What this use set, for an Outcome to keep: each typed override its own
 // field (a die is always set outright; Add and Scale set nothing), and a
-// damage formula the whole of the dice and base.
+// damage formula the whole of the dice and base. Damage types aren't locked:
+// an Outcome's own replace them.
 export function useLock(overrides: AttackOverrides, formula: string, pierce: string): UseLock {
   const whole = formula.trim() !== "";
   return {
@@ -335,6 +336,7 @@ export function useLock(overrides: AttackOverrides, formula: string, pierce: str
     die: whole || overrides.dice?.die !== undefined,
     base: whole || overrides.baseDamage?.type === "set",
     pierce: pierce.trim() !== "" || overrides.pierce?.type === "set",
+    specialDamage: overrides.specialDamage?.type === "set",
   };
 }
 

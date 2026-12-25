@@ -41,8 +41,8 @@ export type RoundOutcome = { id: string; label: string; probability: number; pat
 
 // What the roller set for this use, field by field: an Outcome never
 // undoes it, and still changes the rest.
-export type UseLock = { count: boolean; die: boolean; base: boolean; pierce: boolean };
-export const NO_LOCK: UseLock = { count: false, die: false, base: false, pierce: false };
+export type UseLock = { count: boolean; die: boolean; base: boolean; pierce: boolean; specialDamage: boolean };
+export const NO_LOCK: UseLock = { count: false, die: false, base: false, pierce: false, specialDamage: false };
 
 const operate = (value: number, op: OutcomeOp | undefined) => (!op ? value : op.type === "set" ? op.value : op.type === "add" ? value + op.value : value * op.value);
 
@@ -52,7 +52,7 @@ export function applyOutcome(damage: RoundDamage, patch: OutcomePatch, locked: U
     die: locked.die ? damage.die : (patch.die ?? damage.die),
     base: locked.base ? damage.base : Math.floor(operate(damage.base, patch.base)),
     pierce: locked.pierce ? damage.pierce : Math.max(0, Math.floor(operate(damage.pierce, patch.pierce))),
-    specialDamage: Math.floor(operate(damage.specialDamage, patch.specialDamage)),
+    specialDamage: locked.specialDamage ? damage.specialDamage : Math.floor(operate(damage.specialDamage, patch.specialDamage)),
     types: patch.types?.length ? [...patch.types] : damage.types,
   };
 }

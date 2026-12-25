@@ -175,7 +175,7 @@ describe("executeAttacks", () => {
     // Outcome that changes the dice and Pierce; its type still applies.
     const blunt = { id: "b", label: "Blunt", probability: 100, patch: { count: { type: "set" as const, value: 6 }, pierce: { type: "set" as const, value: 0 }, types: ["bludgeoning" as never] } };
     const overridden = { count: 2, die: "d10" as const, base: 1, pierce: 4, specialDamage: 0, types: ["kinetic" as never] };
-    const three = await executeAttacks([{ index: 0, group: 0, target: null, distance: 5, manualDistance: false, calledLocation: null, math: math(60), rounds: [round(1, { damage: overridden, outcomes: [blunt], locked: { count: true, die: true, base: true, pierce: true } })] }], options(), scripted([20, 50], [[3, 3]]));
+    const three = await executeAttacks([{ index: 0, group: 0, target: null, distance: 5, manualDistance: false, calledLocation: null, math: math(60), rounds: [round(1, { damage: overridden, outcomes: [blunt], locked: { count: true, die: true, base: true, pierce: true, specialDamage: false } })] }], options(), scripted([20, 50], [[3, 3]]));
     expect(three.rows[0]!.hits[0]).toMatchObject({ types: ["bludgeoning"], damage: { dice: [3, 3], pierce: 4, total: 7 } });
   });
 
@@ -196,6 +196,16 @@ describe("executeAttacks", () => {
     // Add sets nothing, and a formula is the whole of the dice and base.
     expect(await fire({ baseDamage: { type: "add", value: "2" } }, patch)).toEqual([3, "d5", 11]);
     expect(await fire({}, patch, "2d10+8")).toEqual([2, "d10", 8]);
+    // Special Damage alike, as the hit's snapshot keeps it.
+    const special = async (overrides: AttackOverrides, specialDamage: number) => {
+      const outcome = { id: "o", label: "O", probability: 100, patch: { count: { type: "add" as const, value: 1 }, specialDamage: { type: "set" as const, value: 1 } } };
+      const planned = round(1, { damage: { ...figures, specialDamage }, outcomes: [outcome], locked: useLock(overrides, "", "") });
+      const { rows } = await executeAttacks([{ index: 0, group: 0, target: null, distance: 5, manualDistance: false, calledLocation: null, math: math(60), rounds: [planned] }], options(), scripted([20, 50]));
+      return [rows[0]!.hits[0]!.damage!.dice.length, rows[0]!.hits[0]!.specialDamage];
+    };
+    expect(await special({ specialDamage: set("8") }, 8)).toEqual([3, 8]);
+    expect(await special({ specialDamage: { type: "add", value: "8" } }, 8)).toEqual([3, 1]);
+    expect(await special({}, 0)).toEqual([3, 1]);
   });
 
   it("keeps both rolls for a helpless melee target and uses the better", async () => {
