@@ -1,3 +1,4 @@
+import { recipientKey } from "./recipients.js";
 import { tooltip } from "../chat/action-card-view.js";
 import { type PoolBox, type TakenCell, roundAbbr, shieldBox, takenCell, woundsBox } from "../chat/damage-view.js";
 import type { DerivationText } from "../derivation/labels.js";
@@ -95,8 +96,8 @@ const signed = (value: number) => (value > 0 ? `+${value}` : value < 0 ? `−${M
 
 const nameOf = (snapshot: ResolutionSnapshot, defender: DefenderView, uuid: string | null, text: DerivationText): string => {
   if (uuid === null) return text.localize("DOS100.actionCard.noToken");
-  if (uuid === defender.ref.tokenUuid) return defender.ref.name;
-  return snapshot.recipients.find((r) => r.tokenUuid === uuid)?.name ?? text.localize("DOS100.actionCard.noToken");
+  if (uuid === recipientKey(defender.ref)) return defender.ref.name;
+  return snapshot.recipients.find((r) => recipientKey(r) === uuid)?.name ?? text.localize("DOS100.actionCard.noToken");
 };
 
 export function evadeOnly(methods: readonly DisplayMethod[]): boolean {
@@ -126,7 +127,7 @@ function tnCell(plan: PlannedResponse, method: DisplayMethod, situational: numbe
 
 export function responseView(input: ResponseViewInput, text: DerivationText): ResponseView {
   const { snapshot, defender, drafts, situational } = input;
-  const me = defender.ref.tokenUuid;
+  const me = recipientKey(defender.ref);
   const methods = new Map(input.methods.map((m) => [m.id, m] as const));
   const facts = drafts.map((d) => rowFacts(snapshot, d, defender));
   const projection = project(defender.state, facts, drafts);
@@ -134,7 +135,7 @@ export function responseView(input: ResponseViewInput, text: DerivationText): Re
   const evadeWords = evadeOnly(input.methods);
   const picker = input.methods.length > 1;
   const recipients = [...snapshot.recipients];
-  if (!recipients.some((r) => r.tokenUuid === me)) recipients.push(defender.ref);
+  if (!recipients.some((r) => recipientKey(r) === me)) recipients.push(defender.ref);
 
   const rows = drafts.map((draft, i): ResponseRowView => {
     const f = facts[i]!;
@@ -175,7 +176,7 @@ export function responseView(input: ResponseViewInput, text: DerivationText): Re
       tn: draft.selected && method && plan ? tnCell(plan, method, situational, draft.responseModifier, text) : null,
       expansion: open
         ? {
-            targets: recipients.map((r) => ({ value: r.tokenUuid, label: r.name, selected: r.tokenUuid === draft.target })),
+            targets: recipients.map((r) => ({ value: recipientKey(r), label: r.name, selected: recipientKey(r) === draft.target })),
             locations: [
               { value: "", label: f.location.source === "chosen" || !f.location.label ? text.localize(`${P}.chooseLocation`) : f.location.label, selected: f.location.source !== "chosen" },
               ...defender.state.locations.map((l) => ({ value: l.key, label: l.label, selected: f.location.source === "chosen" && l.key === draft.location })),
@@ -183,7 +184,7 @@ export function responseView(input: ResponseViewInput, text: DerivationText): Re
             attackModifier: draft.attackModifier,
             responseModifier: draft.responseModifier,
             lines: [
-              text.format(`${P}.originalTarget`, { name: nameOf(snapshot, defender, test.target, text) }),
+              text.format(`${P}.originalTarget`, { name: nameOf(snapshot, defender, test.open ? null : test.target, text) }),
               text.format(`${P}.rollLine`, { roll: String(test.roll).padStart(2, "0"), from: String(test.tn), to: String(c.tn) }),
               f.damage.total === null ? text.localize(`${P}.noDamage`) : text.format(`${P}.payloadLine`, { round: abbr?.title ?? "", damage: String(f.damage.total), pierce: String(f.damage.pierce ?? 0) }),
             ],
@@ -230,7 +231,7 @@ export function responseView(input: ResponseViewInput, text: DerivationText): Re
       const value = String(methodTarget(m) ?? "—");
       return { value, label: `${m.label} · ${m.short}`, tip: tooltip([`${m.label} · ${m.short}`, value], [...m.contributions, ...(m.conditionals ?? [])].map((c) => [c.label, signed(c.value)])) };
     }),
-    defenders: input.defenders.map((d) => ({ value: d.ref.tokenUuid, label: d.label, selected: d.ref.tokenUuid === me })),
+    defenders: input.defenders.map((d) => ({ value: recipientKey(d.ref), label: d.label, selected: recipientKey(d.ref) === me })),
     bulk: picker
       ? { options: [{ value: "mixed", label: text.localize(`${P}.mixed`), selected: common === null, disabled: true }, ...input.methods.map((m) => ({ value: m.id, label: `${m.label} · ${m.short}`, selected: common === m.id }))] }
       : null,

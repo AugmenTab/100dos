@@ -4,6 +4,13 @@
      re-renders from the model (execution/apply-damage-view.ts). Shares the
      response dialog's form, table and outcome styles. --}}
 <form class="dos100-foundation-form dos100-test-dialog dos100-action-use dos100-response" data-apply-damage autocomplete="off" novalidate>
+  {{#if recipients}}
+    <div class="dos100-form-group">
+      <label for="{{dialogId}}-recipient">{{localize "DOS100.payloadDamage.recipient"}}</label>
+      <select id="{{dialogId}}-recipient" name="recipient"{{#if busy}} disabled{{/if}}>{{#each recipients}}<option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>{{/each}}</select>
+    </div>
+  {{/if}}
+
   {{#if view}}
     <div class="dos100-test-target">
       <div>

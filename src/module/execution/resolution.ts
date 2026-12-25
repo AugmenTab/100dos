@@ -12,6 +12,7 @@ import type { Zone } from "./area.js";
 import type { FinalArea } from "./area-use.js";
 import type { Contribution } from "../contribution.js";
 import type { DeliverySource, PendingDelivery } from "./deliveries.js";
+import { recipientKey } from "./recipients.js";
 
 // ── What a use resolved, kept for what comes next (19.5–19.6 review) ────
 //
@@ -90,6 +91,10 @@ export type ResolvedTest = {
   // (a fallback's location is the digits'), so a corrected result can move
   // between them. Absent on older cards and where the target is withheld.
   calledAt?: { label: string; key: string | null; anatomy: string | null } | null;
+  // Fired at nobody: whoever is chosen afterwards may answer it or take its
+  // damage. A target only withheld from this copy never reads as that.
+  // Absent on a targeted Test, and on older cards.
+  open?: true;
 };
 
 // 19.7: the attacker's side of an opposition, frozen: the Test option's
@@ -251,7 +256,7 @@ const recipientsOf = (refs: ReadonlyMap<string, RecipientRef>, ids: Iterable<str
   return [...out.values()];
 };
 
-const recipientIn = (snapshot: ResolutionSnapshot, uuid: string) => snapshot.recipients.find((r) => r.tokenUuid === uuid) ?? null;
+const recipientIn = (snapshot: ResolutionSnapshot, key: string) => snapshot.recipients.find((r) => recipientKey(r) === key) ?? null;
 
 const uuidOf = (refs: ReadonlyMap<string, RecipientRef>, id: string | null) => (id ? (refs.get(id)?.tokenUuid ?? null) : null);
 
@@ -277,6 +282,7 @@ export function attackResolution(
   const tests: ResolvedTest[] = execution.rows.map((row, i) => {
     const r = row.result;
     const id = row.target?.id ?? null;
+    const target = uuidOf(refs, id);
     let location: ResolvedLocation | null = null;
     if (r.hit) {
       if (r.location?.kind === "choose") location = { kind: "choose" };
@@ -295,7 +301,8 @@ export function attackResolution(
       degrees: r.degrees,
       roll: r.roll,
       tn: row.tn,
-      target: uuidOf(refs, id),
+      target,
+      ...(target === null ? { open: true as const } : {}),
       location,
       hits: row.hits.map((h, j) => {
         const planned = round(i, j);
@@ -418,6 +425,24 @@ export function otherResolution(
 // Whether a Healing or Other card is open to whoever its click resolves
 // to: nobody was targeted. A list emptied for its audience isn't that.
 export const openToAnyone = (snapshot: ResolutionSnapshot): boolean => snapshot.recipients.length === 0 && !snapshot.targeted;
+
+// An Attack's Tests fired at nobody that someone chosen afterwards could
+// still answer or take: one whose every hit a placed area decided is its
+// final recipients', under their own names.
+export const openTests = (snapshot: ResolutionSnapshot): ResolvedTest[] =>
+  snapshot.kind !== "attack" ? [] : snapshot.tests.filter((t) => t.open && (!t.hits.length || t.hits.some((h) => !snapshot.areas.some((a) => a.test === t.test && a.hit === h.hit))));
+
+// The snapshot as it stands for whoever was chosen after the roll: every
+// Test fired at nobody is aimed at them. The dice, results, damage and
+// rounds are the card's own, and the card itself never changes.
+export function boundTo(snapshot: ResolutionSnapshot, ref: RecipientRef): ResolutionSnapshot {
+  const key = recipientKey(ref);
+  return {
+    ...snapshot,
+    recipients: recipientIn(snapshot, key) ? snapshot.recipients : [...snapshot.recipients, ref],
+    tests: snapshot.tests.map((t) => (t.open ? { ...t, target: key } : t)),
+  };
+}
 
 // ── Audience ─────────────────────────────────────────────────────────────
 

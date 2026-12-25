@@ -3,7 +3,7 @@ import { responseSnapshot } from "../chat/response-card-view.js";
 import { consequenceKey, emptyEmbedded, ingestConsequences, needleGroupKey } from "../embedded-objects.js";
 import { adjudications, attackDamageRows, damageConsequences, damageEvents, damageWrites, initialDamageDrafts, planDamage, previewEmbedded, responseDamageRows, sameEmbedded, supercombineEvent, type DamageDraft } from "./apply-damage.js";
 import { resolveSequence } from "./damage-engine.js";
-import type { ResolutionSnapshot, ResolvedArea, ResolvedTest } from "./resolution.js";
+import { type ResolutionSnapshot, type ResolvedArea, type ResolvedTest, boundTo } from "./resolution.js";
 import { MARINE, SABLE, autoSnapshot, autoTest, method, sable as sableView, scriptedDice } from "./response-test-fixtures.js";
 import { type RespondedRow, type RowDraft, initialDrafts, project, rollResponses, rowFacts } from "./responses.js";
 
@@ -25,6 +25,29 @@ describe("rows from the Attack card", () => {
     // The Marine's #5 and #7 are never Sable's to apply.
     const plan = planDamage(sable.state, rows, initialDamageDrafts(rows));
     expect(plan.problems).toEqual(["4.1"]);
+  });
+});
+
+describe("an Attack fired at nobody", () => {
+  it("costs and answers whoever is chosen as the same Attack aimed at them would, locations read on their anatomy", async () => {
+    // The same dice twice: at Sable, and at nobody. 5 hits per recorded row.
+    const mine = autoSnapshot(autoSnapshot().tests.filter((t) => t.target === SABLE).map((t) => ({ ...t, digits: "42", location: t.location?.kind === "resolved" ? { ...t.location, key: "torso", label: "Torso" } : t.location })));
+    const nobody: ResolutionSnapshot = { ...mine, recipients: [], tests: mine.tests.map((t) => ({ ...t, target: null, open: true, location: t.location?.kind === "resolved" ? { kind: "reversed", digits: "42" } : t.location })) };
+    expect(attackDamageRows(nobody, sable)).toEqual([]);
+    for (const ref of [sable.ref, { tokenUuid: "", actorUuid: "Actor.sable", name: "Sable-127" }]) {
+      const view = { ...sable, ref };
+      const bound = boundTo(nobody, ref);
+      const brief = (rows: ReturnType<typeof attackDamageRows>) => rows.map((r) => [r.key, r.status, r.checked, r.event.damage, r.event.pierce, r.location.key]);
+      const hits = (snapshot: ResolutionSnapshot, v: typeof view) => brief(attackDamageRows(snapshot, v)).filter((r) => r[2]);
+      expect(hits(bound, view)).toEqual(hits(mine, sable));
+      expect(hits(bound, view)).toHaveLength(5);
+      const drafts = initialDrafts(bound, view, "evade");
+      expect(drafts.map((d) => d.selected)).toEqual(initialDrafts(mine, sable, "evade").map((d) => d.selected));
+      const rows = await rollResponses(bound, drafts.map((d) => rowFacts(bound, d, view)), drafts, new Map([["evade", method("evade", 90)]]), 0, scriptedDice([5, 99, 99, 99, 99]));
+      const kept = responseSnapshot(bound, ref, rows);
+      expect(kept.recipients).toEqual([ref]);
+      expect(responseDamageRows(kept, rows).filter((r) => r.checked)).toHaveLength(4);
+    }
   });
 });
 

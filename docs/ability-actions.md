@@ -365,7 +365,17 @@ the GMs) see one compact row of controls: a button per response the
 Attack allows, then Apply Damage. The row is added as the card renders
 and is never stored, so the card's own rows and numbers stay as posted.
 An area recipient gets the row beneath its area line. On the GMs'
-companion card, the recipients the public card leaves out get theirs. A
+companion card, the recipients the public card leaves out get theirs.
+Beneath "No Token Targeted" there is one row anyone may use: its click
+acts for the clicking user's controlled tokens, or with none controlled
+their assigned Character. With several, the form asks which. The Tests
+are then judged against that defender as they were rolled: nothing is
+fired, rolled or spent again, and the card doesn't change. Apply Damage
+there takes only the Tests fired at nobody. A target merely hidden from
+the public card never opens that row, nor does a Test whose every hit a
+placed area decided. Cards posted before this have no such row. A
+Supercombine this sets off isn't drawn on the Attack card, which names no
+recipient: whoever applied it is told, and a response card shows it. A
 card from before responses were automated says so once, and offers only
 Apply Damage.
 

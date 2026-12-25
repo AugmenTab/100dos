@@ -5,6 +5,17 @@
      (execution/response-use-view.ts); each TN and Taken cell explains
      itself on hover, focus or tap. --}}
 <form class="dos100-foundation-form dos100-test-dialog dos100-action-use dos100-response" data-response-dialog autocomplete="off" novalidate>
+  {{#if choosing}}
+  <div class="dos100-form-group">
+    <label for="{{dialogId}}-defender">{{localize "DOS100.response.respondingAs"}}</label>
+    <select id="{{dialogId}}-defender" name="defender">{{#each choosing}}<option value="{{this.value}}">{{this.label}}</option>{{/each}}</select>
+  </div>
+
+  <footer>
+    <button type="button" data-action="cancelDialog">{{localize "DOS100.test.cancel"}}</button>
+    <button type="submit" data-response-roll disabled>{{localize "DOS100.namedResponse.roll"}}</button>
+  </footer>
+  {{else}}
   <div class="dos100-test-target">
     <div>
       <span class="eyebrow-label">{{view.subtitle}}</span>
@@ -149,4 +160,5 @@
     <button type="button" data-action="cancelDialog">{{localize "DOS100.test.cancel"}}</button>
     <button type="submit" data-response-roll{{#unless view.canRoll}} disabled{{/unless}}>{{view.rollLabel}}</button>
   </footer>
+  {{/if}}
 </form>

@@ -1,3 +1,4 @@
+import { recipientKey } from "../execution/recipients.js";
 import type { DerivationText } from "../derivation/labels.js";
 import type { RecipientRef, ResolutionSnapshot } from "../execution/resolution.js";
 import type { RespondedRow } from "../execution/responses.js";
@@ -55,10 +56,10 @@ export function responseSource(messageId: string, snapshot: ResolutionSnapshot):
 // works after the Attack's message is gone, without reading the weapon.
 export function responseSnapshot(snapshot: ResolutionSnapshot, defender: RecipientRef, rows: readonly RespondedRow[]): ResolutionSnapshot {
   const covered = new Set(rows.map((r) => r.test));
-  const me = defender.tokenUuid;
+  const me = recipientKey(defender);
   return {
     ...snapshot,
-    recipients: snapshot.recipients.filter((r) => r.tokenUuid === me),
+    recipients: snapshot.recipients.filter((r) => recipientKey(r) === me),
     tests: snapshot.tests
       .filter((t) => covered.has(t.test))
       .map((t) => (t.target === me ? t : { ...t, target: null, location: t.location?.kind === "reversed" ? t.location : null, calledAt: t.calledAt ? { label: t.calledAt.label, key: null, anatomy: null } : null })),

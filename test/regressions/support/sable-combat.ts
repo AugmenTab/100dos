@@ -82,6 +82,7 @@ export const teardownCombat = (page: Page, lane: number) =>
     if (holder.originalUniform) CONFIG.Dice.randomUniform = holder.originalUniform;
     if (holder.originalTargets) (game.user as unknown as { targets: unknown }).targets = holder.originalTargets;
     delete holder.originalTargets;
+    delete (globalThis as unknown as { canvas: { tokens?: unknown } }).canvas.tokens;
     for (const app of [...foundry.applications.instances.values()]) if (/action-use|apply-damage|response|override-editor/.test(app.element?.className ?? "")) await app.close();
     const mine = (d: { getFlag(scope: string, key: string): unknown }) => d.getFlag(systemId, "e2eLane") === lane;
     const actors = game.actors.filter((a) => mine(a) && !!a.getFlag(systemId, "e2eFixture"));
@@ -101,6 +102,16 @@ export const target = (page: Page, combat: Combat, names: string[]) =>
       const document = game.scenes.get(sceneId)!.tokens.getName(name) as unknown as { actor: unknown };
       return { document, actor: document.actor };
     }));
+  }, { sceneId: combat.sceneId, names });
+
+// The tokens this client has selected, supplied as its targets are.
+export const select = (page: Page, combat: Combat, names: string[]) =>
+  page.evaluate(({ sceneId, names }) => {
+    const controlled = names.map((name) => {
+      const document = game.scenes.get(sceneId)!.tokens.getName(name) as unknown as { actor: unknown };
+      return { document, actor: document.actor };
+    });
+    Object.defineProperty((globalThis as unknown as { canvas: object }).canvas, "tokens", { configurable: true, value: { controlled } });
   }, { sceneId: combat.sceneId, names });
 
 export const dialogOf = (page: Page) => page.locator(".dos100-action-use-window");

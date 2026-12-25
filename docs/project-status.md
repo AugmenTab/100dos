@@ -345,7 +345,9 @@ The audit of the whole Actor, Item, Action and chat surface found:
 | A Self use sent its target Effects to whoever was targeted, or left them to be applied by hand. | Fixed; `spending.test.ts`, `test/e2e/apply-healing.spec.ts`. |
 | A public Healing or Other card whose only target was hidden read as untargeted, so anyone could answer it or take its damage. | Fixed; `resolution.test.ts`, `test/browser/chat-action-card.spec.ts`, `test/e2e/named-responses.spec.ts`. |
 | Row controls on Features, Effects and active Effects, and Add Ability and Add Trait, did nothing. | Fixed; `quick-use-context.test.ts`, `test/browser/pc-sheet-composition.spec.ts`. |
-| Initiative's roll, the Status rules icons and the Miscellaneous Add controls have nothing behind them. | Deferred; disabled, saying so. |
+| The Status rules icons and the Miscellaneous Add controls have nothing behind them. | Deferred; disabled, saying so. |
+| The Dashboard's Initiative control did nothing. | Fixed (pre-alpha stabilization): posts 1d10 + Initiative to chat, in the Test card; `test/e2e/pc-sheet-dashboard.spec.ts`. |
+| An Attack fired with no token targeted offered no response and no Apply Damage. | Fixed (pre-alpha stabilization): the defender or recipient is chosen after the roll; `resolution.test.ts`, `test/regressions/sable-127-combat.spec.ts`. |
 | An Item with several usable Actions can't be used from its row (Quick Use takes the first that isn't passive). | Fixed (pre-alpha stabilization): both ask which; `quick-use-context.test.ts`, `test/regressions/sable-127-combat.spec.ts`. |
 | Effect durations and their formulas. | A formula is calculated for the Effect's Actor; the time left is edited by hand and nothing expires by itself. A Temporary Effect brought to 0, or switched off, is deleted. |
 | Luck spent, burnt or recovered. | Manual: recorded on the Dashboard and Basics; a use spends only authored costs. |
@@ -386,8 +388,8 @@ In rough order of how much they block:
 2. ~~**Core stats can't be entered.**~~ Record → Basics, Settings and the
    Dashboard author everything derivation reads.
 3. ~~**Only Tests roll.**~~ Attacks, damage, opposed and named responses and
-   healing all roll. Initiative's roll control is disabled: it waits for
-   Combat Tracker automation.
+   healing all roll. Initiative rolls to chat; it isn't entered in the
+   Combat Tracker.
 4. ~~**No Changes engine.**~~ Changes are collected, evaluated and applied,
    with their contributions.
 5. **NPC and Vehicle are placeholders.** Neither has a data model
@@ -633,7 +635,6 @@ and posts one card (docs/ability-actions.md).
 
 | Where | What's inert |
 |---|---|
-| Dashboard | The Initiative roll button (disabled). |
 | Record → XP / Finances | Add opens a transaction dialog (type, description, whole positive amount) and the summaries derive from the ledger. There's no delete. |
 | Spells | Placeholder page ("This page doesn't have any content yet"). `spellSources` is an empty tab group extension point. |
 | Features | The Miscellaneous table: no such Item type, so its Add button is disabled. |
@@ -802,5 +803,5 @@ d100 Test, formulas, Changes, combat execution) are built. What remains:
 
 1. **Breadth:** the remaining Inventory Item types, and the NPC and Vehicle
    schemas.
-2. **Time:** Combat Tracker rounds, Initiative, durations and shield
+2. **Time:** Combat Tracker rounds and turn order, durations and shield
    recharge.

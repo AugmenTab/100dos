@@ -2,7 +2,7 @@ import { gameText } from "../derivation/foundry-adapter.js";
 import { stored as storedEmbedded } from "../embedded-commit.js";
 import type { SupercombineCardRow } from "../embedded-objects.js";
 import { supercombineLine } from "../execution/apply-damage-view.js";
-import { type RecipientRef, type ResolutionSnapshot, openToAnyone, supercombineProjection } from "../execution/resolution.js";
+import { type RecipientRef, type ResolutionSnapshot, openTests, openToAnyone, supercombineProjection } from "../execution/resolution.js";
 import { legalMethods } from "../execution/responses.js";
 import type { ActionCardFlag } from "../execution/run-action.js";
 import { rolledHealing } from "../execution/apply-healing.js";
@@ -21,7 +21,8 @@ import type { ResponseCardFlag } from "./response-card-view.js";
 // ── A recipient's controls on an Attack card (Phases 19.7–19.8) ────────
 //
 // Added as the card renders, never stored in it: one compact row beneath
-// each recipient's target heading (or, for someone only an area caught,
+// each recipient's target heading (beneath "No Token Targeted", one row
+// anyone may use, whose click resolves who it is for; or, for someone only an area caught,
 // beneath their first area line: where an area decided what they take, that
 // is where they answer it, targeted or not), with one button per legal response and
 // Apply Damage last. Only the recipient's owners (and the GMs) see it. The
@@ -60,29 +61,29 @@ export function highlightOnHover(element: HTMLElement, ref: RecipientRef): void 
   });
 }
 
-export function applyDamageButton(ref: RecipientRef): HTMLButtonElement {
+export function applyDamageButton(ref: RecipientRef | null): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
   button.dataset.applyDamage = "";
-  button.dataset.recipient = ref.tokenUuid;
+  button.dataset.recipient = ref?.tokenUuid ?? "";
   button.textContent = game.i18n.localize("DOS100.damage.apply");
   return button;
 }
 
 // The responses this Attack allows (none on a card from before they were
-// automated), then Apply Damage last.
-function controls(snapshot: ResolutionSnapshot, ref: RecipientRef): HTMLElement | null {
+// automated), then Apply Damage last. Null: whoever the click resolves to.
+function controls(snapshot: ResolutionSnapshot, ref: RecipientRef | null): HTMLElement | null {
   const group = document.createElement("div");
   group.className = "dos100-action-card-controls";
   group.setAttribute("role", "group");
-  group.setAttribute("aria-label", game.i18n.format(`${P}.controls`, { name: ref.name }));
-  group.dataset.cardControls = ref.tokenUuid;
+  group.setAttribute("aria-label", ref ? game.i18n.format(`${P}.controls`, { name: ref.name }) : game.i18n.localize("DOS100.namedResponse.controls"));
+  group.dataset.cardControls = ref?.tokenUuid ?? "";
   if (snapshot.opposition) {
     for (const method of legalMethods(snapshot)) {
       const button = document.createElement("button");
       button.type = "button";
       button.dataset.respond = method.id;
-      button.dataset.recipient = ref.tokenUuid;
+      button.dataset.recipient = ref?.tokenUuid ?? "";
       button.textContent = methodLabel(method);
       group.append(button);
     }
@@ -209,6 +210,13 @@ function addHealingControl(message: ChatMessage, snapshot: ResolutionSnapshot, d
   });
 }
 
+// The numbers of the Tests listed beneath a target heading.
+function groupTests(heading: Element): number[] {
+  const out: number[] = [];
+  for (let el = heading.nextElementSibling; el && !el.matches("[data-card-target], [data-card-areas]"); el = el.nextElementSibling) if (el.matches("[data-card-row]")) out.push(Number((el as HTMLElement).dataset.cardRow));
+  return out;
+}
+
 export function addCardControls(message: ChatMessage, html: HTMLElement): void {
   const flag = ((message as Message).flags?.[game.system.id] as Flags | undefined)?.actionCard;
   if (flag?.version === 2 && flag.resolution.kind === "other") return addOtherControls(message, html, flag);
@@ -218,6 +226,8 @@ export function addCardControls(message: ChatMessage, html: HTMLElement): void {
   const snapshot = flag.resolution;
   const byUuid = new Map(snapshot.recipients.map((r) => [r.tokenUuid, r] as const));
   const done = new Set<string>();
+  const open = new Set(openTests(snapshot).map((t) => t.test));
+  let opened = false;
   let noted = false;
   const place = (ref: RecipientRef | undefined, after: Element) => {
     if (!ref || done.has(ref.tokenUuid)) return;
@@ -258,6 +268,11 @@ export function addCardControls(message: ChatMessage, html: HTMLElement): void {
       const ref = test?.target ? byUuid.get(test.target) : undefined;
       if (ref) highlightOnHover(heading, ref);
       place(ref, heading);
+      if (!opened && groupTests(heading).some((n) => open.has(n))) {
+        opened = true;
+        const group = controls(snapshot, null);
+        if (group) heading.after(group);
+      }
     }
   } else {
     // The GMs' companion: everyone the public card leaves out.
@@ -272,10 +287,12 @@ export function addCardControls(message: ChatMessage, html: HTMLElement): void {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-respond], button[data-apply-damage]");
     if (!button) return;
     event.preventDefault();
-    const ref = byUuid.get(button.dataset.recipient ?? "");
-    if (!ref) return;
+    const uuid = button.dataset.recipient;
+    const ref = uuid ? byUuid.get(uuid) : null;
+    if (ref === undefined) return;
     if (button.dataset.respond) void ResponseDialog.open(message, snapshot, ref, button.dataset.respond);
-    else void ApplyDamageDialog.open({ kind: "attack", messageId: (message as Message).id, snapshot, ref });
+    else if (ref) void ApplyDamageDialog.open({ kind: "attack", messageId: (message as Message).id, snapshot, ref });
+    else void ApplyDamageDialog.openTo((message as Message).id, snapshot);
   });
 }
 
@@ -345,8 +362,8 @@ export function addSupercombines(message: ChatMessage, html: HTMLElement): void 
 function addResponseSupercombines(flag: ResponseCardFlag, html: HTMLElement): void {
   const actions = html.querySelector("[data-response-card] [data-response-actions]");
   const actor = liveRecipient(flag.defender)?.actor;
-  if (!flag.snapshot || !actions || !actor || attackCardShown(flag.snapshot.execution, flag.defender.tokenUuid)) return;
-  for (const row of supercombineProjection(flag.snapshot, flag.defender.tokenUuid, storedEmbedded(actor).events)) actions.before(supercombineElement(row, flag.defender, true));
+  if (!flag.snapshot || !actions || !actor || attackCardShown(flag.snapshot.execution, recipientKey(flag.defender))) return;
+  for (const row of supercombineProjection(flag.snapshot, recipientKey(flag.defender), storedEmbedded(actor).events)) actions.before(supercombineElement(row, flag.defender, true));
 }
 
 // `keyed`: it isn't beneath its triggering child, so it names it.

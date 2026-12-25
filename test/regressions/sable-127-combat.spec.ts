@@ -15,7 +15,7 @@ import { fixDice, messages, press } from "../e2e/support/attack-fixture.js";
 import { openPcSheet } from "../e2e/support/pc-sheet.js";
 import { waitForGameReady } from "../e2e/support/foundry-session.js";
 import { SYSTEM_ID } from "../e2e/support/constants.js";
-import { COMBAT, type Card, type Combat, IDS, SHOOTER, cards, chooseLocations, condition, control, damageForm, dialogOf, openAction, responseForm, roll, rounds, setupCombat, target, teardownCombat } from "./support/sable-combat.js";
+import { COMBAT, type Card, type Combat, IDS, SHOOTER, cards, chooseLocations, condition, control, damageForm, dialogOf, openAction, responseForm, roll, rounds, select, setupCombat, target, teardownCombat } from "./support/sable-combat.js";
 
 const B = "Sable-127 B";
 const C = "Sable-127 C";
@@ -239,6 +239,82 @@ test("Rattlesnake: a Tracer/AP pattern feeds Tracer first, and every form names 
     await damageForm(page).locator("[data-action='cancelDialog']").click();
     await expect(damageForm(page)).toHaveCount(0);
   }
+});
+
+// The owner's acceptance case: nobody targeted, the defender chosen after
+// the roll.
+test("Rattlesnake: six rounds at nobody are evaded and applied afterwards by whoever is chosen, with nothing fired, rolled or spent again", async ({ foundryPage: page, fixtureLane }) => {
+  const combat = await setupCombat(page, fixtureLane, { [SHOOTER]: [10, 10], [B]: [60, 10], [C]: [60, 20] }, { [IDS.rattlesnake]: { "system.ammunition.magazineId": IDS.magD } }, false, [[IDS.tracer, 1], [IDS.ap, 4]]);
+  await target(page, combat, []);
+  await select(page, combat, []);
+  const [T, AP] = ["Tracer", "Armor-Piercing"];
+  await openAction(page, combat, IDS.rattlesnake, IDS.fire);
+  await dialogOf(page).locator("select[name='length']").selectOption("full");
+  await expect(dialogOf(page).locator("[data-use-row]")).toHaveCount(6);
+  await expect(dialogOf(page).locator("[data-use-supply]")).toHaveText("Rounds 30 → 24");
+  // Five hit for 10 + 6 = 16; #3 misses.
+  const card = await roll(page, combat, [50, 50, 100, 50, 50, 50].flatMap((d) => [[100, d], [10, 2], [10, 3], [10, 5]]) as [number, number][]);
+  expect(hitsOf(card)).toEqual([[T, 3, 16, 11], [AP, 3, 16, 15], [AP, 3, 16, 15], [AP, 3, 16, 15], [AP, 3, 16, 15], [T, 3, 16, 11]]);
+  expect(card.flag.resolution.recipients).toEqual([]);
+  const stored = () => page.evaluate((id) => JSON.stringify(game.messages.get(id)!.toObject()), card.id);
+  const before = await stored();
+  const shown = page.locator(`#chat [data-message-id="${card.id}"]`);
+  await expect(shown.locator("[data-card-controls]")).toHaveCount(1);
+  await expect(shown.locator("[data-card-controls] button")).toHaveText(["Evade", "Apply Damage"]);
+  const evade = shown.locator("[data-card-controls] button[data-respond='evade']");
+  const damage = shown.locator("[data-card-controls] button[data-apply-damage]");
+
+  // Nobody selected: it asks for somebody.
+  await press(page, damage);
+  await expect(page.locator("#notifications .notification.warning", { hasText: "Select a token to apply damage." })).toHaveCount(1);
+  await expect(damageForm(page)).toHaveCount(0);
+
+  // B selected after the roll: each of the five hits is theirs to evade.
+  await select(page, combat, [B]);
+  await press(page, evade);
+  await expect(responseForm(page).locator("[data-response-row][data-selected]")).toHaveCount(5);
+  await fixDice(page, [[100, 5], [100, 100], [100, 100], [100, 100], [100, 100]]);
+  await press(page, responseForm(page).locator("[data-response-roll]"));
+  await expect(responseForm(page)).toHaveCount(0);
+  const answered = async () => (await messages(page)).filter((m) => (m.flags[SYSTEM_ID] as { responseCard?: { source: { messageId: string } } } | undefined)?.responseCard?.source.messageId === card.id);
+  await expect.poll(async () => (await answered()).length).toBe(1);
+  const response = (await answered())[0]!;
+  type Row = { test: number; outcome: string; lands: boolean };
+  const { defender, rows } = (response.flags[SYSTEM_ID] as { responseCard: { defender: { name: string }; rows: Row[] } }).responseCard;
+  expect([defender.name, rows.map((r) => [r.test, r.lands])]).toEqual([B, [[1, false], [2, true], [3, false], [4, true], [5, true], [6, true]]]);
+  // The four still landing, at 16 each, from B's Shield; the last Tracer
+  // delivers Traced.
+  await responseApply(page, response.id);
+  await chooseLocations(page, "Torso");
+  await apply(page);
+  await expect.poll(() => condition(page, combat, B)).toMatchObject({ wounds: 102, shield: 61, effects: [{ name: "Traced", owner: "delivered" }] });
+  expect(await condition(page, combat, C)).toMatchObject({ wounds: 102, shield: 125, effects: [] });
+
+  // Straight from the card, with two selected: one is chosen, never
+  // assumed, and only that one takes the five original hits.
+  await select(page, combat, [B, C]);
+  await press(page, damage);
+  await expect(damageForm(page).locator("[data-damage-apply]")).toBeDisabled();
+  await expect(damageForm(page).locator("tr[data-damage-row]")).toHaveCount(0);
+  await damageForm(page).getByLabel("Recipient").selectOption({ label: C });
+  await expect(damageForm(page).locator(".window-title")).toContainText(C);
+  await expect(damageForm(page).locator("tr[data-damage-row]")).toHaveCount(6);
+  await expect(damageForm(page).locator("tr[data-damage-row][data-selected]")).toHaveCount(5);
+  await chooseLocations(page, "Torso");
+  await apply(page);
+  await expect.poll(() => condition(page, combat, C)).toMatchObject({ wounds: 102, shield: 45, effects: [{ name: "Traced", owner: "delivered" }] });
+  expect(await condition(page, combat, B)).toMatchObject({ wounds: 102, shield: 61 });
+  // The same choice for a response.
+  await press(page, evade);
+  await expect(responseForm(page).locator("[data-response-roll]")).toBeDisabled();
+  await responseForm(page).getByLabel("Responding As").selectOption({ label: C });
+  await expect(responseForm(page).locator("[data-response-row][data-selected]")).toHaveCount(5);
+  await responseForm(page).locator("[data-action='cancelDialog']").click();
+
+  // One card, unchanged; 24 rounds left, as when it was fired.
+  expect(await stored()).toBe(before);
+  expect(await cards(page, combat)).toHaveLength(1);
+  expect(await rounds(page, combat, IDS.magD)).toHaveLength(24);
 });
 
 test("Toothpick: Full Strength on damage and Half on Pierce, chosen from Quick Use, against Evade, Parry and no defense", async ({ foundryPage: page, fixtureLane }) => {
