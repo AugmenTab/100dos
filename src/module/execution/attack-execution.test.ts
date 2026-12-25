@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { type Dice, type ExecutionOptions, type PlannedAttack, type PlannedRound, calledShots, executeAttacks } from "./attack-execution.js";
+import { useLock } from "./attack-use-model.js";
+import type { AttackOverrides } from "../items/overrides.js";
 import { DEFAULT_CRITICAL } from "./attack-resolution.js";
 import { type RowMath, NO_TARGET_STATE, rowMath, switchCounts } from "./attack-math.js";
 import { firingPlan } from "./firing-plan.js";
@@ -173,8 +175,27 @@ describe("executeAttacks", () => {
     // Outcome that changes the dice and Pierce; its type still applies.
     const blunt = { id: "b", label: "Blunt", probability: 100, patch: { count: { type: "set" as const, value: 6 }, pierce: { type: "set" as const, value: 0 }, types: ["bludgeoning" as never] } };
     const overridden = { count: 2, die: "d10" as const, base: 1, pierce: 4, specialDamage: 0, types: ["kinetic" as never] };
-    const three = await executeAttacks([{ index: 0, group: 0, target: null, distance: 5, manualDistance: false, calledLocation: null, math: math(60), rounds: [round(1, { damage: overridden, outcomes: [blunt], locked: { dice: true, pierce: true } })] }], options(), scripted([20, 50], [[3, 3]]));
+    const three = await executeAttacks([{ index: 0, group: 0, target: null, distance: 5, manualDistance: false, calledLocation: null, math: math(60), rounds: [round(1, { damage: overridden, outcomes: [blunt], locked: { count: true, die: true, base: true, pierce: true } })] }], options(), scripted([20, 50], [[3, 3]]));
     expect(three.rows[0]!.hits[0]).toMatchObject({ types: ["bludgeoning"], damage: { dice: [3, 3], pierce: 4, total: 7 } });
+  });
+
+  it("keeps only the fields the roller set: an Outcome still changes the others", async () => {
+    const figures = { count: 2, die: "d10" as const, base: 8, pierce: 4, specialDamage: 0, types: ["kinetic" as never] };
+    const fire = async (overrides: AttackOverrides, patch: PlannedRound["outcomes"][number]["patch"], formula = "") => {
+      const planned = round(1, { damage: figures, outcomes: [{ id: "o", label: "O", probability: 100, patch }], locked: useLock(overrides, formula, "") });
+      const { rows } = await executeAttacks([{ index: 0, group: 0, target: null, distance: 5, manualDistance: false, calledLocation: null, math: math(60), rounds: [planned] }], options(), scripted([20, 50]));
+      const { die, damage } = rows[0]!.hits[0]!;
+      return [damage!.dice.length, die, damage!.total - damage!.dice.reduce((sum, n) => sum + n, 0)];
+    };
+    const set = (value: string) => ({ type: "set" as const, value });
+    const patch = { count: { type: "add" as const, value: 1 }, die: "d5" as const, base: { type: "add" as const, value: 3 } };
+    // A base Set to 8 leaves the dice to the Outcome; a count Set, the base.
+    expect(await fire({ baseDamage: set("8") }, patch)).toEqual([3, "d5", 8]);
+    expect(await fire({ dice: { count: set("2") } }, patch)).toEqual([2, "d5", 11]);
+    expect(await fire({ dice: { die: "d10" } }, patch)).toEqual([3, "d10", 11]);
+    // Add sets nothing, and a formula is the whole of the dice and base.
+    expect(await fire({ baseDamage: { type: "add", value: "2" } }, patch)).toEqual([3, "d5", 11]);
+    expect(await fire({}, patch, "2d10+8")).toEqual([2, "d10", 8]);
   });
 
   it("keeps both rolls for a helpless melee target and uses the better", async () => {

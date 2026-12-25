@@ -16,7 +16,7 @@ import { effectiveDeliveries, effectiveOnFailure, effectiveTests, type TestOptio
 import { executeAttacks, type RoundDamage } from "../../execution/attack-execution.js";
 import type { RowText } from "../../execution/attack-math.js";
 import { damageResult, resolveAttackTest, DIE_FACES } from "../../execution/attack-resolution.js";
-import { type AttackUseModel, type AttackUseState, LENGTHS, assignRange, attackUseModel, defaultRow, overriddenDamage, plannedAttacks, resizeRows } from "../../execution/attack-use-model.js";
+import { type AttackUseModel, type AttackUseState, LENGTHS, assignRange, attackUseModel, defaultRow, overriddenDamage, plannedAttacks, resizeRows, useLock } from "../../execution/attack-use-model.js";
 import { type DeliverySource, type TestEvent, selfDeliveries, targetsSelf } from "../../execution/deliveries.js";
 import { type ActionLength, affordTests } from "../../execution/firing-plan.js";
 import { type OtherTest, otherPlan, otherTest, payloadDamage, payloadFormula, resolvedPayload } from "../../execution/other-use.js";
@@ -816,9 +816,12 @@ export class ActionUseDialog extends PromptDialog<boolean> {
   }
 
   // The same editor Ammunition and Magazines use, on this use alone and
-  // with only what its Attack takes.
+  // with only what its Attack takes. Its Delivered Effects are checked
+  // against the Action itself, as it is by then.
   protected async _onEditOverrides(_event: PointerEvent, _target: HTMLElement): Promise<void> {
-    const overrides = await OverrideEditorDialog.prompt(this.#overrides, "attack", this.#takes);
+    const opened = this.#source?.action;
+    if (!opened) return;
+    const overrides = await OverrideEditorDialog.prompt(this.#overrides, "attack", this.#takes, () => this.#source?.action ?? opened);
     if (overrides && this.rendered) this.#setOverrides(overrides);
   }
 
@@ -1461,10 +1464,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       const next = overriddenDamage(damage, damageOverride, pierceOverride, this.#state.attack.damageType);
       return next === "invalid" ? damage : next;
     };
-    const planned = plannedAttacks(model, inputs.input, override, {
-      dice: damageOverride.trim() !== "" || [this.#overrides.dice?.count, this.#overrides.baseDamage].some((o) => o?.type === "set"),
-      pierce: pierceOverride.trim() !== "" || this.#overrides.pierce?.type === "set",
-    });
+    const planned = plannedAttacks(model, inputs.input, override, useLock(this.#overrides, damageOverride, pierceOverride));
     const dice = nativeDice();
     const w = inputs.wield;
     const heavyCheck = w && (w.drop || (w.effective === "heavy" && !this.#state.braced));

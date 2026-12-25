@@ -5,7 +5,7 @@ import type { FiringTypeId } from "../items/action.js";
 import type { AttackOverrides } from "../items/overrides.js";
 import type { PlannedAttack, PlannedRound, RoundDamage, RoundOutcome, UseLock } from "./attack-execution.js";
 import { type AttackFamily, type RangeBands, type RowMath, type RowText, type TargetState, NO_TARGET_STATE, rowMath, switchCounts } from "./attack-math.js";
-import { calledShots } from "./attack-execution.js";
+import { NO_LOCK, calledShots } from "./attack-execution.js";
 import { type ActionLength, type FiringCapacity, type FiringPlan, affordTests, firingPlan } from "./firing-plan.js";
 import { type MeleeCost, type MeleePlan, meleePlan } from "./melee-plan.js";
 
@@ -325,9 +325,22 @@ export function overriddenDamage(damage: RoundDamage | null, formula: string, pi
   return next;
 }
 
+// What this use set, for an Outcome to keep: each typed override its own
+// field (a die is always set outright; Add and Scale set nothing), and a
+// damage formula the whole of the dice and base.
+export function useLock(overrides: AttackOverrides, formula: string, pierce: string): UseLock {
+  const whole = formula.trim() !== "";
+  return {
+    count: whole || overrides.dice?.count?.type === "set",
+    die: whole || overrides.dice?.die !== undefined,
+    base: whole || overrides.baseDamage?.type === "set",
+    pierce: pierce.trim() !== "" || overrides.pierce?.type === "set",
+  };
+}
+
 // The planned Attacks the execution resolves, from a ready model.
 // `locked` names what the roller's override set, which an Outcome keeps.
-export function plannedAttacks(model: AttackUseModel, input: AttackUseInput, override: (damage: RoundDamage | null) => RoundDamage | null, locked: UseLock = { dice: false, pierce: false }): PlannedAttack[] {
+export function plannedAttacks(model: AttackUseModel, input: AttackUseInput, override: (damage: RoundDamage | null) => RoundDamage | null, locked: UseLock = NO_LOCK): PlannedAttack[] {
   const byId = new Map(input.targets.map((t) => [t.id, t]));
   return model.rows.map((row) => {
     const target = row.target ? byId.get(row.target) : undefined;

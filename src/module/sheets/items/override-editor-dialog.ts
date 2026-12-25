@@ -10,38 +10,45 @@ import {
   overridesFromEditor,
 } from "../../items/overrides.js";
 import type { ActionSpecialRules } from "../../items/special-rules.js";
-import { type AuthoredAction, type EffectDelivery, EVASION_RESPONSE_ID, availableTriggers, deliveryProblems, newDelivery } from "../../items/action-authoring.js";
+import { type AuthoredAction, type EffectDelivery, availableTriggers, deliveryProblems, newDelivery } from "../../items/action-authoring.js";
 import { PromptDialog } from "../prompt-dialog.js";
 import { DeliveryDialog } from "./action-authoring-dialogs.js";
-import { deliveryRows } from "./action-editor-context.js";
+import { deliveryRows, responseChoices } from "./action-editor-context.js";
 import { bindDrop, droppedItem, effectRef, markDropZone } from "./item-drop.js";
 import { overrideEditorContext } from "./override-editor-context.js";
 import { SpecialRulesDialog } from "./special-rules-dialog.js";
 
+// A round can't know which Action fires it, so its deliveries are checked
+// against a plain Attack: any Test trigger, On Hit, On Damage, or the
+// inherited Evasion response.
 const ROUND_ATTACK: AuthoredAction = { type: "rangedAttack" };
-const ROUND_RESPONSES = () => [{ id: EVASION_RESPONSE_ID, name: game.i18n.localize("DOS100.action.evasion.name") }];
+const legacyName = (): string => game.i18n.localize("DOS100.action.responses.legacyName");
 
 // The one editor for typed Overrides wherever they occur: Ammunition and
 // Magazine Attack Overrides ("attack" scope) and probabilistic outcomes
 // ("damage" scope). Resolves to the new overrides, or null on cancel; the
-// caller writes them. `takes` leaves out what a known Attack can't use.
+// caller writes them. `takes` leaves out what a known Attack can't use,
+// and `action` reads the Action itself, live, for one use's own Delivered
+// Effects.
 export class OverrideEditorDialog extends PromptDialog<AttackOverrides | null> {
   protected readonly cancelResult = null;
   #overrides: AttackOverrides;
   #scope: OverrideScope;
   #takes: OverrideTakes;
+  #action: () => AuthoredAction;
   #specialRules: ActionSpecialRules;
 
-  constructor(overrides: AttackOverrides, scope: OverrideScope, takes: OverrideTakes = TAKES_ALL, options?: Partial<Record<string, unknown>>) {
+  constructor(overrides: AttackOverrides, scope: OverrideScope, takes: OverrideTakes = TAKES_ALL, action: () => AuthoredAction = () => ROUND_ATTACK, options?: Partial<Record<string, unknown>>) {
     super(options);
     this.#overrides = overrides;
     this.#scope = scope;
     this.#takes = takes;
+    this.#action = action;
     this.#specialRules = { ...(overrides.specialRules ?? {}) };
   }
 
-  static prompt(overrides: AttackOverrides, scope: OverrideScope, takes: OverrideTakes = TAKES_ALL): Promise<AttackOverrides | null> {
-    return new OverrideEditorDialog(overrides, scope, takes).wait();
+  static prompt(overrides: AttackOverrides, scope: OverrideScope, takes: OverrideTakes = TAKES_ALL, action?: () => AuthoredAction): Promise<AttackOverrides | null> {
+    return new OverrideEditorDialog(overrides, scope, takes, action).wait();
   }
 
   static override DEFAULT_OPTIONS = {
@@ -67,7 +74,7 @@ export class OverrideEditorDialog extends PromptDialog<AttackOverrides | null> {
       editor: overrideEditorContext(current, this.#scope, (key) => game.i18n.localize(key), this.#takes),
       // Attack scope only: what each round fired with these overrides
       // delivers, beside the Action's own.
-      deliveries: this.#scope === "attack" ? { rows: deliveryRows(this.#effects, ROUND_RESPONSES(), text), emptyKey: "DOS100.overrides.editor.effectsEmpty", hintKey: "DOS100.overrides.editor.effectsHint" } : null,
+      deliveries: this.#scope === "attack" ? { rows: deliveryRows(this.#effects, responseChoices(this.#action(), text), text), emptyKey: "DOS100.overrides.editor.effectsEmpty", hintKey: "DOS100.overrides.editor.effectsHint" } : null,
     };
   }
 
@@ -75,15 +82,13 @@ export class OverrideEditorDialog extends PromptDialog<AttackOverrides | null> {
     return this.#overrides.effects ?? [];
   }
 
-  // A round can't know which Action fires it, so its deliveries are
-  // checked against a plain Attack: any Test trigger, On Hit, On Damage,
-  // or the inherited Evasion response.
   async #deliveryDialog(delivery: EffectDelivery): Promise<EffectDelivery | null> {
+    const action = this.#action();
     return DeliveryDialog.prompt({
       delivery,
-      triggers: availableTriggers(ROUND_ATTACK),
-      responses: ROUND_RESPONSES(),
-      validate: (candidate) => deliveryProblems(candidate, ROUND_ATTACK),
+      triggers: availableTriggers(action, legacyName()),
+      responses: responseChoices(action, game.i18n),
+      validate: (candidate) => deliveryProblems(candidate, this.#action(), legacyName()),
     });
   }
 
@@ -95,7 +100,7 @@ export class OverrideEditorDialog extends PromptDialog<AttackOverrides | null> {
       return;
     }
     this.#overrides = this.#read();
-    this.#overrides = { ...this.#overrides, effects: [...this.#effects, newDelivery(foundry.utils.randomID(), effectRef(item), ROUND_ATTACK)] };
+    this.#overrides = { ...this.#overrides, effects: [...this.#effects, newDelivery(foundry.utils.randomID(), effectRef(item), this.#action(), legacyName())] };
     await this.render();
   }
 

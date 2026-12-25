@@ -177,7 +177,10 @@ Every path first refuses a use its resources can't cover.
   the first allowed. **Attack Overrides** opens the editor Ammunition and
   Magazines use, for this use alone: its Overrides apply after the
   Action's, the Magazine's and the round's, are listed in the dialog, and
-  can be removed there. The card and its snapshot record them. The next
+  can be removed there. Its Delivered Effects take the triggers and
+  responses of this Action, where a round's take any Attack's. A die, or a
+  value Set here, is kept against an Outcome, which still changes the
+  rest. The card and its snapshot record them. The next
   use starts from the authored values.
 - **Inbound Changes.** A target's own `inbound` Attack Changes (Traced's
   +5 to ranged Attacks against it) count on each Test aimed at that

@@ -12,7 +12,7 @@ import { openPcSheet } from "./support/pc-sheet.js";
 const RIFLE_ACTION = "fireAuto00000001";
 const KIT_ACTION = "treatWounds00001";
 
-type Card = { content: string; rolls: number; flag: { actorUuid: string; itemUuid: string; actionId: string; resolution?: { conditionals?: { label: string; value: number }[]; tests: { tn: number }[] } } };
+type Card = { content: string; rolls: number; flag: { actorUuid: string; itemUuid: string; actionId: string; resolution?: { conditionals?: { label: string; value: number }[]; tests: { tn: number }[]; pending: object[] } } };
 
 async function cards(page: Page, actorId: string): Promise<Card[]> {
   return page.evaluate(
@@ -420,4 +420,38 @@ test("A use's own Overrides start from the chosen Test, are refused for any roun
   expect(await give(ids.effect!, "2", 1)).toEqual([["Stimmed", "Stimmed", 2]]);
   expect(await give(dulled!, "5", 2)).toEqual([["Dulled", "Dulled", 5], ["Stimmed", "Stimmed", 2]]);
   expect(await give(ids.effect!, "7", 3)).toEqual([["Dulled", "Dulled", 5], ["Stimmed", "Stimmed", 7]]);
+
+  // A use's own Delivered Effect takes this Action's triggers and
+  // responses: no damage to wait for, no Evasion, and Shield Eyes by name.
+  const stimmed = await page.evaluate(async ({ actorId, rifle, action, effect }) => {
+    const actor = game.actors.get(actorId)!;
+    const path = `system.actions.items.${action}`;
+    const option = { id: "agi", basis: { type: "characteristic", characteristic: "agi" }, bonus: "", critical: { success: 1, failure: 100 } };
+    await actor.items.get(rifle)!.update({ [`${path}.dealsDamage`]: false, [`${path}.evasion`]: { rangedAttack: { disabled: true } }, [`${path}.responses`]: [{ id: "eyes", name: "Shield Eyes", resolution: "resistance", options: [option] }] });
+    return actor.items.get(effect)!.uuid;
+  }, { actorId, rifle: ids.rifle, action: RIFLE_ACTION, effect: ids.effect! });
+  await use(page, actorId, ids.rifle, RIFLE_ACTION);
+  await edit();
+  await overrides.locator("[data-drop-zone='delivery']").evaluate((zone, uuid) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", JSON.stringify({ type: "Item", uuid }));
+    zone.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true }));
+  }, stimmed);
+  const own = overrides.locator("tr[data-delivery-id]");
+  await own.locator("[data-action='editDelivery']").click();
+  const delivery = page.locator(".action-authoring-dialog");
+  const values = (name: string) => delivery.locator(`select[name='${name}'] option`).evaluateAll((all) => all.map((o) => (o as HTMLOptionElement).value));
+  expect(await values("trigger")).toEqual(["use", "success", "failure", "criticalSuccess", "criticalFailure", "hit", "responseSuccess", "responseFailure"]);
+  await delivery.locator("select[name='trigger']").selectOption("responseFailure");
+  expect(await values("response")).toEqual(["eyes"]);
+  await delivery.locator("select[name='response']").selectOption("eyes");
+  await delivery.locator("[data-action='saveDelivery']").click();
+  await expect(delivery).toHaveCount(0);
+  await expect(own).toContainText("Shield Eyes");
+  await overrides.locator("[data-action='saveOverrides']").click();
+  await expect(overrides).toHaveCount(0);
+  await dialog.locator("[data-use-roll]").click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(async () => (await cards(page, actorId)).length).toBe(4);
+  expect((await cards(page, actorId)).at(-1)!.flag.resolution!.pending).toMatchObject([{ trigger: "responseFailure", responseId: "eyes", effect: { name: "Stimmed" } }]);
 });

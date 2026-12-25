@@ -3,7 +3,6 @@ import { ACTION_TYPES, ATTACK_ACTION_TYPES, ACTIVATION_TYPES, COST_HIDDEN_TYPES,
 import {
   DEFAULT_ATTACK_CHARACTERISTIC,
   EVASION_ALLOWED,
-  EVASION_RESPONSE_ID,
   availableTriggers,
   characteristicTest,
   danglingDeliveries,
@@ -15,7 +14,6 @@ import {
   effectiveResponses,
   effectiveTemplate,
   effectiveTests,
-  linkableResponses,
   newDelivery,
   moveTest,
   repairDeliveries,
@@ -31,7 +29,7 @@ import {
 import { type SkillData } from "../../items/skill.js";
 import { authoredSpecialRuleText } from "../../items/special-rules.js";
 import { buildActionUpdates, firingModeRows, inheritedRangeLabel, onFailureFromForm, outcomeRows, rangeFormData, templateFromForm } from "./action-updates.js";
-import { authoringContext, type EditorText } from "./action-editor-context.js";
+import { authoringContext, type EditorText, responseChoices } from "./action-editor-context.js";
 import { DeliveryDialog, EvasionDialog, ResponseDialog, TestOptionDialog } from "./action-authoring-dialogs.js";
 import { effectRef, markDropZone } from "./item-drop.js";
 import { OverrideEditorDialog } from "./override-editor-dialog.js";
@@ -646,11 +644,10 @@ export class ActionSheet extends HandlebarsApplicationMixin(foundry.applications
 
   #deliveryDialog(delivery: EffectDelivery): Promise<EffectDelivery | null> {
     const action = this.#action;
-    const evasionName = game.i18n.localize("DOS100.action.evasion.name");
     return DeliveryDialog.prompt({
       delivery,
       triggers: availableTriggers(action, legacyName()),
-      responses: linkableResponses(action, legacyName()).map((r) => (r.id === EVASION_RESPONSE_ID ? { ...r, name: evasionName } : r)),
+      responses: responseChoices(action, game.i18n),
       validate: (candidate) => deliveryProblems(candidate, this.#liveAction() ?? action, legacyName()),
     });
   }
