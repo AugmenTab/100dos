@@ -18,13 +18,18 @@ const CLEAN_JOIN_ATTEMPTS = 5;
  * core's #handleUpdateDocuments — failing whichever unrelated test is
  * running on this page at the time.
  *
+ * An update can be lost the same way, leaving the Item present but out of
+ * date: a Magazine whose refill was missed rejects every later shot, whose
+ * partial update names rounds this client never received.
+ *
  * Every boot is checked for this damage, whatever its console said: an
- * Actor this client holds lacking an Item the server has for it. (Gating
+ * Actor or Item the server has that this client lacks, or an Item whose
+ * system data differs from the server's. (Gating
  * the check on seeing a replay message missed boots whose messages came
  * before a listener could attach, such as during a reload.) The server is
- * read directly (a non-broadcast "get"). Another worker can create an Item
- * between that read and the comparison, so a missing Item counts only if
- * it is still missing on a second look a moment later — genuine damage
+ * read directly (a non-broadcast "get"). Another worker can write between
+ * that read and the comparison, so a difference counts only if the same
+ * document still differs on a second look a moment later — genuine damage
  * persists for the life of the page. Damage means reload, and the reloaded
  * boot is checked the same way. `join` is called once per boot, after any
  * navigation, and waits for the game to be ready.
@@ -32,37 +37,44 @@ const CLEAN_JOIN_ATTEMPTS = 5;
 export async function ensureCleanJoin(page: Page, join: () => Promise<void>): Promise<void> {
   for (let attempt = 1; ; attempt++) {
     await join();
-    const missing = await itemsMissingLocally(page);
-    if (missing.length === 0) return;
+    const damaged = await documentsOutOfStep(page);
+    if (damaged.length === 0) return;
     await page.waitForTimeout(1_000);
-    const again = new Set(await itemsMissingLocally(page));
-    const persistent = missing.filter((key) => again.has(key));
+    const again = new Set(await documentsOutOfStep(page));
+    const persistent = damaged.filter((key) => again.has(key));
     if (persistent.length === 0) return;
     if (attempt === CLEAN_JOIN_ATTEMPTS) {
       throw new Error(
-        `After ${CLEAN_JOIN_ATTEMPTS} joins this client still lacks Items the server holds: ${persistent.join(", ")}`,
+        `After ${CLEAN_JOIN_ATTEMPTS} joins this client is still out of step with the server: ${persistent.join(", ")}`,
       );
     }
     await page.reload();
   }
 }
 
-/** "actorId.itemId" for every server-side Item the client's copy of its Actor lacks. */
-async function itemsMissingLocally(page: Page): Promise<string[]> {
+/** "actorId" or "actorId.itemId" for everything the server holds that this client lacks or holds out of date. */
+async function documentsOutOfStep(page: Page): Promise<string[]> {
   return page.evaluate(async () => {
     const backend = (globalThis as unknown as {
-      CONFIG: { DatabaseBackend: { get(cls: unknown, op: object): Promise<Array<{ id: string; items: Iterable<{ id: string }> }>> } };
+      CONFIG: { DatabaseBackend: { get(cls: unknown, op: object): Promise<Array<{ id: string; items: Iterable<{ id: string; toObject(): { system: unknown } }> }>> } };
     }).CONFIG.DatabaseBackend;
     const serverActors = await backend.get(Actor, { query: {} });
-    const missing: string[] = [];
+    // Key order is not part of the data.
+    const text = (system: unknown) => JSON.stringify(system, (_key, value: unknown) =>
+      value && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : value);
+    const damaged: string[] = [];
     for (const serverActor of serverActors) {
       const local = game.actors.get(serverActor.id);
-      if (!local) continue;
+      if (!local) {
+        damaged.push(serverActor.id);
+        continue;
+      }
       for (const item of serverActor.items) {
-        if (!local.items.get(item.id)) missing.push(`${serverActor.id}.${item.id}`);
+        const held = local.items.get(item.id);
+        if (!held || text(held.toObject().system) !== text(item.toObject().system)) damaged.push(`${serverActor.id}.${item.id}`);
       }
     }
-    return missing;
+    return damaged;
   });
 }
 
