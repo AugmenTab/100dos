@@ -45,7 +45,11 @@ class Host implements ReleaseHost {
     if (!held.draft) throw new Error("A published release was written to.");
     this.#put(held, name, bytes);
   };
-  downloadAsset = async (asset: Asset) => this.#holding(asset).bytes.get(asset.name)!;
+  downloadAsset = async (asset: Asset) => {
+    const bytes = this.#holding(asset)?.bytes.get(asset.name);
+    if (!bytes) throw new Error(`${asset.name} is gone (404).`);
+    return bytes;
+  };
   publish = async (release: Release) => {
     this.#step("publish");
     this.found.find((r) => r.id === release.id)!.draft = false;
@@ -182,6 +186,59 @@ describe("publishing", () => {
         expect(host.current).toBe(previous);
         expect(host.log).not.toContain("advance");
         expect(host.found[0]!.draft).toBe(false);
+      }
+  });
+
+  // Whatever can happen to a release while its files are being checked.
+  const CHANGES: Record<string, (release: Host["found"][number]) => void> = {
+    "moved to another tag": (r) => void (r.tag = "v9.9.9"),
+    "published or withdrawn": (r) => void (r.draft = !r.draft),
+    "marked otherwise": (r) => void (r.prerelease = !r.prerelease),
+    "a file removed": (r) => void r.assets.pop(),
+    "a file added": (r) => void r.assets.push({ id: 99, name: "extra.txt", complete: true }),
+    "a file replaced": (r) => void (r.assets[0] = { ...r.assets[0]!, id: 99 }),
+    "a file renamed": (r) => void (r.assets[0] = { ...r.assets[0]!, name: "other.zip" }),
+    "a file incomplete": (r) => void (r.assets[0] = { ...r.assets[0]!, complete: false }),
+  };
+
+  it("doesn't publish a draft that changed during its last check", async () => {
+    for (const [what, change] of Object.entries(CHANGES))
+      // Of the four downloads, two find the files there and two check them.
+      for (const at of [3, 4]) {
+        const host = new Host();
+        const previous = { manifest: manifestOf("0.0.9"), sha: "old" };
+        host.current = previous;
+        const draft = host.add(true, files());
+        const { downloadAsset } = host;
+        let downloads = 0;
+        host.downloadAsset = async (asset) => {
+          const bytes = await downloadAsset(asset);
+          if (++downloads === at) change(draft);
+          return bytes;
+        };
+        // A file gone before its own check can't be downloaded for it.
+        await expect(run(host), `${what} at ${at}`).rejects.toThrow(/now of v9\.9\.9|changed while it was being checked|system\.json is gone/);
+        expect([host.log, host.current], `${what} at ${at}`).toEqual([[], previous]);
+      }
+  });
+
+  it("doesn't distribute a release that changed during the public check, on a first run or a resumed one", async () => {
+    for (const [what, change] of Object.entries(CHANGES))
+      for (const published of [false, true]) {
+        const host = new Host();
+        const previous = { manifest: manifestOf("0.0.9"), sha: "old" };
+        host.current = previous;
+        if (published) host.add(false, files());
+        const { publicFile } = host;
+        let asked = 0;
+        host.publicFile = async (url) => {
+          const bytes = await publicFile(url);
+          if (++asked === 2) change(host.found[0]!);
+          return bytes;
+        };
+        await expect(run(host), `${what} ${published}`).rejects.toThrow(/now of v9\.9\.9|changed while it was being checked/);
+        expect(host.log, what).toEqual(published ? [] : FULL.slice(0, -1));
+        expect(host.current).toBe(previous);
       }
   });
 

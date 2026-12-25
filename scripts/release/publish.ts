@@ -112,6 +112,15 @@ export async function publishRelease(host: ReleaseHost, candidate: Candidate, op
     if (release.tag !== tag) throw new Error(`Release ${id} is now of ${release.tag}, not ${tag}.`);
     return release;
   };
+  // The release as it is now, still in every way the one that was checked.
+  // Checking downloads its files, and it can change meanwhile. GitHub can't
+  // make a write depend on this, so it comes right before the write.
+  const unchanged = async (checked: Release) => {
+    const now = await current(checked.id);
+    const state = (r: Release) => JSON.stringify([r.draft, r.prerelease, [...r.assets].sort((a, b) => a.id - b.id).map((a) => [a.id, a.name, a.complete])]);
+    if (state(now) !== state(checked)) throw new Error(`The release of ${tag} changed while it was being checked. Nothing more was written: look at it on ${PROJECT_URL}/releases, then re-run the failed jobs.`);
+    return now;
+  };
 
   await requireTag();
   await requireForward();
@@ -133,6 +142,7 @@ export async function publishRelease(host: ReleaseHost, candidate: Candidate, op
     await requireAssets(host, release, assets);
     if (!release.draft) throw new Error(`The draft of ${tag} was published before it was checked. Nothing was distributed.`);
     await requireTag();
+    release = await unchanged(release);
     await host.publish(release, { body, prerelease });
     log(`Published ${tag}.`);
     release = await current(id);
@@ -143,7 +153,8 @@ export async function publishRelease(host: ReleaseHost, candidate: Candidate, op
   for (const [name, bytes] of assets) await awaitPublic(host, assetUrl(version, name), bytes, options);
 
   const channel = await requireForward();
-  // Again, last: the public checks above can take minutes.
+  // Both again, last: the public checks above can take minutes.
+  await unchanged(release);
   await requireTag();
   if (channel?.manifest.equals(manifest)) log("The distribution manifest is already this release's.");
   else {

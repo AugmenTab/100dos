@@ -110,6 +110,9 @@ when:
 - **the draft holds a different file, an extra one, or an upload that broke
   off.** Open the draft on the releases page, keep a copy of anything wanted,
   delete those files or the whole draft by hand, and rerun;
+- **the release changed while it was being checked**: published, withdrawn,
+  moved to another tag, or its files altered. Look at what changed, and rerun
+  once it is as it should be;
 - **there is more than one draft** for the tag. Delete the unwanted drafts and
   rerun;
 - **the tag no longer names the commit** the candidate was built from. This is
