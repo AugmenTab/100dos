@@ -79,6 +79,10 @@ has a payload, and reads **Healing** for a Healing Action.
 
 How it behaves:
 
+- **Deals Damage** off means none is rolled, whatever figures the Action
+  still stores, and a round's or a use's own Overrides add none. An On Hit
+  Effect, or a Needle that lodges, is still confirmed through Apply Damage,
+  for 0.
 - **Initiating Tests** are alternatives: the user picks one when using the
   Action, and the first is the default. Each is a Characteristic, or a
   Skill restricted to some of its Characteristics, with a bonus and

@@ -113,8 +113,9 @@ export const sableState = (page: Page, sableId: string) =>
 
 // Targets Sable and fires three rounds: 05 hits (5 + 5 + 8 = 18), 95
 // misses (4 + 4 + 8 = 16), 15 hits (6 + 6 + 8 = 20), each read on the
-// human anatomy as the Torso. Returns the Attack card's message.
-export async function fireAtSable(page: Page, ids: AttackFixture): Promise<Flagged> {
+// human anatomy as the Torso. Returns the Attack card's message. A rifle
+// that deals no damage draws only the three Tests' dice.
+export async function fireAtSable(page: Page, ids: AttackFixture, harmless = false): Promise<Flagged> {
   // The card's controls are pressed in the chat log: show it, whatever
   // tab an earlier spec in this worker left open.
   await page.evaluate(async () => {
@@ -126,7 +127,8 @@ export async function fireAtSable(page: Page, ids: AttackFixture): Promise<Flagg
     (window as unknown as { originalTargets?: unknown }).originalTargets ??= user.targets;
     user.targets = new Set([{ document, actor: document.actor }]);
   }, { sceneId: ids.sceneId });
-  await fixDice(page, [[100, 5], [10, 5], [10, 5], [100, 95], [10, 4], [10, 4], [100, 15], [10, 6], [10, 6]]);
+  const dice: [number, number][] = [[100, 5], [10, 5], [10, 5], [100, 95], [10, 4], [10, 4], [100, 15], [10, 6], [10, 6]];
+  await fixDice(page, harmless ? dice.filter(([faces]) => faces === 100) : dice);
   await page.evaluate(({ actorId, itemId, actionId }) => {
     const item = game.actors.get(actorId)!.items.get(itemId) as unknown as { useAction(id: string): Promise<void> };
     void item.useAction(actionId);

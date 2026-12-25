@@ -234,7 +234,7 @@ test("Apply Damage from the Attack and a response card: reviewed costs written o
   }
 });
 
-test("a delivered Effect's Duration formula is calculated for its target; dice and functions stay as written", async ({ foundryPage: page, fixtureLane }) => {
+test("a delivered Effect's Duration formula is calculated for its target, from an Attack that deals no damage; dice and functions stay as written", async ({ foundryPage: page, fixtureLane }) => {
   const ids = await setupAttack(page, fixtureLane, "[E2E] Formula Duration");
   const form = page.locator(".dos100-apply-damage-window");
   let world: string[] = [];
@@ -248,11 +248,16 @@ test("a delivered Effect's Duration formula is calculated for its target; dice a
       ]);
       await game.actors.get(ids.sableId)!.items.getName("Human")!.update({ "system.baseCharacteristics.tou": 70 });
       await game.actors.get(ids.actorId)!.items.get(ids.rifle)!.update({
+        [`system.actions.items.${action}.dealsDamage`]: false,
         [`system.actions.items.${action}.deliveries`]: effects.map((effect, i) => ({ id: `effect${i}`, effect: { uuid: effect.uuid, name: effect.name, img: effect.img }, recipient: "target", trigger: "hit", responseId: null, duration: { choice: "default", amount: "", expiration: null, anchor: null } })),
       });
       return effects.map((effect) => effect.uuid);
     }, { ids, action: ACTION });
-    const attack = await fireAtSable(page, ids);
+    // Three Tests and nothing else is rolled; the hit is still confirmed,
+    // for 0.
+    const before = await sableState(page, ids.sableId);
+    const attack = await fireAtSable(page, ids, true);
+    expect(attack.rolls).toBe(3);
     await press(page, page.locator(`#chat [data-message-id="${attack.id}"] [data-card-controls] > button:last-child`));
     // One of the two hits, so each is delivered once.
     await form.locator("tr[data-damage-row='3.1'] input[name='damageSelect']").uncheck();
@@ -262,6 +267,7 @@ test("a delivered Effect's Duration formula is calculated for its target; dice a
     // Each keeps its formula; what it comes to is read on the sheet. By name:
     // a batch's results needn't come back in the order given.
     await expect.poll(stored).toEqual([["[E2E] Dazzled", "max(1, 1D5 - @tou.mod)", null, null], ["[E2E] Shaken", "@tou.mod + 2", null, null]]);
+    expect(await sableState(page, ids.sableId)).toEqual(before);
     const sheet = page.locator(`#${await openPcSheet(page, ids.sableId)}`);
     await sheet.locator('[role="tab"][data-group="primary"][data-tab="effects"]').click();
     const row = (name: string) => sheet.locator("tr", { hasText: name });

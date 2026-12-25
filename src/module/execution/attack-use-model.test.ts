@@ -3,7 +3,7 @@ import type { RowText } from "./attack-math.js";
 import { NO_TARGET_STATE } from "./attack-math.js";
 import { type AttackUseInput, type AttackUseState, type UseRound, assignRange, attackUseModel, defaultRow, overriddenDamage, plannedAttacks, resizeRows } from "./attack-use-model.js";
 import { overrideDuration, reapplication } from "./effect-application.js";
-import { otherPlan, otherTest, payloadFormula } from "./other-use.js";
+import { otherPlan, otherTest, payloadFormula, usePayload } from "./other-use.js";
 import { type TestOption, needsResolution } from "../items/action-authoring.js";
 
 const text = new Proxy({}, { get: (_t, key) => String(key) }) as RowText;
@@ -201,6 +201,18 @@ describe("Healing and Other", () => {
     expect(biofoam.payload).toMatchObject({ count: 1, die: "d10", base: 5 });
     expect(payloadFormula(damage)).toBe("3D10 + 6");
     expect(payloadFormula({ ...damage, count: 0 })).toBe("6");
+  });
+
+  it("rolls nothing for an Action that deals no damage, stored or entered", () => {
+    const stored = { dice: { count: "2", die: "d10" as const }, base: "3", pierce: "1", types: [], specialDamageBonus: "" };
+    const entered = { formula: "1d10+5", pierce: "" };
+    const scope = new Map<string, number>();
+    const off = usePayload({ type: "other", damage: stored, dealsDamage: false }, scope, entered);
+    expect(otherPlan(off.authored, off.entered, { consume: true, roll: true }).payload).toBeNull();
+    const on = usePayload({ type: "other", damage: stored }, scope, { formula: "", pierce: "" });
+    expect(on.authored).toMatchObject({ count: 2, base: 3 });
+    // Healing always has a payload.
+    expect(usePayload({ type: "healing", damage: stored, dealsDamage: false }, scope, entered)).toMatchObject({ authored: { count: 2 }, entered });
   });
 
   it("sends only Actions with something to resolve through the dialog", () => {

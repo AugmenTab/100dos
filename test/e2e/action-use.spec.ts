@@ -454,4 +454,6 @@ test("A use's own Overrides start from the chosen Test, are refused for any roun
   await expect(dialog).toHaveCount(0);
   await expect.poll(async () => (await cards(page, actorId)).length).toBe(4);
   expect((await cards(page, actorId)).at(-1)!.flag.resolution!.pending).toMatchObject([{ trigger: "responseFailure", responseId: "eyes", effect: { name: "Stimmed" } }]);
+  // And its one Test is all that was rolled: no stored damage.
+  expect((await cards(page, actorId)).at(-1)!.rolls).toBe(1);
 });

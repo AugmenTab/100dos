@@ -12,14 +12,14 @@ import { derivationLabels } from "../../derivation/labels.js";
 import type { DerivationText } from "../../derivation/labels.js";
 import { effectiveSpecialRules } from "../../derivation/special-rule-evaluation.js";
 import { ATTACK_ACTION_TYPES } from "../../items/action.js";
-import { effectiveDeliveries, effectiveOnFailure, effectiveTests, type TestOption } from "../../items/action-authoring.js";
+import { dealsPayload, effectiveDeliveries, effectiveOnFailure, effectiveTests, type TestOption } from "../../items/action-authoring.js";
 import { executeAttacks, type RoundDamage } from "../../execution/attack-execution.js";
 import type { RowText } from "../../execution/attack-math.js";
 import { damageResult, resolveAttackTest, DIE_FACES } from "../../execution/attack-resolution.js";
 import { type AttackUseModel, type AttackUseState, LENGTHS, assignRange, attackUseModel, defaultRow, overriddenDamage, plannedAttacks, resizeRows, useLock } from "../../execution/attack-use-model.js";
 import { type DeliverySource, type TestEvent, selfDeliveries, targetsSelf } from "../../execution/deliveries.js";
 import { type ActionLength, affordTests } from "../../execution/firing-plan.js";
-import { type OtherTest, otherPlan, otherTest, payloadDamage, payloadFormula, resolvedPayload } from "../../execution/other-use.js";
+import { type OtherTest, otherPlan, otherTest, payloadFormula, resolvedPayload, usePayload } from "../../execution/other-use.js";
 import { type Spend, cardMeta, nativeDice, releasable, resolutionBase, spendBasis, spendFor } from "../../execution/run-action.js";
 import { type RecipientRef, appliedConditionals } from "../../execution/resolution.js";
 import { type HitPlan, type LandingPlan, type PendingUse, type RecordedArea, type RecordedOther, completeUse, directedLanding, pendingUseFor, reserveUse, savePendingUse } from "./use-record.js";
@@ -857,8 +857,8 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     this.#shown = this.#signature(null, test ?? { value: null }, test?.contributions);
     const label = option ? this.#testLabel(option, resolved) : "";
     const derivation = source.actor.derivation!;
-    const authored = source.action.damage ? payloadDamage(source.action.damage, derivation.characteristics.scope) : null;
-    const plan = otherPlan(authored, { formula: this.#state.attack.damageOverride, pierce: this.#state.attack.pierceOverride }, effectiveOnFailure(source.action));
+    const { authored, entered } = usePayload(source.action, derivation.characteristics.scope, { formula: this.#state.attack.damageOverride, pierce: this.#state.attack.pierceOverride });
+    const plan = otherPlan(authored, entered, effectiveOnFailure(source.action));
     const healing = source.action.type === "healing";
     // Explicit Self names who uses it, whoever is targeted.
     const recipients = targetsSelf(source.action) ? [this.#shooterRef(source).name] : userTargets(speakerToken(source.actor)).map((t) => t.name);
@@ -883,7 +883,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       warnings: [],
       rows: [],
       recipients: recipients.length ? recipients.join(" · ") : game.i18n.localize(`${P}.noRecipients`),
-      payload: authored || source.action.damage
+      payload: dealsPayload(source.action) && (authored || source.action.damage)
         ? {
             summary: authored ? game.i18n.format(`${P}.${healing ? "healingSummary" : "damageSummary"}`, { formula: payloadFormula(authored), pierce: String(authored.pierce) }) : game.i18n.localize(`${P}.payloadUnresolved`),
             formulaLabel: game.i18n.localize(`${P}.${healing ? "healingOverride" : "damageOverride"}`),
@@ -1639,9 +1639,9 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     if (!option && effectiveTests(source.action).length > 0) return "changed";
     if (this.#otherShortfall(source)) return "changed";
     const derivation = source.actor.derivation!;
-    const authored = source.action.damage ? payloadDamage(source.action.damage, derivation.characteristics.scope) : null;
+    const { authored, entered } = usePayload(source.action, derivation.characteristics.scope, { formula: this.#state.attack.damageOverride, pierce: this.#state.attack.pierceOverride });
     const failure = effectiveOnFailure(source.action);
-    const plan = otherPlan(authored, { formula: this.#state.attack.damageOverride, pierce: this.#state.attack.pierceOverride }, failure);
+    const plan = otherPlan(authored, entered, failure);
     if (plan.payload === "invalid") return "changed";
     const dice = nativeDice();
     const basis = spendBasis(source);
@@ -1669,7 +1669,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const events: TestEvent[] = result ? [{ test: 1, outcome: result.outcome, critical: result.critical, targets: ids.length ? ids : [null], rounds: [] }] : [];
     const healing = source.action.type === "healing";
     const meta = cardMeta(source, { testLabel: label, resources: spend.lines, details: postedNoteLines(resolved?.base?.notes ?? [], this.#state.conditionals) });
-    const overridden = this.#state.attack.damageOverride.trim() !== "";
+    const overridden = entered.formula.trim() !== "";
     const card: RecordedOther["card"] = {
       test: result && option ? { name: label ?? testLabel(option), roll: result.roll, target: result.target, outcome: result.outcome, critical: result.critical, degrees: result.degrees, margin: result.margin, contributions: test?.contributions ?? [] } : null,
       payload: plan.payload

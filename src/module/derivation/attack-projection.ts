@@ -15,7 +15,7 @@ import {
 import type { DamageDie, DamageType } from "../items/damage.js";
 import type { MagazineData } from "../items/magazine.js";
 import type { AttackOverrides, OverrideTakes } from "../items/overrides.js";
-import { type EffectDelivery, effectiveDeliveries } from "../items/action-authoring.js";
+import { type EffectDelivery, dealsPayload, effectiveDeliveries } from "../items/action-authoring.js";
 import { type AmmunitionStorage, isDiscreteStorage, sequenceTotals } from "../items/storage.js";
 import type { WeaponAmmunition } from "../items/weapon-ammunition.js";
 import type { PreparedAttack } from "./attacks.js";
@@ -173,9 +173,11 @@ function withStrength(current: Resolved, action: ActionData, figure: "base" | "p
   return { ...current, value: current.value + total, contributions: [...current.contributions, ...terms.filter((term) => term.value !== 0)] };
 }
 
+// Null for an Attack that deals none, whatever figures it still stores:
+// no layer (a round's extra dice) gives it any.
 function projectDamage(action: ActionData, source: string, layers: readonly Layer[], context: Context): ProjectedDamage | null {
   const damage = action.damage;
-  if (!damage) return null;
+  if (!damage || !dealsPayload(action)) return null;
   const { scope, labels } = context;
   // Base, Pierce and Special Damage are optional terms, like the Test
   // bonus: blank (or absent, on an Action stored before the field

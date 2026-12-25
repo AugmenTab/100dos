@@ -3,7 +3,7 @@ import { itemCardSpeaker } from "../chat/item-card.js";
 import { type ActionCardMeta, type ActionCardView, type DeliveryLine, type ResourceLine } from "../chat/action-card-view.js";
 import { inertInlineRolls } from "../chat/shareable-description.js";
 import { type TestMessageMode, speakerIsLive } from "../chat/test-card.js";
-import { DELIVERY_TRIGGERS, effectiveEvasion, effectiveOnFailure, effectiveResponses } from "../items/action-authoring.js";
+import { DELIVERY_TRIGGERS, dealsPayload, effectiveEvasion, effectiveOnFailure, effectiveResponses } from "../items/action-authoring.js";
 import type { RecipientRef, ResolutionInput, ResolutionSnapshot } from "./resolution.js";
 import type { Dos100Actor } from "../documents/actor.js";
 import type { EffectData } from "../items/effect.js";
@@ -425,6 +425,7 @@ export function resolutionBase(source: UseSource, execution: string, kind: "atta
     source: { actorUuid: source.actor.uuid, itemUuid: source.item.uuid, actionId: source.actionId, itemName: source.item.name ?? "", actionName: source.action.name, actionType: source.action.type },
     shooter,
     // Copies: the snapshot never shares an object with the Action's data.
+    ...(dealsPayload(source.action) ? {} : { harmless: true }),
     responses: { evasion: foundry.utils.deepClone(effectiveEvasion(source.action)), named: foundry.utils.deepClone(effectiveResponses(source.action, legacy)) },
   };
 }

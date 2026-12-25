@@ -47,6 +47,17 @@ async function volley() {
 }
 
 describe("an Attack's resolution snapshot", () => {
+  it("keeps a harmless hit as 0 only where something waits on the hit itself", async () => {
+    const none = { ...test(0, "t1"), rounds: [{ ...round(1), damage: null }] };
+    const fired = await executeAttacks([none], { critical: DEFAULT_CRITICAL, characteristicModifier: 4, rollOnMiss: true, earlyHalves: 0, drop: null }, { d100: async () => 21, damage: async () => { throw new Error("rolled damage"); } });
+    const kept = (patch: Partial<Parameters<typeof attackResolution>[0]>, embedding: typeof needles | null = null) =>
+      attackResolution({ ...input("exec0"), ...patch }, fired, () => ({ key: null, embedding }), null, () => null).tests[0]!.hits[0]!.damage;
+    const zero = { total: 0, dice: [], base: 0, pierce: 0, types: [], specialDamage: 0 };
+    const response: PendingDelivery = { ...pendingNeedle, reason: "response" };
+    expect([kept({ harmless: true }), kept({ harmless: true, pending: [response] }), kept({ pending: [pendingNeedle] })]).toEqual([null, null, null]);
+    expect([kept({ harmless: true, pending: [pendingNeedle] }), kept({ harmless: true }, needles)]).toEqual([zero, zero]);
+  });
+
   it("keeps every Test, hit, round, location and recipient by token, so same-named tokens stay apart", async () => {
     const rules = [{ id: "needle", value: 5 }, { id: "penetrating", value: null }];
     const snapshot = attackResolution({ ...input("exec1"), opposition: { critical: { success: 3, failure: 98 }, characteristicModifier: 4 } }, await volley(), (_t, _h) => ({ key: "needleRound", embedding: needles, rules }), null, () => "race1");

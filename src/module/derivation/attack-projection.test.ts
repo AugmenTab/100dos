@@ -101,6 +101,11 @@ describe("one use's own overrides", () => {
     expect(overrideTakes(project("butt", {}).before)).toEqual({ damage: true, range: false });
     const harmless = action("shoot", "rangedAttack", { damage: null } as unknown as Partial<ActionData>);
     expect(overrideTakes(project("shoot", {}, rifle(loaded([[fmj, 1]]), { actions: { shoot: harmless } })).before)).toEqual({ damage: false, range: true });
+    // Deals Damage off: the stored figures, and a round's extra dice, are none.
+    const heavy = { ...apStack, system: { ...apStack.system, attackOverrides: { dice: { count: { type: "add", value: "2" } } } } } as typeof apStack;
+    const off = project("shoot", { baseDamage: { type: "set", value: "9" } }, rifle(loaded([[heavy, 1], [fmj, 1]]), { actions: { shoot: action("shoot", "rangedAttack", { dealsDamage: false } as Partial<ActionData>) } }));
+    expect([off.after.damage, ...off.after.variants.map((v) => v.damage)]).toEqual([null, null, null]);
+    expect([overrideTakes(off.before), brokenBy(off.before, off.after)]).toEqual([{ damage: false, range: true }, []]);
   });
 });
 

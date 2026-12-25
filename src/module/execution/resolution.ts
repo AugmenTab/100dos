@@ -224,6 +224,8 @@ export type ResolutionInput = {
   refs: ReadonlyMap<string, RecipientRef>;
   pending: readonly PendingDelivery[];
   responses: ResolvedResponses;
+  // The Action deals no damage (absent when it does).
+  harmless?: boolean;
 };
 
 // A recorded recipient, found again: the token its UUID names (on the
@@ -253,6 +255,11 @@ const recipientIn = (snapshot: ResolutionSnapshot, uuid: string) => snapshot.rec
 
 const uuidOf = (refs: ReadonlyMap<string, RecipientRef>, id: string | null) => (id ? (refs.get(id)?.tokenUuid ?? null) : null);
 
+// A hit of an Attack that deals no damage, when something waits on the hit
+// itself (an On Hit Effect, a Needle to lodge): confirmed like any other,
+// for 0. Nothing was rolled, and the card shows none.
+const HARMLESS_HIT = { total: 0, dice: [], base: 0, pierce: 0, types: [], specialDamage: 0 };
+
 // An Attack's snapshot. `round(test, hit)` gives a planned child's round
 // key and embedding rules (both 0-based); `anatomy(tokenId)` the anatomy
 // source Item a resolved location belongs to; `regions(test, hit, part)`
@@ -266,6 +273,7 @@ export function attackResolution(
   regions: (test: number, hit: number, part: number) => string[] = () => [],
 ): ResolutionSnapshot {
   const { refs } = input;
+  const onHit = input.pending.some((p) => p.reason === "hit");
   const tests: ResolvedTest[] = execution.rows.map((row, i) => {
     const r = row.result;
     const id = row.target?.id ?? null;
@@ -294,7 +302,7 @@ export function attackResolution(
         return {
           hit: j + 1,
           round: { position: h.round.position, name: h.round.name, key: planned.key, standard: h.round.standard, ...(planned.abbreviation ? { abbreviation: planned.abbreviation } : {}) },
-          damage: h.damage ? { total: h.damage.total, dice: [...h.damage.dice], base: h.damage.base, pierce: h.damage.pierce, types: [...h.types], specialDamage: h.specialDamage } : null,
+          damage: h.damage ? { total: h.damage.total, dice: [...h.damage.dice], base: h.damage.base, pierce: h.damage.pierce, types: [...h.types], specialDamage: h.specialDamage } : input.harmless && (onHit || (planned.embedding?.needle ?? null) !== null) ? { ...HARMLESS_HIT, dice: [], types: [] } : null,
           embedding: planned.embedding,
           ...(h.outcome ? { outcome: h.outcome.label } : {}),
           die: h.die,
