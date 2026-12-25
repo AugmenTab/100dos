@@ -249,8 +249,14 @@ describe("delivered Effect reapplication", () => {
     expect(extend(own, formula, 5)).toEqual({ type: "update", duration: { ...own, value: 8, remaining: 8 } });
     expect(extend(formula, own, 5)).toEqual({ type: "update", duration: { ...formula, remaining: 8 } });
     expect(reapplication(formula, formula, "replace", tou(5))).toEqual({ type: "update", duration: formula });
-    // Dice come to no count: the new occurrence replaces the old.
+    // Dice come to no count: the new occurrence replaces the old, on either
+    // side, unless time is recorded as remaining to add to.
     const dice = { ...formula, formula: "max(1, 1D5 - @tou.mod)" };
+    const plus = overrideDuration(dice, { choice: "round", amount: "@tou.mod + 2", expiration: null, anchor: null }) as typeof formula;
+    expect(extend(dice, plus, 7)).toEqual({ type: "update", duration: plus });
+    expect(extend({ ...dice, formula: "" }, own, 7)).toEqual({ type: "update", duration: own });
+    expect(extend({ ...dice, remaining: 3 } as unknown as typeof own, plus, 7)).toEqual({ type: "update", duration: { ...dice, remaining: 12 } });
+    expect(extend({ ...dice, remaining: 0 } as unknown as typeof own, plus, 7)).toEqual({ type: "update", duration: { ...dice, remaining: 9 } });
     expect(extend({ ...dice, remaining: 1 } as unknown as typeof own, dice, 5)).toEqual({ type: "update", duration: dice });
   });
 });

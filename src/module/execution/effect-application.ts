@@ -33,14 +33,15 @@ export type Reapplication = { type: "create" } | { type: "update"; duration: Eff
 
 // Extend adds counts, a formula's being the one it has on this recipient.
 // What an occurrence's own formula says stays its formula: the time added
-// goes to what remains.
+// goes to what remains. With no time recorded and none that can be worked
+// out (dice, or nothing authored) there is nothing to add to, so it is
+// replaced, as whatever can't be added is.
 export function reapplication(existing: EffectDuration | null, incoming: EffectDuration, rule: StackingRule, recipient?: FormulaScope): Reapplication {
   if (!existing) return { type: "create" };
   const added = durationCount(incoming, recipient);
-  if (rule === "extend" && existing.kind === "counted" && incoming.kind === "counted" && existing.unit === incoming.unit && added !== null) {
-    const authored = durationCount(existing, recipient);
-    const value = existing.value === null && authored !== null ? null : (existing.value ?? 0) + added;
-    return { type: "update", duration: { ...existing, value, remaining: (existing.remaining ?? authored ?? 0) + added } };
+  const lasts = existing.remaining ?? durationCount(existing, recipient);
+  if (rule === "extend" && existing.kind === "counted" && incoming.kind === "counted" && existing.unit === incoming.unit && added !== null && lasts !== null) {
+    return { type: "update", duration: { ...existing, value: existing.value === null ? null : existing.value + added, remaining: lasts + added } };
   }
   return { type: "update", duration: incoming };
 }

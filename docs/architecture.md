@@ -2378,7 +2378,9 @@ A formula is calculated like any other (see "Formulas"), live in the scope
 of the Actor that has the Effect, rounded down and never below 0, as a
 pool's maximum is (`durationCount`). Dice and functions aren't formulas the
 evaluator takes, so they read as written for the table to roll. Extend adds
-what a formula comes to on the recipient to the time remaining. Nothing
+what a formula comes to on the recipient to the time remaining. When the
+time on either side can't be worked out (dice, and nothing recorded as
+remaining), nothing is added and the new duration replaces the old. Nothing
 ticks or expires in the alpha.
 
 ### Statuses: one membership, many sources
