@@ -68,6 +68,18 @@ describe("xpSummary", () => {
     expect(summary).toMatchObject({ earned: 600, spent: 900, available: -300, tier: 1 });
   });
 
+  it("takes Tier from Earned at and either side of a threshold, where Spent and Available are in other Tiers", () => {
+    // Mythic CU1 p.50: the Tier is that of the XP given, before any is spent.
+    const tier = (earned: number, spent: number) => {
+      const summary = xpSummary([row("reward", earned), row("purchase", spent)]);
+      return [summary.tier, xpTier(summary.spent), xpTier(summary.available)];
+    };
+    expect(tier(1000, 400)).toEqual([1, 0, 1]);
+    expect(tier(1001, 501)).toEqual([2, 1, 0]);
+    expect(tier(16000, 16001)).toEqual([5, 6, 0]);
+    expect(tier(16001, 16000)).toEqual([6, 5, 0]);
+  });
+
   it("counts a negative or fractional row as written, and reports it", () => {
     const summary = xpSummary([row("reward", 100, "a"), row("reward", -20, "b"), row("purchase", 2.5, "c")]);
     expect(summary).toMatchObject({ earned: 80, spent: 2.5 });
