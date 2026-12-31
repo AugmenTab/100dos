@@ -6,6 +6,7 @@ import {
   reconstructAmmunition,
   snapshotAmmunition,
 } from "../items/ammunition-snapshot.js";
+import { ledgerOf, nextLedger } from "../execution/pending-use.js";
 import { calibersMatch } from "../items/caliber.js";
 import {
   type AmmunitionPatternEntry,
@@ -503,16 +504,28 @@ function recharge(view: InventoryView, magazineId: string, value?: number): Plan
 // ── Quantity and charges ─────────────────────────────────────────────────
 
 // Sets numbers on one Item (a quantity, its uses), each expected to still
-// hold what the change was worked out from.
-export function planItemValues(kind: "adjustQuantity" | "useAction", itemId: string, source: Record<string, unknown>, values: Record<string, number>): PlanResult {
+// hold what the change was worked out from. `spend` also names the change
+// in the Item's spend ledger (pending-use.ts), so that a rolled use whose
+// spend this write replaces, unseen, finds its name gone and stops.
+export function planItemValues(
+  kind: "adjustQuantity" | "useAction",
+  itemId: string,
+  source: Record<string, unknown>,
+  values: Record<string, number>,
+  spend?: { path: string; execution: string },
+): PlanResult {
   const changed = Object.entries(values).filter(([path, value]) => getPath(source, path) !== value);
   if (changed.length === 0) return planErr("nothingToDo");
+  const ledger = spend ? getPath(source, spend.path) : undefined;
   return planOk({
     kind,
     creates: [],
-    updates: [{ _id: itemId, set: Object.fromEntries(changed) }],
+    updates: [{ _id: itemId, set: { ...Object.fromEntries(changed), ...(spend ? { [spend.path]: nextLedger(ledgerOf(ledger), spend.execution) } : {}) } }],
     deletes: [],
-    expectations: [{ _id: itemId, values: Object.fromEntries(changed.map(([path]) => [path, getPath(source, path)])) }],
+    expectations: [{
+      _id: itemId,
+      values: { ...Object.fromEntries(changed.map(([path]) => [path, getPath(source, path)])), ...(spend && ledger ? { [spend.path]: ledger } : {}) },
+    }],
     summary: EMPTY_SUMMARY,
   });
 }

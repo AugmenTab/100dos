@@ -3,6 +3,7 @@ import { SYSTEM_ID } from "./support/constants.js";
 import { expect, test } from "./support/diagnostics.js";
 import { resetFixtures } from "./support/fixtures.js";
 import { contributingNames, openPcSheet } from "./support/pc-sheet.js";
+import { reloadGmPage } from "./support/session.js";
 
 // Grant ownership across Foundry's document lifecycle: a copy is
 // independent (none of the original's children or parent), and a parent
@@ -188,7 +189,7 @@ test("a child's own on or off survives its parents being switched off and on, ho
   const item = (name: string, type: string, system: object = {}, kind = "child") => ({ id: name.padEnd(16, "0"), kind, type, name, img: "", system });
 
   // A Race granting two Traits and an unlinked-by-activation supplement;
-  // Trait B grants a temporary Effect in turn. Armor, not worn, grants one.
+  // Trait B grants an Effect in turn. Armor, not worn, grants an Ability.
   await page.evaluate(async ({ actorId, race, armor }) => {
     const actor = game.actors.get(actorId)!;
     await actor.createEmbeddedDocuments("Item", [race, armor]);
@@ -202,11 +203,14 @@ test("a child's own on or off survives its parents being switched off and on, ho
   expect(await switches("Servo")).toEqual([true]);
 
   // The player switches A off. The Race's cycles never bring it back, never
-  // touch the others, and never end the temporary Effect.
+  // touch the others, B's own child included. What holds that one off is
+  // the Race, not B, which is on.
+  const holder = (name: string) => page.evaluate(({ actorId, name }) => (game.actors.get(actorId)!.items.getName(name) as unknown as { heldOffBy: { name: string } | null }).heldOffBy?.name ?? null, { actorId, name });
   await off("A");
   for (let cycle = 0; cycle < 2; cycle++) {
     await off("Race");
     expect(await counting()).toEqual(["Manual"]);
+    expect([await holder("A"), await holder("B"), await holder("Glare"), await holder("Manual")]).toEqual([null, "Race", "Race", null]);
     expect(await switches("A", "B", "Glare")).toEqual([false, true, true]);
     expect(await blinded()).toBe(false);
     await on("Race");
@@ -224,8 +228,13 @@ test("a child's own on or off survives its parents being switched off and on, ho
   const dimmed = sheet.locator("section[data-tab='features'] .depleted");
   await expect.poll(async () => (await dimmed.allTextContents()).sort()).toEqual(["A", "B", "Servo"]);
   await expect(dimmed.filter({ hasText: /^A$/ })).toHaveAttribute("data-tooltip", /while Race, which grants it/);
-  await page.reload();
-  await page.waitForFunction(() => (globalThis as { game?: { ready?: boolean } }).game?.ready === true);
+  // Held off, a pinned Effect says so from Quick Use, and stays switched on.
+  await set("Glare", { "system.actions.pinned": true });
+  await sheet.locator('[role="tab"][data-group="primary"][data-tab="dashboard"]').click();
+  await sheet.locator('[data-action="useQuickItem"]').click();
+  await expect(page.locator("#notifications .notification.warning").filter({ hasText: /^Glare: .* while B, which grants it/ })).toBeVisible();
+  expect(await switches("Glare")).toEqual([true]);
+  await reloadGmPage(page);
   expect(await counting()).toEqual(["Manual"]);
   await on("Race");
   expect(await counting()).toEqual(["A", "Manual", "Race"]);

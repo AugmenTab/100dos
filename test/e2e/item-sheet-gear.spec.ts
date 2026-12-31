@@ -5,8 +5,8 @@ import { contributingNames, openPcSheet } from "./support/pc-sheet.js";
 import { openTab } from "./support/item-sheet.js";
 
 // Gear authoring, persistence, Action use and lifecycle need Foundry: form
-// submits, the Action editor, Item creation, child grants and equipped
-// propagation, and the use mechanism's writes. Rendering is covered in
+// submits, the Action editor, Item creation, child grants counting while
+// equipped, and the use mechanism's writes. Rendering is covered in
 // test/browser/item-sheet-gear.spec.ts; the identity and use rules in
 // src/module/items/gear.test.ts.
 

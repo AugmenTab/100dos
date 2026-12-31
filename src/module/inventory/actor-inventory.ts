@@ -52,8 +52,9 @@ export async function runInventoryOperation(
 
 // One step up or down in an owned Item's quantity: Ammunition's, or a
 // stack's. Each step counts, however quickly they come and whoever else is
-// changing it; an individual object has none. A stack reaching zero is
-// unequipped by the Item itself (see Dos100Item._preUpdateStacking).
+// stepping it; an individual object has none. (A rolled use writes its own
+// spend: see docs/architecture.md, "Gear", for when the two cross.) A stack
+// reaching zero is unequipped by the Item itself (_preUpdateStacking).
 export async function adjustItemQuantity(actor: Actor, itemId: string, delta: number, label: string): Promise<void> {
   if (!Number.isInteger(delta)) return;
   const result = await submitRelative(actor, label, () => {
@@ -62,7 +63,8 @@ export async function adjustItemQuantity(actor: Actor, itemId: string, delta: nu
     const system = item.system as { quantity?: number; stacking?: GearStacking };
     const next = system.stacking ? adjustedQuantity(system.stacking, delta) : typeof system.quantity === "number" ? Math.max(0, system.quantity + delta) : null;
     if (next === null) return planErr("nothingToDo");
-    return planItemValues("adjustQuantity", itemId, item.toObject(), { [system.stacking ? "system.stacking.quantity" : "system.quantity"]: next });
+    if (!system.stacking) return planItemValues("adjustQuantity", itemId, item.toObject(), { "system.quantity": next });
+    return planItemValues("adjustQuantity", itemId, item.toObject(), { "system.stacking.quantity": next }, { path: `flags.${game.system.id}.spend`, execution: foundry.utils.randomID() });
   });
   if (!result.ok && result.error.reason !== "nothingToDo") ui.notifications?.warn(localizeInventoryError(result.error));
 }

@@ -1,6 +1,6 @@
 # Project status
 
-Open work for Foundry VTT v14, reviewed against [733bfb4](https://github.com/AugmenTab/100dos/tree/733bfb4e65ed8b4ccf3f9e3e482a2ee74fd165a2) on 30 December 2026. No release is assigned here. See the [alpha release notes](releases/0.1.0-alpha.1.md) for shipped behavior and [architecture](architecture.md) for implementation decisions.
+Open work for Foundry VTT v14, reviewed against [733bfb4](https://github.com/AugmenTab/100dos/tree/733bfb4e65ed8b4ccf3f9e3e482a2ee74fd165a2) on 30 December 2026 and updated for Phases 20.1, 20.2 and 20.4 to 20.8. No release is assigned here. See the [alpha release notes](releases/0.1.0-alpha.1.md) for shipped behavior and [architecture](architecture.md) for implementation decisions.
 
 ## PC sheet
 

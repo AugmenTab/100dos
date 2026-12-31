@@ -11,6 +11,7 @@ import { resetFixtures } from "./support/fixtures.js";
 import { openTab } from "./support/item-sheet.js";
 import { openPcSheet } from "./support/pc-sheet.js";
 import { openPlayerClient } from "./support/second-client.js";
+import { reloadGmPage } from "./support/session.js";
 
 const THROW = "throwKnife000001";
 const STAB = "stabKnife0000001";
@@ -60,7 +61,8 @@ async function setup(page: Page, lane: number, quantities: { knives: number; gre
     const [knives, grenades, sword] = await Promise.all([
       Item.create({ name: "Throwing Knife", type: "weapon", flags, system: { ...figures(0.5, 20), classification: { category: "dagger", type: "knife" }, stacking: { type: "stack", quantity: quantities.knives }, actions: { items: { [ids.throw]: attack(ids.throw, "Throw", "thrownAttack"), [ids.stab]: attack(ids.stab, "Stab", "meleeAttack", { range: { type: "melee", reach: "0" } }) } } } }),
       Item.create({ name: "Grenade", type: "weapon", flags, system: { ...figures(0.4, 50), classification: { category: "grenade", type: "grenade" }, stacking: { type: "stack", quantity: quantities.grenades }, actions: { items: { [ids.lob]: attack(ids.lob, "Lob", "thrownAttack", { specialRules: { blast: { mode: "override", formula: "8" }, kill: { mode: "override", formula: "3" } } }) } } } }),
-      // As alpha.1 stored one: no `stacking` at all.
+      // Made as before stacks: no `stacking` given. (One stored without it
+      // is loaded in world-migration.spec.ts.)
       Item.create({ name: "Sword", type: "weapon", flags, system: { ...figures(2, 100), classification: { category: "sword", type: "sword" }, actions: { items: { [ids.throw]: attack(ids.throw, "Hurl", "thrownAttack") } } } }),
     ]);
     const tokens = { Near: [20, 10], Far: [21, 11] } as Record<string, [number, number]>;
@@ -212,8 +214,8 @@ test("one Item of six knives: a throw spends one, hit or miss, a cancelled or me
     await dialog.locator("[data-action='cancelDialog']").click();
     await expect(dialog).toHaveCount(0);
 
-    // An individual Weapon, stored as alpha.1 stored it, is thrown as
-    // before: out of hand and no longer carried, with no quantity.
+    // An individual Weapon is thrown as before stacks: out of hand and no
+    // longer carried, with no quantity.
     expect((await weapon(page, ids, ids.sword)).stacking).toEqual({ type: "individual" });
     await use(page, ids, ids.sword, THROW);
     await expect(dialog).toHaveCount(1);
@@ -221,32 +223,45 @@ test("one Item of six knives: a throw spends one, hit or miss, a cancelled or me
     expect(await weapon(page, ids, ids.sword)).toEqual({ stacking: { type: "individual" }, carried: false, equipped: false });
 
     // Read again from the server.
-    await page.reload();
-    await page.waitForFunction(() => typeof game !== "undefined" && game.ready === true);
+    await reloadGmPage(page);
     expect(await quantity(page, ids, ids.knives)).toBe(1);
   } finally {
     await teardown(page, ids, fixtureLane);
   }
 });
 
-test("the last grenade's area is reviewed, closed, found again on Combat and finished, spending one whoever it caught", async ({ foundryPage: page, fixtureLane }) => {
-  const ids = await setup(page, fixtureLane, { knives: 1, grenades: 1 });
+test("a grenade's area is reviewed, closed and finished, spending one whoever it caught; the last one's is found again on Combat", async ({ foundryPage: page, fixtureLane }) => {
+  const ids = await setup(page, fixtureLane, { knives: 1, grenades: 3 });
   try {
     const dialog = dialogOf(page);
+    // Thrown at both bystanders, and closed at the review of its landing.
+    // Released, so spent, before that is confirmed.
+    const lob = async (left: number) => {
+      await use(page, ids, ids.grenades, LOB);
+      await expect(dialog).toHaveCount(1);
+      await dialog.locator("input[name='aimRange']").fill("10");
+      await dialog.locator("input[name='aimRange']").press("Tab");
+      await expect(dialog.locator("[data-use-area-count]")).toContainText("2");
+      // A miss by one Degree: it lands a metre or so off, both still in reach.
+      const tn = Number(await dialog.locator("[data-use-row='0'] [data-test-tooltip]").textContent());
+      await fixDice(page, [[100, tn + 15], [10, 5], [10, 1], [10, 1], [10, 1]]);
+      await dialog.locator("[data-use-roll]").click();
+      await expect(dialog.locator("[data-use-landing='0']")).toContainText("Missed");
+      await expect.poll(() => quantity(page, ids, ids.grenades)).toBe(left);
+      await dialog.locator("form").press("Escape");
+      await expect(dialog).toHaveCount(0);
+    };
+    await lob(2);
     await use(page, ids, ids.grenades, LOB);
-    await expect(dialog).toHaveCount(1);
-    await dialog.locator("input[name='aimRange']").fill("10");
-    await dialog.locator("input[name='aimRange']").press("Tab");
-    await expect(dialog.locator("[data-use-area-count]")).toContainText("2");
-    // A miss by one Degree: it lands a metre or so off, both still in reach.
-    const tn = Number(await dialog.locator("[data-use-row='0'] [data-test-tooltip]").textContent());
-    await fixDice(page, [[100, tn + 15], [10, 5], [10, 1], [10, 1], [10, 1]]);
-    await dialog.locator("[data-use-roll]").click();
     await expect(dialog.locator("[data-use-landing='0']")).toContainText("Missed");
-    // Released, so spent, before the landing is confirmed.
-    await expect.poll(() => quantity(page, ids, ids.grenades)).toBe(0);
-    await dialog.locator("form").press("Escape");
+    await dialog.locator("[data-use-roll]").click();
     await expect(dialog).toHaveCount(0);
+    await expect.poll(() => cardCount(page, ids.actorId)).toBe(1);
+    expect(await quantity(page, ids, ids.grenades)).toBe(2);
+
+    // The last one.
+    await page.evaluate(async ({ actorId, item }) => { await game.actors.get(actorId)!.items.get(item)!.update({ "system.stacking.quantity": 1 }); }, { actorId: ids.actorId, item: ids.grenades });
+    await lob(0);
 
     // Combat still offers to finish it, though nothing is left to equip.
     const sheet = page.locator(`#${await openPcSheet(page, ids.actorId)}`);
@@ -258,15 +273,12 @@ test("the last grenade's area is reviewed, closed, found again on Combat and fin
     await expect(dialog.locator("[data-use-landing='0']")).toContainText("Missed");
     await dialog.locator("[data-use-roll]").click();
     await expect(dialog).toHaveCount(0);
-    await expect.poll(() => cardCount(page, ids.actorId)).toBe(1);
-    const caught = await page.evaluate(({ actorId, systemId }) => {
-      const flag = game.messages.contents.flatMap((m) => {
-        const card = (m.flags[systemId] as { actionCard?: { actorUuid: string; resolution: { areas: { recipients: unknown[] }[] } } } | undefined)?.actionCard;
-        return card?.actorUuid.endsWith(`Actor.${actorId}`) ? [card] : [];
-      })[0]!;
-      return flag.resolution.areas.reduce((sum, a) => sum + a.recipients.length, 0);
-    }, { actorId: ids.actorId, systemId: SYSTEM_ID });
-    expect(caught).toBe(2);
+    await expect.poll(() => cardCount(page, ids.actorId)).toBe(2);
+    const caught = await page.evaluate(({ actorId, systemId }) => game.messages.contents.flatMap((m) => {
+      const card = (m.flags[systemId] as { actionCard?: { actorUuid: string; resolution: { areas: { recipients: unknown[] }[] } } } | undefined)?.actionCard;
+      return card?.actorUuid.endsWith(`Actor.${actorId}`) ? [card.resolution.areas.reduce((sum, a) => sum + a.recipients.length, 0)] : [];
+    }), { actorId: ids.actorId, systemId: SYSTEM_ID });
+    expect(caught).toEqual([2, 2]);
     expect(await quantity(page, ids, ids.grenades)).toBe(0);
     // Finished: the row goes back to why it can't be equipped.
     await expect(spent.locator('[data-action="rollAttack"]')).toHaveCount(0);

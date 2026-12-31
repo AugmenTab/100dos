@@ -1266,7 +1266,8 @@
       "resume": {
         "title": "Unfinished Use",
         "hint": "This use was rolled and is partly recorded. Finish completes only what's left: nothing is rolled, spent, delivered or placed twice.",
-        "finish": "Finish"
+        "finish": "Finish",
+        "finishName": "Finish using {name}"
       },
       "math": {
         "firingMode": "Firing Mode",
@@ -1414,7 +1415,7 @@
     "item": {
       "name": "Name",
       "active": "Active",
-      "heldOff": "Active, but without effect while {name}, which grants it, isn't active or equipped.",
+      "heldOff": "Active, but without effect while {name}, which grants it, is switched off, unequipped or not carried.",
       "carried": "Carried",
       "equipped": "Equipped",
       "nickname": "Nickname",

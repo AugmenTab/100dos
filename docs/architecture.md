@@ -272,10 +272,11 @@ by the Links tab's delete control, which then only drops the reference.
 Whether the child counts is derived from both: `collect.ts` counts an Item
 only while it and every parent above it are on (`active`, or `equipped`
 for a physical parent). So a Trait switched off stays off through any
-number of its Race's cycles, and a temporary Effect isn't ended by its
-parent being switched off. A supplement doesn't follow its parent. Where
-an Item is on but held off, its name is dimmed and its tooltip names the
-parent (`Dos100Item.heldOffBy`).
+number of its Race's cycles, and a granted Effect set to delete on expiry
+isn't deleted when its parent is switched off. A supplement doesn't follow
+its parent. Where an Item is on but held off, its name is dimmed and its
+tooltip names the nearest Item above it that is itself off
+(`Dos100Item.heldOffBy`).
 
 A new child starts switched on. One created under an inactive parent is
 switched on only once the parent lists it, so it never counts on its own.
@@ -432,14 +433,17 @@ disconnects mid-request, the outcome is reported as unconfirmed and isn't
 retried: the change may have been made, so the requester is told to look
 before trying again.
 
-Requests name the Actor by UUID, so an unlinked Token's own Actor is found
-and queued apart from its world Actor. A change relative to the current
+Requests name the Actor by UUID, so an unlinked Token's own Actor is the
+one changed, never its world Actor. An Actor in a compendium is changed by
+the requesting client, the only one sure to have it loaded. A change relative to the current
 value (the Inventory's − and +, a use that rolls nothing) goes through
 `submitRelative`, which plans it again from the new state when another
 client's write made the plan stale. It never does so after an unconfirmed
 outcome. What Undo or a rollback puts back is marked as restored: it
-grants again only the children that are missing, and never a second copy
-of a supplement.
+grants again only the children that are missing, and none of its own
+supplements a second time. Those children are new Items, switched on: their
+own earlier state isn't restored, and one that grants a supplement itself
+grants it again.
 
 **Diagnostics.** With Debug Mode on, each operation logs its label and
 kind, the Actor, the Items and planned size, the executing client, the
@@ -615,7 +619,11 @@ so quick repeated uses don't read stale quantity. Across clients, a use
 that rolls nothing is a relative change on the inventory executor
 (`_spendPlainUse`). One with a dialog writes its spend over the values it
 was rolled against, named in the Item's spend ledger: of two throws of the
-last object, one spends it and the other is held as a conflict.
+last object, one spends it and the other is held as a conflict. A quantity
+step or a plain use takes its place in the same ledger, so a throw whose
+spend it replaced is held as a conflict too. The other way round isn't
+caught: a rolled use written in the moment before another client's step
+reaches it replaces that step, which was already reported as done.
 
 **Exhaustion.** A stack at quantity 0 is kept: it shows as depleted, can't
 be used or equipped, and weighs and costs nothing. Reaching 0 unequips it

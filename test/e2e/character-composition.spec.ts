@@ -1,7 +1,7 @@
 // Foundry-dependent coverage for Template, Race, and Soldier Type: modal
 // editors persisting through real Document updates, XP-ledger acquisition
 // by drop, exclusive activation through the Dashboard selectors, child
-// activation propagation, and Template creation/activation from Features.
+// grants counting with their parent, and Templates from Features.
 // Rendering of every state these drive is browser-tier
 // (item-sheet-composition, foundation-dialogs, pc-sheet-composition). Each
 // test shares one fixture reset and as few sheet opens as it can.

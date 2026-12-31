@@ -4,7 +4,7 @@ import {
   type Request,
   type Response,
 } from "@playwright/test";
-import { test as base } from "./session.js";
+import { rejoining, test as base } from "./session.js";
 
 export { expect };
 
@@ -32,6 +32,9 @@ export const test = base.extend<{ diagnostics: void }>({
           consoleErrors.push({ type: msg.type(), text: msg.text() });
       };
       const onPageError = (err: Error): void => {
+        // Another lane's update, replayed to a client still booting: see
+        // ensureCleanJoin, which then boots it again if it lost anything.
+        if (rejoining.has(page) && err.message.includes("reading '_source'") && err.stack?.includes("#handleUpdateDocuments")) return;
         // The stack names the code that threw; the message alone rarely does.
         pageErrors.push(err.stack ?? err.message);
       };

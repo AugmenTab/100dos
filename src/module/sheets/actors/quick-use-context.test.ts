@@ -34,11 +34,13 @@ describe("Quick Use rows", () => {
       view("drill", "ability", { system: { active: true, actions }, grant: { grantedBy: "harness" } }),
       harness,
       physicalView("flare", "gear", { system: { stacking: { type: "stack", quantity: 0 }, actions } }),
+      physicalView("knives", "weapon", { system: { stacking: { type: "stack", quantity: 0 }, ammunition: { type: "none" }, actions } }),
       view("unpinned", "ability", { system: { active: true, actions: { ...actions, pinned: false } } }),
     ]);
     expect(result.map(({ id, unavailable, tooltip }) => ({ id, unavailable, tooltip }))).toEqual([
       { id: "drill", unavailable: true, tooltip: "DOS100.action.uses.unavailable|drill" },
       { id: "flare", unavailable: true, tooltip: "DOS100.gear.errors.useExhausted|flare" },
+      { id: "knives", unavailable: true, tooltip: "DOS100.gear.errors.useExhausted|knives" },
       { id: "off", unavailable: true, tooltip: "DOS100.action.uses.unavailable|off" },
       { id: "ready", unavailable: false, tooltip: "ready" },
     ]);

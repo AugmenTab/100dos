@@ -1168,6 +1168,12 @@ export class PcActorSheet extends Dos100ActorSheet {
     if (!item) return;
 
     if (item.type === "effect") {
+      // On, but shown as unavailable: a click must not switch it off unseen.
+      const holder = (item as Dos100Item).heldOffBy;
+      if (holder) {
+        ui.notifications?.warn(`${item.name}: ${game.i18n.format("DOS100.item.heldOff", { name: holder.name })}`);
+        return;
+      }
       const active = (item.system as EffectData).active;
       await item.update({ "system.active": !active });
       return;

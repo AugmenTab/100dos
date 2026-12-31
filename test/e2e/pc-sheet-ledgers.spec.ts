@@ -1,6 +1,6 @@
 import { expect, test } from "./support/diagnostics.js";
 import { resetFixtures } from "./support/fixtures.js";
-import { waitForGameReady } from "./support/foundry-session.js";
+import { reloadGmPage } from "./support/session.js";
 import { openPcSheet } from "./support/pc-sheet.js";
 import { type Locator, type Page } from "@playwright/test";
 
@@ -83,8 +83,7 @@ test("XP, wealth, Wounds, Fatigue and Luck agree on every page, before and after
   await agree({ wounds: "58", fatigue: "8", luck: "7" });
   await page.evaluate(async (actorId) => { await game.actors.get(actorId)!.items.getName("Hardy")!.update({ "system.active": true }); }, actorId);
   await agree({ wounds: "38", fatigue: "11", luck: "9" });
-  await page.reload();
-  await waitForGameReady(page);
+  await reloadGmPage(page);
   await agree({ wounds: "38", fatigue: "11", luck: "9" });
 });
 

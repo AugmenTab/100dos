@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { applyDeliveries, releasable, spendBasis, spendFor, spendStillHolds, writeOver } from "./run-action.js";
+import { applyDeliveries, objectsToThrow, releasable, spendBasis, spendFor, spendStillHolds, writeOver } from "./run-action.js";
 import type { Application, DeliverySource } from "./deliveries.js";
 import type { UseSource } from "./use-context.js";
 
@@ -138,6 +138,27 @@ describe("spending a resource", () => {
     expect(getProperty(item._source, "system.stacking.quantity")).toBe(0);
     item.system.stacking.quantity = 0;
     expect(releasable(source)).toBe(false);
+  });
+
+  it("counts the object thrown among those an Item cost paid in objects names, on one line", () => {
+    const free = { value: 0, formula: "", perAttack: false };
+    const flares = (quantity: number, cost: string, onFailure: object = {}) => {
+      const system = { stacking: { type: "stack", quantity }, carried: false, equipped: false, actions: { uses: { per: "single" }, items: {} } };
+      const item = Object.assign(doc({ system }), { name: "Flares", type: "gear", system: structuredClone(system) });
+      return { actionId: "act", action: { type: "thrownAttack", ...onFailure, uses: { per: "unlimited", value: 0, itemCost: { value: 0, formula: cost, perAttack: false }, actionCost: free } }, item, actor: { items: { get: () => undefined } } } as unknown as UseSource;
+    };
+    const spent = (cost: string) => {
+      const source = flares(6, cost);
+      const { item, lines } = spendFor(spendBasis(source), { tests: 1, succeeded: 1 }, 0, true);
+      return [item["system.stacking.quantity"], lines.map((line) => `${line.label} ${line.text}`), objectsToThrow(source, 1)];
+    };
+    expect(spent("3")).toEqual([3, ["Flares 6 → 3"], 3]);
+    expect(spent("1")).toEqual([5, ["Flares 6 → 5"], 1]);
+    // Free, it still leaves the stack. Gear needn't be carried to be thrown.
+    expect(spent("0")).toEqual([5, ["Flares 6 → 5"], 1]);
+    expect(releasable(flares(1, "1"))).toBe(true);
+    // Paid but not thrown (dropped first): the charge alone.
+    expect(spendFor(spendBasis(flares(6, "3")), { tests: 1, succeeded: 1 }, 0, false).item).toEqual({ "system.stacking.quantity": 3 });
   });
 
   it("still releases an individual object out of hand, and only while it is carried", () => {

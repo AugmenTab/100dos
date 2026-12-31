@@ -133,7 +133,8 @@ test("two clients edit one PC: a stale sheet saves only its own edit, a refused 
     await expect.poll(async () => (await source(player.page, actorId)).luck.value).toBe(3);
     await expect(sheet.locator('input[name="system.luck.value"]')).toHaveValue("0");
 
-    // An unrelated edit from each page with a form field of its own.
+    // Unrelated edits from the Dashboard, Basics and Settings. Every page
+    // saves through the one form handler, the edited field alone.
     await sheet.locator('input[name="system.basic.age"]').fill("41");
     await sheet.locator('input[name="system.basic.age"]').press("Tab");
     await openTab(sheet, "record");

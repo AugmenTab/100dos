@@ -147,8 +147,10 @@ export async function submitPlan(
     debug("Inventory operation refused: another is still running here", { label, kind: plan.kind, target: { name: actor.name, uuid: actor.uuid } });
     return planErr("busy");
   }
-  const executor = inventoryExecutor();
-  const request = requestExecution(COMMIT_QUERY, { actorUuid: actor.uuid, plan, label }, () => commitPlan(actor, plan, label));
+  // A compendium's Actor is loaded only where it is open: changed from here.
+  const local = () => commitPlan(actor, plan, label);
+  const executor = actor.pack ? null : inventoryExecutor();
+  const request = actor.pack ? local() : requestExecution(COMMIT_QUERY, { actorUuid: actor.uuid, plan, label }, local);
   busy.set(actor.uuid, request);
   try {
     const result = await request;

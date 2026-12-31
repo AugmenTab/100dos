@@ -238,8 +238,42 @@ test("two clients loading the same rounds: the executor serializes them; without
     for (const page of [gm, player.page]) await expect.poll(() => flares(page)).toBe(1);
     await Promise.all([useFlare(gm, 1), useFlare(player.page, 1)]);
     for (const page of [gm, player.page]) await expect.poll(() => flares(page)).toBe(0);
-    const refusals = await Promise.all([gm, player.page].map((page) => page.locator("#notifications .notification.warning").filter({ hasText: "Flare: Use" }).count()));
-    expect(refusals.reduce((a, b) => a + b, 0)).toBe(1);
+    const refusals = async () => (await Promise.all([gm, player.page].map((page) => page.locator("#notifications .notification.warning").filter({ hasText: "Flare: Use" }).count()))).reduce((a, b) => a + b, 0);
+    await expect.poll(refusals).toBe(1);
+
+    // Debug Mode's account, on the client that executes: whose Actor, who
+    // ran it and how it ended. With it off, nothing.
+    const accounts: string[] = [];
+    gm.on("console", (message) => { if (message.text().includes("Inventory operation")) accounts.push(message.text()); });
+    const box = (delta: number, debugMode: boolean) => gm.evaluate(async ({ id, delta, debugMode }) => {
+      const get = game.settings.get;
+      const { debug } = console;
+      // As text: a console message shows an object only by its first keys.
+      console.debug = (message: string, details: object) => debug(message, JSON.stringify(details));
+      game.settings.get = function (scope: string, key: string) { return key === "debugMode" ? debugMode : get.call(this, scope, key); };
+      try {
+        const actor = game.actors.get(id)!;
+        const source = actor.items.getName("[E2E] FMJ")!;
+        const expected = Number(source.system["quantity"]) + delta;
+        const sheet = actor.sheet as unknown as { render(options: object): Promise<unknown>; element: HTMLElement; close(): Promise<unknown> };
+        await sheet.render({ force: true });
+        sheet.element.querySelector<HTMLElement>(`[data-action="adjustQuantity"][data-item-id="${source.id}"][data-delta="${delta}"]`)!.click();
+        for (let i = 0; i < 100 && source.system["quantity"] !== expected; i++) await new Promise((resolve) => setTimeout(resolve, 20));
+        // Reported once it is read back, just after the write.
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        await sheet.close();
+        if (source.system["quantity"] !== expected) throw new Error("The quantity wasn't changed");
+      } finally {
+        console.debug = debug;
+        game.settings.get = get;
+      }
+    }, { id: guarded, delta, debugMode });
+    await box(1, false);
+    expect(accounts).toEqual([]);
+    await box(-1, true);
+    await expect.poll(() => accounts.join("\n")).toContain(`"uuid":"Actor.${guarded}"`);
+    expect(accounts.join("\n")).toContain(`"executor":"${e2eGmUserLabel(fixtureLane)}"`);
+    expect(accounts.join("\n")).toContain("adjustQuantity");
 
     // ── An answer that never comes ─────────────────────────────────────
     // The change is sent once and never again: it may have been applied.

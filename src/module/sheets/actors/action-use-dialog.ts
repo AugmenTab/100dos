@@ -23,7 +23,7 @@ import { type AttackUseModel, type AttackUseState, LENGTHS, assignRange, attackU
 import { type DeliverySource, type TestEvent, selfDeliveries, targetsSelf } from "../../execution/deliveries.js";
 import { type ActionLength, affordTests } from "../../execution/firing-plan.js";
 import { type OtherTest, otherPlan, otherTest, payloadFormula, resolvedPayload, usePayload } from "../../execution/other-use.js";
-import { type Spend, cardMeta, nativeDice, releasable, resolutionBase, spendBasis, spendFor } from "../../execution/run-action.js";
+import { type Spend, cardMeta, nativeDice, objectsToThrow, releasable, resolutionBase, spendBasis, spendFor } from "../../execution/run-action.js";
 import { type RecipientRef, appliedConditionals } from "../../execution/resolution.js";
 import { type HitPlan, type LandingPlan, type PendingUse, type RecordedArea, type RecordedOther, completeUse, directedLanding, pendingUseFor, reserveUse, savePendingUse } from "./use-record.js";
 import { scatterDirections } from "../../execution/scatter-direction.js";
@@ -696,7 +696,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const supply = fires
       ? game.i18n.format(`${P}.supply`, { before: String(input.roundsAvailable), after: String(Math.max(0, (input.roundsAvailable ?? 0) - rounds)) })
       : isThrown && stacking?.type === "stack"
-        ? game.i18n.format(`${P}.stock`, { before: String(stacking.quantity), after: String(Math.max(0, stacking.quantity - 1)) })
+        ? game.i18n.format(`${P}.stock`, { before: String(stacking.quantity), after: String(Math.max(0, stacking.quantity - objectsToThrow(source, tests))) })
         : null;
     const mode = model.mode;
     const custom = model.length === "custom";

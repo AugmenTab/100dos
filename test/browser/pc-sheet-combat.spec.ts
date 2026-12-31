@@ -90,6 +90,7 @@ test("a Weapon stack is one Weapon that says what remains; exhausted it can't be
   await page.setContent(render(["unequipped"], [...combatActor(), knives(0, false)], undefined, undefined, {}, { knives: "knives-throw" }));
   await expect(spent.locator("[data-action='equipWeapon']")).toHaveCount(0);
   await expect(spent.locator("[data-action='rollAttack']")).toHaveAttribute("data-action-id", "knives-throw");
+  await expect(spent.locator("[data-action='rollAttack']")).toHaveAttribute("aria-label", /^Finish using .*Kni/);
 });
 
 test("every table names its group in its own header; only the Training pill sections have headings", async ({ page }) => {

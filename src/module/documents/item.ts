@@ -499,12 +499,20 @@ export class Dos100Item extends Item {
     return this.getFlag(game.system.id, CHILD_CHOICES_KEPT) === true;
   }
 
-  // The granting Item holding this one off, though it is itself active;
-  // null when nothing does.
+  // The Item above holding this one off, though it is itself active: the
+  // nearest that is off (or, equipped, isn't carried) itself, not one that
+  // is only held off in turn. Null when nothing does.
   get heldOffBy(): Dos100Item | null {
     const collection = (this.actor as Dos100Actor | null)?.derivation?.collection;
     if (!collection || !this.activated || collection.contributing.has(this.id)) return null;
-    return this.grantingItem;
+    const seen = new Set([this.id]);
+    let holder = this.grantingItem;
+    for (let above = holder; above && !seen.has(above.id); above = above.grantingItem) {
+      seen.add(above.id);
+      holder = above;
+      if (!above.activated) break;
+    }
+    return holder;
   }
 
   // A child's `active` is its own choice, which its parent never writes:
@@ -583,9 +591,9 @@ export class Dos100Item extends Item {
   // Actor — however that happened: the Dashboard selector, the Item
   // sheet's own Active checkbox, an acquisition, a duplicate — every other
   // Item of the same type on that Actor is deactivated, so the most
-  // recently activated one is the selection. Each deactivated Item's own
-  // _onUpdate then propagates to its children as usual. A no-op when the
-  // batch that activated this Item already deactivated the others.
+  // recently activated one is the selection. What a deactivated Item
+  // granted stops counting with it. A no-op when the batch that activated
+  // this Item already deactivated the others.
   private _enforceExclusiveActivation(): void {
     if (!this.actor || !EXCLUSIVE_ITEM_TYPES.has(this.type)) return;
     if ((this.system as { active?: boolean }).active !== true) return;
@@ -612,7 +620,7 @@ export class Dos100Item extends Item {
         ...(g.img ? { img: g.img } : {}),
         // A child is switched on. Under an inactive parent that waits until
         // the parent lists it, so it never counts on its own meanwhile.
-        system: g.kind === "child" ? { ...g.system, active: this.activated || this.childChoicesKept } : g.system,
+        system: g.kind === "child" ? { ...g.system, active: this.activated } : g.system,
         flags: { [sysId]: { grantedBy: this.id, _grantSlot: i } },
       })),
     );
@@ -630,7 +638,11 @@ export class Dos100Item extends Item {
       [`flags.${sysId}.childItemIds`]: childIds,
       ...(restored ? {} : { [`flags.${sysId}.supplementItemIds`]: supplementIds }),
     });
-    if (childIds.length) await this.keepChildChoices();
+    if (childIds.length === 0) return;
+    // An inactive parent put back already keeps its children's choices.
+    const off = this.childChoicesKept && !this.activated ? this._childrenOn() : [];
+    if (off.length) await this.actor.updateEmbeddedDocuments("Item", off, { [CHILDREN_SETTLED]: true });
+    else await this.keepChildChoices();
   }
 
   // What this Item's use formulas (maxima and charge costs) read: its
@@ -722,7 +734,7 @@ export class Dos100Item extends Item {
       const plan = planActionUse(system.actions, actionId, system.stacking ?? null, available, this.usesScope);
       if (plan.type === "refused") refused = plan.reason;
       if (plan.type !== "use") return planErr("nothingToDo");
-      return planItemValues("useAction", this.id!, this.toObject(), plan.updates);
+      return planItemValues("useAction", this.id!, this.toObject(), plan.updates, { path: `flags.${game.system.id}.spend`, execution: foundry.utils.randomID() });
     });
     if (refused) this._warnUseRefused(actionId, refused);
     else if (!result.ok && result.error.reason !== "nothingToDo") ui.notifications?.warn(game.i18n.format(INVENTORY_ERROR_LABELS[result.error.reason], { detail: result.error.detail ?? "" }));

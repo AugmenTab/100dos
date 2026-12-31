@@ -6,7 +6,7 @@ import { openTab } from "./support/item-sheet.js";
 
 // Armor authoring, persistence and lifecycle need Foundry: form submits,
 // the protective-region dialog (an ApplicationV2), Item creation and
-// deletion, child grants and equipped propagation. Rendering is covered in
+// deletion, and child grants counting while worn. Rendering is covered in
 // test/browser/item-sheet-armor.spec.ts; the data rules in unit tests.
 
 type System = Record<string, unknown> & {

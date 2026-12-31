@@ -116,6 +116,15 @@ export function spendBasis(source: UseSource): SpendBasis {
 
 const pick = (from: Record<string, unknown>, keys: readonly string[]) => Object.fromEntries(keys.map((k) => [k, from[k]]));
 
+// How many objects a throw takes from its stack: the one thrown, which is
+// among those its Item cost names when that is paid in objects.
+const objectsThrown = (pool: PoolState, itemCost: number): number => (pool.kind === "quantity" ? Math.max(1, itemCost) : 1);
+
+// The same for a throw not yet rolled, taking its Tests to succeed.
+export function objectsToThrow(source: UseSource, tests: number): number {
+  return objectsThrown(poolStates(source).item, chargesSpent(chargeCosts(source).item, { tests, succeeded: tests }, effectiveOnFailure(source.action).consume));
+}
+
 // The writes for what was performed: charges (per use or per Test under
 // the failure policy), rounds fired, and a thrown object's release, from
 // the basis the use was validated against.
@@ -130,7 +139,9 @@ export function spendFor(basis: SpendBasis, performed: { tests: number; succeede
     const after = Math.max(0, pools.item.value - itemCost);
     item[pools.item.kind === "quantity" ? "system.stacking.quantity" : "system.actions.uses.value"] = after;
   }
-  const itemLine = poolLine(game.i18n.localize(`${P}.itemCharges`), pools.item, itemCost, rule);
+  // Charges that are the stack's own objects are listed with the release.
+  const thrownStack = released && basis.item.stacking?.type === "stack";
+  const itemLine = thrownStack && pools.item.kind === "quantity" ? null : poolLine(game.i18n.localize(`${P}.itemCharges`), pools.item, itemCost, rule);
   if (itemLine && costs.item.amount > 0) lines.push(itemLine);
   if (actionCost > 0 && pools.action.kind !== "unlimited") item[`system.actions.items.${basis.actionId}.uses.value`] = Math.max(0, pools.action.value - actionCost);
   const actionLine = poolLine(game.i18n.localize(`${P}.actionCharges`), pools.action, actionCost, rule);
@@ -154,8 +165,9 @@ export function spendFor(basis: SpendBasis, performed: { tests: number; succeede
   if (released) {
     const stacking = basis.item.stacking;
     if (stacking?.type === "stack") {
-      item["system.stacking.quantity"] = Math.max(0, stacking.quantity - 1);
-      lines.push({ label: basis.item.name, text: `${stacking.quantity} → ${Math.max(0, stacking.quantity - 1)}`, tip: null });
+      const after = Math.max(0, stacking.quantity - objectsThrown(pools.item, itemCost));
+      item["system.stacking.quantity"] = after;
+      lines.push({ label: basis.item.name, text: `${stacking.quantity} → ${after}`, tip: null });
     } else {
       // An individual object leaves carried inventory, keeping its identity.
       item["system.carried"] = false;
@@ -169,7 +181,11 @@ export function spendFor(basis: SpendBasis, performed: { tests: number; succeede
 // Whether a thrown object can be released now.
 export function releasable(source: UseSource): boolean {
   const system = source.item.system as { stacking?: { type: string; quantity: number }; carried?: boolean };
-  if (system.stacking?.type === "stack" && system.stacking.quantity < 1) return false;
+  if (system.stacking?.type === "stack") {
+    if (system.stacking.quantity < 1) return false;
+    // A Gear stack is thrown wherever it is kept; a Weapon only from hand.
+    if (source.item.type !== "weapon") return true;
+  }
   return system.carried !== false;
 }
 

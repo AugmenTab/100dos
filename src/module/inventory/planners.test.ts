@@ -19,6 +19,7 @@ import {
 } from "./planners.js";
 import { ammo, detachable, loaded, magazine, snap, view, weapon } from "./test-fixtures.js";
 import { executePlan } from "./execute.js";
+import { ledgerOf, spendHolds } from "../execution/pending-use.js";
 
 function ok(result: PlanResult): InventoryPlan {
   if (!result.ok) throw new Error(`expected a plan, got ${result.error.reason}`);
@@ -252,6 +253,17 @@ describe("planItemValues", () => {
         expectations: [{ _id: "knives", values: { "system.stacking.quantity": 6 } }],
       });
     }
+  });
+
+  it("takes its turn in the Item's spend ledger, keeping the uses it has seen and dropping none unnoticed", () => {
+    const spend = { path: "flags.sys.spend", execution: "count" };
+    const ledger = { rev: 4, recent: [{ rev: 4, execution: "throw" }] };
+    const plan = ok(planItemValues("adjustQuantity", "knives", { ...source, flags: { sys: { spend: ledger } } }, { "system.stacking.quantity": 7 }, spend));
+    expect(plan.updates[0]!.set["flags.sys.spend"]).toEqual({ rev: 5, recent: [{ rev: 4, execution: "throw" }, { rev: 5, execution: "count" }] });
+    expect(plan.expectations[0]).toMatchObject({ values: { "flags.sys.spend": ledger } });
+    // Worked out before a throw arrived, it replaces that throw's entry.
+    const unseen = ok(planItemValues("adjustQuantity", "knives", source, { "system.stacking.quantity": 7 }, spend));
+    expect(spendHolds(ledgerOf(unseen.updates[0]!.set["flags.sys.spend"]), "throw", 1)).toBe(false);
   });
 
   it("writes nothing that wouldn't change", () => {
