@@ -118,7 +118,14 @@ test("a Phase 01 Actor loads with weights, dice, ranges, activation and authored
 
     // A Weapon stored without an identity is one object, as it was.
     expect(stored.find((i) => i._id === "alpha1Sword00001")!.system).not.toHaveProperty("stacking");
-    expect(loaded["alpha1Sword00001"]).toMatchObject({ stacking: { type: "individual" }, nickname: "Oath", carried: true, equipped: true, wielding: "twoHanded", weight: { actual: { base: 2, total: 2 } }, price: { base: 100, total: 100 } });
+    expect(loaded["alpha1Sword00001"]).toMatchObject({ stacking: { type: "individual" }, nickname: "Oath", carried: true, equipped: true, wielding: "twoHanded", weight: { actual: { base: 2 } }, price: { base: 100 } });
+    // Its totals are worked out as it is prepared: read live, since
+    // `loaded` is the stored data.
+    const figures = await client.evaluate((actorId) => {
+      const { weight, price } = game.actors.get(actorId)!.items.get("alpha1Sword00001")!.system as unknown as { weight: { actual: { total: number }; felt: { total: number } }; price: { total: number } };
+      return [weight.actual.total, weight.felt.total, price.total];
+    }, actorId);
+    expect(figures).toEqual([2, 2, 100]);
 
     // Idempotent: loading the stored source again, or loading what was
     // loaded, gives the same document.
