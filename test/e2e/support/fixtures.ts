@@ -25,6 +25,8 @@ export async function resetFixtures(page: Page, lane: number): Promise<FixtureId
   return page.evaluate(
     async ({ systemId, lane }) => {
       ui.notifications.clear();
+      // For `messages` (attack-fixture.ts), which leaves these out.
+      (window as unknown as { earlierMessages?: Set<string> }).earlierMessages = new Set(game.messages.contents.map((m) => m.id!));
       const staleActors = game.actors.filter(
         (a) => Boolean(a.getFlag(systemId, "e2eFixture")) && a.getFlag(systemId, "e2eLane") === lane,
       );
