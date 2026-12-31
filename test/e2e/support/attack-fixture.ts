@@ -14,6 +14,7 @@ export type AttackFixture = { actorId: string; sableId: string; rifle: string; b
 export async function setupAttack(page: Page, lane: number, scene: string): Promise<AttackFixture> {
   const { actorId } = await resetFixtures(page, lane);
   return page.evaluate(async ({ actorId, action, systemId, lane, scene }) => {
+    (window as unknown as { earlierMessages?: Set<string> }).earlierMessages = new Set(game.messages.contents.map((m) => m.id!));
     for (const m of game.messages.contents.filter((m) => ((m.flags[systemId] as { actionCard?: { actorUuid: string } } | undefined)?.actionCard?.actorUuid ?? "").endsWith(`Actor.${actorId}`))) await m.delete();
     for (const s of game.scenes.filter((s) => s.getFlag(systemId, "e2eLane") === lane)) await s.delete();
     const lineup = Object.fromEntries(["str", "tou", "agi", "wfr", "wfm", "int", "per", "crg", "cha", "ldr"].map((id) => [id, id === "wfr" || id === "agi" ? 50 : 40]));
@@ -102,8 +103,10 @@ export const fixDice = (page: Page, dice: [number, number][]) =>
 
 export type Flagged = { id: string; content: string; rolls: number; whisper: number; flags: Record<string, unknown> };
 
+// What has been posted since setupAttack. The test world keeps every run's
+// cards, and copying them all out of the browser took over a second a read.
 export const messages = (page: Page) =>
-  page.evaluate(() => game.messages.contents.map((m) => ({ id: m.id!, content: m.content, rolls: m.rolls.length, whisper: m.whisper.length, flags: m.flags })) as Flagged[]);
+  page.evaluate(() => game.messages.contents.filter((m) => !(window as unknown as { earlierMessages?: Set<string> }).earlierMessages?.has(m.id!)).map((m) => ({ id: m.id!, content: m.content, rolls: m.rolls.length, whisper: m.whisper.length, flags: m.flags })) as Flagged[]);
 
 export const sableState = (page: Page, sableId: string) =>
   page.evaluate((sableId) => {
