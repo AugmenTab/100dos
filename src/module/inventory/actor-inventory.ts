@@ -52,8 +52,7 @@ export async function runInventoryOperation(
 
 // One step up or down in an owned Item's quantity: Ammunition's, or a
 // stack's. Each step counts, however quickly they come and whoever else is
-// stepping it; an individual object has none. (A rolled use writes its own
-// spend: see docs/architecture.md, "Gear", for when the two cross.) A stack
+// stepping or throwing it; an individual object has none. A stack
 // reaching zero is unequipped by the Item itself (_preUpdateStacking).
 export async function adjustItemQuantity(actor: Actor, itemId: string, delta: number, label: string): Promise<void> {
   if (!Number.isInteger(delta)) return;

@@ -1,5 +1,6 @@
 import { type GrantData } from "../items/grants.js";
 import { ABSTRACT_ITEM_TYPES, ACTIONS_ITEM_TYPES, COMPOSITION_ITEM_TYPES, QUANTITY_USES_ITEM_TYPES } from "../items/item-types.js";
+import { suppressor } from "../derivation/collect.js";
 import type { FormulaScope } from "../derivation/formula.js";
 import { type Actions, type OrdinaryActionsPoolUses, type QuantityActionsPoolUses, type UsagePeriod, isSingleUsePool, shouldRecharge, usesMaximum } from "../items/action.js";
 import { ACTION_USE_REFUSALS, type ActionUseRefusal, planActionUse } from "../items/action-use.js";
@@ -225,7 +226,7 @@ export class Dos100Item extends Item {
   // e.g. "Str" must not seed one.
   protected static override async _preCreateOperation(
     documents: Item[],
-    operation: { parent?: Actor | null; pack?: string | null; keepId?: boolean },
+    operation: { parent?: Actor | null; pack?: string | null; keepId?: boolean; [RESTORED]?: boolean },
     user: unknown,
   ): Promise<boolean | void> {
     if ((await super._preCreateOperation(documents, operation, user)) === false) return false;
@@ -241,8 +242,9 @@ export class Dos100Item extends Item {
       if (!IDENTIFIER_ITEM_TYPES.has(document.type)) continue;
       const existing = (document.system as { identifier?: string }).identifier;
       // A fresh duplicate ("Rifle (Copy)") takes an identifier from its own
-      // name ("rifleCopy") rather than sharing its original's.
-      if (existing && !isFreshDuplicate(document, existing)) {
+      // name ("rifleCopy") rather than sharing its original's. One put back
+      // after a deletion is no new copy, and keeps what it had.
+      if (existing && (operation[RESTORED] || !isFreshDuplicate(document, existing))) {
         taken.add(existing);
         continue;
       }
@@ -297,13 +299,12 @@ export class Dos100Item extends Item {
     // The cascades belong to this creation's Energy Shield operation.
     this._enforceExclusiveActivation();
     if (this.type === "weapon") trackShieldCascade(this.actor, this._reconcileMagazineLink());
+    // Put back after a deletion, it still lists what it granted: the
+    // children deleted with it are put back too, and its supplements never
+    // went.
+    if ((options as Record<string, unknown>)[RESTORED] === true) return;
     const grants = (this.system as { grants?: GrantData[] }).grants;
-    if (!grants?.length) return;
-    // Put back after a deletion: its supplements never went, so only the
-    // children deleted with it are granted again.
-    const restored = (options as Record<string, unknown>)[RESTORED] === true;
-    const missing = restored ? (this.ownedGrantIds("childItemIds").length ? [] : grants.filter((grant) => grant.kind === "child")) : grants;
-    if (missing.length) trackShieldCascade(this.actor, this._createGrants(missing, restored));
+    if (grants?.length) trackShieldCascade(this.actor, this._createGrants(grants));
   }
 
   // A Weapon arriving on an Actor (acquired, duplicated, transferred) gets
@@ -504,15 +505,10 @@ export class Dos100Item extends Item {
   // is only held off in turn. Null when nothing does.
   get heldOffBy(): Dos100Item | null {
     const collection = (this.actor as Dos100Actor | null)?.derivation?.collection;
-    if (!collection || !this.activated || collection.contributing.has(this.id)) return null;
-    const seen = new Set([this.id]);
-    let holder = this.grantingItem;
-    for (let above = holder; above && !seen.has(above.id); above = above.grantingItem) {
-      seen.add(above.id);
-      holder = above;
-      if (!above.activated) break;
-    }
-    return holder;
+    const view = collection?.itemsById.get(this.id);
+    if (!view || !this.activated || collection!.contributing.has(this.id)) return null;
+    const holder = suppressor(view, collection!);
+    return holder ? ((this.actor!.items.get(holder.id) as Dos100Item | undefined) ?? null) : null;
   }
 
   // A child's `active` is its own choice, which its parent never writes:
@@ -606,7 +602,7 @@ export class Dos100Item extends Item {
     if (updates.length) trackShieldCascade(this.actor, this.actor.updateEmbeddedDocuments("Item", updates));
   }
 
-  private async _createGrants(grants: GrantData[], restored = false): Promise<void> {
+  private async _createGrants(grants: GrantData[]): Promise<void> {
     if (!this.actor) return;
     const sysId = game.system.id;
     // Embed a slot index in each item's flags so we can match the returned
@@ -636,13 +632,9 @@ export class Dos100Item extends Item {
     }
     await this.update({
       [`flags.${sysId}.childItemIds`]: childIds,
-      ...(restored ? {} : { [`flags.${sysId}.supplementItemIds`]: supplementIds }),
+      [`flags.${sysId}.supplementItemIds`]: supplementIds,
     });
-    if (childIds.length === 0) return;
-    // An inactive parent put back already keeps its children's choices.
-    const off = this.childChoicesKept && !this.activated ? this._childrenOn() : [];
-    if (off.length) await this.actor.updateEmbeddedDocuments("Item", off, { [CHILDREN_SETTLED]: true });
-    else await this.keepChildChoices();
+    if (childIds.length > 0) await this.keepChildChoices();
   }
 
   // What this Item's use formulas (maxima and charge costs) read: its
@@ -734,7 +726,7 @@ export class Dos100Item extends Item {
       const plan = planActionUse(system.actions, actionId, system.stacking ?? null, available, this.usesScope);
       if (plan.type === "refused") refused = plan.reason;
       if (plan.type !== "use") return planErr("nothingToDo");
-      return planItemValues("useAction", this.id!, this.toObject(), plan.updates, { path: `flags.${game.system.id}.spend`, execution: foundry.utils.randomID() });
+      return planItemValues("useAction", this.id!, this.toObject(), plan.updates, { path: `flags.${game.system.id}.spend`, execution: foundry.utils.randomID() }, ["system.stacking"]);
     });
     if (refused) this._warnUseRefused(actionId, refused);
     else if (!result.ok && result.error.reason !== "nothingToDo") ui.notifications?.warn(game.i18n.format(INVENTORY_ERROR_LABELS[result.error.reason], { detail: result.error.detail ?? "" }));

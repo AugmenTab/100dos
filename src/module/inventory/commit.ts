@@ -3,6 +3,7 @@ import { type ItemCollectionRef, canModifyCollection, collectionDocument, operat
 import { executePlan } from "./execute.js";
 import { withShieldOperation } from "../energy-shield-operations.js";
 import { debug } from "../logger.js";
+import type { Dos100Item } from "../documents/item.js";
 import { type InventoryPlan, type OperationRecord, type PlanResult, planErr } from "./plan.js";
 
 // Paths holding a discriminated union or a keyed table, which must be
@@ -85,6 +86,8 @@ let barrier: (() => Promise<void>) | null = null;
 export function setCommitBarrier(next: (() => Promise<void>) | null): void {
   barrier = next;
 }
+// The same seam, for a use's spend (execution/spend-commit.ts).
+export const commitBarrier = () => barrier;
 
 // Debug Mode's account of an operation, on the client that executes it.
 const reporter = (target: { name: string; uuid: string | null }) => (event: string, details: object) =>
@@ -98,6 +101,7 @@ export function commitPlan(actor: Actor, plan: InventoryPlan, label: string): Pr
     executePlan(plan, { actorId: actor.id, label }, {
       report: reporter({ name: actor.name, uuid: actor.uuid }),
       lookup: (id) => actor.items.get(id)?.toObject(),
+      dependents: (id) => (actor.items.get(id) as Dos100Item | undefined)?.ownedGrantIds("childItemIds") ?? [],
       all: () => Array.from(actor.items, (item) => item.toObject()),
       // One logical operation for Energy Shields: modifyBatch bypasses the
       // Item writers that mark operation boundaries.

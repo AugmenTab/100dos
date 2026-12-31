@@ -7,6 +7,7 @@ import { type Page } from "@playwright/test";
 import { fixDice } from "./support/attack-fixture.js";
 import { SYSTEM_ID } from "./support/constants.js";
 import { expect, test } from "./support/diagnostics.js";
+import { e2eGmUserLabel } from "./support/e2e-users.js";
 import { resetFixtures } from "./support/fixtures.js";
 import { openTab } from "./support/item-sheet.js";
 import { openPcSheet } from "./support/pc-sheet.js";
@@ -125,6 +126,7 @@ const use = (page: Page, ids: Ids, item: string, action: string) =>
   }, { actorId: ids.actorId, item, action });
 
 const dialogOf = (page: Page) => page.locator(".dos100-action-use-window");
+const warnedError = (page: Page, text: string) => page.locator("#notifications .notification.error").filter({ hasText: text });
 const warned = (page: Page, text: string) => page.locator("#notifications .notification.warning").filter({ hasText: text });
 
 test("one Item of six knives: a throw spends one, hit or miss, a cancelled or melee use none; the last leaves it exhausted until one is recovered", async ({ foundryPage: page, fixtureLane }) => {
@@ -370,47 +372,156 @@ test("a Weapon's sheet converts it, refusing what would discard objects or a Mag
   }
 });
 
-test("two clients throwing the last knife: one has it, the other's use is held as a conflict and takes nothing", async ({ foundryPage: gm, fixtureLane, browser }) => {
-  test.setTimeout(120_000);
-  const ids = await setup(gm, fixtureLane, { knives: 1, grenades: 1 });
+// The page's dice stay in the air until they are landed.
+async function holdDice(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const holder = window as unknown as { __thrown?: boolean; __land?: () => void };
+    const roll = (globalThis as unknown as { Roll: { prototype: { evaluate: (...args: unknown[]) => Promise<unknown> } } }).Roll.prototype;
+    const evaluate = roll.evaluate;
+    holder.__thrown = false;
+    const landing = new Promise<void>((resolve) => (holder.__land = () => { roll.evaluate = evaluate; resolve(); }));
+    roll.evaluate = async function (this: unknown, ...args: unknown[]) {
+      holder.__thrown = true;
+      await landing;
+      return evaluate.apply(this, args);
+    };
+  });
+}
+const inTheAir = (page: Page) => page.waitForFunction(() => (window as unknown as { __thrown?: boolean }).__thrown === true);
+const land = (page: Page) => page.evaluate(() => (window as unknown as { __land?: () => void }).__land?.());
+
+// + or − on the Item's Inventory row.
+const step = (page: Page, actorId: string, item: string, delta: 1 | -1) =>
+  page.evaluate(async ({ actorId, item, delta }) => {
+    const sheet = game.actors.get(actorId)!.sheet as unknown as { rendered: boolean; render(options: object): Promise<unknown>; element: HTMLElement };
+    if (!sheet.rendered) await sheet.render({ force: true });
+    sheet.element.querySelector<HTMLElement>(`[data-action="adjustQuantity"][data-item-id="${item}"][data-delta="${delta}"]`)!.click();
+  }, { actorId, item, delta });
+
+const lastCard = (page: Page, actorId: string) =>
+  page.evaluate(({ actorId, systemId }) => game.messages.contents.filter((m) => ((m.flags[systemId] as { actionCard?: { actorUuid: string } } | undefined)?.actionCard?.actorUuid ?? "").endsWith(`Actor.${actorId}`)).at(-1)?.content ?? "", { actorId, systemId: SYSTEM_ID });
+
+test("a throw and another client's changes to the same stack: both count in either order, an unanswered spend is paid once, and the last object goes to one of them", async ({ foundryPage: gm, fixtureLane, browser }) => {
+  test.setTimeout(180_000);
+  const ids = await setup(gm, fixtureLane, { knives: 6, grenades: 1 });
   const player = await openPlayerClient(browser, fixtureLane);
   try {
-    await gm.evaluate(async ({ actorId, userId }) => { await game.actors.get(actorId)!.update({ ownership: { [userId]: 3 } }); }, { actorId: ids.actorId, userId: player.userId });
+    const flares = await gm.evaluate(async ({ actorId, userId, throwId }) => {
+      const actor = game.actors.get(actorId)!;
+      const free = { value: 0, formula: "", perAttack: false };
+      const uses = (cost: object) => ({ per: "unlimited", value: 0, max: 0, formula: "", itemCost: cost, actionCost: free });
+      const [made] = await actor.createEmbeddedDocuments("Item", [{ name: "Flares", type: "gear", system: { carried: true, stacking: { type: "stack", quantity: 1 }, actions: { uses: { per: "single" }, items: {
+        light: { id: "light", name: "Light", type: "utility", activation: { type: "full", cost: null }, range: { type: "touch" }, uses: uses({ value: 1, formula: "1", perAttack: false }) },
+        [throwId]: { id: throwId, name: "Throw", type: "thrownAttack", activation: { type: "half", cost: null }, range: { type: "meters", value: "30" }, uses: uses(free), attack: { held: "oneHanded", characteristic: "wfm", bonus: "", critical: { success: 1, failure: 100 } }, damage: { dice: { count: "1", die: "d10" }, base: "1", pierce: "0", types: ["universal"], specialDamageBonus: "" } },
+      } } } }]);
+      await actor.update({ ownership: { [userId]: 3 } });
+      return made!.id;
+    }, { actorId: ids.actorId, userId: player.userId, throwId: THROW });
     await player.reload();
-    // Each opens the dialog with one left, and rolls while the other's dice
-    // are still in the air: each die waits until both have thrown.
+
+    const both = async (item: string, left: number) => { for (const page of [gm, player.page]) await expect.poll(() => quantity(page, ids, item)).toBe(left); };
+    const cards = (count: number) => expect.poll(() => cardCount(gm, ids.actorId)).toBe(count);
+    const dialog = dialogOf(player.page);
+    const throwOne = async (item: string) => {
+      await use(player.page, ids, item, THROW);
+      await expect(dialog).toHaveCount(1);
+      await dialog.locator("[data-use-roll]").click();
+    };
+
+    // ── The GM's + or − lands while the Player's dice are in the air ──
+    for (const [delta, now, left, card] of [[1, 7, 6, 1], [-1, 5, 4, 2]] as const) {
+      await holdDice(player.page);
+      await throwOne(ids.knives);
+      await inTheAir(player.page);
+      await step(gm, ids.actorId, ids.knives, delta);
+      await both(ids.knives, now);
+      await land(player.page);
+      await expect(dialog).toHaveCount(0);
+      await both(ids.knives, left);
+      await cards(card);
+      // The card says what was really there.
+      expect(await lastCard(gm, ids.actorId)).toContain(`${now} → ${left}`);
+    }
+
+    // ── The other way round: + is worked out while the throw is being
+    // written, so it is worked out again from what the throw leaves ──
+    await gm.evaluate(() => {
+      const gate = window as unknown as { __arrived?: boolean; __release?: () => void };
+      gate.__arrived = false;
+      const held = new Promise<void>((resolve) => (gate.__release = resolve));
+      game.dos100.inventory.testing.setCommitBarrier(async () => { gate.__arrived = true; await held; });
+    });
+    await throwOne(ids.knives);
+    await gm.waitForFunction(() => (window as unknown as { __arrived?: boolean }).__arrived === true);
+    await step(gm, ids.actorId, ids.knives, 1);
+    // Nothing is published before its spend is written.
+    expect([await quantity(gm, ids, ids.knives), await cardCount(gm, ids.actorId)]).toEqual([4, 2]);
+    await gm.evaluate(() => {
+      game.dos100.inventory.testing.setCommitBarrier(null);
+      (window as unknown as { __release: () => void }).__release();
+    });
+    await expect(dialog).toHaveCount(0);
+    await cards(3);
+    // The throw's name is still in the ledger, before the +'s.
+    const ledger = () => gm.evaluate(({ actorId, item, systemId }) => (game.actors.get(actorId)!.items.get(item)!.getFlag(systemId, "spend") as { rev: number; recent: unknown[] }), { actorId: ids.actorId, item: ids.knives, systemId: SYSTEM_ID });
+    await expect.poll(async () => (await ledger()).recent.length).toBe(6);
+    await both(ids.knives, 4);
+
+    // ── The executor writes the spend, but its answers are lost ──
+    await player.page.evaluate((gmName) => {
+      const executor = game.users.find((u) => u.name === gmName) as unknown as { query: (...args: unknown[]) => Promise<unknown> };
+      const query = executor.query.bind(executor);
+      const holder = window as unknown as { __asked: number; __answer: () => void };
+      holder.__asked = 0;
+      executor.query = async (...args) => { holder.__asked++; await query(...args); throw new Error("No answer"); };
+      holder.__answer = () => { delete (executor as { query?: unknown }).query; };
+    }, e2eGmUserLabel(fixtureLane));
+    await throwOne(ids.knives);
+    await expect(warnedError(player.page, "couldn't be finished").first()).toBeVisible();
+    await both(ids.knives, 3);
+    expect(await player.page.evaluate(() => (window as unknown as { __asked: number }).__asked)).toBeGreaterThan(1);
+    expect(await cardCount(gm, ids.actorId)).toBe(3);
+    await player.page.evaluate(() => (window as unknown as { __answer: () => void }).__answer());
+    await dialog.locator("[data-use-roll]").click();
+    await expect(dialog).toHaveCount(0);
+    await cards(4);
+    await both(ids.knives, 3);
+    expect((await ledger()).recent).toHaveLength(7);
+
+    // ── A plain use takes the last flare while a throw of it is in the air:
+    // the conflict is shown before anything is published ──
+    await holdDice(player.page);
+    await throwOne(flares);
+    await inTheAir(player.page);
+    await use(gm, ids, flares, "light");
+    await both(flares, 0);
+    await land(player.page);
+    const byHand = (page: Page) => dialogOf(page).locator("[data-spend-by-hand]");
+    await expect(byHand(player.page)).toBeVisible();
+    expect(await cardCount(gm, ids.actorId)).toBe(4);
+    await byHand(player.page).click();
+    await expect(dialog).toHaveCount(0);
+    await cards(5);
+    await both(flares, 0);
+
+    // ── Both throw the last knife: one has it, the other's use is held ──
+    await gm.evaluate(async ({ actorId, item }) => { await game.actors.get(actorId)!.items.get(item)!.update({ "system.stacking.quantity": 1 }); }, { actorId: ids.actorId, item: ids.knives });
+    await both(ids.knives, 1);
     for (const page of [gm, player.page]) {
+      await holdDice(page);
       await use(page, ids, ids.knives, THROW);
       await expect(dialogOf(page)).toContainText("Remaining 1 → 0");
-      await page.evaluate(() => {
-        const holder = window as unknown as { __thrown?: boolean; __land?: () => void; __evaluate?: unknown };
-        const landing = new Promise<void>((resolve) => (holder.__land = resolve));
-        const roll = (globalThis as unknown as { Roll: { prototype: { evaluate: (...args: unknown[]) => Promise<unknown> } } }).Roll.prototype;
-        const evaluate = roll.evaluate;
-        holder.__evaluate = evaluate;
-        roll.evaluate = async function (this: unknown, ...args: unknown[]) {
-          holder.__thrown = true;
-          await landing;
-          return evaluate.apply(this, args);
-        };
-      });
       await dialogOf(page).locator("[data-use-roll]").click();
     }
-    for (const page of [gm, player.page]) await page.waitForFunction(() => (window as unknown as { __thrown?: boolean }).__thrown === true);
-    for (const page of [gm, player.page]) await page.evaluate(() => (window as unknown as { __land: () => void }).__land());
-
-    const held = (page: Page) => dialogOf(page).locator("[data-spend-by-hand]").count();
-    await expect.poll(async () => (await held(gm)) + (await held(player.page)), { timeout: 15_000 }).toBe(1);
-    for (const page of [gm, player.page]) await expect.poll(() => quantity(page, ids, ids.knives)).toBe(0);
+    for (const page of [gm, player.page]) await inTheAir(page);
+    for (const page of [gm, player.page]) await land(page);
+    await expect.poll(async () => (await byHand(gm).count()) + (await byHand(player.page).count()), { timeout: 15_000 }).toBe(1);
+    await both(ids.knives, 0);
     // Only the one that had it is published.
-    await expect.poll(() => cardCount(gm, ids.actorId)).toBe(1);
+    await cards(6);
   } finally {
-    for (const page of [gm, player.page]) {
-      await page.evaluate(() => {
-        const { __evaluate: evaluate } = window as unknown as { __evaluate?: unknown };
-        if (evaluate) (globalThis as unknown as { Roll: { prototype: { evaluate: unknown } } }).Roll.prototype.evaluate = evaluate;
-      }).catch(() => {});
-    }
+    await gm.evaluate(() => game.dos100.inventory.testing.setCommitBarrier(null)).catch(() => {});
+    for (const page of [gm, player.page]) await land(page).catch(() => {});
     await teardown(player.page, { ...ids, sceneId: "" }, -1);
     await player.close();
     await teardown(gm, ids, fixtureLane);

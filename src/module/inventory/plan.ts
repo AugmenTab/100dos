@@ -33,19 +33,21 @@ export type PlannedCreate = { _id: string; data: Record<string, unknown> };
 export type PlannedUpdate = { _id: string; set: Record<string, unknown> };
 
 // A precondition: the document exists (or, with `absent`, doesn't) and
-// each listed path currently holds exactly the given value. A stale plan —
+// each listed path currently holds exactly the given value, or, listed in
+// `missing`, holds none (said apart, since a value of `undefined` doesn't
+// survive being sent to the executor). A stale plan —
 // one made against state that has since changed — fails its checks
 // instead of spending the same ammunition twice. With `unheld`, no
 // detachable Weapon's link names the document (a spare Magazine still a
 // spare, whichever Weapon's link changed meanwhile).
-export type Expectation = { _id: string; absent?: boolean; values?: Record<string, unknown>; unheld?: boolean };
+export type Expectation = { _id: string; absent?: boolean; values?: Record<string, unknown>; missing?: string[]; unheld?: boolean };
 
 export type InventoryPlan = {
   kind: OperationKind;
   creates: PlannedCreate[];
   updates: PlannedUpdate[];
-  // Deleted documents' full source, so a reversal can recreate them
-  // without depending on documents that no longer exist.
+  // Deleted documents' full source, as planned. What a reversal recreates
+  // is their source when the plan is committed (see recordPlan).
   deletes: { _id: string; data: Record<string, unknown> }[];
   expectations: Expectation[];
   summary: OperationSummary;
@@ -163,6 +165,17 @@ export function getPath(source: unknown, path: string): unknown {
   return current;
 }
 
+// The expectation that these paths still hold what `source` holds there.
+export function expectSource(_id: string, source: Record<string, unknown>, paths: readonly string[]): Expectation {
+  const unique = [...new Set(paths)];
+  const missing = unique.filter((path) => getPath(source, path) === undefined);
+  return {
+    _id,
+    values: Object.fromEntries(unique.filter((path) => !missing.includes(path)).map((path) => [path, getPath(source, path)])),
+    ...(missing.length > 0 ? { missing } : {}),
+  };
+}
+
 // The minimal view of a document the validator needs: its source.
 export type DocumentState = { _id: string; source: Record<string, unknown> };
 
@@ -199,6 +212,9 @@ export function failedExpectations(
     for (const [path, value] of Object.entries(expectation.values ?? {})) {
       if (!sameValue(getPath(source, path), value)) failures.push(`${expectation._id}.${path} has changed`);
     }
+    for (const path of expectation.missing ?? []) {
+      if (getPath(source, path) !== undefined) failures.push(`${expectation._id}.${path} has changed`);
+    }
   }
   return failures;
 }
@@ -233,6 +249,8 @@ export type OperationRecord = {
   deletes: { _id: string; data: Record<string, unknown> }[];
 };
 
+// A deletion is recorded as the document is now, not as it was planned from:
+// an edit since that the plan's expectations allow isn't lost by undoing it.
 export function recordPlan(
   plan: InventoryPlan,
   lookup: (id: string) => Record<string, unknown> | undefined,
@@ -247,12 +265,31 @@ export function recordPlan(
       before: Object.fromEntries(Object.keys(set).map((path) => [path, structuredCloneSafe(getPath(lookup(_id), path))])),
       after: set,
     })),
-    deletes: plan.deletes,
+    deletes: plan.deletes.map(({ _id, data }) => ({ _id, data: structuredCloneSafe(lookup(_id) ?? data) })),
   };
 }
 
 function structuredCloneSafe<T>(value: T): T {
   return value === undefined ? value : (JSON.parse(JSON.stringify(value)) as T);
+}
+
+// The same plan with every document its deletions take along listed too (an
+// Item's granted children, at any depth), so they are recorded, read back
+// and restored like the rest. Each comes before what takes it, so nothing
+// is left for its deletion to take. `dependents` lists one's own.
+export function withDependents(plan: InventoryPlan, lookup: (id: string) => Record<string, unknown> | undefined, dependents: (id: string) => readonly string[]): InventoryPlan {
+  const planned = new Map(plan.deletes.map((entry) => [entry._id, entry]));
+  const deletes: InventoryPlan["deletes"] = [];
+  const seen = new Set<string>();
+  const visit = (_id: string) => {
+    if (seen.has(_id)) return;
+    seen.add(_id);
+    for (const id of dependents(_id)) visit(id);
+    const data = lookup(_id) ?? planned.get(_id)?.data;
+    if (data) deletes.push({ _id, data });
+  };
+  for (const { _id } of plan.deletes) visit(_id);
+  return { ...plan, deletes };
 }
 
 // The plan that undoes a recorded operation. Its preconditions are the
@@ -352,6 +389,7 @@ export function isInventoryPlan(value: unknown): value is InventoryPlan {
     listOf(deletes, (d) => isObject(d["data"])) &&
     listOf(expectations, (e) =>
       (e["absent"] === undefined || typeof e["absent"] === "boolean") &&
+      (e["missing"] === undefined || (Array.isArray(e["missing"]) && e["missing"].every((path) => typeof path === "string"))) &&
       (e["unheld"] === undefined || typeof e["unheld"] === "boolean") &&
       (e["values"] === undefined || isObject(e["values"]))) &&
     isObject(summary)

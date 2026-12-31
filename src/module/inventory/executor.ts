@@ -5,6 +5,7 @@ import { SENSE_SELECTION_QUERY, handleSenseSelectionQuery } from "../sense-selec
 import { LEDGER_QUERY, handleLedgerQuery } from "../ledger-commit.js";
 import { EMBEDDED_QUERY, handleEmbeddedQuery } from "../embedded-commit.js";
 import { debug } from "../logger.js";
+import { SPEND_QUERY, handleSpendQuery } from "../execution/spend-commit.js";
 import { SCATTER_DIRECTION_QUERY, handleScatterDirectionQuery } from "../execution/scatter-direction.js";
 import {
   type InventoryPlan,
@@ -97,6 +98,7 @@ export function registerInventoryExecutor(): void {
   CONFIG.queries[LEDGER_QUERY] = handleLedgerQuery;
   CONFIG.queries[SENSE_SELECTION_QUERY] = handleSenseSelectionQuery;
   CONFIG.queries[EMBEDDED_QUERY] = handleEmbeddedQuery;
+  CONFIG.queries[SPEND_QUERY] = handleSpendQuery;
   CONFIG.queries[SCATTER_DIRECTION_QUERY] = handleScatterDirectionQuery;
 }
 

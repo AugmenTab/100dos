@@ -18,8 +18,8 @@ export const CONTENTS_DELETED = "dos100ContentsDeleted";
 export const CHILDREN_SETTLED = "dos100ChildrenSettled";
 
 // Creation option saying the documents are ones an inventory operation
-// deleted, put back by its Undo or its rollback: what they granted that is
-// still there is still theirs, never granted again.
+// deleted, put back by its Undo or its rollback, along with the children
+// that went with them: what they granted is never granted again.
 export const RESTORED = "dos100Restored";
 
 // Creation option saying the documents are a whole copied Container tree,

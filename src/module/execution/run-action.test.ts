@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { applyDeliveries, objectsToThrow, releasable, spendBasis, spendFor, spendStillHolds, writeOver } from "./run-action.js";
+import { applyDeliveries, objectsToThrow, releasable, spendBasis, spendFor, spendStillHolds } from "./run-action.js";
+import { type SpendWrite, commitSpend } from "./spend-commit.js";
 import type { Application, DeliverySource } from "./deliveries.js";
 import type { UseSource } from "./use-context.js";
 
@@ -38,6 +39,14 @@ function doc(source: Record<string, unknown>, refuse: "none" | "refuse" | "drop"
 
 const LEDGER = "flags.100dos.spend";
 
+// A spend from the Item, as its Actor's executor makes it.
+async function writeOver(item: ReturnType<typeof doc>, update: Record<string, unknown>, before: Record<string, unknown>, execution: string): Promise<SpendWrite> {
+  const actor = { id: "a", isOwner: true, type: "test", items: { get: () => item } } as unknown as Actor;
+  const result = await commitSpend(actor, { itemId: "it", update, before, execution });
+  if (!result.ok) throw new Error(`${result.error.reason}: ${result.error.detail}`);
+  return result.value;
+}
+
 describe("spending a resource", () => {
   it("lets only one of two uses that rolled against the last round spend it, and a replay of that one spend nothing", async () => {
     const mag = doc({ system: { storage: { value: 1 } } });
@@ -53,7 +62,7 @@ describe("spending a resource", () => {
     expect(getProperty(mag._source, "system.storage.value")).toBe(0);
   });
 
-  it("serialises two uses in one client, so they never read the same state", async () => {
+  it("takes one Actor's spends in turn, so two never read the same state", async () => {
     const mag = doc({ system: { storage: { value: 1 } } });
     const before = { "system.storage.value": 1 };
     const update = { "system.storage.value": 0 };
@@ -114,7 +123,7 @@ describe("spending a resource", () => {
     setProperty(item._source, "system.actions.items.act.uses.value", 3);
     action.uses.value = 3;
     const spend = spendFor(basis, { tests: 1, succeeded: 1 }, 0, false);
-    expect([spend.item, spend.itemBefore]).toEqual([{ "system.actions.items.act.uses.value": 3 }, { "system.actions.items.act.uses.value": 4 }]);
+    expect([spend.item, spend.itemBefore]).toEqual([{ "system.actions.items.act.uses.value": 3 }, { "system.actions.items.act.uses.value": 4, "system.stacking.type": undefined, "system.stacking.quantity": undefined }]);
     expect(await writeOver(item, spend.item, spend.itemBefore, "B")).toBe("conflict");
     expect(item.updates).toBe(0);
   });
@@ -174,10 +183,42 @@ describe("spending a resource", () => {
 
   it("never counts a refused or unkept update as paid", async () => {
     const item = doc({ system: { actions: { uses: { value: 4 } } } }, "refuse");
-    await expect(writeOver(item, { "system.actions.uses.value": 3 }, { "system.actions.uses.value": 4 }, "A")).rejects.toThrow("refused");
+    await expect(writeOver(item, { "system.actions.uses.value": 3 }, { "system.actions.uses.value": 4 }, "A")).rejects.toThrow("rejected");
     expect(getProperty(item._source, "system.actions.uses.value")).toBe(4);
     const mag = doc({ system: { storage: { value: 4 } } }, "drop");
-    await expect(writeOver(mag, { "system.storage.value": 3 }, { "system.storage.value": 4 }, "A")).rejects.toThrow("wasn't kept");
+    await expect(writeOver(mag, { "system.storage.value": 3 }, { "system.storage.value": 4 }, "A")).rejects.toThrow("rejected");
+  });
+
+  const stack = (quantity: number, value = 5) => doc({ system: { stacking: { type: "stack", quantity }, equipped: true, actions: { uses: { value } } } });
+  const count = (item: ReturnType<typeof doc>) => getProperty(item._source, "system.stacking.quantity");
+  const basis = (quantity: number) => ({ "system.stacking.type": "stack", "system.stacking.quantity": quantity });
+
+  it("takes a throw's objects from however many there are now, says how many, and spends nothing when it is sent again", async () => {
+    const thrown = (item: ReturnType<typeof doc>, execution: string, cost = 1) => writeOver(item, { "system.stacking.quantity": 6 - cost }, basis(6), execution);
+    // Someone's + or − landed while the dice were in the air.
+    for (const [now, left] of [[7, 6], [5, 4]] as const) {
+      const item = stack(now);
+      const written = await thrown(item, "A");
+      expect(written).toEqual({ state: "written", rev: 1, quantity: [now, left] });
+      expect(count(item)).toBe(left);
+      // The answer was lost: the same one, with nothing more written.
+      expect(await thrown(item, "A")).toEqual(written);
+      expect([item.updates, count(item)]).toEqual([1, left]);
+    }
+    // As it was rolled: nothing to correct on the card.
+    expect(await thrown(stack(6), "A")).toEqual({ state: "written", rev: 1 });
+    // Too few left for what it costs, or no longer a stack: a conflict.
+    const few = stack(2);
+    expect(await thrown(few, "A", 3)).toBe("conflict");
+    const single = doc({ system: { stacking: { type: "individual" } } });
+    expect(await thrown(single, "A")).toBe("conflict");
+    expect([few.updates, single.updates]).toEqual([0, 0]);
+  });
+
+  it("refuses charges rolled for one object once the stack holds another number, though the charges are the same", async () => {
+    const item = stack(2);
+    expect(await writeOver(item, { "system.actions.uses.value": 4 }, { ...basis(1), "system.actions.uses.value": 5 }, "A")).toBe("conflict");
+    expect(item.updates).toBe(0);
   });
 });
 

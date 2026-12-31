@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type ExecuteDeps, executePlan } from "./execute.js";
-import { type InventoryPlan, compensationPlan, isInventoryPlan, landedRecord, recordPlan } from "./plan.js";
+import { type InventoryPlan, compensationPlan, isInventoryPlan, landedRecord, recordPlan, reversalPlan } from "./plan.js";
 
 type Docs = Record<string, Record<string, unknown>>;
 
@@ -90,6 +90,32 @@ describe("executePlan", () => {
     const { deps, docs } = world(initial, { landing: 1 });
     expect(await executePlan(plan, meta, deps)).toMatchObject({ ok: false, error: { reason: "rolledBack" } });
     expect(docs).toEqual(initial);
+  });
+
+  it("deletes, records and puts back what goes with a deleted Item, at any depth, whether undone or rolled back", async () => {
+    const owned: Docs = {
+      stack: { _id: "stack", name: "Rounds" },
+      child: { _id: "child", name: "Edited", system: { active: false } },
+      grandchild: { _id: "grandchild", name: "Deep" },
+      other: { _id: "other", name: "Elsewhere" },
+    };
+    const goes: Record<string, string[]> = { stack: ["child"], child: ["grandchild"] };
+    const remove: InventoryPlan = { kind: "refill", creates: [], updates: [{ _id: "other", set: { "system.x": 1 } }], deletes: [{ _id: "stack", data: { _id: "stack", name: "As planned" } }], expectations: [], summary: { loaded: 0, returned: 0, stopped: null } };
+    const { deps, docs } = world(owned);
+    const done = await executePlan(remove, meta, { ...deps, dependents: (id) => goes[id] ?? [] });
+    if (!done.ok) throw new Error(done.error.reason);
+    // Each before what would take it along.
+    expect(done.value.deletes.map((d) => d._id)).toEqual(["grandchild", "child", "stack"]);
+    expect(Object.keys(docs)).toEqual(["other"]);
+    await executePlan(reversalPlan(done.value), meta, { ...deps, dependents: () => [] });
+    for (const id of ["stack", "child", "grandchild"]) expect(docs[id]).toEqual(owned[id]);
+
+    // The deletion lands, the update doesn't.
+    const partly = world(owned);
+    const apply = partly.deps.apply;
+    const result = await executePlan(remove, meta, { ...partly.deps, dependents: (id) => goes[id] ?? [], apply: (plan) => apply(plan.kind === "refill" ? { ...plan, updates: [] } : plan) });
+    expect(result).toMatchObject({ ok: false, error: { reason: "rolledBack" } });
+    expect(partly.docs).toEqual(owned);
   });
 
   it("says so when a partial write can't be rolled back", async () => {

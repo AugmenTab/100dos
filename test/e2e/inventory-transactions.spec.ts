@@ -6,7 +6,9 @@ import { expect, type Page } from "@playwright/test";
 import { test } from "./support/diagnostics.js";
 import { SYSTEM_ID } from "./support/constants.js";
 import { e2eGmUserLabel } from "./support/e2e-users.js";
+import { resetFixtures } from "./support/fixtures.js";
 import { openPlayerClient } from "./support/second-client.js";
+import { reloadGmPage } from "./support/session.js";
 
 type Gate = { __arrived?: boolean; __release?: () => void; __plan?: unknown };
 
@@ -139,30 +141,100 @@ test("a Foundry batch is all-or-nothing only for failures its dry run can see, a
   }, actorId);
   expect(notAPlan).toBe("invalidRequest");
 
-  // Loading the last rounds takes their stack away, and what it granted as
-  // children with it. Undo puts the stack back: its children are granted
-  // again, but never a second copy of a supplement, which never went.
-  const names = () => page.evaluate((actorId) => game.actors.get(actorId)!.items.map((i) => i.name).sort(), actorId);
-  const undone = await page.evaluate(async (actorId) => {
-    const api = game.dos100.inventory;
+});
+
+test("loading the last rounds takes their stack and its children away; Undo, and the rollback of a refused load, bring back the same documents", async ({ foundryPage: page, fixtureLane }) => {
+  const { actorId } = await resetFixtures(page, fixtureLane);
+  // Everything about each Item but when it was last written.
+  const documents = (page: Page) => page.evaluate((actorId) => Object.fromEntries(game.actors.get(actorId)!.items.map((item) => {
+    const { _stats, ...source } = item.toObject() as unknown as Record<string, unknown>;
+    void _stats;
+    return [item.name, source];
+  })), actorId);
+  const names = async () => Object.keys(await documents(page)).sort();
+  // Rounds granting a child, which grants a child and two supplements, and
+  // a supplement of their own.
+  await page.evaluate(async ({ actorId, systemId }) => {
     const actor = game.actors.get(actorId)!;
-    const grant = (kind: string, name: string) => ({ id: name.padEnd(16, "0"), kind, type: "trait", name, img: "", system: {} });
+    for (const item of [...actor.items]) await item.delete();
+    const grant = (kind: string, name: string, type = "trait", grants: object[] = []) => ({ id: name.replace(/\W/g, "").padEnd(16, "0").slice(0, 16), kind, type, name, img: "", system: { grants } });
     await actor.createEmbeddedDocuments("Item", [
-      { name: "Rounds", type: "ammunition", system: { caliber: "9mm", quantity: 5, grants: [grant("child", "Child"), grant("supplement", "Supplement")] } },
+      { name: "Rounds", type: "ammunition", system: { caliber: "9mm", quantity: 5, grants: [
+        grant("child", "Child", "ability", [grant("child", "Grandchild"), grant("supplement", "Nested"), grant("supplement", "Moved")]),
+        grant("supplement", "Supplement"),
+      ] } },
       { name: "Box", type: "magazine", system: { caliber: "9mm", capacity: 20 } },
+      { name: "Linked", type: "trait", system: { description: "By hand" } },
+      { name: "Keeper", type: "ability" },
     ]);
     await game.dos100.energyShields.settled(actor);
+    const item = (name: string) => actor.items.getName(name)!;
+    const drop = (parent: string, name: string, tab: string) => (item(parent).sheet as unknown as { _onDropLink(event: object, section: object): Promise<void> })._onDropLink({ dataTransfer: { getData: () => JSON.stringify({ type: "Item", uuid: item(name).uuid }) } }, { dataset: { tab } });
+    // One more child, linked later; then each made different from what was granted.
+    await drop("Rounds", "Linked", "children");
+    await item("Child").update({ name: "Child, edited", "system.active": false, "system.description": "Mine" });
+    await item("Grandchild").update({ "system.description": "Deep", "system.active": false });
+    await item("Nested").update({ "system.description": "Nested, edited", [`flags.${systemId}.mark`]: 1 });
+  }, { actorId, systemId: SYSTEM_ID });
+  const before = await documents(page);
+  const all = ["Box", "Child, edited", "Grandchild", "Keeper", "Linked", "Moved", "Nested", "Rounds", "Supplement"];
+  expect(Object.keys(before).sort()).toEqual(all);
+  const load = (refuse: boolean) => page.evaluate(async ({ actorId, refuse }) => {
+    const api = game.dos100.inventory;
+    const actor = game.actors.get(actorId)!;
     const view = api.view(actor);
     const planned = api.planners.planRefill(view, actor.items.getName("Box")!.id, [{ snapshot: api.snapshot(view.ammunition[0]), quantity: 1 }]);
-    const loaded = await api.submit(actor, planned.value, "Load");
+    // Refused: the stack goes, but the Magazine's own update doesn't land.
+    const hooks = (globalThis as unknown as { Hooks: { on(name: string, fn: () => boolean): number; off(name: string, id: number): void } }).Hooks;
+    const veto = refuse ? hooks.on("preUpdateItem", () => false) : null;
+    try {
+      const result = await api.submit(actor, planned.value, "Load");
+      await game.dos100.energyShields.settled(actor);
+      return result.ok ? "ok" : result.error?.reason;
+    } finally {
+      if (veto !== null) hooks.off("preUpdateItem", veto);
+    }
+  }, { actorId, refuse });
+  const undo = () => page.evaluate(async (actorId) => {
+    const actor = game.actors.get(actorId)!;
+    const result = await game.dos100.inventory.undoLast(actor);
     await game.dos100.energyShields.settled(actor);
-    const without = actor.items.map((i) => i.name).sort();
-    const undo = await api.undoLast(actor);
-    await game.dos100.energyShields.settled(actor);
-    return { loaded: loaded.ok, without, undo: undo.ok, active: actor.items.getName("Child")?.system["active"] };
+    return result.ok ? "ok" : result.error;
   }, actorId);
-  expect(undone).toEqual({ loaded: true, without: ["Box", "Supplement"], undo: true, active: true });
-  expect(await names()).toEqual(["Box", "Child", "Rounds", "Supplement"]);
+
+  // Rolled back whole.
+  expect(await load(true)).toBe("rolledBack");
+  expect(await documents(page)).toEqual(before);
+
+  // Undone: the same ids, links, switches and edits, each exactly once.
+  expect(await load(false)).toBe("ok");
+  expect(await names()).toEqual(["Box", "Keeper", "Moved", "Nested", "Supplement"]);
+  expect(await undo()).toBe("ok");
+  expect(await documents(page)).toEqual(before);
+
+  // A supplement given to another Item meanwhile stays that one's.
+  expect(await load(false)).toBe("ok");
+  await page.evaluate(async (actorId) => {
+    const actor = game.actors.get(actorId)!;
+    const keeper = actor.items.getName("Keeper")!.sheet as unknown as { _onDropLink(event: object, section: object): Promise<void> };
+    await keeper._onDropLink({ dataTransfer: { getData: () => JSON.stringify({ type: "Item", uuid: actor.items.getName("Moved")!.uuid }) } }, { dataset: { tab: "supplements" } });
+  }, actorId);
+  const moved = await documents(page);
+  expect(await undo()).toBe("ok");
+  const expected = { ...before, Moved: moved["Moved"], Keeper: moved["Keeper"] };
+  expect(await documents(page)).toEqual(expected);
+  const owned = () => page.evaluate((actorId) => {
+    const actor = game.actors.get(actorId)!;
+    const names = (parent: string, kind: string) => (actor.items.getName(parent) as unknown as { ownedGrantIds(kind: string): string[] }).ownedGrantIds(kind).map((id) => actor.items.get(id)!.name);
+    return { child: names("Child, edited", "supplementItemIds"), keeper: names("Keeper", "supplementItemIds"), rounds: names("Rounds", "childItemIds") };
+  }, actorId);
+  const links = { child: ["Nested"], keeper: ["Moved"], rounds: ["Child, edited", "Linked"] };
+  expect(await owned()).toEqual(links);
+
+  // And as the server has them.
+  await reloadGmPage(page);
+  expect(await documents(page)).toEqual(expected);
+  expect(await owned()).toEqual(links);
 });
 
 test("two clients loading the same rounds: the executor serializes them; without it they duplicate ammunition", async ({ foundryPage: gm, fixtureLane, browser }) => {

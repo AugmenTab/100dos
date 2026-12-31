@@ -89,7 +89,9 @@ export function markApplied(mark: unknown, execution: string, key: string): Appl
 // and only the last write (whose values persisted) keeps its name there:
 // the other wasn't paid. A replay finds its own name and writes nothing; a
 // matching value alone never counts as paid. A list, replaced whole.
-export type SpendLedger = { rev: number; recent: { rev: number; execution: string }[] };
+// `quantity`: a stack's count before and after, when the use took its
+// objects from another count than the one it was rolled with.
+export type SpendLedger = { rev: number; recent: { rev: number; execution: string; quantity?: [number, number] }[] };
 export const LEDGER_KEPT = 64;
 
 export function ledgerOf(raw: unknown): SpendLedger {
@@ -103,9 +105,9 @@ export function ledgerOf(raw: unknown): SpendLedger {
 export const paidAt = (ledger: SpendLedger, execution: string): number | null => ledger.recent.find((e) => e.execution === execution)?.rev ?? null;
 
 // The ledger a new spend by `execution` writes.
-export function nextLedger(ledger: SpendLedger, execution: string): SpendLedger {
+export function nextLedger(ledger: SpendLedger, execution: string, quantity?: [number, number]): SpendLedger {
   const rev = ledger.rev + 1;
-  return { rev, recent: [...ledger.recent, { rev, execution }].slice(-LEDGER_KEPT) };
+  return { rev, recent: [...ledger.recent, { rev, execution, ...(quantity ? { quantity } : {}) }].slice(-LEDGER_KEPT) };
 }
 
 // A write's dotted paths as kept in a record. Foundry expands dotted keys
@@ -145,6 +147,21 @@ export function spendCheck(live: Readonly<Record<string, unknown>>, before: Read
   if (paidAt(ledger, execution) !== null) return "paid";
   if (Object.keys(before).every((k) => sameValue(live[k], before[k]))) return "write";
   return "conflict";
+}
+
+export const QUANTITY_PATH = "system.stacking.quantity";
+
+// A use that only takes objects from a stack takes that many from however
+// many there are now: someone else's + or − since the roll is kept. The
+// count before and after, or null when that isn't all it does, anything
+// else it was rolled with has changed, or too few are left (a conflict).
+export function takeObjects(live: Readonly<Record<string, unknown>>, before: Readonly<Record<string, unknown>>, update: Readonly<Record<string, unknown>>): [number, number] | null {
+  if (Object.keys(update).join() !== QUANTITY_PATH) return null;
+  if (Object.keys(before).some((k) => k !== QUANTITY_PATH && !sameValue(live[k], before[k]))) return null;
+  const [had, left, now] = [before[QUANTITY_PATH], update[QUANTITY_PATH], live[QUANTITY_PATH]];
+  if (typeof had !== "number" || typeof left !== "number" || typeof now !== "number") return null;
+  const after = now - (had - left);
+  return after < 0 ? null : [now, after];
 }
 
 // The steps a record still has, in order.

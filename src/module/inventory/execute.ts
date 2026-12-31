@@ -9,6 +9,7 @@ import {
   planErr,
   planOk,
   recordPlan,
+  withDependents,
 } from "./plan.js";
 
 // What executing a plan needs from the world, injected so the decision
@@ -18,6 +19,8 @@ export type ExecuteDeps = {
   lookup(id: string): Record<string, unknown> | undefined;
   // Every Item's current source, for placement expectations (`unheld`).
   all?(): Iterable<Record<string, unknown>>;
+  // What deleting an Item takes along with it (its granted children).
+  dependents?(id: string): readonly string[];
   // Writes the plan. May throw; may also return without having written
   // all (or any) of it — the outcome is read back through lookup.
   apply(plan: InventoryPlan): Promise<void>;
@@ -43,10 +46,11 @@ function message(error: unknown): string {
 // A failure is never reported as success, and a success always matches
 // the documents.
 export async function executePlan(
-  plan: InventoryPlan,
+  requested: InventoryPlan,
   meta: { actorId: string; label: string },
   deps: ExecuteDeps,
 ): Promise<PlanResult<OperationRecord>> {
+  const plan = deps.dependents ? withDependents(requested, deps.lookup, deps.dependents.bind(deps)) : requested;
   const about = { label: meta.label, ...describePlan(plan, deps.lookup) };
   const report = (event: string, details: object = {}) => deps.report?.(event, { ...about, ...details });
   const failures = failedExpectations(plan, deps.lookup, deps.all?.bind(deps));

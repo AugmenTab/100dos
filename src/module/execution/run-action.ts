@@ -12,7 +12,8 @@ import { consumeRounds, isDiscreteStorage, pruneSnapshots } from "../items/stora
 import type { Dice } from "./attack-execution.js";
 import type { Application, DeliverySource, PendingDelivery } from "./deliveries.js";
 import { overrideDuration, reapplication } from "./effect-application.js";
-import { type SpendLedger, alreadyApplied, applicationKey, ledgerOf, markApplied, nextLedger, paidAt, spendCheck, spendHolds } from "./pending-use.js";
+import { QUANTITY_PATH, alreadyApplied, applicationKey, markApplied, spendHolds } from "./pending-use.js";
+import { type SpendWrite, liveLedger, stored, submitSpend } from "./spend-commit.js";
 import { type ChargeSpec, type PoolState, chargesSpent, spendFrom } from "./spending.js";
 import type { UseSource } from "./use-context.js";
 import { chargeCosts, poolStates } from "./use-context.js";
@@ -64,12 +65,6 @@ export type Spend = {
   lines: ResourceLine[];
 };
 
-// The stored fields of a document, as plain data.
-const stored = (doc: object, keys: readonly string[]): Record<string, unknown> => {
-  const source = (doc as { _source?: object })._source ?? doc;
-  return Object.fromEntries(keys.map((k) => [k, foundry.utils.deepClone(foundry.utils.getProperty(source, k))]));
-};
-
 const poolLine = (label: string, pool: PoolState, amount: number, rule: string): ResourceLine | null => {
   const change = spendFrom(pool, amount);
   if (pool.kind === "unlimited") return null;
@@ -90,7 +85,7 @@ export type SpendBasis = {
   magazine: { id: string; label: string; storage: MagazineData["storage"]; stored: Record<string, unknown> } | null;
 };
 
-const itemSpendKeys = (actionId: string) => ["system.stacking.quantity", "system.actions.uses.value", `system.actions.items.${actionId}.uses.value`, "system.carried", "system.equipped"];
+const itemSpendKeys = (actionId: string) => ["system.stacking.type", QUANTITY_PATH, "system.actions.uses.value", `system.actions.items.${actionId}.uses.value`, "system.carried", "system.equipped"];
 
 export function spendBasis(source: UseSource): SpendBasis {
   const system = source.item.system as { stacking?: { type: string; quantity: number }; ammunition?: { type: string; magazineId?: string | null } };
@@ -137,12 +132,12 @@ export function spendFor(basis: SpendBasis, performed: { tests: number; succeede
   const rule = game.i18n.localize(`${P}.${consume ? "spendAlways" : "spendOnSuccess"}`);
   if (itemCost > 0 && pools.item.kind !== "unlimited") {
     const after = Math.max(0, pools.item.value - itemCost);
-    item[pools.item.kind === "quantity" ? "system.stacking.quantity" : "system.actions.uses.value"] = after;
+    item[pools.item.kind === "quantity" ? QUANTITY_PATH : "system.actions.uses.value"] = after;
   }
   // Charges that are the stack's own objects are listed with the release.
   const thrownStack = released && basis.item.stacking?.type === "stack";
   const itemLine = thrownStack && pools.item.kind === "quantity" ? null : poolLine(game.i18n.localize(`${P}.itemCharges`), pools.item, itemCost, rule);
-  if (itemLine && costs.item.amount > 0) lines.push(itemLine);
+  if (itemLine && costs.item.amount > 0) lines.push(pools.item.kind === "quantity" ? { ...itemLine, objects: true } : itemLine);
   if (actionCost > 0 && pools.action.kind !== "unlimited") item[`system.actions.items.${basis.actionId}.uses.value`] = Math.max(0, pools.action.value - actionCost);
   const actionLine = poolLine(game.i18n.localize(`${P}.actionCharges`), pools.action, actionCost, rule);
   if (actionLine && costs.action.amount > 0) lines.push(actionLine);
@@ -166,8 +161,8 @@ export function spendFor(basis: SpendBasis, performed: { tests: number; succeede
     const stacking = basis.item.stacking;
     if (stacking?.type === "stack") {
       const after = Math.max(0, stacking.quantity - objectsThrown(pools.item, itemCost));
-      item["system.stacking.quantity"] = after;
-      lines.push({ label: basis.item.name, text: `${stacking.quantity} → ${after}`, tip: null });
+      item[QUANTITY_PATH] = after;
+      lines.push({ label: basis.item.name, text: `${stacking.quantity} → ${after}`, tip: null, objects: true });
     } else {
       // An individual object leaves carried inventory, keeping its identity.
       item["system.carried"] = false;
@@ -175,7 +170,9 @@ export function spendFor(basis: SpendBasis, performed: { tests: number; succeede
       lines.push({ label: basis.item.name, text: game.i18n.localize(`${P}.released`), tip: null });
     }
   }
-  return { item, itemBefore: pick(basis.item.stored, Object.keys(item)), magazine, lines };
+  // Charges are the whole stack's, so how many it was matters to them too.
+  const basisKeys = Object.keys(item).length ? [...Object.keys(item), "system.stacking.type", QUANTITY_PATH] : [];
+  return { item, itemBefore: pick(basis.item.stored, basisKeys), magazine, lines };
 }
 
 // Whether a thrown object can be released now.
@@ -188,22 +185,6 @@ export function releasable(source: UseSource): boolean {
   }
   return system.carried !== false;
 }
-
-// The Item's own spend (charges, release) and the Magazine's rounds, as
-// separate writes: a retry after one succeeded redoes only the other. Each
-// is written only over the state the roll found, with the resource's spend
-// ledger (pending-use.ts) naming this execution in the same update. A
-// replay finds its name and writes nothing; one changed since (another
-// use, a reload) is never overwritten: "conflict", which stops
-// publication until it is retried or adjusted by hand. A refused update,
-// or one whose ledger didn't persist, is a failure, never paid.
-export type SpendWrite = { state: "written"; rev: number | null } | "conflict";
-
-type Writable = { uuid?: string; update(data: object): Promise<unknown> } & object;
-
-const ledgerPath = () => `flags.${game.system.id}.spend`;
-
-const liveLedger = (doc: object): SpendLedger => ledgerOf(foundry.utils.getProperty((doc as { _source?: object })._source ?? doc, ledgerPath()));
 
 // One write at a time per document in this client: two uses here never
 // read the same state.
@@ -220,35 +201,18 @@ export async function serially<T>(key: string, fn: () => Promise<T>): Promise<T>
   }
 }
 
-export async function writeOver(doc: Writable, update: Record<string, unknown>, before: Record<string, unknown>, execution: string): Promise<SpendWrite> {
-  if (Object.keys(update).length === 0) return { state: "written", rev: null };
-  return serially(doc.uuid ?? "", async () => {
-    const ledger = liveLedger(doc);
-    const check = spendCheck(stored(doc, Object.keys(before)), before, ledger, execution);
-    if (check === "paid") return { state: "written", rev: paidAt(ledger, execution) };
-    if (check === "conflict") return "conflict";
-    const next = nextLedger(ledger, execution);
-    const result = await doc.update({ ...update, [ledgerPath()]: next });
-    if (!result) throw new Error("The spend was refused");
-    const rev = paidAt(liveLedger(doc), execution);
-    if (rev === null) throw new Error("The spend wasn't kept");
-    return { state: "written", rev };
-  });
-}
-
-export async function writeItemSpend(source: UseSource, spend: Spend, execution: string): Promise<SpendWrite> {
-  return writeOver(source.item, spend.item, spend.itemBefore, execution);
-}
+// The Item's own spend (charges, release) and the Magazine's rounds, as
+// separate writes: a retry after one succeeded redoes only the other. Each
+// is made by the Actor's executor (spend-commit.ts), over the state the
+// roll found, and once.
+export const writeItemSpend = (source: UseSource, spend: Spend, execution: string): Promise<SpendWrite> => submitSpend(source.actor, source.item.id ?? "", spend.item, spend.itemBefore, execution);
 
 // The Magazine that was fired from, by identity.
 export const spentMagazine = (source: UseSource, spend: Spend): Item | null => (spend.magazine ? (source.actor.items.get(spend.magazine.id) ?? null) : null);
 
 export async function writeMagazineSpend(source: UseSource, spend: Spend, execution: string): Promise<SpendWrite> {
   if (!spend.magazine) return { state: "written", rev: null };
-  const magazine = spentMagazine(source, spend);
-  // Gone: nothing to spend from, a conflict.
-  if (!magazine) return "conflict";
-  return writeOver(magazine, spend.magazine.update, spend.magazine.before, execution);
+  return submitSpend(source.actor, spend.magazine.id, spend.magazine.update, spend.magazine.before, execution);
 }
 
 // Whether a written spend still holds: a use on another client that read

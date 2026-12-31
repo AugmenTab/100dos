@@ -9,6 +9,7 @@ import { type DeliverySource, type PendingDelivery, type TestEvent, immediateDel
 import type { EmbeddingRules } from "../../embedded-objects.js";
 import { type KeptWrite, type PendingStep, type StepOutcome, type StepRun, type StepResults, keepWrite, readWrite, runSteps, sameValue } from "../../execution/pending-use.js";
 import { type RecipientRef, type ResolutionInput, type ResolutionSnapshot, attackResolution, audienceResolution, otherResolution, recordedRecipient } from "../../execution/resolution.js";
+import type { SpendWrite } from "../../execution/spend-commit.js";
 import { type Spend, applyDeliveries, postActionCard, postWithheldCard, spendStillHolds, spentMagazine, writeItemSpend, writeMagazineSpend } from "../../execution/run-action.js";
 import type { UseSource } from "../../execution/use-context.js";
 import { type SceneCandidate, canCreateRegions, candidates as sceneCandidates, createRegions, sceneFrame } from "./area-placement.js";
@@ -204,7 +205,10 @@ function publication(record: PendingUse) {
   const hidden = publicHidden(record.mode, frozen.hidden ?? named.filter((c) => c.hidden).map((c) => c.id), refs, (uuid) => !!fromUuidSync<{ hidden?: boolean }>(uuid)?.hidden);
   const split = audienceSplit(frozen.areas, delivered.lines, hidden);
   const input: ResolutionInput = { ...record.resolution, refs, pending: delivered.pending };
-  const meta = { ...record.meta, deliveries: split.deliveries };
+  // A stack's count as the spend found and left it.
+  const quantity = (record.steps.item as Exclude<SpendWrite, "conflict"> | undefined)?.quantity;
+  const resources = quantity ? record.meta.resources.map((line) => (line.objects ? { ...line, text: `${quantity[0]} → ${quantity[1]}` } : line)) : record.meta.resources;
+  const meta = { ...record.meta, resources, deliveries: split.deliveries };
   const conflict = record.steps.item === "conflict" || record.steps.magazine === "conflict";
   const notes = [
     ...record.notes,
@@ -345,9 +349,9 @@ export async function reserveUse(record: PendingUse, source: UseSource, speaker:
 
 const SPENDS = ["item", "magazine"] as const;
 
-// Before the public card is posted, on every attempt: a spend another
-// client overwrote (it read the same state and wrote after) is no longer
-// this use's, and every conflict is tried again, since the resource may be
+// Before the public card is posted, on every attempt: a spend overwritten
+// since (by hand, or with no GM to take turns through) is no longer this
+// use's, and every conflict is tried again, since the resource may be
 // back as the roll found it. One still in conflict stops publication until
 // the user says it was adjusted by hand. Frozen recipients and what was
 // already delivered or placed stay as they are. Once the card exists (its

@@ -1,5 +1,6 @@
 import {
   type AmmunitionSnapshot,
+  SNAPSHOT_PATHS,
   canonicalSnapshot,
   findEquivalentSnapshot,
   newSnapshotId,
@@ -39,6 +40,7 @@ import {
   type PlannedCreate,
   type PlannedUpdate,
   type StopReason,
+  expectSource,
   getPath,
   planErr,
   planOk,
@@ -171,7 +173,8 @@ class AmmunitionPool {
         if (stack.taken === 0 && stack.added === 0) continue;
         const before = stack.view.system.quantity;
         const after = before - stack.taken + stack.added;
-        expectations.push({ _id: stack.view.id, values: { "system.quantity": before } });
+        // Still as many, and still the same ammunition.
+        expectations.push(expectSource(stack.view.id, stack.view.source, ["system.quantity", ...SNAPSHOT_PATHS]));
         // TODO: a depleted Ammunition stack should stay in inventory at
         // quantity 0 (an update), not be deleted.
         if (after === 0) deletes.push({ _id: stack.view.id, data: stack.view.source });
@@ -504,15 +507,18 @@ function recharge(view: InventoryView, magazineId: string, value?: number): Plan
 // ── Quantity and charges ─────────────────────────────────────────────────
 
 // Sets numbers on one Item (a quantity, its uses), each expected to still
-// hold what the change was worked out from. `spend` also names the change
-// in the Item's spend ledger (pending-use.ts), so that a rolled use whose
-// spend this write replaces, unseen, finds its name gone and stops.
+// hold what the change was worked out from. `basis` names what else allowed
+// it (a use's stack, which must be one object to spend charges), expected
+// unchanged too. `spend` also names the change in the Item's spend ledger
+// (pending-use.ts), expected as it was read, or still absent: every use it
+// already names is kept.
 export function planItemValues(
   kind: "adjustQuantity" | "useAction",
   itemId: string,
   source: Record<string, unknown>,
   values: Record<string, number>,
   spend?: { path: string; execution: string },
+  basis: readonly string[] = [],
 ): PlanResult {
   const changed = Object.entries(values).filter(([path, value]) => getPath(source, path) !== value);
   if (changed.length === 0) return planErr("nothingToDo");
@@ -522,10 +528,7 @@ export function planItemValues(
     creates: [],
     updates: [{ _id: itemId, set: { ...Object.fromEntries(changed), ...(spend ? { [spend.path]: nextLedger(ledgerOf(ledger), spend.execution) } : {}) } }],
     deletes: [],
-    expectations: [{
-      _id: itemId,
-      values: { ...Object.fromEntries(changed.map(([path]) => [path, getPath(source, path)])), ...(spend && ledger ? { [spend.path]: ledger } : {}) },
-    }],
+    expectations: [expectSource(itemId, source, [...changed.map(([path]) => path), ...basis, ...(spend ? [spend.path] : [])])],
     summary: EMPTY_SUMMARY,
   });
 }
