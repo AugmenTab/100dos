@@ -32,16 +32,13 @@ export const test = base.extend<{ diagnostics: void }>({
           consoleErrors.push({ type: msg.type(), text: msg.text() });
       };
       const onPageError = (err: Error): void => {
-        // Another lane's write, replayed to a client still booting: an
-        // update, a creation in a document it doesn't hold, or the tracker
-        // drawing that lane's Combat (a simulation plays one). Only core's
-        // own frames, and see ensureCleanJoin, which then boots it again if
-        // it lost anything.
+        // Another lane's write, replayed to a client still booting: core's
+        // own handlers look for a document this client doesn't hold, or the
+        // tracker draws that lane's Combat (a simulation plays one). Only
+        // core's own frames, and only until reloadGmPage has a clean join:
+        // ensureCleanJoin boots it again if it lost anything.
         const stack = err.stack ?? "";
-        const replayed =
-          (err.message.includes("reading '_source'") && stack.includes("#handleUpdateDocuments")) ||
-          (err.message.includes("reading 'createDocument'") && stack.includes("#handleCreateDocuments")) ||
-          (err.message.includes("search for 'turn' in undefined") && stack.includes("CombatTracker._onRender"));
+        const replayed = /#handle(Create|Update|Delete)Documents|CombatTracker\._onRender/.test(stack);
         if (rejoining.has(page) && replayed && !stack.includes("/systems/")) return;
         // Core draws a chat notification, waits for an animation and looks it
         // up again without checking: a card whose test deletes it meanwhile
