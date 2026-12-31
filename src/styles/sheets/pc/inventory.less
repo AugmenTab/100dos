@@ -16,6 +16,13 @@
   }
 }
 
+/* A long name wraps, as on the Medical tab, rather than widening its table
+   until the row's controls scroll out of sight. */
+[data-inventory-table] .dense-table .dense-table-flexible {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
 .pc-encumbrance-bars {
   display: flex;
   flex-wrap: wrap;

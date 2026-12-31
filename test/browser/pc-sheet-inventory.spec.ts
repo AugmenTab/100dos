@@ -212,8 +212,11 @@ test("the Weapon and Gear tables fit without overflow at representative sheet wi
   for (const width of [1000, 720, 480]) {
     await page.setViewportSize({ width, height: 1200 });
     for (const name of ["Weapons", "Gear"]) {
-      const overflow = await page.getByRole("region", { name }).evaluate((el) => el.scrollWidth - el.clientWidth);
-      expect(overflow, `${name} at ${width}`).toBeLessThanOrEqual(2);
+      const region = page.getByRole("region", { name });
+      expect(await region.evaluate((el) => el.scrollWidth - el.clientWidth), `${name} at ${width}`).toBeLessThanOrEqual(2);
+      // Narrower than its columns, a table scrolls in its wrap; at these
+      // widths it must not, or a row's controls are out of sight.
+      if (width >= 720) expect(await region.locator(".dense-table-wrap").evaluate((el) => el.scrollWidth - el.clientWidth), `${name} table at ${width}`).toBeLessThanOrEqual(2);
     }
   }
 });
@@ -395,7 +398,8 @@ test("the Containers hierarchy fits without overflow at representative sheet wid
   await page.setContent(renderInventory({ items: containerItems(), expanded: ["Backpack", "Pouch"] }));
   for (const width of [1000, 720, 480]) {
     await page.setViewportSize({ width, height: 1200 });
-    const overflow = await page.getByRole("region", { name: "Containers" }).evaluate((el) => el.scrollWidth - el.clientWidth);
-    expect(overflow, `at ${width}`).toBeLessThanOrEqual(2);
+    const region = page.getByRole("region", { name: "Containers" });
+    expect(await region.evaluate((el) => el.scrollWidth - el.clientWidth), `at ${width}`).toBeLessThanOrEqual(2);
+    if (width >= 720) expect(await region.locator(".dense-table-wrap").evaluate((el) => el.scrollWidth - el.clientWidth), `table at ${width}`).toBeLessThanOrEqual(2);
   }
 });
