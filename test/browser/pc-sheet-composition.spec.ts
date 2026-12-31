@@ -73,7 +73,7 @@ test("the Dashboard's active Effect Items post from their images; Status rows an
       buildDashboardContext({
         activeEffects: [{ item: { id: "stim", name: "Stimulant", img: "icons/svg/item-bag.svg", system: { duration: { kind: "indefinite" } } }, use: { actionId: "inject" }, uses: null }],
         activeStatuses: [{ id: "prone", label: "Prone", img: "icons/svg/falling.svg", sources: [{ kind: "manual", label: "Manual", itemId: null, remaining: null }] }],
-        quickUseItems: [{ id: "grenade", name: "Grenade", img: "icons/svg/item-bag.svg", tooltip: "Grenade", unavailable: false }],
+        quickUseItems: [{ id: "grenade", name: "Grenade", img: "icons/svg/item-bag.svg", tooltip: "Grenade", label: "Grenade", unavailable: false, suppressed: false }],
       }),
       { wrapperClass: "pc-sheet-body", partials: ["actors/pc/shared/movement.hbs", "actors/pc/shared/resources.hbs"] },
     ),
@@ -119,9 +119,10 @@ test("the Features Templates section lists Templates, inactive ones dimmed, with
 
   const templates = page.getByRole("region", { name: "Templates" });
   await expect(templates.locator("tbody tr")).toHaveCount(3);
-  await expect(templates.locator("tbody .depleted")).toHaveText(["Zombie", "Scout"]);
-  // One held off by an inactive parent says which.
-  await expect(templates.locator(".depleted[data-tooltip]")).toHaveAttribute("data-tooltip", /while Recon Suite/);
+  await expect(templates.locator("tbody .depleted")).toHaveText(["Zombie"]);
+  // One on, but held off by an inactive parent, reads apart and says which.
+  await expect(templates.locator("tbody .suppressed")).toHaveText(["Scout"]);
+  await expect(templates.locator(".suppressed")).toHaveAttribute("data-tooltip", /while Recon Suite/);
   await expect(templates.locator('button[data-action="createOwnedItem"][data-type="template"]')).toHaveAttribute("aria-label", "Add Template");
   // Activation lives on the Template's own sheet; the inactive one is still editable here.
   await expect(page.locator("input[type='checkbox']")).toHaveCount(0);

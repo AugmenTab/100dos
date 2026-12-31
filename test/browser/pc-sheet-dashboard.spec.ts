@@ -373,20 +373,26 @@ test("the mode selector offers the available modes and shows the current one, wh
   await expect(page.getByRole("region", { name: "Movement" }).locator('[data-tooltip-html*="Sprint"]')).toHaveText("40");
 });
 
-test("pinned Quick Use Items stay listed when unavailable, read depleted, and say why", async ({ page }) => {
+test("pinned Quick Use Items stay listed when unavailable, read disabled or suppressed, and say why", async ({ page }) => {
   const quickUseItems = [
-    { id: "a", name: "Grenade Toss", img: "icons/svg/item-bag.svg", unavailable: false, tooltip: "Grenade Toss" },
-    { id: "b", name: "Drill", img: "icons/svg/item-bag.svg", unavailable: true, tooltip: "Drill: Not available now, because it or the Item that grants it isn't active." },
+    { id: "a", name: "Grenade Toss", img: "icons/svg/item-bag.svg", unavailable: false, suppressed: false, tooltip: "Grenade Toss", label: "Grenade Toss" },
+    { id: "b", name: "Drill", img: "icons/svg/item-bag.svg", unavailable: true, tooltip: "Drill: Not available now, because it or the Item that grants it isn't active.", suppressed: false, label: "Drill" },
+    { id: "c", name: "Stimmed", img: "icons/svg/item-bag.svg", unavailable: true, suppressed: true, tooltip: "Stimmed: Enabled, suppressed by Stim Pack.", label: "Stimmed: Enabled, suppressed by Stim Pack." },
   ];
   await page.setContent(render(buildDashboardContext({ quickUseItems })));
 
   const controls = page.locator(".pc-dashboard-quick-use-item");
-  await expect(controls).toHaveCount(2);
+  await expect(controls).toHaveCount(3);
   await expect(controls.nth(0)).not.toHaveAttribute("data-unavailable");
   await expect(controls.nth(0).locator("img")).not.toHaveClass(/depleted/);
   await expect(controls.nth(1)).toHaveAttribute("data-unavailable", "");
   await expect(controls.nth(1)).toHaveAttribute("data-tooltip", /Not available now/);
   await expect(controls.nth(1).locator("img")).toHaveClass(/depleted/);
+  await expect(controls.nth(1)).toHaveAttribute("aria-description", /Not available now/);
+  // Suppressed looks apart, and its name says all of it, once.
+  await expect(controls.nth(2).locator("img")).toHaveClass("suppressed");
+  await expect(controls.nth(2)).toHaveAttribute("aria-label", "Stimmed: Enabled, suppressed by Stim Pack.");
+  await expect(controls.nth(2)).not.toHaveAttribute("aria-description");
   // Still a button: an Effect's toggle must stay clickable, and an Action
   // is refused by useAction rather than by the markup.
   await expect(controls.nth(1)).toBeEnabled();

@@ -1415,7 +1415,7 @@
     "item": {
       "name": "Name",
       "active": "Active",
-      "heldOff": "Active, but without effect while {name}, which grants it, is switched off, unequipped or not carried.",
+      "heldOff": "Enabled, but suppressed while {name}, which grants it, is switched off, unequipped or not carried.",
       "carried": "Carried",
       "equipped": "Equipped",
       "nickname": "Nickname",
@@ -2277,7 +2277,7 @@
         "unconsumedChangeTarget": "{item} has a Change to {target}, which nothing applies yet; it is kept but has no effect.",
         "ledgerRowNotInteger": "A {target} ledger row ({detail}) isn't a whole amount; it is counted as written.",
         "ledgerRowNegative": "A {target} ledger row ({detail}) has a negative amount; it is counted as written.",
-        "xpTierUnavailable": "Earned experience ({detail}) is too large to place in a Tier.",
+        "xpTierUnavailable": "Spent experience ({detail}) is too large to place in a Tier.",
         "formulaSyntax": "{item}'s Change to {target} has a formula that can't be read ({detail}); it is ignored.",
         "formulaEmpty": "{item}'s Change to {target} has no formula; it is ignored.",
         "formulaUnknownReference": "{item}'s Change to {target} refers to {detail}, which doesn't exist; it is ignored.",
@@ -3124,7 +3124,9 @@
         "quickUse": {
           "label": "Pinned Attacks & Abilities",
           "empty": "No pinned items",
-          "inactiveEffect": "{name}: Inactive. Click to activate."
+          "disabled": "{name}: Disabled. Click to enable.",
+          "disabledUnder": "{name}: Disabled, and {parent}, which grants it, is off. Click to enable when {parent} returns.",
+          "suppressed": "{name}: Enabled, suppressed by {parent}. Click to keep off when {parent} returns."
         },
         "pinnedSkills": {
           "label": "Pinned Skills & Educations",

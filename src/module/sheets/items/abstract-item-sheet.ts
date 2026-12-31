@@ -214,8 +214,8 @@ export abstract class AbstractItemSheet extends HandlebarsApplicationMixin(ItemS
       // documentTypes.Item and en.json's TYPES.Item block) rather than a
       // second, duplicate DOS100.<type>.name key.
       // Physical Items aren't "depleted" by being unequipped, only by
-      // being an exhausted stack.
-      nameClass: physical.exhausted || item.heldOffBy || (!PHYSICAL_ITEM_TYPES.has(item.type) && activationState(item.type, item.system as { active?: boolean }) === false) ? "depleted" : "",
+      // being an exhausted stack. One that is on but held off reads apart.
+      nameClass: item.heldOffBy && !physical.exhausted ? "suppressed" : physical.exhausted || (!PHYSICAL_ITEM_TYPES.has(item.type) && activationState(item.type, item.system as { active?: boolean }) === false) ? "depleted" : "",
       heldOffBy: item.heldOffBy?.name ?? null,
       isPhysical: PHYSICAL_ITEM_TYPES.has(item.type),
       ...physical,

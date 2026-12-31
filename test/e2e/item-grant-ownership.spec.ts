@@ -225,9 +225,11 @@ test("a child's own on or off survives its parents being switched off and on, ho
   await off("B");
   const sheet = page.locator(`#${await openPcSheet(page, actorId)}`);
   await sheet.locator('[role="tab"][data-group="primary"][data-tab="features"]').click();
-  const dimmed = sheet.locator("section[data-tab='features'] .depleted");
-  await expect.poll(async () => (await dimmed.allTextContents()).sort()).toEqual(["A", "B", "Servo"]);
-  await expect(dimmed.filter({ hasText: /^A$/ })).toHaveAttribute("data-tooltip", /while Race, which grants it/);
+  // On but held off, and switched off, read apart.
+  const suppressed = sheet.locator("section[data-tab='features'] .suppressed");
+  await expect.poll(async () => (await suppressed.allTextContents()).sort()).toEqual(["A", "Servo"]);
+  await expect(sheet.locator("section[data-tab='features'] .depleted")).toHaveText(["B"]);
+  await expect(suppressed.filter({ hasText: /^A$/ })).toHaveAttribute("data-tooltip", /while Race, which grants it/);
   await reloadGmPage(page);
   expect(await counting()).toEqual(["Manual"]);
   await on("Race");

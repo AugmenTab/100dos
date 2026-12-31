@@ -1950,6 +1950,7 @@ export class PcActorSheet extends Dos100ActorSheet {
               active: data.active,
               ends: item.effectOwnership === "temporary",
               effective: contributing.has(item.id),
+              heldOffBy: (item as Dos100Item).heldOffBy?.name ?? null,
               urgent: data.medical.urgent,
               treatment: data.medical.treatment,
               location: data.medical.location,

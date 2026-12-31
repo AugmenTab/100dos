@@ -470,21 +470,33 @@ test("only effectively active Effects appear in the active-Effects Dashboard reg
   await expect(effectsList).not.toContainText("[E2E] Inactive Effect");
   await expect(effectsList).not.toContainText("[E2E] Stimmed");
 
-  // Its pinned control reads unavailable but still toggles its own flag:
-  // that's authoring, not using an Action.
-  const stimmed = sheet.locator('.pc-dashboard-quick-use-item[aria-label="[E2E] Stimmed"]');
-  await expect(stimmed).toHaveAttribute("data-unavailable", "");
+  // Its pinned control toggles its own switch while the Ability holds it
+  // off, and says so: what is chosen, and what a click does.
+  const stimmed = sheet.locator('.pc-dashboard-quick-use-item[aria-label^="[E2E] Stimmed"]');
+  const says = async (text: string) => {
+    await expect(stimmed).toHaveAttribute("aria-label", text);
+    await expect(stimmed).toHaveAttribute("data-tooltip", text);
+  };
+  const stimPack = (active: boolean) => page.evaluate(async ({ actorId, active }) => { await game.actors.get(actorId)!.items.getName("[E2E] Stim Pack")!.update({ "system.active": active }); }, { actorId, active });
+  const enabled = "[E2E] Stimmed: Enabled, suppressed by [E2E] Stim Pack. Click to keep off when [E2E] Stim Pack returns.";
+  await says(enabled);
+  await expect(stimmed.locator("img")).toHaveClass("suppressed");
   await stimmed.click();
   await expect
     .poll(() => page.evaluate((actorId) => (game.actors.get(actorId)!.items.getName("[E2E] Stimmed")!.system as unknown as { active: boolean }).active, actorId))
     .toBe(false);
 
-  // Activating the granting Ability and the Effect makes it effectively active.
-  await page.evaluate(async (actorId) => {
-    const actor = game.actors.get(actorId)!;
-    await actor.items.getName("[E2E] Stim Pack")!.update({ "system.active": true });
-    await actor.items.getName("[E2E] Stimmed")!.update({ "system.active": true });
-  }, actorId);
+  await says("[E2E] Stimmed: Disabled, and [E2E] Stim Pack, which grants it, is off. Click to enable when [E2E] Stim Pack returns.");
+  await expect(stimmed.locator("img")).toHaveClass("depleted");
+
+  // Kept off when the Ability returns; clicked again while it is off, on.
+  await stimPack(true);
+  await says("[E2E] Stimmed: Disabled. Click to enable.");
+  await expect(effectsList.locator("li")).toHaveCount(1);
+  await stimPack(false);
+  await stimmed.click();
+  await says(enabled);
+  await stimPack(true);
   await expect(effectsList.locator("li")).toHaveCount(2);
   await expect(effectsList).toContainText("[E2E] Stimmed");
   await expect(stimmed).not.toHaveAttribute("data-unavailable");
