@@ -110,6 +110,36 @@ describe("executePlan", () => {
   });
 });
 
+describe("what an operation reports for Debug Mode", () => {
+  const reported = async (behaviour: Parameters<typeof world>[1], start = initial) => {
+    const events: { event: string; details: Record<string, unknown> }[] = [];
+    const { deps } = world(start, behaviour);
+    await executePlan(plan, meta, { ...deps, report: (event, details) => events.push({ event, details: details as Record<string, unknown> }) });
+    return events;
+  };
+
+  it("names the operation, its size, its Items and its outcome", async () => {
+    const [applied, ...rest] = await reported({}, { ...initial, stack: { ...initial["stack"], name: "FMJ" } });
+    expect(rest).toEqual([]);
+    expect(applied).toMatchObject({
+      event: "applied",
+      details: { label: "Load", kind: "refill", operation: "rec", size: { creates: 1, updates: 2, deletes: 0 }, items: { updates: [{ id: "stack", name: "FMJ", paths: ["system.quantity"] }, { id: "mag" }], creates: [{ id: "leftover" }] } },
+    });
+    expect(await reported({}, { ...initial, stack: { _id: "stack", system: { quantity: 1 } } })).toMatchObject([{ event: "refused: stale, nothing written", details: { failures: ["stack.system.quantity has changed"] } }]);
+    expect(await reported({ landing: 0, throws: true })).toMatchObject([{ event: "rejected: nothing written", details: { detail: "server said no" } }]);
+  });
+
+  it("follows a partial write through its rollback, and says what is left when that fails", async () => {
+    expect(await reported({ landing: 1 })).toMatchObject([
+      { event: "partly applied: rolling back what landed", details: { rollback: { kind: "compensation", size: { creates: 0, updates: 0, deletes: 1 } } } },
+      { event: "rolled back: nothing changed", details: { rollbackError: null } },
+    ]);
+    const [, left] = await reported({ landing: 1, failCompensation: true });
+    expect(left).toMatchObject({ event: "not rolled back: the inventory is partly changed", details: { remaining: { creates: [{ _id: "leftover" }] } } });
+    expect(String(left!.details["rollbackError"])).toContain("compensation refused");
+  });
+});
+
 describe("landedRecord", () => {
   const record = recordPlan(plan, (id) => initial[id], { id: "r", actorId: "a", label: "x", timestamp: 0 });
 

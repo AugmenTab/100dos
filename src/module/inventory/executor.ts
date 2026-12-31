@@ -4,11 +4,13 @@ import { XP_OPERATION_QUERY, handleXpOperationQuery } from "../xp-operation-comm
 import { SENSE_SELECTION_QUERY, handleSenseSelectionQuery } from "../sense-selection.js";
 import { LEDGER_QUERY, handleLedgerQuery } from "../ledger-commit.js";
 import { EMBEDDED_QUERY, handleEmbeddedQuery } from "../embedded-commit.js";
+import { debug } from "../logger.js";
 import { SCATTER_DIRECTION_QUERY, handleScatterDirectionQuery } from "../execution/scatter-direction.js";
 import {
   type InventoryPlan,
   type OperationRecord,
   type PlanResult,
+  describePlan,
   isInventoryPlan,
   planErr,
   planOk,
@@ -68,20 +70,22 @@ export function inventoryExecutor(): User | null {
   return pinned?.active ? pinned : game.users.activeGM;
 }
 
-type CommitRequest = { actorId: string; plan: InventoryPlan; label: string };
+// By UUID, so an unlinked token's own Actor is the one changed, never the
+// world Actor it shares its id (and its Items' ids) with.
+type CommitRequest = { actorUuid: string; plan: InventoryPlan; label: string };
 
 function isCommitRequest(value: unknown): value is CommitRequest {
   if (value === null || typeof value !== "object") return false;
-  const { actorId, plan, label } = value as Record<string, unknown>;
-  return typeof actorId === "string" && typeof label === "string" && isInventoryPlan(plan);
+  const { actorUuid, plan, label } = value as Record<string, unknown>;
+  return typeof actorUuid === "string" && typeof label === "string" && isInventoryPlan(plan);
 }
 
 // The executor's side. Returns a result rather than throwing, so the
 // requester always gets a typed answer.
 export async function handleCommitQuery(data: unknown, context: { user: User }): Promise<PlanResult<OperationRecord>> {
   if (!isCommitRequest(data)) return planErr("invalidRequest");
-  const actor = game.actors.get(data.actorId);
-  if (!actor) return planErr("notFound", data.actorId);
+  const actor = fromUuidSync<unknown>(data.actorUuid);
+  if (!(actor instanceof Actor)) return planErr("notFound", data.actorUuid);
   if (!actor.testUserPermission(context.user, "OWNER")) return planErr("permission");
   return commitPlan(actor, data.plan, data.label);
 }
@@ -114,18 +118,18 @@ export async function requestExecution<T>(query: string, payload: object, local:
 const HISTORY_LIMIT = 20;
 const history = new Map<string, OperationRecord[]>();
 
-// This client's operations, in memory, per Actor; lost on reload.
-export function operationHistory(actorId: string): readonly OperationRecord[] {
-  return history.get(actorId) ?? [];
+// This client's operations, in memory, per Actor (by UUID); lost on reload.
+export function operationHistory(actorUuid: string): readonly OperationRecord[] {
+  return history.get(actorUuid) ?? [];
 }
 
-export function clearHistory(actorId: string): void {
-  history.delete(actorId);
+export function clearHistory(actorUuid: string): void {
+  history.delete(actorUuid);
 }
 
 // One request per Actor at a time from this client (a double click),
 // independent of the executor's own queue.
-const busy = new Set<string>();
+const busy = new Map<string, Promise<unknown>>();
 
 // Executes a plan through the executor and, on success, records it in
 // this client's history (unless `record` is false, as for a reversal).
@@ -139,16 +143,56 @@ export async function submitPlan(
   // this is public API (game.dos100.inventory.submit).
   if (!isInventoryPlan(plan) || typeof label !== "string") return planErr("invalidRequest");
   if (!actor.isOwner) return planErr("permission");
-  if (busy.has(actor.id)) return planErr("busy");
-  busy.add(actor.id);
+  if (busy.has(actor.uuid)) {
+    debug("Inventory operation refused: another is still running here", { label, kind: plan.kind, target: { name: actor.name, uuid: actor.uuid } });
+    return planErr("busy");
+  }
+  const executor = inventoryExecutor();
+  const request = requestExecution(COMMIT_QUERY, { actorUuid: actor.uuid, plan, label }, () => commitPlan(actor, plan, label));
+  busy.set(actor.uuid, request);
   try {
-    const result = await requestExecution(COMMIT_QUERY, { actorId: actor.id, plan, label }, () => commitPlan(actor, plan, label));
+    const result = await request;
+    // The executing client reports the operation itself (commitPlan).
+    if (executor && executor.id !== game.user?.id) {
+      const outcome = result.ok ? "applied" : result.error.reason;
+      debug(`Inventory operation answered: ${outcome}`, {
+        label,
+        ...describePlan(plan, (id) => actor.items.get(id)?.toObject()),
+        target: { name: actor.name, uuid: actor.uuid },
+        executor: executor.name,
+        ...(result.ok ? { operation: result.value.id } : { detail: result.error.detail }),
+        ...(outcome === "unconfirmed" ? { advice: "It may still be applied. Compare these Items with what was planned before doing it again." } : {}),
+      });
+    }
     if (result.ok && options.record !== false) {
-      history.set(actor.id, [...(history.get(actor.id) ?? []), result.value].slice(-HISTORY_LIMIT));
+      history.set(actor.uuid, [...(history.get(actor.uuid) ?? []), result.value].slice(-HISTORY_LIMIT));
     }
     return result;
   } finally {
-    busy.delete(actor.id);
+    busy.delete(actor.uuid);
+  }
+}
+
+// How often a small change is worked out again after another client's
+// change made it stale, and how long that change is given to arrive here.
+// Each time, someone else's change went ahead, so this only runs out while
+// another client keeps changing the same Item.
+const REPLANS = 12;
+const REPLAN_DELAY_MS = 40;
+
+// A change relative to what is there (one more, one charge fewer): quick
+// repeats take turns instead of being refused as busy, each worked out from
+// what the last one left, and one another client's change made stale (so
+// nothing was written) is worked out again. An outcome that isn't known is
+// never tried again: it may have been applied. Not recorded for Undo.
+export async function submitRelative(actor: Actor, label: string, planner: () => PlanResult): Promise<PlanResult<OperationRecord>> {
+  for (let attempt = 1; ; attempt++) {
+    while (busy.has(actor.uuid)) await busy.get(actor.uuid)!.catch(() => undefined);
+    const planned = planner();
+    if (!planned.ok) return planned;
+    const result = await submitPlan(actor, planned.value, label, { record: false });
+    if (result.ok || result.error.reason !== "stale" || attempt === REPLANS) return result;
+    await new Promise((resolve) => setTimeout(resolve, REPLAN_DELAY_MS));
   }
 }
 
@@ -156,11 +200,11 @@ export async function submitPlan(
 // touched has changed since. A rejected reversal leaves the record in
 // place and changes nothing.
 export async function undoLast(actor: Actor): Promise<PlanResult<OperationRecord>> {
-  const records = history.get(actor.id) ?? [];
+  const records = history.get(actor.uuid) ?? [];
   const last = records[records.length - 1];
   if (!last) return planErr("nothingToDo");
   const result = await submitPlan(actor, reversalPlan(last), last.label, { record: false });
   if (!result.ok) return result.error.reason === "stale" ? planErr("undoStale", result.error.detail) : result;
-  history.set(actor.id, records.slice(0, -1));
+  history.set(actor.uuid, records.slice(0, -1));
   return planOk(last);
 }

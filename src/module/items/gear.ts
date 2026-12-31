@@ -16,20 +16,25 @@ export type GearData = ActionItemData<QuantityActionsPoolUses> & PhysicalItemDat
   breakpoints: Breakpoints;
 };
 
+// The identity field Gear and Weapons share: an individual object unless
+// authored otherwise, as every Item stored before it had the field is.
+export function stackingField(): foundry.data.fields.ObjectField {
+  return new foundry.data.fields.ObjectField({
+    required: true,
+    initial: (): GearStacking => ({ type: "individual" }),
+    validate: (value: unknown) => {
+      const errors = gearStackingErrors(value);
+      if (errors.length > 0) throw new Error(errors.join("; "));
+    },
+  });
+}
+
 export class GearDataModel extends foundry.abstract.TypeDataModel {
   static override defineSchema() {
-    const { ObjectField } = foundry.data.fields;
     return {
       ...actionItemFields({ quantityUses: true }),
       ...physicalItemFields(),
-      stacking: new ObjectField({
-        required: true,
-        initial: (): GearStacking => ({ type: "individual" }),
-        validate: (value: unknown) => {
-          const errors = gearStackingErrors(value);
-          if (errors.length > 0) throw new Error(errors.join("; "));
-        },
-      }),
+      stacking: stackingField(),
       breakpoints: breakpointsField(),
     };
   }

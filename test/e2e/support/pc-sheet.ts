@@ -19,6 +19,15 @@ export async function openPcSheet(page: Page, actorId: string): Promise<string> 
   }, actorId);
 }
 
+/** The names of the Actor's Items that count now (on, and not held off by an inactive parent), of one type if given. */
+export async function contributingNames(page: Page, actorId: string, type?: string): Promise<string[]> {
+  return page.evaluate(({ actorId, type }) => {
+    const actor = game.actors.get(actorId)!;
+    const { contributing } = actor.derivation!["collection"] as { contributing: Set<string> };
+    return actor.items.map((item) => item).filter((item) => contributing.has(item.id) && (!type || item.type === type)).map((item) => item.name).sort();
+  }, { actorId, type });
+}
+
 export async function rerenderPcSheet(page: Page, actorId: string): Promise<void> {
   await page.evaluate(async (actorId) => {
     const actor = game.actors.get(actorId);

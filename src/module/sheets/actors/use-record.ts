@@ -131,6 +131,12 @@ export function pendingUseFor(actor: Actor, itemId: string, actionId: string): P
   return found ? revived(foundry.utils.deepClone(found)) : null;
 }
 
+// Every use this user has yet to finish on this Actor: Item id → Action id.
+export function unfinishedUses(actor: Actor): Map<string, string> {
+  const all = (me()?.getFlag(game.system.id, FLAG) as Record<string, KeptUse> | undefined) ?? {};
+  return new Map(Object.values(all).filter((r) => r?.version === 1 && r.actorUuid === actor.uuid).map((r) => [r.itemId, r.actionId]));
+}
+
 // The Actor's references to kept uses, by anyone.
 export function pendingUseRefs(actor: Actor): PendingUseRef[] {
   const all = (actor.getFlag(game.system.id, FLAG) as Record<string, PendingUseRef | null> | undefined) ?? {};

@@ -138,8 +138,12 @@
                       </div>
                     </td>
                     <td>
-                      <button type="button" data-action="equipWeapon" data-item-id="{{this.id}}" aria-label="{{localize "DOS100.combat.weapons.equipName" name=this.name}}"
-                        {{#if this.reason}}disabled data-tooltip="{{this.reason}}"{{/if}}>{{localize "DOS100.combat.weapons.equip"}}</button>
+                      {{#if this.finish}}
+                        <button type="button" data-action="rollAttack" data-item-id="{{this.id}}" data-action-id="{{this.finish}}" data-tooltip="{{localize "DOS100.actionUse.resume.hint"}}">{{localize "DOS100.actionUse.resume.finish"}}</button>
+                      {{else}}
+                        <button type="button" data-action="equipWeapon" data-item-id="{{this.id}}" aria-label="{{localize "DOS100.combat.weapons.equipName" name=this.name}}"
+                          {{#if this.reason}}disabled data-tooltip="{{this.reason}}"{{/if}}>{{localize "DOS100.combat.weapons.equip"}}</button>
+                      {{/if}}
                     </td>
                   </tr>
                   {{#if this.reason}}

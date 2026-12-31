@@ -5,7 +5,7 @@
 // at a fixed window height, so the page's one vertical scroll is real.
 // Clicks, writes and dialogs need Foundry and are e2e.
 import { type Locator, type Page, expect, test } from "@playwright/test";
-import { combatActor, combatFixture, fmj, magazine, weapon } from "../../src/module/sheets/actors/combat-test-fixtures.js";
+import { combatActor, combatFixture, fmj, knives, magazine, weapon } from "../../src/module/sheets/actors/combat-test-fixtures.js";
 import { ammo, loaded } from "../../src/module/inventory/test-fixtures.js";
 import { buildDashboardContext } from "./support/dashboard-context.js";
 import { formatLang, renderPage } from "./support/render.js";
@@ -23,8 +23,8 @@ const twoWeapons = () => combatActor().map((item) => (item.id === "carbine" ? we
 
 type Trainings = { weapon: WeaponTrainings; faction: FactionTrainings };
 
-function render(expanded: string[] = [], items = combatActor(), shell?: { width: number; height: number }, trainings?: Trainings, source: Partial<PcSource> = {}) {
-  const { context: fixture } = combatFixture(text, expanded, items, source);
+function render(expanded: string[] = [], items = combatActor(), shell?: { width: number; height: number }, trainings?: Trainings, source: Partial<PcSource> = {}, unfinished: Record<string, string> = {}) {
+  const { context: fixture } = combatFixture(text, expanded, items, source, unfinished);
   const combat = trainings
     ? { ...fixture, weaponTrainings: acquiredWeaponTrainings(trainings.weapon), factionTrainings: sortedFactionTrainings(trainings.faction) }
     : fixture;
@@ -70,6 +70,26 @@ test("Combat lays out its sections in order, collapsed, with the statistics stri
   await expect(tab.locator("[data-weapon='rifle'] [data-weapon-ammunition]")).toHaveText("4 / 36");
   await expect(tab.getByRole("button", { name: "Unequip Bessie" })).toHaveAttribute("data-action", "unequipWeapon");
   await expect(tab.getByRole("button", { name: "Unequipped Carried Weapons (2)" })).toHaveAttribute("aria-expanded", "false");
+});
+
+test("a Weapon stack is one Weapon that says what remains; exhausted it can't be equipped, but a throw of it can be finished", async ({ page }) => {
+  await page.setContent(render(["weapon:knives"], [...combatActor(), knives(6, true)]));
+  const stack = page.locator("[data-weapon='knives']");
+  await expect(stack).toHaveCount(1);
+  await expect(stack).toContainText("6 remaining");
+  const detail = page.locator("[data-weapon-detail='knives']");
+  await expect(detail.locator("tr[data-attack]")).toHaveCount(2);
+  await expect(detail.locator("tr[data-attack-detail='knives.knives-throw']")).toContainText(/Remaining\s*6/);
+  await expect(detail.locator("tr[data-attack-detail='knives.knives-stab']")).not.toContainText("Remaining");
+
+  await page.setContent(render(["unequipped"], [...combatActor(), knives(0, false)]));
+  const spent = page.locator("[data-unequipped-weapon='knives']");
+  await expect(spent.locator("[data-action='equipWeapon']")).toBeDisabled();
+  await expect(page.locator("[data-weapon='knives']")).toHaveCount(0);
+
+  await page.setContent(render(["unequipped"], [...combatActor(), knives(0, false)], undefined, undefined, {}, { knives: "knives-throw" }));
+  await expect(spent.locator("[data-action='equipWeapon']")).toHaveCount(0);
+  await expect(spent.locator("[data-action='rollAttack']")).toHaveAttribute("data-action-id", "knives-throw");
 });
 
 test("every table names its group in its own header; only the Training pill sections have headings", async ({ page }) => {

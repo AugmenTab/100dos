@@ -60,7 +60,7 @@ export function quickUseRows(
         reason = system.active === true ? "DOS100.action.uses.unavailable" : "DOS100.pc.dashboard.quickUse.inactiveEffect";
       }
     } else if (!collection.usable.has(item.id)) {
-      reason = item.type === "gear" && system.stacking && isExhausted(system.stacking) ? "DOS100.gear.errors.useExhausted" : "DOS100.action.uses.unavailable";
+      reason = system.stacking && isExhausted(system.stacking) ? "DOS100.gear.errors.useExhausted" : "DOS100.action.uses.unavailable";
     }
     return { id: item.id, name: item.name, img: item.img, unavailable: reason !== null, tooltip: reason ? format(reason, { name }) : name };
   });

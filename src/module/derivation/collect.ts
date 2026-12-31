@@ -125,7 +125,7 @@ function ownActivation(item: CollectableItem, graph: ContainmentGraph): { contri
     return { contributes: active, usable: active };
   }
   if (PHYSICAL_ITEM_TYPES.has(item.type)) {
-    const depleted = item.type === "gear" && !!system.stacking && isExhausted(system.stacking);
+    const depleted = !!system.stacking && isExhausted(system.stacking);
     const stored = isStored(graph, item.id);
     // Something left behind (not carried) can't be worn or wielded, even if
     // its equipped flag was never cleared.

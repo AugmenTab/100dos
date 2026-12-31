@@ -161,7 +161,7 @@ interface E2EInventoryApi {
   view(actor: E2EActorDocument): E2EInventoryView;
   submit(actor: E2EActorDocument, plan: unknown, label: string): Promise<E2EPlanResult>;
   undoLast(actor: E2EActorDocument): Promise<E2EPlanResult>;
-  history(actorId: string): unknown[];
+  history(actorUuid: string): unknown[];
   snapshot(view: unknown): unknown;
   planners: {
     planRefill(view: E2EInventoryView, magazineId: string, pattern: { snapshot: unknown; quantity: number }[]): E2EPlanResult;

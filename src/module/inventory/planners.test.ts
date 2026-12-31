@@ -9,6 +9,7 @@ import {
   planEject,
   planFill,
   planInstall,
+  planItemValues,
   planRecharge,
   planRefill,
   planSwap,
@@ -234,6 +235,27 @@ describe("planRecharge", () => {
     const v = view({ magazines: [magazine("b", { type: "battery", value: 10 }, { capacity: 10 })] });
     expect(planRecharge(v, "b")).toMatchObject({ ok: false, error: { reason: "nothingToDo" } });
     expect(planRecharge(v, "b", 11)).toMatchObject({ ok: false, error: { reason: "invalidAmount" } });
+  });
+});
+
+describe("planItemValues", () => {
+  const source = { system: { stacking: { type: "stack", quantity: 6 }, equipped: true } };
+
+  it("sets a number expected to still be what it was worked out from, for either kind", () => {
+    for (const kind of ["adjustQuantity", "useAction"] as const) {
+      const plan = ok(planItemValues(kind, "knives", source, { "system.stacking.quantity": 5 }));
+      expect(plan).toMatchObject({
+        kind,
+        creates: [],
+        deletes: [],
+        updates: [{ _id: "knives", set: { "system.stacking.quantity": 5 } }],
+        expectations: [{ _id: "knives", values: { "system.stacking.quantity": 6 } }],
+      });
+    }
+  });
+
+  it("writes nothing that wouldn't change", () => {
+    expect(planItemValues("adjustQuantity", "knives", source, { "system.stacking.quantity": 6 })).toMatchObject({ ok: false, error: { reason: "nothingToDo" } });
   });
 });
 

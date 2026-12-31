@@ -3,6 +3,7 @@ import {
   type OperationRecord,
   type PlanResult,
   compensationPlan,
+  describePlan,
   failedExpectations,
   landedRecord,
   planErr,
@@ -25,6 +26,8 @@ export type ExecuteDeps = {
   // Test seam: awaited between validation and the write, to hold an
   // operation at its most race-prone point.
   beforeApply?: () => Promise<void>;
+  // Told what happened, step by step, for Debug Mode.
+  report?(event: string, details: object): void;
 };
 
 function message(error: unknown): string {
@@ -44,8 +47,13 @@ export async function executePlan(
   meta: { actorId: string; label: string },
   deps: ExecuteDeps,
 ): Promise<PlanResult<OperationRecord>> {
+  const about = { label: meta.label, ...describePlan(plan, deps.lookup) };
+  const report = (event: string, details: object = {}) => deps.report?.(event, { ...about, ...details });
   const failures = failedExpectations(plan, deps.lookup, deps.all?.bind(deps));
-  if (failures.length > 0) return planErr("stale", failures.join("; "));
+  if (failures.length > 0) {
+    report("refused: stale, nothing written", { failures });
+    return planErr("stale", failures.join("; "));
+  }
   if (plan.creates.length + plan.updates.length + plan.deletes.length === 0) return planErr("nothingToDo");
   const record = recordPlan(plan, deps.lookup, { id: deps.newId(), actorId: meta.actorId, label: meta.label, timestamp: deps.now() });
 
@@ -57,18 +65,33 @@ export async function executePlan(
     error = caught;
   }
   const outcome = landedRecord(record, deps.lookup);
-  if (outcome.state === "applied") return planOk(record);
+  if (outcome.state === "applied") {
+    // Landed whole even if the call threw (a hook after the write).
+    report("applied", { operation: record.id, ...(error === null ? {} : { error }) });
+    return planOk(record);
+  }
   const detail = error === null ? "Foundry refused the change (see the notification)" : message(error);
-  if (outcome.state === "none") return planErr("rejected", detail);
+  if (outcome.state === "none") {
+    report("rejected: nothing written", { detail, error });
+    return planErr("rejected", detail);
+  }
 
   // Partial: undo exactly what landed.
+  const compensation = compensationPlan(outcome.landed);
+  report("partly applied: rolling back what landed", { detail, error, rollback: describePlan(compensation, deps.lookup) });
+  let rollbackError: unknown = null;
   try {
-    await deps.apply(compensationPlan(outcome.landed));
-  } catch {
+    await deps.apply(compensation);
+  } catch (caught) {
     // Judged by the read-back below.
+    rollbackError = caught;
   }
   const after = landedRecord(outcome.landed, deps.lookup);
-  return after.state === "none"
-    ? planErr("rolledBack", detail)
-    : planErr("irreversible", `${detail} (the inventory is partially changed)`);
+  if (after.state === "none") {
+    report("rolled back: nothing changed", { detail, rollbackError });
+    return planErr("rolledBack", detail);
+  }
+  // What is still changed, for repairing it by hand.
+  report("not rolled back: the inventory is partly changed", { detail, rollbackError, remaining: after.landed });
+  return planErr("irreversible", `${detail} (the inventory is partially changed)`);
 }

@@ -14,7 +14,7 @@ export type InventoryItem = {
   system: unknown;
 };
 
-// A row of an individually owned physical Item (Weapon, Armor).
+// A row of an owned physical Item.
 export type PhysicalRow = {
   id: string;
   name: string;
@@ -22,9 +22,10 @@ export type PhysicalRow = {
   system: Physical;
 };
 
-// A Gear row: a stack's quantity (null for an individual object, which has
-// none), and whether the stack is exhausted, so it can't be equipped.
-export type GearRow = PhysicalRow & {
+// A row of what may stack (Weapons, Gear): a stack's quantity (null for an
+// individual object, which has none), and whether the stack is exhausted,
+// so it can't be equipped.
+export type StackableRow = PhysicalRow & {
   quantity: number | null;
   exhausted: boolean;
 };
@@ -60,8 +61,8 @@ function weaponsOf(items: InventoryItem[]): { id: string; name: string; system: 
 // nickname (used in play) never stands in for the name here, and a
 // duplicate's "(Copy)" always shows. What a Weapon is loaded with, and
 // how it is worked on, belongs to the Combat tab.
-export function weaponRows(items: InventoryItem[]): PhysicalRow[] {
-  return physicalRows(items, "weapon");
+export function weaponRows(items: InventoryItem[]): StackableRow[] {
+  return stackableRows(items, "weapon");
 }
 
 // Armor likewise: its protection belongs to the Armor sheet, and its
@@ -73,8 +74,12 @@ export function armorRows(items: InventoryItem[]): PhysicalRow[] {
 // Gear in one table, whatever its identity or purpose (equipment,
 // consumables, tools): listed by formal name, a stack's quantity
 // adjustable in place. Its Actions are authored on the Item sheet.
-export function gearRows(items: InventoryItem[]): GearRow[] {
-  return physicalRows(items, "gear").map((row) => {
+export function gearRows(items: InventoryItem[]): StackableRow[] {
+  return stackableRows(items, "gear");
+}
+
+function stackableRows(items: InventoryItem[], type: string): StackableRow[] {
+  return physicalRows(items, type).map((row) => {
     const stacking = (row.system as unknown as { stacking: GearStacking }).stacking;
     return { ...row, quantity: stacking.type === "stack" ? stacking.quantity : null, exhausted: isExhausted(stacking) };
   });

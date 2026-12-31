@@ -6,6 +6,7 @@ import {
   weaponTypesFor,
 } from "../../items/weapon-classification.js";
 import { type WeaponAmmunition, WEAPON_AMMUNITION_TYPES } from "../../items/weapon-ammunition.js";
+import type { GearStacking } from "../../items/gear-stacking.js";
 import { STORAGE_TYPES, type StorageType } from "../../items/storage.js";
 import { RAIL_LOCATIONS, WIELDING_TYPES, type WeaponRails, type WieldingType, suggestedRails } from "../../items/wielding.js";
 import type { WeaponRange, ReloadTime } from "../../items/weapon.js";
@@ -21,6 +22,7 @@ export type WeaponSystem = {
   rails: WeaponRails | null;
   range: WeaponRange;
   ammunition: WeaponAmmunition;
+  stacking: GearStacking;
   reloadTime: ReloadTime | null;
 };
 
@@ -41,6 +43,8 @@ export type WeaponContext = {
   ammunition: {
     type: WeaponAmmunition["type"];
     typeOptions: Option[];
+    // Why the storage can't change now, or null.
+    typeLockedKey: string | null;
     // The authorable instantiation definition: only on an unowned Weapon.
     internal: { name: string; caliber: string; capacity: number; storageOptions: Option[] } | null;
     // An owned internal Weapon whose Magazine can't be found.
@@ -85,6 +89,9 @@ export function weaponContext(system: WeaponSystem, status: WeaponAmmunitionStat
     ammunition: {
       type: ammunition.type,
       typeOptions: options(WEAPON_AMMUNITION_TYPES, ammunition.type),
+      typeLockedKey: status.magazine
+        ? "DOS100.weapon.ammunition.typeLocked"
+        : system.stacking.type === "stack" ? "DOS100.weapon.errors.ammunitionStack" : null,
       // Once owned, the actual Magazine is authoritative and the
       // definition it was made from is no longer presented: editing it
       // would change nothing.

@@ -11,7 +11,10 @@ import { gameText } from "../../derivation/foundry-adapter.js";
 import { derivationLabels } from "../../derivation/labels.js";
 import type { DerivationText } from "../../derivation/labels.js";
 import { effectiveSpecialRules } from "../../derivation/special-rule-evaluation.js";
-import { ATTACK_ACTION_TYPES } from "../../items/action.js";
+import { ATTACK_ACTION_TYPES, type Actions, type QuantityActionsPoolUses } from "../../items/action.js";
+import { ACTION_USE_REFUSALS, planActionUse } from "../../items/action-use.js";
+import type { GearStacking } from "../../items/gear-stacking.js";
+import { displayName } from "../../display-name.js";
 import { dealsPayload, effectiveDeliveries, effectiveOnFailure, effectiveTests, type TestOption } from "../../items/action-authoring.js";
 import { executeAttacks, type RoundDamage } from "../../execution/attack-execution.js";
 import type { RowText } from "../../execution/attack-math.js";
@@ -551,7 +554,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
 
   #attackView(source: UseSource): Record<string, unknown> {
     const computed = this.#attack(source);
-    if (!computed) return { kind: "attack", ready: false, rows: [], problems: [game.i18n.localize(`${P}.unavailable`)], title: source.action.name, rollLabel: game.i18n.localize(`${P}.roll`) };
+    if (!computed) return { kind: "attack", ready: false, rows: [], problems: [this.#stackProblem(source) ?? game.i18n.localize(`${P}.unavailable`)], title: source.action.name, rollLabel: game.i18n.localize(`${P}.roll`) };
     const { inputs, model } = computed;
     const { input } = inputs;
     this.#shown = this.#signature(model, null, input.conditionals) + this.#aimKey();
@@ -566,7 +569,9 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     if (model.problems.includes("missingTarget")) problems.push(game.i18n.localize(`${P}.problem.missingTarget`));
     for (const { round } of computed.broken) problems.push(round ? game.i18n.format(`${P}.problem.invalidOverrideRound`, { round: round.name }) : game.i18n.localize(`${P}.problem.invalidOverride`));
     if (inputs.wield?.blocked) problems.push(game.i18n.localize(`${P}.problem.${inputs.wield.blocked}`));
-    if (isThrown && !releasable(source)) problems.push(game.i18n.localize(`${P}.problem.noStock`));
+    const stackProblem = this.#stackProblem(source);
+    if (stackProblem) problems.push(stackProblem);
+    else if (isThrown && !releasable(source)) problems.push(game.i18n.localize(`${P}.problem.noStock`));
     if (areaContext?.area === "invalid") problems.push(game.i18n.localize(`${P}.area.invalid`));
     // A plan cut short (or emptied) by a pool or the rounds says which.
     if (model.limitedBy && model.rows.length < model.requested) {
@@ -687,10 +692,15 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const overrideResult = overriddenDamage(damage, this.#state.attack.damageOverride, this.#state.attack.pierceOverride);
     const tests = model.rows.length;
     const rounds = model.roundsFired;
-    const supply = fires ? game.i18n.format(`${P}.supply`, { before: String(input.roundsAvailable), after: String(Math.max(0, (input.roundsAvailable ?? 0) - rounds)) }) : null;
+    const stacking = (source.item.system as { stacking?: GearStacking }).stacking;
+    const supply = fires
+      ? game.i18n.format(`${P}.supply`, { before: String(input.roundsAvailable), after: String(Math.max(0, (input.roundsAvailable ?? 0) - rounds)) })
+      : isThrown && stacking?.type === "stack"
+        ? game.i18n.format(`${P}.stock`, { before: String(stacking.quantity), after: String(Math.max(0, stacking.quantity - 1)) })
+        : null;
     const mode = model.mode;
     const custom = model.length === "custom";
-    const ready = model.ready && computed.broken.length === 0 && !inputs.wield?.blocked && overrideResult !== "invalid" && !(isThrown && !releasable(source)) && throwCheck?.result.ok !== false && areaContext?.area !== "invalid";
+    const ready = model.ready && computed.broken.length === 0 && !inputs.wield?.blocked && overrideResult !== "invalid" && !stackProblem && !(isThrown && !releasable(source)) && throwCheck?.result.ok !== false && areaContext?.area !== "invalid";
     const conditionals = input.conditionals ?? [];
     const base = input.base.value === null ? null : input.base.value + contributionTotal(conditionals);
     const chosen = this.#test(source);
@@ -834,6 +844,18 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     this.#rerender("[data-action='editAttackOverrides']");
   }
 
+  // Why the stack this comes from can't be used as it is now, or null: it
+  // has no objects left, or the use would spend charges that every one of
+  // them shares (planActionUse). Read again here because the stack can
+  // change while the dialog is open.
+  #stackProblem(source: UseSource): string | null {
+    const system = source.item.system as { actions: Actions<QuantityActionsPoolUses>; stacking?: GearStacking };
+    if (!system.stacking) return null;
+    const plan = planActionUse(system.actions, source.actionId, system.stacking, true, source.actor.derivation?.characteristics.scope);
+    if (plan.type !== "refused" || (plan.reason !== "depleted" && plan.reason !== "separateFirst")) return null;
+    return game.i18n.format(ACTION_USE_REFUSALS[plan.reason], { name: displayName(source.item) });
+  }
+
   // The pool a Healing or Other use can't afford even once (per use or
   // per Test, from what it holds now), or null.
   #otherShortfall(source: UseSource): "item" | "action" | "charge" | "rounds" | null {
@@ -865,8 +887,10 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const problems: string[] = [];
     if (option && test?.value === null) problems.push(game.i18n.localize(`${P}.problem.unresolved`));
     if (plan.payload === "invalid") problems.push(game.i18n.localize(`${P}.problem.invalidFormula`));
+    const stackProblem = this.#stackProblem(source);
     const short = this.#otherShortfall(source);
-    if (short) problems.push(game.i18n.format(`${P}.exhausted`, { by: game.i18n.localize(`${P}.limitedBy.${short}`) }));
+    if (stackProblem) problems.push(stackProblem);
+    else if (short) problems.push(game.i18n.format(`${P}.exhausted`, { by: game.i18n.localize(`${P}.limitedBy.${short}`) }));
     const base = test?.value ?? null;
     return {
       ...this.#testControls(resolved, resolved?.base?.notes ?? []),
@@ -1456,7 +1480,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const areaContext = this.#areaContext(source, computed);
     if (areaContext?.area === "invalid") return "changed";
     const isThrown = source.action.type === "thrownAttack";
-    if (isThrown && !releasable(source)) return "changed";
+    if (this.#stackProblem(source) || (isThrown && !releasable(source))) return "changed";
     if (this.#throw(source, inputs, 0)?.result.ok === false) return "changed";
     const damageOverride = this.#state.attack.damageOverride;
     const pierceOverride = this.#state.attack.pierceOverride;
@@ -1637,7 +1661,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
     const label = option ? this.#testLabel(option, resolved) : null;
     if (option && test?.value == null) return "changed";
     if (!option && effectiveTests(source.action).length > 0) return "changed";
-    if (this.#otherShortfall(source)) return "changed";
+    if (this.#stackProblem(source) || this.#otherShortfall(source)) return "changed";
     const derivation = source.actor.derivation!;
     const { authored, entered } = usePayload(source.action, derivation.characteristics.scope, { formula: this.#state.attack.damageOverride, pierce: this.#state.attack.pierceOverride });
     const failure = effectiveOnFailure(source.action);

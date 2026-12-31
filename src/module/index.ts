@@ -470,5 +470,5 @@ Hooks.on("deleteCombat", (combat: unknown): void => {
 // An Actor's inventory operations can't be undone once it's gone; drop
 // this client's record of them.
 Hooks.on("deleteActor", (actor: unknown): void => {
-  clearHistory((actor as Actor).id);
+  clearHistory((actor as Actor).uuid);
 });

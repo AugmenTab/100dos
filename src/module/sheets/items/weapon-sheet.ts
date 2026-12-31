@@ -12,6 +12,7 @@ import type { MagazineData } from "../../items/magazine.js";
 import { EMPTY_RAILS, suggestedRails } from "../../items/wielding.js";
 import { displayName } from "../../display-name.js";
 import { AmmunitionWorkbench } from "../workbench/ammunition-workbench.js";
+import { gearContext } from "./gear-context.js";
 import { PhysicalItemSheet } from "./physical-item-sheet.js";
 import { type WeaponAmmunitionStatus, weaponContext } from "./weapon-context.js";
 
@@ -84,6 +85,7 @@ export class WeaponItemSheet extends PhysicalItemSheet {
   override async _prepareContext(options: Record<string, unknown>): Promise<Record<string, unknown>> {
     return {
       ...(await super._prepareContext(options)),
+      gear: gearContext(this.weaponSystem),
       weapon: weaponContext(this.weaponSystem, this.ammunitionStatus()),
     };
   }

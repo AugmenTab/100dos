@@ -8,7 +8,7 @@ import { occupiedCarryingUnits } from "../../items/carrying-units.js";
 // the sidebar from the same context the sheet uses.
 export type PhysicalSidebarContext = {
   // The canonical quantity input of a stackable Item: Ammunition's
-  // `quantity`, a Gear stack's `stacking.quantity`. Null for an individual
+  // `quantity`, a Gear or Weapon stack's `stacking.quantity`. Null for an individual
   // object, which has none.
   quantity: { name: string; value: number } | null;
   // A stack that represents no objects: it can't be equipped.

@@ -19,6 +19,8 @@ export type OperationKind =
   | "unloadAndDelete"
   | "copyTree"
   | "deleteContents"
+  | "adjustQuantity"
+  | "useAction"
   | "reversal"
   | "compensation";
 
@@ -199,6 +201,20 @@ export function failedExpectations(
     }
   }
   return failures;
+}
+
+// What a plan writes, by Item, for Debug Mode.
+export function describePlan(plan: InventoryPlan, lookup: (id: string) => Record<string, unknown> | undefined) {
+  const named = (id: string, data?: Record<string, unknown>) => ({ id, name: (data ?? lookup(id))?.["name"] ?? null });
+  return {
+    kind: plan.kind,
+    size: { creates: plan.creates.length, updates: plan.updates.length, deletes: plan.deletes.length },
+    items: {
+      creates: plan.creates.map((c) => named(c._id, c.data)),
+      updates: plan.updates.map((u) => ({ ...named(u._id), paths: Object.keys(u.set) })),
+      deletes: plan.deletes.map((d) => named(d._id, d.data)),
+    },
+  };
 }
 
 // ── Records and reversal ─────────────────────────────────────────────────

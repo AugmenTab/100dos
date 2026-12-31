@@ -68,6 +68,32 @@ export const weapon = (id: string, options: { equipped?: boolean; carried?: bool
     },
   });
 
+// A stack of throwing knives, thrown or stabbed with.
+export const knives = (quantity: number, equipped: boolean) =>
+  physicalView("knives", "weapon", {
+    name: "Knives",
+    equipped,
+    system: {
+      nickname: "",
+      faction: "",
+      stacking: { type: "stack", quantity },
+      classification: { category: "dagger", type: "knife" },
+      breakpoints: { value: 100, max: 100 },
+      range: { optimal: null, reach: "0" },
+      ammunition: { type: "none" },
+      reloadTime: null,
+      materials: [],
+      attackProperties: [],
+      actions: {
+        pinned: false,
+        items: {
+          "knives-throw": attackAction("thrownAttack", { name: "Throw", range: { type: "meters", value: "20" } }),
+          "knives-stab": attackAction("meleeAttack", { name: "Stab" }),
+        },
+      },
+    },
+  });
+
 // A loose stack as a prepared physical Item: its authored fields, with the
 // derived totals beside its bases.
 export function looseAmmunition(stack: typeof fmj): CollectableItem {
@@ -122,7 +148,7 @@ export const combatSource = (overrides: Partial<PcSource> = {}): PcSource =>
   });
 
 // The prepared Actor and its Combat context, as the sheet builds them.
-export function combatFixture(text: CombatText, expanded: string[] = [], items = combatActor(), overrides: Partial<PcSource> = {}) {
+export function combatFixture(text: CombatText, expanded: string[] = [], items = combatActor(), overrides: Partial<PcSource> = {}, unfinished: Record<string, string> = {}) {
   const source = combatSource(overrides);
   const run = preparePc({ items, source });
   const context = combatContext(
@@ -134,6 +160,7 @@ export function combatFixture(text: CombatText, expanded: string[] = [], items =
       energyShields: run.energyShields,
       weaponTrainings: source.weaponTrainings,
       factionTrainings: source.factionTrainings,
+      unfinished: new Map(Object.entries(unfinished)),
       expanded: new Set(expanded),
     },
     text,

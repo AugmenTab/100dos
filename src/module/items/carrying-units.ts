@@ -6,12 +6,12 @@ import { type GearStacking, gearQuantity } from "./gear-stacking.js";
 // it may be fractional, since several small objects can share one Unit.
 
 // How many equivalent objects an Item represents, for anything derived per
-// object (Weight, Price, Carrying Units): Ammunition's quantity, a Gear
-// stack's quantity (0 when exhausted), and 1 for an individual object
-// (Weapon, Magazine, Armor, individual Gear, Container).
+// object (Weight, Price, Carrying Units): Ammunition's quantity, a Gear or
+// Weapon stack's quantity (0 when exhausted), and 1 for an individual
+// object (Magazine, Armor, Container, individual Gear or Weapon).
 export function effectiveQuantity(type: string, system: { quantity?: unknown; stacking?: GearStacking }): number {
   if (type === "ammunition" && typeof system.quantity === "number") return Math.max(0, system.quantity);
-  if (type === "gear" && system.stacking) return Math.max(0, gearQuantity(system.stacking));
+  if (system.stacking) return Math.max(0, gearQuantity(system.stacking));
   return 1;
 }
 

@@ -212,6 +212,10 @@
         "base": "Base Reload Time",
         "singleLoading": "Single Loading",
         "singleLoadingHint": "Reloaded one shell or round at a time: 1 for every 2 Agility and Warfare Range modifiers, up to 4 per Half Action."
+      },
+      "errors": {
+        "stackAmmunition": "{name} takes ammunition, so each one has its own Magazine and it can't be a stack. Set its Ammunition Storage to None first.",
+        "ammunitionStack": "{name} is a stack, and a Weapon that takes ammunition can't be one. Make it an individual object first."
       }
     },
     "ammunition": {
@@ -349,6 +353,7 @@
         "installed": "{name} is installed in a Weapon and goes wherever its Weapon goes. Eject it first.",
         "equipContained": "{name} is stored in a Container. Drag it out of the Container before equipping it.",
         "copyFailed": "{name} and its contents couldn't be copied. {detail}",
+        "copyLeft": "Copied Items left behind and to be deleted by hand: {count}",
         "locked": "This compendium is locked."
       },
       "diagnostics": {
@@ -1246,6 +1251,7 @@
       "forThisUse": "For This Use",
       "overridesDetail": "For this use · {overrides}",
       "supply": "Rounds {before} → {after}",
+      "stock": "Remaining {before} → {after}",
       "summary": "{tests} Tests",
       "summaryRounds": "{tests} Tests · {rounds} rounds",
       "roll": "Roll",
@@ -1408,6 +1414,7 @@
     "item": {
       "name": "Name",
       "active": "Active",
+      "heldOff": "Active, but without effect while {name}, which grants it, isn't active or equipped.",
       "carried": "Carried",
       "equipped": "Equipped",
       "nickname": "Nickname",
@@ -3884,7 +3891,9 @@
         "edit": "Edit {name}",
         "workbench": "Open {name} in the Ammunition Workbench",
         "stored": "Stored in {name}: take it out in the Inventory to equip it.",
-        "inactiveParent": "Granted by {name}, which isn't in use."
+        "inactiveParent": "Granted by {name}, which isn't in use.",
+        "remaining": "{count} remaining",
+        "unfinished": "A use of {name} was rolled and isn't finished yet."
       },
       "breakpoints": {
         "label": "Breakpoints",
@@ -3908,6 +3917,7 @@
         "charge": "Charge {value}",
         "specialRules": "Special Rules",
         "nextRound": "Next Round",
+        "remaining": "Remaining",
         "notReady": "Needs ammunition: the figures shown are the Weapon's baseline."
       },
       "range": {

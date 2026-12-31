@@ -13,6 +13,15 @@ export const DELETE_INTERNAL_MAGAZINE = "dos100DeleteInternalMagazine";
 // contents as well.
 export const CONTENTS_DELETED = "dos100ContentsDeleted";
 
+// Update option saying the children's `active` is being settled by their
+// parent (see Dos100Item._childrenOn), not chosen one by one.
+export const CHILDREN_SETTLED = "dos100ChildrenSettled";
+
+// Creation option saying the documents are ones an inventory operation
+// deleted, put back by its Undo or its rollback: what they granted that is
+// still there is still theirs, never granted again.
+export const RESTORED = "dos100Restored";
+
 // Creation option saying the documents are a whole copied Container tree,
 // already complete, so a created Container doesn't copy its source's
 // contents again (see copySourceContents).

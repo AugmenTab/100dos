@@ -5,6 +5,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./support/diagnostics.js";
 import { SYSTEM_ID } from "./support/constants.js";
+import { e2eGmUserLabel } from "./support/e2e-users.js";
 import { openPlayerClient } from "./support/second-client.js";
 
 type Gate = { __arrived?: boolean; __release?: () => void; __plan?: unknown };
@@ -137,6 +138,31 @@ test("a Foundry batch is all-or-nothing only for failures its dry run can see, a
     return result.ok ? null : result.error?.reason;
   }, actorId);
   expect(notAPlan).toBe("invalidRequest");
+
+  // Loading the last rounds takes their stack away, and what it granted as
+  // children with it. Undo puts the stack back: its children are granted
+  // again, but never a second copy of a supplement, which never went.
+  const names = () => page.evaluate((actorId) => game.actors.get(actorId)!.items.map((i) => i.name).sort(), actorId);
+  const undone = await page.evaluate(async (actorId) => {
+    const api = game.dos100.inventory;
+    const actor = game.actors.get(actorId)!;
+    const grant = (kind: string, name: string) => ({ id: name.padEnd(16, "0"), kind, type: "trait", name, img: "", system: {} });
+    await actor.createEmbeddedDocuments("Item", [
+      { name: "Rounds", type: "ammunition", system: { caliber: "9mm", quantity: 5, grants: [grant("child", "Child"), grant("supplement", "Supplement")] } },
+      { name: "Box", type: "magazine", system: { caliber: "9mm", capacity: 20 } },
+    ]);
+    await game.dos100.energyShields.settled(actor);
+    const view = api.view(actor);
+    const planned = api.planners.planRefill(view, actor.items.getName("Box")!.id, [{ snapshot: api.snapshot(view.ammunition[0]), quantity: 1 }]);
+    const loaded = await api.submit(actor, planned.value, "Load");
+    await game.dos100.energyShields.settled(actor);
+    const without = actor.items.map((i) => i.name).sort();
+    const undo = await api.undoLast(actor);
+    await game.dos100.energyShields.settled(actor);
+    return { loaded: loaded.ok, without, undo: undo.ok, active: actor.items.getName("Child")?.system["active"] };
+  }, actorId);
+  expect(undone).toEqual({ loaded: true, without: ["Box", "Supplement"], undo: true, active: true });
+  expect(await names()).toEqual(["Box", "Child", "Rounds", "Supplement"]);
 });
 
 test("two clients loading the same rounds: the executor serializes them; without it they duplicate ammunition", async ({ foundryPage: gm, fixtureLane, browser }) => {
@@ -191,11 +217,65 @@ test("two clients loading the same rounds: the executor serializes them; without
     await expect.poll(() => totalRounds(gm, guarded)).toBe(30);
     await expect.poll(() => totalRounds(player.page, guarded)).toBe(30);
 
+    // ── Small changes from both at once ────────────────────────────────
+    // Every step of both counts, and the last object is used once.
+    await gm.evaluate(async (id) => {
+      const free = { value: 0, formula: "", perAttack: false };
+      const use = {
+        id: "use", img: "icons/svg/item-bag.svg", name: "Use", identifier: "use", description: "", type: "utility", activation: { type: "full", cost: null }, target: "", range: { type: "touch" }, area: "",
+        duration: { type: "na", value: "" }, concentration: false, dismissible: false, uses: { per: "unlimited", value: 0, max: 0, formula: "", itemCost: { value: 1, formula: "1", perAttack: false }, actionCost: free },
+        notes: { effectNotes: [], footnotes: [] }, opposedTest: { options: [], targetFailureEffect: null },
+      };
+      await game.actors.get(id)!.createEmbeddedDocuments("Item", [{ name: "Flare", type: "gear", system: { stacking: { type: "stack", quantity: 7 }, actions: { uses: { per: "single" }, items: { use }, pinned: false, notes: { effectNotes: [], footnotes: [] } } } }]);
+    }, guarded);
+    const flares = (page: Page) => page.evaluate((id) => (game.actors.get(id)!.items.getName("Flare")?.system["stacking"] as { quantity: number } | undefined)?.quantity, guarded);
+    await expect.poll(() => flares(player.page)).toBe(7);
+    const useFlare = (page: Page, times: number) => page.evaluate(async ({ id, times }) => {
+      const item = game.actors.get(id)!.items.getName("Flare") as unknown as { useAction(id: string): Promise<void> };
+      await Promise.all(Array.from({ length: times }, () => item.useAction("use")));
+    }, { id: guarded, times });
+    await Promise.all([useFlare(gm, 3), useFlare(player.page, 3)]);
+    for (const page of [gm, player.page]) await expect.poll(() => flares(page)).toBe(1);
+    await Promise.all([useFlare(gm, 1), useFlare(player.page, 1)]);
+    for (const page of [gm, player.page]) await expect.poll(() => flares(page)).toBe(0);
+    const refusals = await Promise.all([gm, player.page].map((page) => page.locator("#notifications .notification.warning").filter({ hasText: "Flare: Use" }).count()));
+    expect(refusals.reduce((a, b) => a + b, 0)).toBe(1);
+
+    // ── An answer that never comes ─────────────────────────────────────
+    // The change is sent once and never again: it may have been applied.
+    // Debug Mode says so, on the client that asked.
+    const messages: string[] = [];
+    player.page.on("console", (message) => { if (message.text().includes("Inventory operation")) messages.push(message.text()); });
+    const lost = await player.page.evaluate(async ({ id, gmName }) => {
+      const get = game.settings.get;
+      game.settings.get = function (scope: string, key: string) { return key === "debugMode" ? true : get.call(this, scope, key); };
+      // This lane's GM, not whichever one Foundry designates.
+      const executor = game.users.find((u) => u.name === gmName) as unknown as { query: unknown };
+      let sent = 0;
+      executor.query = () => { sent++; return Promise.reject(new Error("No answer")); };
+      const actor = game.actors.get(id)!;
+      const box = actor.items.getName("[E2E] FMJ")!;
+      try {
+        const sheet = actor.sheet as unknown as { render(options: object): Promise<unknown>; element: HTMLElement; close(): Promise<unknown> };
+        await sheet.render({ force: true });
+        sheet.element.querySelector<HTMLElement>(`[data-action="adjustQuantity"][data-item-id="${box.id}"][data-delta="1"]`)!.click();
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        await sheet.close();
+      } finally {
+        delete (executor as { query?: unknown }).query;
+        game.settings.get = get;
+      }
+      return { sent, quantity: box.system["quantity"] };
+    }, { id: guarded, gmName: e2eGmUserLabel(fixtureLane) });
+    expect(lost).toEqual({ sent: 1, quantity: 10 });
+    await expect(player.page.locator("#notifications .notification.warning").filter({ hasText: "may or may not have been applied" })).toBeVisible();
+    expect(messages.join("\n")).toContain("Inventory operation answered: unconfirmed");
+
     // The winner's client holds the record; deleting the Actor drops it.
     const winner = results[0]!.ok ? gm : player.page;
-    expect(await winner.evaluate((id) => game.dos100.inventory.history(id).length, guarded)).toBe(1);
+    expect(await winner.evaluate((id) => game.dos100.inventory.history(`Actor.${id}`).length, guarded)).toBe(1);
     await gm.evaluate((id) => game.actors.get(id)!.delete(), guarded);
-    await expect.poll(() => winner.evaluate((id) => game.dos100.inventory.history(id).length, guarded)).toBe(0);
+    await expect.poll(() => winner.evaluate((id) => game.dos100.inventory.history(`Actor.${id}`).length, guarded)).toBe(0);
   } finally {
     for (const page of [gm, player.page]) {
       await page.evaluate(() => {

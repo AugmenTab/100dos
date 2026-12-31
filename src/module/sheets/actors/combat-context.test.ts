@@ -4,7 +4,7 @@ import { ammo, loaded } from "../../inventory/test-fixtures.js";
 import { setFingerprintFunction } from "../../items/ammunition-snapshot.js";
 import { active } from "../../derivation/test-items.js";
 import { type CombatText, SEQUENCE_PREVIEW_RUNS, specialRulePill, storageComposition, weaponGroup } from "./combat-context.js";
-import { ap, combatActor as actor, attackAction, combatFixture, fmj, magazine, weapon } from "./combat-test-fixtures.js";
+import { ap, combatActor as actor, attackAction, combatFixture, fmj, knives, magazine, weapon } from "./combat-test-fixtures.js";
 
 // The Combat tab's context from one prepared Actor (combat-test-fixtures):
 // Weapons by readiness, their Attacks, Magazines and storage controls,
@@ -131,6 +131,38 @@ describe("Weapons", () => {
     const items = actor().map((item) => (item.id === "psi" ? active("psi", "trait", { name: "Psionics", system: { actions: { pinned: false, items: { blast: attackAction("rangedAttack", { range: { type: "meters", value: "20" }, attack: { held: "default", characteristic: "wfr", bonus: "", critical: { success: 0, failure: 0 }, firingModes: modes } }) } } } }) : item));
     const firing = context([], items).otherAttacks[0]!.details.find((d) => d.labelKey === "DOS100.action.firing.label")!;
     expect(firing.text).toBe("Flintlock, Burst (3, Charge 2)");
+  });
+});
+
+describe("Weapon stacks", () => {
+  const fixture = (quantity: number, equipped: boolean, unfinished: Record<string, string> = {}) =>
+    combatFixture(text, ["weapon:knives", "unequipped"], [...actor(), knives(quantity, equipped)], {}, unfinished).context;
+  const weapons = (combat: ReturnType<typeof fixture>) => combat.weaponGroups.flatMap((g) => g.weapons);
+
+  it("is one Weapon with one row per Attack, whatever its quantity, showing what remains", () => {
+    const stack = weapons(fixture(6, true)).find((w) => w.id === "knives")!;
+    expect(stack.ammunition).toBe("6 remaining");
+    expect(stack.attacks.map((a) => a.actionId)).toEqual(["knives-throw", "knives-stab"]);
+    // Throwing takes one; stabbing doesn't.
+    const remaining = stack.attacks.map((a) => a.details.find((d) => d.labelKey === "DOS100.combat.attack.remaining")?.text ?? null);
+    expect(remaining).toEqual(["6", null]);
+    // An individual Weapon says nothing about quantity.
+    const rifle = weapons(fixture(6, true)).find((w) => w.id === "rifle")!;
+    expect(rifle.attacks.flatMap((a) => a.details).filter((d) => d.labelKey === "DOS100.combat.attack.remaining")).toEqual([]);
+  });
+
+  it("lists an exhausted stack with why it can't be equipped, and a use of it that waits to be finished", () => {
+    const row = (combat: ReturnType<typeof fixture>) => combat.unequipped.rows.find((w) => w.id === "knives")!;
+    const spent = row(fixture(0, false));
+    expect(spent.reason).toBe(text.format("DOS100.gear.exhaustedHint"));
+    expect(spent.finish).toBeNull();
+    const waiting = row(fixture(0, false, { knives: "knives-throw" }));
+    expect(waiting.finish).toBe("knives-throw");
+    expect(waiting.reason).toContain("Knives");
+    // An individual Weapon thrown and gone is listed for its unfinished use only.
+    const uncarried = (unfinished: Record<string, string>) => combatFixture(text, [], actor(), {}, unfinished).context.unequipped.rows.map((w) => w.id);
+    expect(uncarried({})).not.toContain("sword");
+    expect(uncarried({ sword: "sword-shoot" })).toContain("sword");
   });
 });
 

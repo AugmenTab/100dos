@@ -38,6 +38,7 @@ import {
   type PlannedCreate,
   type PlannedUpdate,
   type StopReason,
+  getPath,
   planErr,
   planOk,
 } from "./plan.js";
@@ -497,6 +498,23 @@ function recharge(view: InventoryView, magazineId: string, value?: number): Plan
   if (!Number.isInteger(next) || next < 0 || next > target.system.capacity) return planErr("invalidAmount");
   if (next === storage.value) return planErr("nothingToDo");
   return planOk(assemble("recharge", target, { type: "battery", value: next }, null, { loaded: Math.max(0, next - storage.value) }));
+}
+
+// ── Quantity and charges ─────────────────────────────────────────────────
+
+// Sets numbers on one Item (a quantity, its uses), each expected to still
+// hold what the change was worked out from.
+export function planItemValues(kind: "adjustQuantity" | "useAction", itemId: string, source: Record<string, unknown>, values: Record<string, number>): PlanResult {
+  const changed = Object.entries(values).filter(([path, value]) => getPath(source, path) !== value);
+  if (changed.length === 0) return planErr("nothingToDo");
+  return planOk({
+    kind,
+    creates: [],
+    updates: [{ _id: itemId, set: Object.fromEntries(changed) }],
+    deletes: [],
+    expectations: [{ _id: itemId, values: Object.fromEntries(changed.map(([path]) => [path, getPath(source, path)])) }],
+    summary: EMPTY_SUMMARY,
+  });
 }
 
 // ── Installation ─────────────────────────────────────────────────────────

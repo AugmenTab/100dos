@@ -169,7 +169,7 @@ export function spendFor(basis: SpendBasis, performed: { tests: number; succeede
 // Whether a thrown object can be released now.
 export function releasable(source: UseSource): boolean {
   const system = source.item.system as { stacking?: { type: string; quantity: number }; carried?: boolean };
-  if (system.stacking?.type === "stack") return system.stacking.quantity > 0;
+  if (system.stacking?.type === "stack" && system.stacking.quantity < 1) return false;
   return system.carried !== false;
 }
 

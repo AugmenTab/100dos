@@ -286,7 +286,7 @@ test("an owned internal Magazine is presented from the actual Magazine, and dele
   const sheet = await inventoryTab(page, actorId);
   const magazines = sheet.getByRole("region", { name: "Magazines" });
   const dialog = (name: string) => page.locator(".application.dialog").filter({ hasText: `Delete ${name}` });
-  const historyLength = () => page.evaluate((actorId) => game.dos100.inventory.history(actorId).length, actorId);
+  const historyLength = () => page.evaluate((actorId) => game.dos100.inventory.history(`Actor.${actorId}`).length, actorId);
   const recorded = await historyLength();
 
   // Cancel changes nothing; the dialog states both consequences.

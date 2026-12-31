@@ -84,14 +84,14 @@ import { EnergyShieldSourcesDialog } from "./energy-shield-sources-dialog.js";
 import { RestDialog } from "./rest-dialog.js";
 import { sizeTooltipRows } from "../../size.js";
 import { healedWounds } from "../../rest.js";
+import { unfinishedUses } from "./use-record.js";
 import { ammunitionRows, armorRows, duplicateData, gearRows, magazineRows, weaponRows } from "./weapon-inventory-context.js";
-import { type GearStacking, adjustedQuantity } from "../../items/gear-stacking.js";
 import { combatContext } from "./combat-context.js";
 import { type FittingContext, armorFittingContext, armorFittingUpdate } from "./armor-fitting-context.js";
 import { ArmorFittingDialog } from "./armor-fitting-dialog.js";
 import { localizeNumber } from "../../handlebars-helpers.js";
 import { displayName } from "../../display-name.js";
-import { runInventoryOperation } from "../../inventory/actor-inventory.js";
+import { adjustItemQuantity, runInventoryOperation } from "../../inventory/actor-inventory.js";
 import { type InventoryView, planDrain, planForInstalled, planEject, planInstall, planRecharge, planSwap, planTopUp, planUnload } from "../../inventory/planners.js";
 import type { PlanResult } from "../../inventory/plan.js";
 import { AmmunitionWorkbench } from "../workbench/ammunition-workbench.js";
@@ -154,6 +154,10 @@ type ItemActionsRow = {
   item: Dos100Item;
   use: RowUse | null;
   uses: { value: number; max: number | null } | null;
+  // Whether it counts now: on, and not held off by an inactive granting
+  // Item, which is named when it is.
+  effective: boolean;
+  heldOffBy: string | null;
   // A temporary Effect: switching it off ends and removes it.
   ends?: boolean;
 };
@@ -695,7 +699,7 @@ export class PcActorSheet extends Dos100ActorSheet {
     // on every render.
     const derivation = this.derivation;
     const items = this.itemsByType(derivation);
-    const effects = this.effectRowsByGroup(items.get("effect") ?? [], derivation.collection.contributing);
+    const effects = this.effectRowsByGroup(items.get("effect") ?? []);
     const statuses = this.statusButtonRows();
     const physical = derivation.collection.physical;
     const rootItems = rootInventoryItems(physical, derivation.collection.graph);
@@ -757,6 +761,7 @@ export class PcActorSheet extends Dos100ActorSheet {
           energyShields: derivation.energyShields,
           weaponTrainings: this.system.weaponTrainings as WeaponTrainings,
           factionTrainings: this.system.factionTrainings as FactionTrainings,
+          unfinished: unfinishedUses(this.actor),
           expanded: this.combatExpanded,
         },
         { format: i18nFormat, number: localizeNumber },
@@ -962,9 +967,8 @@ export class PcActorSheet extends Dos100ActorSheet {
   // groups, plus the Dashboard's currently-active subset across all groups
   // — one pass over the Effects rather than one scan per table.
   // `active` lists the Effects that are effectively active: on, and not
-  // held off by an inactive granting Item (the preparation's
-  // `contributing`). The group tables show authored state, as before.
-  private effectRowsByGroup(effects: Dos100Item[], contributing: ReadonlySet<string>): Record<
+  // held off by an inactive granting Item.
+  private effectRowsByGroup(effects: Dos100Item[]): Record<
     "linked" | "permanent" | "temporary" | "active",
     ItemActionsRow[]
   > {
@@ -978,7 +982,7 @@ export class PcActorSheet extends Dos100ActorSheet {
       const ownership = item.effectOwnership ?? "permanent";
       const row = { ...this.itemActionsRow(item), ends: ownership === "temporary" };
       rows[ownership].push(row);
-      if (contributing.has(item.id)) rows.active.push(row);
+      if (row.effective) rows.active.push(row);
     }
     return rows;
   }
@@ -1048,13 +1052,14 @@ export class PcActorSheet extends Dos100ActorSheet {
   // Actions of their own (their linked children do), so they read as none.
   private itemActionsRow(item: Dos100Item): ItemActionsRow {
     const actions = (item.system as { actions?: Actions }).actions;
-    if (!actions) return { item, use: null, uses: null };
+    const state = { effective: this.derivation.collection.contributing.has(item.id), heldOffBy: item.heldOffBy?.name ?? null };
+    if (!actions) return { item, use: null, uses: null, ...state };
     const hasActions = Object.keys(actions.items).length > 0;
     const uses =
       hasActions && actions.uses.per !== "unlimited"
         ? { value: actions.uses.value, max: usesMaximum(actions.uses, item.usesScope) }
         : null;
-    return { item, use: rowUse(actions.items), uses };
+    return { item, use: rowUse(actions.items), uses, ...state };
   }
 
   // Render context, not persisted data: whether a spellcasting subsystem
@@ -1602,21 +1607,12 @@ export class PcActorSheet extends Dos100ActorSheet {
     if (item) await deleteItem(item);
   }
 
-  // Ammunition's quantity, or a Gear stack's. A Gear stack reaching zero
-  // is unequipped by the Item itself (see Dos100Item._preUpdateGear).
+  // Ammunition's quantity, or a stack's (see adjustItemQuantity).
   private async onAdjustQuantity(event: PointerEvent, target: HTMLElement): Promise<void> {
     const itemId = target.dataset.itemId;
     const delta = Number(target.dataset.delta);
     const item = itemId ? this.actor.items.get(itemId) : undefined;
-    if (!item || !Number.isInteger(delta)) return;
-    if (item.type === "gear") {
-      const quantity = adjustedQuantity((item.system as { stacking: GearStacking }).stacking, delta);
-      if (quantity !== null) await item.update({ "system.stacking.quantity": quantity });
-      return;
-    }
-    const quantity = (item.system as { quantity?: number }).quantity;
-    if (quantity === undefined) return;
-    await item.update({ "system.quantity": Math.max(0, quantity + delta) });
+    if (item) await adjustItemQuantity(this.actor, item.id, delta, `${game.i18n.localize("DOS100.physical.quantity")}: ${displayName(item)}`);
   }
 
   // The Container a drop is aimed at: a Container row (or a row inside

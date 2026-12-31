@@ -8,6 +8,7 @@ import { BREAKPOINT_CONDITIONS, type Breakpoints, breakpointCondition } from "..
 import { calibersMatch } from "../../items/caliber.js";
 import { effectiveCarried, immediateContainer } from "../../items/containment.js";
 import { DAMAGE_DICE, DAMAGE_TYPES } from "../../items/damage.js";
+import type { GearStacking } from "../../items/gear-stacking.js";
 import { specialRuleText } from "../../items/special-rules.js";
 import { factionDisplay, hasFaction } from "../../items/availability.js";
 import { type AmmunitionStorage, isDiscreteStorage, sequenceTotals, storedCount, describeSequence } from "../../items/storage.js";
@@ -124,7 +125,8 @@ export type WeaponCard = {
   workbench: boolean;
 };
 
-export type UnequippedWeapon = { id: string; name: string; img: string; reason: string | null };
+// `finish`: the Action of a use this user rolled and hasn't finished.
+export type UnequippedWeapon = { id: string; name: string; img: string; reason: string | null; finish: string | null };
 
 export type DrRow = {
   key: string;
@@ -180,6 +182,8 @@ export type CombatInput = {
   energyShields: EnergyShieldStage;
   weaponTrainings: WeaponTrainings;
   factionTrainings: FactionTrainings;
+  // This user's unfinished uses on this Actor: Item id → Action id.
+  unfinished: ReadonlyMap<string, string>;
   // View state of the open sheet: `weapon:<id>`, `dr:<location>`, and
   // "unequipped".
   expanded: ReadonlySet<string>;
@@ -358,9 +362,18 @@ function firingModeText(mode: ProjectedAttack["projection"]["firingModes"][numbe
   return parameters.length > 0 ? `${label} (${parameters.join(", ")})` : label;
 }
 
-export function attackRow(attack: ProjectedAttack, text: CombatText): AttackRow {
+// How many objects a stack has left; null for an individual object.
+function remainingIn(item: CollectableItem | undefined): number | null {
+  const stacking = (item?.system as { stacking?: GearStacking } | undefined)?.stacking;
+  return stacking?.type === "stack" ? stacking.quantity : null;
+}
+
+// `item`: the Attack's own, whose stack a throw takes one from.
+export function attackRow(attack: ProjectedAttack, text: CombatText, item?: CollectableItem): AttackRow {
   const { projection } = attack;
   const details: AttackRow["details"] = [];
+  const remaining = attack.type === "thrownAttack" ? remainingIn(item) : null;
+  if (remaining !== null) details.push({ labelKey: "DOS100.combat.attack.remaining", text: text.number(remaining) });
   if (projection.damage) {
     const types = damageTypesText(projection.damage, text);
     if (types) details.push({ labelKey: "DOS100.action.damage.types.label", text: types });
@@ -525,7 +538,11 @@ function storagePanel(weapon: CollectableItem, collection: ActorCollection, view
   };
 }
 
+// What a Weapon has left, for its own row: its Magazine's rounds, or a
+// stack's objects.
 function ammunitionSummary(weapon: CollectableItem, view: InventoryView, text: CombatText): string | null {
+  const remaining = remainingIn(weapon);
+  if (remaining !== null) return text.format("DOS100.combat.weapons.remaining", { count: text.number(remaining) });
   const ammunition = (weapon.system as { ammunition?: WeaponAmmunition }).ammunition;
   if (!ammunition || ammunition.type === "none") return null;
   const magazineId = installedMagazineId(ammunition);
@@ -560,6 +577,7 @@ function unequippedReason(item: CollectableItem, collection: ActorCollection, te
   if ((item.system as { equipped?: boolean }).equipped === true && parentId) {
     return text.format("DOS100.combat.weapons.inactiveParent", { name: collection.itemsById.get(parentId)?.name ?? "" });
   }
+  if (remainingIn(item) === 0) return text.format("DOS100.gear.exhaustedHint");
   return null;
 }
 
@@ -630,15 +648,22 @@ export function combatContext(input: CombatInput, text: CombatText): CombatConte
         classification: classificationText(system, text),
         breakpoints: { value: breakpoints.value, max: breakpoints.max, conditionKey: BREAKPOINT_CONDITIONS[breakpointCondition(breakpoints)] },
         reload: reloadFigure(prepared.get(item.id), text),
-        attacks: (attacksByItem.get(item.id) ?? []).map((attack) => attackRow(attack, text)),
+        attacks: (attacksByItem.get(item.id) ?? []).map((attack) => attackRow(attack, text, item)),
         storage: storagePanel(item, collection, view, text),
         workbench: !!system.ammunition && system.ammunition.type !== "none",
       };
     });
 
+  // A Weapon thrown and gone (no longer carried, or its stack exhausted) is
+  // still listed while a use of it waits to be finished.
   const unequipped = weaponItems
-    .filter((item) => !collection.contributing.has(item.id) && effectiveCarried(collection.graph, item.id))
-    .map((item) => ({ id: item.id, name: displayName(item), img: item.img, reason: unequippedReason(item, collection, text) }));
+    .filter((item) => !collection.contributing.has(item.id) && (input.unfinished.has(item.id) || effectiveCarried(collection.graph, item.id)))
+    .map((item) => {
+      const name = displayName(item);
+      const finish = input.unfinished.get(item.id) ?? null;
+      const reason = finish ? text.format("DOS100.combat.weapons.unfinished", { name }) : unequippedReason(item, collection, text);
+      return { id: item.id, name, img: item.img, reason, finish };
+    });
 
   const others = input.attacks.filter((attack) => collection.itemsById.get(attack.itemId)?.type !== "weapon" && collection.usable.has(attack.itemId));
   const shieldRows = shieldSourceRows(input.energyShields);
@@ -649,7 +674,7 @@ export function combatContext(input: CombatInput, text: CombatText): CombatConte
       .filter((group) => group.weapons.length > 0),
     unequipped: { expanded: expanded.has("unequipped"), rows: unequipped },
     naturalAttacks: others.filter((attack) => attack.type === "naturalAttack").map((attack) => attackRow(attack, text)),
-    otherAttacks: others.filter((attack) => attack.type !== "naturalAttack").map((attack) => attackRow(attack, text)),
+    otherAttacks: others.filter((attack) => attack.type !== "naturalAttack").map((attack) => attackRow(attack, text, collection.itemsById.get(attack.itemId))),
     damageResistance: {
       rows: drRows(input.damageResistance, expanded, text),
       columns: DR_COLUMNS.map((type) => ({ type, labelKey: `DOS100.combat.damageResistance.${type}` })),

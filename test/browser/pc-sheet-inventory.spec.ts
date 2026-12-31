@@ -91,7 +91,7 @@ test("the carrying-capacity section remains usable, without overflow, at represe
 });
 
 test("Weapons, Ammunition and Magazines show their names, and where each Magazine is", async ({ page }) => {
-  const physical = { carried: true, equipped: false, weight: { actual: { total: 3.4 }, felt: { total: 3.4 } } };
+  const physical = { carried: true, equipped: false, stacking: { type: "individual" }, weight: { actual: { total: 3.4 }, felt: { total: 3.4 } } };
   const fmj = ammo("fmj", "Full Metal Jacket", 40, { abbreviation: "FMJ" });
   await page.setContent(
     renderInventory({
@@ -177,13 +177,44 @@ test("Gear rows show individual objects and stacks in one table, with a stack's 
   await expect(rope.locator(".depleted")).toHaveCount(0);
 });
 
-test("the Gear table fits without overflow at representative sheet widths", async ({ page }) => {
-  const physical = { carried: true, equipped: false, weight: { actual: { total: 7.5 }, felt: { total: 7.5 } } };
-  await page.setContent(renderInventory({ items: [{ id: "g", name: "Field Rations (one week's supply)", img: "", type: "gear", system: { ...physical, stacking: { type: "stack", quantity: 120 } } }] }));
+test("Weapon rows show a stack's quantity with its controls, an individual Weapon none, and an exhausted stack's state", async ({ page }) => {
+  const physical = { carried: true, equipped: false, nickname: "", ammunition: { type: "none" }, weight: { actual: { total: 2 }, felt: { total: 2 } } };
+  await page.setContent(
+    renderInventory({
+      items: [
+        { id: "w1", name: "Longsword", img: "", type: "weapon", system: { ...physical, equipped: true, stacking: { type: "individual" } } },
+        { id: "w2", name: "Throwing Knife", img: "", type: "weapon", system: { ...physical, equipped: true, stacking: { type: "stack", quantity: 6 } } },
+        { id: "w3", name: "Frag Grenade", img: "", type: "weapon", system: { ...physical, stacking: { type: "stack", quantity: 0 } } },
+      ],
+    }),
+  );
+  const weapons = page.getByRole("region", { name: "Weapons" });
+  await expect(weapons.locator("thead th")).toHaveText(["Weapons", "Quantity", "Carried", "Equipped", "Weight", "Felt Weight", ""]);
+  // One row a stack, whatever its quantity.
+  await expect(weapons.locator("tbody tr")).toHaveCount(3);
+  await expect(weapons.locator('[data-item-row="w1"] [data-action="adjustQuantity"]')).toHaveCount(0);
+  const knives = weapons.locator('[data-item-row="w2"]');
+  await expect(knives.locator("[data-quantity] span")).toHaveText("6");
+  await expect(knives.locator('[data-action="adjustQuantity"][data-delta="-1"]')).toHaveAttribute("aria-label", "Decrease Quantity: Throwing Knife");
+  await expect(knives.locator('[data-action="adjustQuantity"][data-delta="1"]')).toHaveAttribute("aria-label", "Increase Quantity: Throwing Knife");
+  const grenades = weapons.locator('[data-item-row="w3"]');
+  await expect(grenades.locator("[data-quantity] span")).toHaveText("0");
+  await expect(grenades.locator(".depleted")).toHaveText("Frag Grenade");
+  await expect(grenades.locator('[data-action="toggleItemEquipped"]')).toBeDisabled();
+});
+
+test("the Weapon and Gear tables fit without overflow at representative sheet widths", async ({ page }) => {
+  const physical = { carried: true, equipped: false, stacking: { type: "stack", quantity: 120 }, weight: { actual: { total: 7.5 }, felt: { total: 7.5 } } };
+  await page.setContent(renderInventory({ items: [
+    { id: "g", name: "Field Rations (one week's supply)", img: "", type: "gear", system: physical },
+    { id: "w", name: "Fragmentation Grenade (M9 High-Explosive)", img: "", type: "weapon", system: { ...physical, nickname: "", ammunition: { type: "none" } } },
+  ] }));
   for (const width of [1000, 720, 480]) {
     await page.setViewportSize({ width, height: 1200 });
-    const overflow = await page.getByRole("region", { name: "Gear" }).evaluate((el) => el.scrollWidth - el.clientWidth);
-    expect(overflow, `at ${width}`).toBeLessThanOrEqual(2);
+    for (const name of ["Weapons", "Gear"]) {
+      const overflow = await page.getByRole("region", { name }).evaluate((el) => el.scrollWidth - el.clientWidth);
+      expect(overflow, `${name} at ${width}`).toBeLessThanOrEqual(2);
+    }
   }
 });
 
@@ -228,7 +259,7 @@ function containerItems() {
     physical("Rope", "gear", 4, { containerId: "Backpack", stacking: { type: "stack", quantity: 4 } }),
     physical("Pouch", "container", 0.5, { ...container({ weight: null, carryingUnits: null }), containerId: "Backpack" }),
     physical("Coins", "gear", 0.25, { containerId: "Pouch", stacking: { type: "individual" } }),
-    physical("Knife", "weapon", 1, { ammunition: { type: "none" } }),
+    physical("Knife", "weapon", 1, { ammunition: { type: "none" }, stacking: { type: "individual" } }),
   ];
 }
 
@@ -274,7 +305,7 @@ test("every Inventory row's image posts that Item's description: a keyboard butt
   const fmj = ammo("fmj", "Full Metal Jacket", 40, { abbreviation: "FMJ" });
   const items = [
     ...containerItems(),
-    { id: "w2", name: "M90 Shotgun", img: "", type: "weapon", system: { ...physical, ammunition: { type: "internal", magazineId: "m2", magazine: { name: "", caliber: "8 gauge", capacity: 6, storageType: "tube" } } } },
+    { id: "w2", name: "M90 Shotgun", img: "", type: "weapon", system: { ...physical, stacking: { type: "individual" }, ammunition: { type: "internal", magazineId: "m2", magazine: { name: "", caliber: "8 gauge", capacity: 6, storageType: "tube" } } } },
     { id: "m2", name: "M90 Tube", img: "", type: "magazine", system: { ...physical, caliber: "8 gauge", capacity: 6, storage: loaded([]) } },
     { id: "a1", name: "Full Metal Jacket", img: "", type: "ammunition", system: { ...physical, ...fmj.system } },
     { id: "r1", name: "Centaur Barding", img: "", type: "armor", system: { ...physical } },

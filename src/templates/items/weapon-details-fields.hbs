@@ -6,6 +6,8 @@
     <input type="text" id="{{@root.sheetId}}-nickname" name="system.nickname" value="{{@root.item.system.nickname}}" placeholder="{{@root.item.name}}" />
   </div>
 
+  {{> "systems/100dos/templates/items/gear-details-fields.hbs" gear=@root.gear}}
+
   {{!-- Category and Type are dependent: the Type list is the Category's,
         and choosing a Category keeps or resets the Type in one write. --}}
   <div class="dos100-form-group">
@@ -93,7 +95,7 @@
     <legend class="eyebrow-label">{{localize "DOS100.weapon.ammunition.label"}}</legend>
     <div class="dos100-form-group">
       <label for="{{@root.sheetId}}-ammo-type">{{localize "DOS100.weapon.ammunition.type"}}</label>
-      <select id="{{@root.sheetId}}-ammo-type" data-ammunition-type {{#if weapon.ammunition.status.magazine}}disabled data-tooltip="{{localize "DOS100.weapon.ammunition.typeLocked"}}"{{/if}}>
+      <select id="{{@root.sheetId}}-ammo-type" data-ammunition-type {{#if weapon.ammunition.typeLockedKey}}disabled data-tooltip="{{localize weapon.ammunition.typeLockedKey name=@root.item.name}}"{{/if}}>
         {{#each weapon.ammunition.typeOptions}}
           <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{localize this.labelKey}}</option>
         {{/each}}

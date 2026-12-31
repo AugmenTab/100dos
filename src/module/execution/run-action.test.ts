@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { applyDeliveries, spendBasis, spendFor, spendStillHolds, writeOver } from "./run-action.js";
+import { applyDeliveries, releasable, spendBasis, spendFor, spendStillHolds, writeOver } from "./run-action.js";
 import type { Application, DeliverySource } from "./deliveries.js";
 import type { UseSource } from "./use-context.js";
 
@@ -117,6 +117,38 @@ describe("spending a resource", () => {
     expect([spend.item, spend.itemBefore]).toEqual([{ "system.actions.items.act.uses.value": 3 }, { "system.actions.items.act.uses.value": 4 }]);
     expect(await writeOver(item, spend.item, spend.itemBefore, "B")).toBe("conflict");
     expect(item.updates).toBe(0);
+  });
+
+  it("takes one from a stack when an object is released, whatever the Test, and nothing when none is", async () => {
+    const system = { stacking: { type: "stack", quantity: 1 }, carried: true, equipped: true, actions: { uses: { per: "unlimited", value: 0 }, items: {} }, ammunition: { type: "none" } };
+    const item = Object.assign(doc({ system }), { name: "Knives", system: structuredClone(system) });
+    const free = { value: 0, formula: "", perAttack: false };
+    const source = { actionId: "act", action: { type: "thrownAttack", uses: { per: "unlimited", value: 0, itemCost: free, actionCost: free } }, item, actor: { items: { get: () => undefined } } } as unknown as UseSource;
+    expect(releasable(source)).toBe(true);
+    const [a, b] = [spendBasis(source), spendBasis(source)];
+    expect(spendFor(a, { tests: 1, succeeded: 1 }, 0, false).item).toEqual({});
+    const hit = spendFor(a, { tests: 1, succeeded: 1 }, 0, true);
+    const miss = spendFor(b, { tests: 1, succeeded: 0 }, 0, true);
+    // The stack stays carried and equipped: only its quantity changes here.
+    for (const spend of [hit, miss]) expect(spend).toMatchObject({ item: { "system.stacking.quantity": 0 }, itemBefore: { "system.stacking.quantity": 1 }, lines: [{ label: "Knives", text: "1 → 0" }] });
+    expect(Object.keys(hit.item)).toEqual(["system.stacking.quantity"]);
+    // Both rolled with the last one in hand: only one of them had it.
+    expect(await writeOver(item, hit.item, hit.itemBefore, "A")).toEqual({ state: "written", rev: 1 });
+    expect(await writeOver(item, miss.item, miss.itemBefore, "B")).toBe("conflict");
+    expect(getProperty(item._source, "system.stacking.quantity")).toBe(0);
+    item.system.stacking.quantity = 0;
+    expect(releasable(source)).toBe(false);
+  });
+
+  it("still releases an individual object out of hand, and only while it is carried", () => {
+    const system = { stacking: { type: "individual" }, carried: true, equipped: true, actions: { uses: { per: "unlimited", value: 0 }, items: {} }, ammunition: { type: "none" } };
+    const item = Object.assign(doc({ system }), { name: "Spear", system: structuredClone(system) });
+    const free = { value: 0, formula: "", perAttack: false };
+    const source = { actionId: "act", action: { type: "thrownAttack", uses: { per: "unlimited", value: 0, itemCost: free, actionCost: free } }, item, actor: { items: { get: () => undefined } } } as unknown as UseSource;
+    expect(releasable(source)).toBe(true);
+    expect(spendFor(spendBasis(source), { tests: 1, succeeded: 0 }, 0, true).item).toEqual({ "system.carried": false, "system.equipped": false });
+    item.system.carried = false;
+    expect(releasable(source)).toBe(false);
   });
 
   it("never counts a refused or unkept update as paid", async () => {

@@ -7,13 +7,12 @@ Open work for Foundry VTT v14, reviewed against [733bfb4](https://github.com/Aug
 | Surface | Outstanding work |
 | --- | --- |
 | Effects | The Status book buttons have no rules destination. Decide how to locate a compendium Journal Entry and handle missing content. |
-| Granted Items | Cycling a parent's activation writes its state to each linked child. Reproduce with a manually disabled Trait and decide how to preserve the user's choice. |
 
 ### Checks before sharing the sheet with NPCs
 
 These are verification tasks. Record a defect only when a check fails.
 
-- Confirm the XP Tier rule with earned and spent XP on opposite sides of a threshold. Check purchases, refunds and ledger corrections against that decision.
+- Confirm that XP Tier follows earned XP after character creation. Mythic (p. 50) sets it from the XP a character is given, before any is spent, and says nothing about later spending.
 - Check keyboard navigation, narrow widths, scroll retention, tooltips and focus after re-rendering. Extend the [Sable-127 regression](regression-sable-127.md) with representative characters and creatures from the other expansions.
 
 ## Character and Actor features
@@ -36,7 +35,7 @@ These require new behavior even when their controls will appear on an existing s
 | Damage | Shared application history across Attack and Response cards, possible Undo, contextual Defenses, configurable Resistance damage, physical shields, armor layering, degradation and Breakpoint damage. |
 | Medical | Authored Sublocations, injury resolution, treatment, bleeding, recurring recovery, regeneration, death prevention, implants and prostheses. Decide how to represent biological burden across settings. |
 | Effects and Scenes | Automatic Status consequences, stacking, auras, advanced detection, lighting, movement triggers, cover and secondary impacts. Investigate [wall occlusion](https://github.com/AugmenTab/100dos/issues/4) and [destructible cover](https://github.com/AugmenTab/100dos/issues/5). |
-| Inventory | Stackable Weapons, consolidation, per-instance charges, equipment slots, retrieval costs, transfers, trade and operation diagnostics. |
+| Inventory | Stack consolidation, per-instance charges, equipment slots, retrieval costs, transfers and trade. |
 | Content and authoring | Formula paths in breakdowns, automatic Action identifiers, area template colors, spellcasting, martial disciplines, summoning, Support Points and campaign systems. |
 | Integrations | Verify [Automated Animations and Item Piles](https://github.com/AugmenTab/100dos/issues/1) against v14, including linked Items and loot eligibility. |
 

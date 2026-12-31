@@ -10,7 +10,7 @@ import { expect, test } from "./support/diagnostics.js";
 import { SYSTEM_ID } from "./support/constants.js";
 import { waitForGameReady } from "./support/foundry-session.js";
 import { openItemSheet, openTab } from "./support/item-sheet.js";
-import { openPcSheet } from "./support/pc-sheet.js";
+import { contributingNames, openPcSheet } from "./support/pc-sheet.js";
 
 type LedgerEntry = { type: string; description: string; value: number };
 type ItemState = { id: string; name: string; type: string; active: boolean };
@@ -452,13 +452,13 @@ test("dropping Races and Soldier Types records XP once, and the Dashboard select
     await expect.poll(() => xpLedger(page, actorId)).toMatchObject([{ type: "purchase", value: 100 }]);
     expect((await xpLedger(page, actorId))[0]!.description).toContain("[E2E] Human");
 
-    // A second Race becomes the selection; the first is deactivated, and so
-    // is its child Trait.
+    // A second Race becomes the selection; the first is deactivated, and its
+    // child Trait no longer counts.
     await fireDrop(page, actorId, elf);
     await dialog.locator("button[data-action='create']").click();
     await expect(dialog).toHaveCount(0);
     await expect.poll(() => activeNames(page, actorId, "race")).toEqual(["[E2E] Elf"]);
-    await expect.poll(() => activeNames(page, actorId, "trait")).toEqual([]);
+    await expect.poll(() => contributingNames(page, actorId, "trait")).toEqual([]);
 
     // Skip acquires a Soldier Type without a ledger entry; Race is unaffected.
     await fireDrop(page, actorId, marine);
@@ -475,7 +475,7 @@ test("dropping Races and Soldier Types records XP once, and the Dashboard select
     await expect(raceSelect.locator("option")).toHaveText(["None", "[E2E] Elf", "[E2E] Human"]);
     await raceSelect.selectOption(humanId);
     await expect.poll(() => activeNames(page, actorId, "race")).toEqual(["[E2E] Human"]);
-    await expect.poll(() => activeNames(page, actorId, "trait")).toEqual(["[E2E] Human Trait"]);
+    await expect.poll(() => contributingNames(page, actorId, "trait")).toEqual(["[E2E] Human Trait"]);
     expect(await xpLedger(page, actorId)).toHaveLength(2);
 
     // None deactivates every Race but keeps them owned; Soldier Type is independent.

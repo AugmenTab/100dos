@@ -20,6 +20,7 @@ const weapon = {
   rails: null,
   range: { optimal: { min: "5", max: "200" }, reach: null },
   ammunition: { type: "detachable" as const, families: ["MA5", "drum"], caliber: "7.62x51mm", magazineId: null },
+  stacking: { type: "individual" as const },
   reloadTime: null,
 };
 
@@ -84,6 +85,16 @@ describe("weaponContext", () => {
     expect(context.ammunition.detachable).toEqual({ caliber: "7.62x51mm", families: "MA5, drum" });
     expect(context.ammunition.canOpenWorkbench).toBe(false);
     expect(weaponContext(weapon, { owned: true, magazine: null }).ammunition.canOpenWorkbench).toBe(true);
+  });
+
+  it("locks the storage while a Magazine is installed or the Weapon is a stack, and says which", () => {
+    const actual = { id: "m", name: "Box", count: 2, capacity: 8, caliber: "9mm", storageType: "magazine" as never };
+    const locked = (system: Parameters<typeof weaponContext>[0], magazine: typeof actual | null = null) => weaponContext(system, { owned: true, magazine }).ammunition.typeLockedKey;
+    const knives = { ...weapon, ammunition: { type: "none" as const }, stacking: { type: "stack" as const, quantity: 6 } };
+    expect(locked(weapon)).toBeNull();
+    expect(locked(weapon, actual)).toBe("DOS100.weapon.ammunition.typeLocked");
+    expect(locked(knives)).toBe("DOS100.weapon.errors.ammunitionStack");
+    for (const key of [locked(weapon, actual)!, locked(knives)!]) expect(hasKey(key), key).toBe(true);
   });
 
   it("offers the internal definition only while unowned; owned, it presents the actual Magazine", () => {
