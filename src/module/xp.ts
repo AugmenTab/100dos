@@ -23,7 +23,7 @@ export type ExperienceSummary = {
   earned: number;
   spent: number;
   available: number;
-  // Null when Earned isn't a safe integer, so no Tier can be determined.
+  // Null when Spent isn't a safe integer, so no Tier can be determined.
   tier: number | null;
 };
 
@@ -42,16 +42,16 @@ export function xpTierMaximum(tier: number): number {
   return 500 * 2 ** tier;
 }
 
-// The Tier a total of earned XP falls in. Zero or less is Tier 0. Null for
+// The Tier a total of spent XP falls in. Zero or less is Tier 0. Null for
 // input that isn't a safe integer, rather than an endless or meaningless
 // answer. The logarithm gives a candidate that is checked against the
 // exact limits, so floating point never misplaces a boundary.
-export function xpTier(earned: number): number | null {
-  if (!Number.isSafeInteger(earned)) return null;
-  if (earned <= xpTierMaximum(0)) return 0;
-  let tier = Math.max(1, Math.ceil(Math.log2(earned / 500)));
-  while (tier > 1 && earned <= xpTierMaximum(tier - 1)) tier -= 1;
-  while (earned > xpTierMaximum(tier)) tier += 1;
+export function xpTier(spent: number): number | null {
+  if (!Number.isSafeInteger(spent)) return null;
+  if (spent <= xpTierMaximum(0)) return 0;
+  let tier = Math.max(1, Math.ceil(Math.log2(spent / 500)));
+  while (tier > 1 && spent <= xpTierMaximum(tier - 1)) tier -= 1;
+  while (spent > xpTierMaximum(tier)) tier += 1;
   return tier;
 }
 
@@ -65,7 +65,8 @@ export function ledgerRowProblem(row: { id: string; value: number }): LedgerRowP
 // One fold over the ledger. Rewards add to Earned; purchases add to Spent;
 // refunds take from Spent. Available is Earned less net Spent, and may go
 // negative: an overspent character is shown as one, never clamped.
-// Spending or refunding never changes Tier, which follows Earned only.
+// Tier follows net Spent: XP makes a character more capable only once it
+// buys something, so a reward alone never raises it and a refund may lower it.
 export function xpSummary(ledger: readonly ExperienceLedgerItem[]): ExperienceSummary & { problems: LedgerRowProblem[] } {
   let earned = 0;
   let spent = 0;
@@ -78,7 +79,7 @@ export function xpSummary(ledger: readonly ExperienceLedgerItem[]): ExperienceSu
     else if (row.type === "purchase") spent += row.value;
     else if (row.type === "refund") spent -= row.value;
   }
-  return { earned, spent, available: earned - spent, tier: xpTier(earned), problems };
+  return { earned, spent, available: earned - spent, tier: xpTier(spent), problems };
 }
 
 function experienceLedgerItemField(): foundry.data.fields.SchemaField {

@@ -205,7 +205,7 @@ export function preparePc(input: PcDerivationInput): PcDerivation {
   // 2. Independent of every statistic.
   const { problems: xpProblems, ...xp } = xpSummary(input.source.xp.ledger);
   reportLedger(xpProblems, diagnostics, "xp");
-  if (xp.tier === null) diagnostics.push({ code: "xpTierUnavailable", detail: String(xp.earned) });
+  if (xp.tier === null) diagnostics.push({ code: "xpTierUnavailable", detail: String(xp.spent) });
   const { problems: financeProblems, ...finance } = financeSummary(input.source.finances.ledger);
   reportLedger(financeProblems, diagnostics, "finances");
   const containment = resolveContainment(collection.graph, breakdownLabels(text));

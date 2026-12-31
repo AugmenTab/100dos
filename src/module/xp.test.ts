@@ -34,7 +34,7 @@ describe("xpTier", () => {
       [256000, 9],
       [256001, 10],
     ];
-    for (const [earned, tier] of cases) expect(xpTier(earned), `${earned}`).toBe(tier);
+    for (const [spent, tier] of cases) expect(xpTier(spent), `${spent}`).toBe(tier);
   });
 
   it("checks the logarithm against exact limits up to large safe integers", () => {
@@ -60,24 +60,30 @@ describe("xpSummary", () => {
 
   it("adds rewards to Earned, purchases to Spent, and takes refunds from Spent", () => {
     const summary = xpSummary([row("reward", 1200), row("purchase", 300), row("refund", 100), row("purchase", 50)]);
-    expect(summary).toMatchObject({ earned: 1200, spent: 250, available: 950, tier: 2 });
+    expect(summary).toMatchObject({ earned: 1200, spent: 250, available: 950, tier: 0 });
   });
 
-  it("never clamps an overspent character, and spending doesn't change Tier", () => {
-    const summary = xpSummary([row("reward", 600), row("purchase", 900)]);
-    expect(summary).toMatchObject({ earned: 600, spent: 900, available: -300, tier: 1 });
+  it("never clamps an overspent character, whose Tier is that of what was spent", () => {
+    const summary = xpSummary([row("reward", 600), row("purchase", 1100)]);
+    expect(summary).toMatchObject({ earned: 600, spent: 1100, available: -500, tier: 2 });
   });
 
-  it("takes Tier from Earned at and either side of a threshold, where Spent and Available are in other Tiers", () => {
-    // Mythic CU1 p.50: the Tier is that of the XP given, before any is spent.
+  it("takes Tier from Spent at and either side of a threshold, where Earned and Available are in other Tiers", () => {
     const tier = (earned: number, spent: number) => {
       const summary = xpSummary([row("reward", earned), row("purchase", spent)]);
-      return [summary.tier, xpTier(summary.spent), xpTier(summary.available)];
+      return [summary.tier, xpTier(summary.earned), xpTier(summary.available)];
     };
-    expect(tier(1000, 400)).toEqual([1, 0, 1]);
-    expect(tier(1001, 501)).toEqual([2, 1, 0]);
-    expect(tier(16000, 16001)).toEqual([5, 6, 0]);
-    expect(tier(16001, 16000)).toEqual([6, 5, 0]);
+    expect(tier(20000, 0)).toEqual([0, 6, 6]);
+    expect(tier(2001, 500)).toEqual([0, 3, 2]);
+    expect(tier(2001, 501)).toEqual([1, 3, 2]);
+    expect(tier(16000, 16001)).toEqual([6, 5, 0]);
+    expect(tier(16001, 16000)).toEqual([5, 6, 0]);
+  });
+
+  it("raises Tier with a purchase and lowers it with its refund, never with a reward", () => {
+    const ledger = [row("reward", 5000)];
+    const tiers = [ledger, [...ledger, row("purchase", 501)], [...ledger, row("purchase", 501), row("reward", 9000)], [...ledger, row("purchase", 501), row("refund", 1)]];
+    expect(tiers.map((rows) => xpSummary(rows).tier)).toEqual([0, 1, 1, 0]);
   });
 
   it("counts a negative or fractional row as written, and reports it", () => {

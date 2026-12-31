@@ -45,7 +45,7 @@ test("XP, wealth, Wounds, Fatigue and Luck agree on every page, before and after
       { name: "Rifle", type: "gear", system: { price: { base: 300 } } },
     ]);
     const xp = (type: string, value: number) => ({ type, value, description: type });
-    // Earned is just past a threshold; Spent and Available are not.
+    // Earned, Spent and Available are each in another Tier.
     await actor.update({
       "system.xp.ledger": [xp("reward", 1000), xp("reward", 1), xp("purchase", 700), xp("refund", 100)],
       "system.finances.ledger": [{ type: "income", value: 500, description: "Pay" }, { type: "purchase", value: 700, description: "Rifle" }],
@@ -72,7 +72,7 @@ test("XP, wealth, Wounds, Fatigue and Luck agree on every page, before and after
       if (surface === "dashboard") expect(await figures(surface, "Luck")).toEqual(["9", max.luck]);
     }
     const cells = async (name: "xp" | "finances") => (await openRecordTab(page, sheetId, name)).locator(".simple-stat-table > div > div > :last-child").allTextContents();
-    expect((await cells("xp")).map((text) => text.trim())).toEqual(["1,001", "600", "401", "2"]);
+    expect((await cells("xp")).map((text) => text.trim())).toEqual(["1,001", "600", "401", "1"]);
     // Wealth is the ledger's; what is carried is worth its own Price.
     expect((await cells("finances")).map((text) => text.trim())).toEqual(["500", "700", "-200"]);
     expect(await page.evaluate((actorId) => (game.actors.get(actorId)!.system.finances as { carried: number }).carried, actorId)).toBe(300);
@@ -112,12 +112,13 @@ test.describe("XP ledger page", () => {
     await expect(dialog).toHaveCount(0);
 
     await addTransaction(page, panel, "reward", "Completed Investigation", "1200");
-    await addTransaction(page, panel, "purchase", "Training", "300");
+    await addTransaction(page, panel, "purchase", "Training", "700");
     await addTransaction(page, panel, "refund", "Changed mind", "100");
     await expect(summaryCells.nth(0)).toContainText("1,200");
-    await expect(summaryCells.nth(1)).toContainText("200");
-    await expect(summaryCells.nth(2)).toContainText("1,000");
-    await expect(summaryCells.nth(3)).toContainText("2");
+    await expect(summaryCells.nth(1)).toContainText("600");
+    await expect(summaryCells.nth(2)).toContainText("600");
+    // Of the 600 spent, not the 1,200 earned.
+    await expect(summaryCells.nth(3)).toHaveText(/^\s*Tier\s*1\s*$/);
     await expect(summaryCells.locator("input")).toHaveCount(0);
 
     const row = panel.locator("tbody tr").first();
@@ -129,7 +130,7 @@ test.describe("XP ledger page", () => {
     // The Dashboard shows the same derived Tier and Experience.
     await page.locator(`#${sheetId} [role="tab"][data-group="primary"][data-tab="dashboard"]`).click();
     const identity = page.locator(`#${sheetId} .pc-dashboard-name-xp`);
-    await expect(identity).toContainText("2");
+    await expect(identity).toContainText(/Tier\s*1\b/);
     await expect(identity).toContainText("1,200");
 
     // Only the ledger is stored.
@@ -146,8 +147,8 @@ test.describe("XP ledger page", () => {
     await expect.poll(descriptions).toEqual(["Changed mind", "Training", "Completed Investigation"]);
     await panel.getByRole("button", { name: "Delete transaction: Changed mind" }).click();
     await expect.poll(descriptions).toEqual(["Training", "Completed Investigation"]);
-    await expect(summaryCells.nth(1)).toContainText("300");
-    await expect(summaryCells.nth(2)).toContainText("900");
+    await expect(summaryCells.nth(1)).toContainText("700");
+    await expect(summaryCells.nth(2)).toContainText("500");
     const remaining = await page.evaluate((actorId) => (game.actors.get(actorId)!.toObject().system["xp"] as { ledger: { description: string }[] }).ledger.map((e) => e.description), actorId);
     expect(remaining).toEqual(["Completed Investigation", "Training"]);
 
@@ -159,7 +160,7 @@ test.describe("XP ledger page", () => {
     await expect.poll(reopenedRows).toEqual(["Training", "Completed Investigation"]);
     await reopened.locator('[data-action="toggleLedgerOrder"]').click();
     await expect.poll(reopenedRows).toEqual(["Completed Investigation", "Training"]);
-    await expect(reopened.locator(".simple-stat-table > div > div").nth(2)).toContainText("900");
+    await expect(reopened.locator(".simple-stat-table > div > div").nth(2)).toContainText("500");
   });
 
   test("an unresolved recorder falls back to a neutral label", async ({ foundryPage: page, fixtureLane }) => {
