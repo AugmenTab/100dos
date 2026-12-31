@@ -13,7 +13,7 @@ import { type Page } from "@playwright/test";
 import { expect, test } from "../e2e/support/diagnostics.js";
 import { fixDice, messages, press } from "../e2e/support/attack-fixture.js";
 import { openPcSheet } from "../e2e/support/pc-sheet.js";
-import { waitForGameReady } from "../e2e/support/foundry-session.js";
+import { reloadGmPage } from "../e2e/support/session.js";
 import { SYSTEM_ID } from "../e2e/support/constants.js";
 import { COMBAT, type Card, type Combat, IDS, SHOOTER, cards, chooseLocations, condition, control, damageForm, dialogOf, openAction, responseForm, roll, rounds, select, setupCombat, target, teardownCombat } from "./support/sable-combat.js";
 
@@ -107,9 +107,7 @@ test("Baseline: the owner's equipment weighs, costs and prepares as worked out b
   await expect(group("melee")).toContainText("Toothpick");
   await sheet.locator("header [data-action='close']").click();
 
-  await page.reload();
-  await waitForGameReady(page);
-  await page.evaluate(() => game.dos100.inventory.testing.setExecutorUser(game.user!.id));
+  await reloadGmPage(page);
   for (const name of [SHOOTER, B]) expect(await read(name)).toEqual(expected);
 });
 
@@ -699,9 +697,7 @@ test("Flashbang: a failed Shield Eyes blinds and deafens that recipient alone; a
   expect(await condition(page, combat, D)).toMatchObject(none);
 
   // Reloaded, B still has one Effect with its fixed duration.
-  await page.reload();
-  await waitForGameReady(page);
-  await page.evaluate(() => game.dos100.inventory.testing.setExecutorUser(game.user!.id));
+  await reloadGmPage(page);
   expect(await condition(page, combat, B)).toMatchObject(flashed);
   expect(await page.evaluate((id) => (game.actors.get(id)!.items.find((i) => i.name === "Flashbanged")!.system as unknown as { duration: object }).duration, combat.actors[B]!)).toMatchObject({ kind: "counted", unit: "halfAction", value: 3, remaining: 3 });
   // Its last Half Action spent by hand: gone, and its statuses with it.

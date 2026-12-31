@@ -12,8 +12,7 @@
 import { readFileSync } from "node:fs";
 import { type Locator, type Page } from "@playwright/test";
 import { test as base, expect } from "../e2e/support/diagnostics.js";
-import { ensureCleanJoin } from "../e2e/support/session.js";
-import { waitForGameReady } from "../e2e/support/foundry-session.js";
+import { reloadGmPage } from "../e2e/support/session.js";
 import {
   ABILITIES,
   ACTOR_NAME,
@@ -982,11 +981,7 @@ test("Sable-127 is built from scratch through the sheet and matches the referenc
   });
 
   await test.step("the character is the same after the Foundry client reloads", async () => {
-    await page.reload();
-    await ensureCleanJoin(page, () => waitForGameReady(page));
-    await page.evaluate(() =>
-      game.dos100.inventory.testing.setExecutorUser(game.user!.id),
-    );
+    await reloadGmPage(page);
     await page.evaluate(
       (id) => game.actors.get(id)!.sheet.render(true),
       sable.id,

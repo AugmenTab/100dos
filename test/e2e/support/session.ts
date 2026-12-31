@@ -59,7 +59,7 @@ export async function ensureCleanJoin(page: Page, join: () => Promise<void>): Pr
  * Reloads the worker's shared GM page and leaves it as `foundryPage` set it
  * up: joined cleanly, and executing its own lane's operations. That pin is
  * client memory, so a bare reload would hand them to another worker's GM.
- * Until the join is clean, core's own error for a replayed update isn't the
+ * Until the join is clean, core's own error for a replayed write isn't the
  * test's (diagnostics.ts): the damage it reports is what is checked here.
  */
 export async function reloadGmPage(page: Page): Promise<void> {

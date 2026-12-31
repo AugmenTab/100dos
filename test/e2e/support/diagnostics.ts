@@ -32,9 +32,22 @@ export const test = base.extend<{ diagnostics: void }>({
           consoleErrors.push({ type: msg.type(), text: msg.text() });
       };
       const onPageError = (err: Error): void => {
-        // Another lane's update, replayed to a client still booting: see
-        // ensureCleanJoin, which then boots it again if it lost anything.
-        if (rejoining.has(page) && err.message.includes("reading '_source'") && err.stack?.includes("#handleUpdateDocuments")) return;
+        // Another lane's write, replayed to a client still booting: an
+        // update, a creation in a document it doesn't hold, or the tracker
+        // drawing that lane's Combat (a simulation plays one). Only core's
+        // own frames, and see ensureCleanJoin, which then boots it again if
+        // it lost anything.
+        const stack = err.stack ?? "";
+        const replayed =
+          (err.message.includes("reading '_source'") && stack.includes("#handleUpdateDocuments")) ||
+          (err.message.includes("reading 'createDocument'") && stack.includes("#handleCreateDocuments")) ||
+          (err.message.includes("search for 'turn' in undefined") && stack.includes("CombatTracker._onRender"));
+        if (rejoining.has(page) && replayed && !stack.includes("/systems/")) return;
+        // Core draws a chat notification, waits for an animation and looks it
+        // up again without checking: a card whose test deletes it meanwhile
+        // throws on every client. Nothing of the system's is on that path.
+        const top = stack.split("\n").find((line) => line.trim().startsWith("at ")) ?? "";
+        if (err.message.includes("setting 'hidden'") && top.includes("#postNotification")) return;
         // The stack names the code that threw; the message alone rarely does.
         pageErrors.push(err.stack ?? err.message);
       };

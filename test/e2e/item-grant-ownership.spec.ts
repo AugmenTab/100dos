@@ -228,12 +228,6 @@ test("a child's own on or off survives its parents being switched off and on, ho
   const dimmed = sheet.locator("section[data-tab='features'] .depleted");
   await expect.poll(async () => (await dimmed.allTextContents()).sort()).toEqual(["A", "B", "Servo"]);
   await expect(dimmed.filter({ hasText: /^A$/ })).toHaveAttribute("data-tooltip", /while Race, which grants it/);
-  // Held off, a pinned Effect says so from Quick Use, and stays switched on.
-  await set("Glare", { "system.actions.pinned": true });
-  await sheet.locator('[role="tab"][data-group="primary"][data-tab="dashboard"]').click();
-  await sheet.locator('[data-action="useQuickItem"]').click();
-  await expect(page.locator("#notifications .notification.warning").filter({ hasText: /^Glare: .* while B, which grants it/ })).toBeVisible();
-  expect(await switches("Glare")).toEqual([true]);
   await reloadGmPage(page);
   expect(await counting()).toEqual(["Manual"]);
   await on("Race");

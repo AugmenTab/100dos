@@ -73,7 +73,10 @@ async function setup(page: Page, lane: number, quantities: { knives: number; gre
       { name: actor.name, actorId, ...at([10, 10]), disposition: 1, actorLink: true },
       ...others.map((other) => ({ name: other!.name, actorId: other!.id, ...at(tokens[other!.name!]!), disposition: -1 })),
     ]);
-    await scene.activate();
+    // Viewed by this client alone, never activated: the world has one active
+    // Scene, and another lane's would take its place mid-review.
+    const scenes = game.scenes;
+    Object.defineProperty(scenes, "viewed", { configurable: true, get: () => scenes.get(scene.id) ?? Reflect.get(Object.getPrototypeOf(scenes) as object, "viewed", scenes) });
     await game.settings.set("core", "messageMode", "public");
     return { knives: knives!.uuid, grenades: grenades!.uuid, sword: sword!.uuid, sceneId: scene.id };
   }, { actorId, quantities, ids: { throw: THROW, stab: STAB, lob: LOB }, systemId: SYSTEM_ID, lane });
