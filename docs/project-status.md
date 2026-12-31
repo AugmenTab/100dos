@@ -12,7 +12,6 @@ Open work for Foundry VTT v14, reviewed against [733bfb4](https://github.com/Aug
 
 These are verification tasks. Record a defect only when a check fails.
 
-- Confirm that XP Tier follows earned XP after character creation. Mythic (p. 50) sets it from the XP a character is given, before any is spent, and says nothing about later spending.
 - Check keyboard navigation, narrow widths, scroll retention, tooltips and focus after re-rendering. Extend the [Sable-127 regression](regression-sable-127.md) with representative characters and creatures from the other expansions.
 
 ## Character and Actor features

@@ -274,9 +274,13 @@ only while it and every parent above it are on (`active`, or `equipped`
 for a physical parent). So a Trait switched off stays off through any
 number of its Race's cycles, and a granted Effect set to delete on expiry
 isn't deleted when its parent is switched off. A supplement doesn't follow
-its parent. Where an Item is on but held off, its name is dimmed and its
-tooltip names the nearest Item above it that is itself off
-(`Dos100Item.heldOffBy`).
+its parent. Where an Item is on but held off, its name is dimmed, italic
+and dotted underneath (`.suppressed`), not struck through like one that is
+itself off (`.depleted`), and its tooltip names the nearest Item above it
+that is itself off (`suppressor` in `collect.ts`, `Dos100Item.heldOffBy`).
+A pinned Effect's Quick Use control toggles the Effect's own `active` even
+then, and its tooltip and accessible name say what is chosen and what a
+click does.
 
 A new child starts switched on. One created under an inactive parent is
 switched on only once the parent lists it, so it never counts on its own.
@@ -439,11 +443,18 @@ the requesting client, the only one sure to have it loaded. A change relative to
 value (the Inventory's − and +, a use that rolls nothing) goes through
 `submitRelative`, which plans it again from the new state when another
 client's write made the plan stale. It never does so after an unconfirmed
-outcome. What Undo or a rollback puts back is marked as restored: it
-grants again only the children that are missing, and none of its own
-supplements a second time. Those children are new Items, switched on: their
-own earlier state isn't restored, and one that grants a supplement itself
-grants it again.
+outcome.
+
+A deleted Item takes its granted children with it, so at commit the
+executor adds them, at any depth, to the plan's deletions
+(`withDependents`), and records each deleted Item as it is then, not as it
+was planned from. Undo and rollback therefore put back the same documents:
+ids, links, activation and edits. They are created marked as restored
+(`RESTORED`), so none grants anything again; supplements were never
+deleted, and one linked to another Item meanwhile stays that Item's. A plan
+that draws on an Ammunition stack expects everything a round takes from it
+to be unchanged (`SNAPSHOT_PATHS`), not only its quantity. What a plan
+expects to be absent it names in `missing`, since `undefined` isn't sent.
 
 **Diagnostics.** With Debug Mode on, each operation logs its label and
 kind, the Actor, the Items and planned size, the executing client, the
@@ -617,13 +628,17 @@ with the Item's display name and the Action's. Refusals:
 Uses of one Item run one at a time on a client (a per-Item promise chain),
 so quick repeated uses don't read stale quantity. Across clients, a use
 that rolls nothing is a relative change on the inventory executor
-(`_spendPlainUse`). One with a dialog writes its spend over the values it
-was rolled against, named in the Item's spend ledger: of two throws of the
-last object, one spends it and the other is held as a conflict. A quantity
-step or a plain use takes its place in the same ledger, so a throw whose
-spend it replaced is held as a conflict too. The other way round isn't
-caught: a rolled use written in the moment before another client's step
-reaches it replaces that step, which was already reported as done.
+(`_spendPlainUse`). One with a dialog rolls first, then has the same
+executor write its spend (`execution/spend-commit.ts`), in the Actor's one
+queue with every inventory operation. The write names the use in the
+Item's spend ledger. If all it does is take objects from a stack, it takes
+them from however many there are by then, and the card shows those figures,
+so another client's − or + counts too. Anything else that changed since the
+roll, or too few objects left, is a conflict, held before anything is
+published: of two throws of the last object, one has it. When the
+executor's answer is lost, finishing the use asks again, and the ledger
+says whether it was already paid. A plain use also expects the stack it was
+allowed by, so one object's charges aren't spent on a stack of two.
 
 **Exhaustion.** A stack at quantity 0 is kept: it shows as depleted, can't
 be used or equipped, and weighs and costs nothing. Reaching 0 unequips it
@@ -1005,12 +1020,15 @@ reinterpreted. Deleting an Item or changing a selection never writes a
 refund. Rows created through the sheet's Add dialog have a positive whole
 amount; the type carries the direction.
 
-**XP Tier.** Tier 0 is 0–500 XP earned; each later Tier doubles the upper
+**XP Tier.** Tier 0 is 0–500 XP spent; each later Tier doubles the upper
 bound (`xpTierMaximum(t) = 500 × 2^t`), with no ceiling, so Tier 8 is
 64001–128000 and Tier 9 128001–256000 (Mythic's table ends at Tier 8; the
 owner extends it). `xpTier` takes the logarithm as a candidate and checks
-it against the exact limits. Earned that isn't a safe integer has no Tier
-(null, shown as a dash, diagnosed). Spending never changes Tier.
+it against the exact limits. Spent that isn't a safe integer has no Tier
+(null, shown as a dash, diagnosed). Tier follows net Spent (owner's
+decision): XP makes a character more capable only once it buys something,
+so a purchase can raise Tier, a refund can lower it, and a reward alone
+changes nothing.
 
 **Physical accounting** (`derivation/physical.ts`) applies the
 Containers accounting contract: the collection's graph is resolved once
