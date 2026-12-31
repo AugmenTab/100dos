@@ -134,6 +134,45 @@ test("all ten Characteristics render in order with accessible names, editable te
   await page.setViewportSize({ width: 900, height: 2000 });
   const boxes = await tiles.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().top));
   expect(new Set(boxes).size).toBe(1);
+
+  // Narrower, two rows of five rather than one stranded, and every Temp
+  // field stays inside its card.
+  await page.setViewportSize({ width: 700, height: 2000 });
+  const cards = await tiles.evaluateAll((els) =>
+    els.map((el) => {
+      const card = el.getBoundingClientRect();
+      const parts = Array.from(el.querySelectorAll(".pc-dashboard-characteristic-modifier > *"), (part) => part.getBoundingClientRect());
+      return { top: card.top, inside: parts.every((part) => part.left >= card.left && part.right <= card.right) };
+    }),
+  );
+  expect(cards.filter((card) => card.top === cards[0]!.top)).toHaveLength(5);
+  expect(cards.every((card) => card.inside)).toBe(true);
+});
+
+test("the sensory mode is chosen beside Perceptive Range, only with one to choose, on the same line at the default width", async ({ page }) => {
+  await page.setContent(render(buildDashboardContext()));
+  await expect(page.locator("[data-sense-select]")).toHaveCount(0);
+
+  const sensoryModes = [
+    { value: "", label: "Ordinary Vision", selected: false },
+    { value: "helmet.visr", label: "VISR (Mjolnir Mark VI Helmet, Command Network Variant)", selected: true },
+  ];
+  await page.setViewportSize({ width: 966, height: 1200 });
+  await page.setContent(render(buildDashboardContext({ sensoryModes })));
+  const row = page.locator(".pc-dashboard-secondary-row");
+  const mode = row.getByRole("combobox", { name: "Sensory Mode" });
+  await expect(mode.locator("option")).toHaveText(sensoryModes.map((option) => option.label));
+  await expect(mode).toHaveValue("helmet.visr");
+  await expect(mode).not.toHaveAttribute("name");
+  await expect(row.locator("> *")).toHaveCount(4);
+  const tops = await row.locator("> *").evaluateAll((boxes) => boxes.map((box) => box.getBoundingClientRect().top));
+  expect(new Set(tops).size).toBe(1);
+
+  for (const width of [966, 686, 400]) {
+    await page.setViewportSize({ width, height: 1200 });
+    const overflow = await row.evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(overflow, `at ${width}`).toBeLessThanOrEqual(1);
+  }
 });
 
 test("calculation problems show as one compact line beside the name with each in its tooltip, and nothing when there are none", async ({ page }) => {

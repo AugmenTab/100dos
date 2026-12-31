@@ -7,7 +7,6 @@ import { ammo, detachable, loaded } from "../../src/module/inventory/test-fixtur
 import { renderPage } from "./support/render.js";
 
 const PARTIALS = [
-  "actors/pc/inventory/table-simple.hbs",
   "actors/pc/inventory/table-physical.hbs",
   "actors/pc/inventory/table-ammunition.hbs",
   "actors/pc/inventory/table-magazines.hbs",
@@ -57,13 +56,16 @@ test("empty Inventory sections render their own localized empty state", async ({
     ["Armor", "No Armor recorded yet."],
     ["Gear", "No Gear recorded yet."],
     ["Magazines", "No Magazines recorded yet."],
-    ["Miscellaneous", "No Miscellaneous Items recorded yet."],
     ["Containers", "No Containers recorded yet."],
   ] as const) {
     await expect(page.getByRole("region", { name: region })).toContainText(message);
   }
-  // Gear is every general possession: no separate Equipment or Consumables.
-  for (const region of ["Equipment", "Consumables"]) await expect(page.getByRole("region", { name: region })).toHaveCount(0);
+  // Every table is of a real Item type, so every Add control works.
+  await expect(page.locator('thead button[data-action="createOwnedItem"]')).toHaveCount(6);
+  await expect(page.locator("button:disabled")).toHaveCount(0);
+  // Gear is every general possession: no separate Equipment, Consumables
+  // or Miscellaneous.
+  for (const region of ["Equipment", "Consumables", "Miscellaneous"]) await expect(page.getByRole("region", { name: region })).toHaveCount(0);
 });
 
 test("the carrying-capacity section remains usable, without overflow, at representative sheet widths", async ({ page }) => {

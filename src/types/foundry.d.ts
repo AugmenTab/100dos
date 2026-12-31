@@ -644,6 +644,18 @@ declare namespace foundry {
         _prepareContext(options: Record<string, unknown>): Promise<Record<string, unknown>>;
         _onDrop(event: DragEvent): void | Promise<void>;
         _onDropItem(event: DragEvent, item: Item): Promise<Item | null>;
+        // Disables every form control in the window's content; called on
+        // each render of a sheet its user can't edit.
+        _toggleDisabled(disabled: boolean): void;
+        // Submits the form for a `change` in it, except while rendering.
+        _onChangeForm(formConfig: object, event: Event): void;
+        _onSubmitForm(formConfig: object, event: Event): Promise<void>;
+        // DocumentSheetV2's form submission: the form's data as an expanded
+        // update, validated, then written. An error thrown by any of them is
+        // shown to the user and ends the submission.
+        _processFormData(event: Event | null, form: HTMLFormElement, formData: applications.ux.FormDataExtended): Record<string, unknown>;
+        _prepareSubmitData(event: Event, form: HTMLFormElement, formData: applications.ux.FormDataExtended, updateData?: object): Record<string, unknown>;
+        _processSubmitData(event: Event, form: HTMLFormElement, submitData: object, options?: object): Promise<{ created?: Actor; updated?: Actor }>;
       }
       class ItemSheetV2 extends api.ApplicationV2 {
         get item(): Item;

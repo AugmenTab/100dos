@@ -6,6 +6,8 @@
     flex-direction: column;
     gap: var(--spacer-8, 0.5rem);
     min-width: 0;
+    /* A size container for the Characteristics grid. */
+    container-type: inline-size;
   }
 
   .pc-dashboard-identity {
@@ -157,6 +159,16 @@
     grid-template-columns: repeat(auto-fit, minmax(4rem, max-content));
     justify-content: space-between;
     gap: var(--spacer-8, 0.5rem);
+
+    /* Once ten cards can't hold their Temp field inside their borders, two
+       rows of five; narrower still, as many as fit whole. */
+    @container (width < 52rem) {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+
+    @container (width < 30rem) {
+      grid-template-columns: repeat(auto-fit, minmax(5.6rem, 1fr));
+    }
   }
 
   .pc-dashboard-characteristic {
@@ -222,9 +234,10 @@
     }
   }
 
-  /* Movement, Initiative, Perceptive Range. Movement's columns vary with
-     the mode (and Sprint), so it starts at its content width and takes
-     most of the spare width; the two single values take the rest. */
+  /* Movement, Initiative, Perceptive Range and, with one to choose, the
+     sensory mode. Movement's columns vary with the mode (and Sprint), so it
+     starts at its content width and takes most of the spare width; the
+     single values take the rest. */
   .pc-dashboard-secondary-row {
     display: flex;
     flex-wrap: wrap;

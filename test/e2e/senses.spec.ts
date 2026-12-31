@@ -1,9 +1,10 @@
 // Senses in a live world: authoring one through the Item sheet's Sense
-// Builder, choosing it as the sensory mode on Basics, the prepared token
+// Builder, choosing it as the sensory mode on the Dashboard, the prepared token
 // following it (no canvas needed: the TokenDocument prepares its own sight
 // and detection), and a selection that stops being available cleared at
 // the end of the Item operation. Rendering is browser-tier
-// (item-sheet-senses.spec.ts, pc-sheet-basics.spec.ts).
+// (item-sheet-senses.spec.ts, pc-sheet-basics.spec.ts,
+// pc-sheet-dashboard.spec.ts).
 import { expect, type Page } from "@playwright/test";
 import { test } from "./support/diagnostics.js";
 import { SYSTEM_ID } from "./support/constants.js";
@@ -47,7 +48,7 @@ async function state(page: Page, actorId: string) {
   }, actorId);
 }
 
-test("a Sense authored in the Builder is selected on Basics, drives the token, and a stale selection is cleared", async ({ foundryPage: page, fixtureLane }) => {
+test("a Sense authored in the Builder is selected on the Dashboard, drives the token, and a stale selection is cleared", async ({ foundryPage: page, fixtureLane }) => {
   const { actorId, raceId } = await senseActor(page, fixtureLane);
 
   // Author: a selectable Light Amplification Sense that also senses creatures through walls.
@@ -97,13 +98,17 @@ test("a Sense authored in the Builder is selected on Basics, drives the token, a
   const original = await placedState();
   expect(original.prepared).toMatchObject({ visionMode: "basic", visionRange: 7, detectionModes: { senseAll: { enabled: false, range: 5 } } });
 
-  // Select it on Basics: the token's prepared vision and detection follow.
+  // Select it on the Dashboard, by keyboard: the token's prepared vision
+  // and detection follow, and Basics shows it in effect.
   const sheet = page.locator(`#${await openPcSheet(page, actorId)}`);
-  await openTab(sheet, "record");
   const senses = sheet.locator('[data-tab="basics"] [data-basics-senses]');
-  const mode = senses.getByRole("combobox", { name: "Sensory Mode" });
-  await mode.selectOption({ label: "VISR ([E2E] Spartan)" });
+  const mode = sheet.locator('[data-tab="dashboard"]').getByRole("combobox", { name: "Sensory Mode" });
+  await expect(sheet.getByRole("combobox", { name: "Sensory Mode" })).toHaveCount(1);
+  await mode.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(mode.locator("option:checked")).toHaveText("VISR ([E2E] Spartan)");
   await expect.poll(async () => (await state(page, actorId)).selected?.itemId).toBe(raceId);
+  await expect(mode).toBeFocused();
   // PER 40 → mod 4 → 20 m.
   expect(await state(page, actorId)).toMatchObject({ visionMode: "lightAmplification", visionRange: 20, senseAll: 12 });
   await expect(senses.locator("li")).not.toHaveClass(/depleted/);
@@ -140,7 +145,7 @@ test("a Sense authored in the Builder is selected on Basics, drives the token, a
   }, { actorId, raceId });
   await expect.poll(async () => (await state(page, actorId)).selected).toBeNull();
   expect(await state(page, actorId)).toMatchObject({ visionMode: "lightAmplification", senseAll: 12 });
-  await expect(senses.locator("select")).toHaveCount(0);
+  await expect(mode).toHaveCount(0);
 });
 
 test("system-managed vision follows the world, Actor and token settings, and switching it off restores each token's own", async ({ foundryPage: page, fixtureLane }) => {
@@ -431,9 +436,8 @@ test("a lost selection stays lost through an immediate return, and the cleanup n
     await gm.evaluate(({ actorId, helmet }) => game.actors.get(actorId)!.update({ "system.senses.selected": { itemId: helmet, senseId: "visr", choice: "second" } }), { actorId, helmet });
     await player.page.waitForFunction((actorId) => (game.actors.get(actorId)!.toObject().system as { senses: { selected: { choice: string } | null } }).senses.selected?.choice === "second", actorId);
     const playerSheet = player.page.locator(`#${await openPcSheet(player.page, actorId)}`);
-    await openTab(playerSheet, "record");
     const { blocker: held } = await holdQueue(gm, actorId);
-    await playerSheet.locator('[data-tab="basics"] [data-basics-senses]').getByRole("combobox", { name: "Sensory Mode" }).selectOption({ label: "Motion Tracker ([E2E] Tracker)" });
+    await playerSheet.locator('[data-tab="dashboard"]').getByRole("combobox", { name: "Sensory Mode" }).selectOption({ label: "Motion Tracker ([E2E] Tracker)" });
     await gm.waitForFunction(() => (window as unknown as Gate).__queued === 1);
     await gm.evaluate(({ actorId, helmet }) => {
       const gate = window as unknown as Gate;

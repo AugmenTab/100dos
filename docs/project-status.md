@@ -6,16 +6,13 @@ Open work for Foundry VTT v14, reviewed against [733bfb4](https://github.com/Aug
 
 | Surface | Outstanding work |
 | --- | --- |
-| Features and Inventory | Resolve the empty Miscellaneous tables and disabled Add controls. Consider removing both sections until they have a content source. |
 | Effects | The Status book buttons have no rules destination. Decide how to locate a compendium Journal Entry and handle missing content. |
-| Record → Basics | Review access to the sensory mode selector, including a possible move to the Dashboard. Check keyboard focus after saving Creation Points. |
 | Granted Items | Cycling a parent's activation writes its state to each linked child. Reproduce with a manually disabled Trait and decide how to preserve the user's choice. |
 
 ### Checks before sharing the sheet with NPCs
 
 These are verification tasks. Record a defect only when a check fails.
 
-- Exercise the same Actor from multiple windows. Check that ordinary form submissions preserve unrelated edits, especially across the Dashboard, Medical and Basics. Verify temporary Wounds, resource boundaries and persistence after reload.
 - Confirm the XP Tier rule with earned and spent XP on opposite sides of a threshold. Check purchases, refunds and ledger corrections against that decision.
 - Check keyboard navigation, narrow widths, scroll retention, tooltips and focus after re-rendering. Extend the [Sable-127 regression](regression-sable-127.md) with representative characters and creatures from the other expansions.
 

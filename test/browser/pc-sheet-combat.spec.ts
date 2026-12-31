@@ -257,8 +257,10 @@ test("internal storage keeps its contents controls under it, always manageable",
 
 test("Natural and Other Attacks name their source; Damage Resistance expands into aligned Contributions; shields and Trainings", async ({ page }) => {
   await page.setContent(render(["dr:torso"]));
-  await expect(page.locator("[data-combat-natural] tbody tr[data-attack] a")).toHaveText("Claws");
-  await expect(page.locator("[data-combat-other] tbody tr[data-attack] a")).toHaveText("Psionics");
+  // A name that opens its Item is a real button, so the keyboard reaches it.
+  await expect(page.locator("[data-combat-natural] tbody tr[data-attack]").getByRole("button", { name: "Claws", exact: true })).toHaveText("Claws");
+  await expect(page.locator("a[data-action]")).toHaveCount(0);
+  await expect(page.locator("[data-combat-other] tbody tr[data-attack]").getByRole("button", { name: "Psionics", exact: true })).toHaveText("Psionics");
   // An Attack's secondary figures read from the left, not centered.
   const otherFigures = page.locator("[data-combat-other] [data-attack-detail] .dense-table-detail-figures");
   const cell = page.locator("[data-combat-other] [data-attack-detail] > td");
@@ -275,8 +277,8 @@ test("Natural and Other Attacks name their source; Damage Resistance expands int
   await expect(contributions.locator(".dense-table-indent")).toHaveCount(6);
   await expect(contributions.locator("[style]")).toHaveCount(0);
   // Two sources sharing a name stay apart, each opening its own Item.
-  await expect(dr.locator("tr[data-dr-contribution] a", { hasText: "Hardened" })).toHaveCount(2);
-  await expect(dr.locator("tr[data-dr-contribution] a[data-item-id='vest']")).toHaveText("Vest");
+  await expect(dr.locator("tr[data-dr-contribution] button", { hasText: "Hardened" })).toHaveCount(2);
+  await expect(dr.locator("tr[data-dr-contribution] button[data-item-id='vest']")).toHaveText("Vest");
   await expect(dr.locator("tr[data-dr-contribution]", { hasText: "Vest" }).locator("td.dense-table-value")).toHaveText(["", "+10", "+8"]);
   await expect(dr.getByRole("button", { name: "Armor Fitting" })).toHaveAttribute("data-action", "fitArmor");
 

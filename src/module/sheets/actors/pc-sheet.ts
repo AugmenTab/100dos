@@ -143,10 +143,10 @@ type ActiveStatusRow = { id: StatusId; label: string; img: string; sources: Acti
 
 // One row in any Actions-bearing Item table — Effects' Linked/Permanent/
 // Temporary tables, the Dashboard's Active Effect Items list, and
-// Features' Templates/Abilities/Traits/Miscellaneous tables all share
-// this shape. use is the Actions column's one control (rowUse), null with
-// nothing to use. uses is null unless the Item
-// has Actions AND a non-unlimited shared Uses pool. Left as {value, max}
+// Features' Templates/Abilities/Traits tables all share this shape. use is
+// the Actions column's one control (rowUse), null with nothing to use.
+// uses is null unless the Item has Actions AND a non-unlimited shared Uses
+// pool. Left as {value, max}
 // rather than a pre-formatted string so the template can format both
 // through localizeNumber, matching every other numeric display (Skills,
 // Educations, ledgers).
@@ -215,6 +215,19 @@ const RECORD_TABS: ApplicationTabConfig[] = [
   { id: "biography", label: "DOS100.pc.nav.record.biography" },
   { id: "notes", label: "DOS100.pc.nav.record.notes" },
 ];
+
+// The controls that only change what the sheet shows, or open something to
+// read: all a user who may view but not edit the Actor can use.
+const VIEW_ACTIONS: ReadonlySet<string> = new Set([
+  "tab",
+  "toggleCombatExpanded",
+  "toggleContainerExpanded",
+  "toggleEmbeddedExpanded",
+  "focusEmbedded",
+  "toggleLedgerOrder",
+  "editItem",
+  "validateActor",
+]);
 
 export class PcActorSheet extends Dos100ActorSheet {
   // Every pin/toggle/select change re-renders the whole body part, so the
@@ -530,7 +543,7 @@ export class PcActorSheet extends Dos100ActorSheet {
   // planned against the group as the dialog opened it: if the group
   // changed since in a way the save would undo, nothing is written and the
   // user reopens it. Two saves landing at the very same moment aren't
-  // serialized (an accepted alpha limit, as for the sheet's own form).
+  // serialized (an accepted alpha limit).
   private async onConfigureMovement(_event: PointerEvent, target: HTMLElement): Promise<void> {
     const group = target.dataset.movementGroup as MovementGroup | undefined;
     if (!group || !MOVEMENT_GROUPS.includes(group)) return;
@@ -714,16 +727,11 @@ export class PcActorSheet extends Dos100ActorSheet {
       permanentEffects: effects.permanent,
       temporaryEffects: effects.temporary,
       activeEffects: effects.active,
-      // TODO: the Miscellaneous section has no Item type/source
-      // implemented yet, so it stays empty.
       templateItems: this.itemActionsRows(items, "template"),
       abilityItems: this.itemActionsRows(items, "ability"),
       traitItems: this.itemActionsRows(items, "trait"),
-      miscellaneousItems: [],
-      // Inventory's Miscellaneous section has no implemented Item type
-      // yet, so it stays wireframe-empty. The type tables list only what
-      // isn't stored in a Container; stored Items are reached through
-      // the Containers section's hierarchy.
+      // Inventory's type tables list only what isn't stored in a Container;
+      // stored Items are reached through the Containers section's hierarchy.
       armorItems: armorRows(rootItems),
       gearItems: gearRows(rootItems),
       weaponItems: weaponRows(rootItems),
@@ -1028,8 +1036,7 @@ export class PcActorSheet extends Dos100ActorSheet {
   }
 
   // Alphabetized rows for an Actions-bearing Item type — the Features
-  // page's Template/Ability/Trait tables. Miscellaneous (Features) has no implemented Item type/source
-  // yet, so its section stays wireframe-empty until one does.
+  // page's Template/Ability/Trait tables.
   private itemActionsRows(items: Map<string, Dos100Item[]>, type: string): ItemActionsRow[] {
     return (items.get(type) ?? []).map((item) => this.itemActionsRow(item));
   }
@@ -1048,13 +1055,6 @@ export class PcActorSheet extends Dos100ActorSheet {
         ? { value: actions.uses.value, max: usesMaximum(actions.uses, item.usesScope) }
         : null;
     return { item, use: rowUse(actions.items), uses };
-  }
-
-  // Alphabetized rows for an Item type with no Actions structure at all
-  // (Ammunition) — a bare wrapper rather than the Item itself, matching
-  // every other row partial's `this.item.*` access pattern.
-  private inventoryItemRows(items: Map<string, Dos100Item[]>, type: string): { item: Dos100Item }[] {
-    return (items.get(type) ?? []).map((item) => ({ item }));
   }
 
   // Render context, not persisted data: whether a spellcasting subsystem
@@ -1173,8 +1173,24 @@ export class PcActorSheet extends Dos100ActorSheet {
     await (item as Dos100Item).useAction(actionId);
   }
 
+  // Core disables every button of a sheet its user may only view, the tabs
+  // among them. Those that write nothing stay usable: without them a viewer
+  // never leaves the Dashboard. Basics' selection radios belong to no form,
+  // so core misses them.
+  override _toggleDisabled(disabled: boolean): void {
+    super._toggleDisabled(disabled);
+    for (const radio of Array.from(this.element.querySelectorAll<HTMLInputElement>("input[type=radio][data-composition-select]"))) radio.disabled = disabled;
+    for (const button of Array.from(this.element.querySelectorAll<HTMLButtonElement>(".window-content button[data-action]"))) {
+      if (VIEW_ACTIONS.has(button.dataset.action!)) button.disabled = false;
+    }
+  }
+
   override _onRender(context: Record<string, unknown>, options: Record<string, unknown>): void {
     super._onRender(context, options);
+    // An icon says nothing to someone who doesn't know it: every icon
+    // button's own name is its tooltip, unless it has more to say (core
+    // shows aria-label for an empty data-tooltip).
+    for (const button of Array.from(this.element.querySelectorAll<HTMLElement>(".icon-button[aria-label]:not([data-tooltip], [data-tooltip-html])"))) button.dataset.tooltip = "";
     // A followed concern lands on its group or record.
     if (this.embeddedFocus) {
       const row = this.element.querySelector<HTMLElement>(`#${CSS.escape(`${this.id}-embedded-${this.embeddedFocus}`)}`);

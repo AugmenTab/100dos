@@ -29,7 +29,7 @@
             <span{{#unless this.ready}} class="depleted" data-tooltip="{{localize "DOS100.combat.attack.notReady"}}"{{/unless}}>{{this.name}}</span>
           </th>
           {{#if ../showSource}}
-            <td><a data-action="editItem" data-item-id="{{this.itemId}}">{{this.source}}</a></td>
+            <td><button type="button" class="dense-table-link" data-action="editItem" data-item-id="{{this.itemId}}">{{this.source}}</button></td>
           {{/if}}
           <td class="dense-table-value" data-attack-test><span data-tooltip-html="{{contributionTooltipHtml this.test.title this.test.text this.test.rows}}">{{this.test.text}}</span></td>
           <td class="dense-table-value" data-attack-damage><span data-tooltip-html="{{contributionTooltipHtml this.damage.title this.damage.text this.damage.rows}}">{{this.damage.text}}</span></td>

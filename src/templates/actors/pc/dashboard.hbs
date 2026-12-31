@@ -346,6 +346,26 @@
           </div>
         </div>
       </div>
+
+      {{!-- Which selectable Sense is in effect, or ordinary vision; only
+           with one to choose. Basics lists the Senses themselves. Not a
+           named form field: its own handler writes the selection. --}}
+      {{#if basicsSenses.modes}}
+        <div class="simple-stat-table" role="group" aria-label="{{localize "DOS100.sense.basics.mode"}}" data-sensory-mode>
+          <h3 aria-hidden="true">{{localize "DOS100.sense.basics.mode"}}</h3>
+          <div>
+            <div>
+              <span>
+                <select data-sense-select aria-label="{{localize "DOS100.sense.basics.mode"}}">
+                  {{#each basicsSenses.modes}}
+                    <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>
+                  {{/each}}
+                </select>
+              </span>
+            </div>
+          </div>
+        </div>
+      {{/if}}
     </div>
 
     <div class="pc-columns">

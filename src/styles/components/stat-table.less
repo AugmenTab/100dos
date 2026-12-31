@@ -102,6 +102,14 @@
         max-width: 5rem;
         text-align: center;
       }
+
+      /* A choice as the value (the Dashboard's sensory mode) is as wide as
+         its options, up to a limit: core's full width would ask for none,
+         and a long name would push its neighbours off the line. */
+      select {
+        width: auto;
+        max-width: 14rem;
+      }
     }
   }
 

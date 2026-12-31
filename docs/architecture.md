@@ -1543,10 +1543,6 @@ resolves once this client's shield work on the Actor is done.
   (as before).
 - The decision goes to the client whose operation introduced the source,
   which is the GM's for inventory plans it executes.
-- Other resources on the sheet (Wounds, for one) are still named fields
-  of the submit-on-change form, so a stale view can resubmit an old value
-  with an unrelated edit. Only shield state was taken out of it in this
-  phase; the others are out of its scope.
 
 **Presentation.** The Dashboard's resource row gains an Energy Shields
 table only while a source protects the Actor: the primary's Integrity
@@ -1569,6 +1565,31 @@ independently. Damage consumes Overshield before primary Integrity; the
 order among Overshields, Pierce and special damage are for Combat's
 design. The future Combat tab shows every source in full and reuses the
 refresh. No time processing exists yet.
+
+---
+
+## Editing an Actor sheet
+
+An Actor sheet is redrawn by every change to its Actor, whoever makes it,
+so it may be showing values another client has just replaced, or be
+redrawn while someone types (`sheets/actor-sheet.ts`).
+
+- **A change saves its own field.** Core submits the whole form, which
+  would write a stale sheet's other values back over newer ones.
+  `_processFormData` keeps only the field that changed.
+- **A change made during a redraw is saved too.** Core drops it.
+- **Typing and focus survive a redraw.** A field with unsaved typing stays
+  in the document (`unsaved-typing.ts`). Any other focused control is
+  found again by its data attributes (`control-focus.ts`), or by the next
+  enabled control beside it when it is now disabled.
+- **A refused value isn't left showing.** The stored one is drawn again.
+- **A viewer can look around.** Core disables every button of a sheet its
+  user can't edit; the tabs, expanders and Item links stay enabled
+  (`VIEW_ACTIONS` in `pc-sheet.ts`).
+
+Two people editing the same field still end with the later value: a plain
+field isn't compared with what its editor saw. Values that need that
+comparison (shields, ledgers, XP, inventory) are plans on the executor.
 
 ---
 
@@ -1667,8 +1688,9 @@ Item id and its own id.
 **Activation.** A passive Sense is in effect while its Item contributes.
 A selectable one is in effect only while it is the Actor's sensory mode
 (`system.senses.selected`, at most one; none is ordinary vision), chosen
-on Basics. Selecting never equips or activates the Item. Only an
-effective Sense's Changes and Notes apply.
+on the Dashboard, beside Perceptive Range, while there is one to choose.
+Basics lists every Sense in detail. Selecting never equips or activates
+the Item. Only an effective Sense's Changes and Notes apply.
 
 **Preparation** (stage 12, `derivation/senses.ts`) evaluates ranges
 against the finished Characteristic scope plus `@perceptiveRange`, the

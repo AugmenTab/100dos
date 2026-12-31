@@ -104,7 +104,6 @@ function featuresContext(templateItems: FeatureRow[]) {
     templateItems,
     abilityItems: [],
     traitItems: [],
-    miscellaneousItems: [],
   };
 }
 
@@ -131,7 +130,7 @@ test("the Features Templates section lists Templates, inactive ones dimmed, with
   for (const name of ["Templates", "Abilities"]) await expect(page.getByRole("region", { name }).locator("thead th")).toHaveCount(4);
 });
 
-test("a feature row uses its one Action, or asks which of several; every Add control works or is disabled", async ({ page }) => {
+test("a feature row uses its one Action, or asks which of several; every section is of a real Item type and can add one", async ({ page }) => {
   const row = (id: string, use: FeatureRow["use"]): FeatureRow => ({ item: { id, name: id, img: "icons/svg/item-bag.svg", system: { active: true } }, use, uses: null });
   const abilities = [row("strike", { actionId: "hit" }), row("medic", { actionId: null }), row("aura", null)];
   await page.setContent(renderPage("actors/pc/features.hbs", { ...featuresContext([]), abilityItems: abilities }, { partials: FEATURE_PARTIALS, wrapperClass: "pc-sheet-body" }));
@@ -143,7 +142,9 @@ test("a feature row uses its one Action, or asks which of several; every Add con
   expect(await use("medic").evaluate((el) => ({ ...(el as HTMLElement).dataset }))).toEqual({ action: "useItemAction", itemId: "medic" });
   await expect(use("aura")).toHaveCount(0);
   for (const [name, type] of [["Add Ability", "ability"], ["Add Trait", "trait"]]) await expect(page.getByRole("button", { name: name! })).toHaveAttribute("data-type", type!);
-  await expect(page.getByRole("button", { name: "Add Miscellaneous Feature" })).toBeDisabled();
+  await expect(page.getByRole("region")).toHaveCount(3);
+  await expect(page.locator("thead button")).toHaveCount(3);
+  await expect(page.locator("button:disabled")).toHaveCount(0);
 });
 
 test("an empty Templates section keeps its empty state", async ({ page }) => {

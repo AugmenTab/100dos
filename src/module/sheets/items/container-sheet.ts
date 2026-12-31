@@ -60,18 +60,8 @@ export class ContainerItemSheet extends PhysicalItemSheet {
     this.#typing.watch(this.element, () => this.state === foundry.applications.api.ApplicationV2.RENDER_STATES.RENDERING);
   }
 
-  // The part's view is kept as Foundry's own replacement keeps it.
   override _replaceHTML(result: Record<string, HTMLElement>, content: HTMLElement, options: Record<string, unknown>): void {
-    const prior = content.querySelector<HTMLElement>("[data-application-part='body']");
-    const next = result.body;
-    if (!prior || !next) return super._replaceHTML(result, content, options);
-    const active = prior.ownerDocument.activeElement;
-    const state: Record<string, unknown> = {};
-    this._preSyncPartState("body", next, prior, state);
-    if (!this.#typing.redrawAround(prior, next)) return super._replaceHTML(result, content, options);
-    // Focusing an editor again would move its caret.
-    if (active?.isConnected) state.focus = undefined;
-    this._syncPartState("body", prior, prior, state);
+    if (!this.#typing.replaceBody(this, result, content)) super._replaceHTML(result, content, options);
   }
 
   protected override get _hasActions(): boolean {

@@ -1421,8 +1421,7 @@
         "duplicate": "Duplicate {name}",
         "delete": "Delete {name}",
         "useActions": "Use Actions: {name}",
-        "chooseAction": "Which Action?",
-        "noType": "Not available yet."
+        "chooseAction": "Which Action?"
       },
       "tabs": {
         "description": "Description",
@@ -2794,11 +2793,6 @@
         "empty": "No Traits recorded yet.",
         "add": "Add Trait",
         "newName": "New Trait"
-      },
-      "miscellaneous": {
-        "label": "Miscellaneous",
-        "empty": "No Miscellaneous Features recorded yet.",
-        "add": "Add Miscellaneous Feature"
       }
     },
     "inventory": {
@@ -2871,11 +2865,6 @@
         "empty": "No Ammunition recorded yet.",
         "add": "Add Ammunition",
         "newName": "New Ammunition"
-      },
-      "miscellaneous": {
-        "label": "Miscellaneous",
-        "empty": "No Miscellaneous Items recorded yet.",
-        "add": "Add Miscellaneous Item"
       },
       "containers": {
         "label": "Containers",
