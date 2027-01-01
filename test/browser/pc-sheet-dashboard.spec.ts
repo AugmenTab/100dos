@@ -134,6 +134,45 @@ test("all ten Characteristics render in order with accessible names, editable te
   await page.setViewportSize({ width: 900, height: 2000 });
   const boxes = await tiles.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().top));
   expect(new Set(boxes).size).toBe(1);
+
+  // Narrower, two rows of five rather than one stranded, and every Temp
+  // field stays inside its card.
+  await page.setViewportSize({ width: 700, height: 2000 });
+  const cards = await tiles.evaluateAll((els) =>
+    els.map((el) => {
+      const card = el.getBoundingClientRect();
+      const parts = Array.from(el.querySelectorAll(".pc-dashboard-characteristic-modifier > *"), (part) => part.getBoundingClientRect());
+      return { top: card.top, inside: parts.every((part) => part.left >= card.left && part.right <= card.right) };
+    }),
+  );
+  expect(cards.filter((card) => card.top === cards[0]!.top)).toHaveLength(5);
+  expect(cards.every((card) => card.inside)).toBe(true);
+});
+
+test("the sensory mode is chosen beside Perceptive Range, only with one to choose, on the same line at the default width", async ({ page }) => {
+  await page.setContent(render(buildDashboardContext()));
+  await expect(page.locator("[data-sense-select]")).toHaveCount(0);
+
+  const sensoryModes = [
+    { value: "", label: "Ordinary Vision", selected: false },
+    { value: "helmet.visr", label: "VISR (Mjolnir Mark VI Helmet, Command Network Variant)", selected: true },
+  ];
+  await page.setViewportSize({ width: 966, height: 1200 });
+  await page.setContent(render(buildDashboardContext({ sensoryModes })));
+  const row = page.locator(".pc-dashboard-secondary-row");
+  const mode = row.getByRole("combobox", { name: "Sensory Mode" });
+  await expect(mode.locator("option")).toHaveText(sensoryModes.map((option) => option.label));
+  await expect(mode).toHaveValue("helmet.visr");
+  await expect(mode).not.toHaveAttribute("name");
+  await expect(row.locator("> *")).toHaveCount(4);
+  const tops = await row.locator("> *").evaluateAll((boxes) => boxes.map((box) => box.getBoundingClientRect().top));
+  expect(new Set(tops).size).toBe(1);
+
+  for (const width of [966, 686, 400]) {
+    await page.setViewportSize({ width, height: 1200 });
+    const overflow = await row.evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(overflow, `at ${width}`).toBeLessThanOrEqual(1);
+  }
 });
 
 test("calculation problems show as one compact line beside the name with each in its tooltip, and nothing when there are none", async ({ page }) => {
@@ -334,20 +373,26 @@ test("the mode selector offers the available modes and shows the current one, wh
   await expect(page.getByRole("region", { name: "Movement" }).locator('[data-tooltip-html*="Sprint"]')).toHaveText("40");
 });
 
-test("pinned Quick Use Items stay listed when unavailable, read depleted, and say why", async ({ page }) => {
+test("pinned Quick Use Items stay listed when unavailable, read disabled or suppressed, and say why", async ({ page }) => {
   const quickUseItems = [
-    { id: "a", name: "Grenade Toss", img: "icons/svg/item-bag.svg", unavailable: false, tooltip: "Grenade Toss" },
-    { id: "b", name: "Drill", img: "icons/svg/item-bag.svg", unavailable: true, tooltip: "Drill: Not available now, because it or the Item that grants it isn't active." },
+    { id: "a", name: "Grenade Toss", img: "icons/svg/item-bag.svg", unavailable: false, suppressed: false, tooltip: "Grenade Toss", label: "Grenade Toss" },
+    { id: "b", name: "Drill", img: "icons/svg/item-bag.svg", unavailable: true, tooltip: "Drill: Not available now, because it or the Item that grants it isn't active.", suppressed: false, label: "Drill" },
+    { id: "c", name: "Stimmed", img: "icons/svg/item-bag.svg", unavailable: true, suppressed: true, tooltip: "Stimmed: Enabled, suppressed by Stim Pack.", label: "Stimmed: Enabled, suppressed by Stim Pack." },
   ];
   await page.setContent(render(buildDashboardContext({ quickUseItems })));
 
   const controls = page.locator(".pc-dashboard-quick-use-item");
-  await expect(controls).toHaveCount(2);
+  await expect(controls).toHaveCount(3);
   await expect(controls.nth(0)).not.toHaveAttribute("data-unavailable");
   await expect(controls.nth(0).locator("img")).not.toHaveClass(/depleted/);
   await expect(controls.nth(1)).toHaveAttribute("data-unavailable", "");
   await expect(controls.nth(1)).toHaveAttribute("data-tooltip", /Not available now/);
   await expect(controls.nth(1).locator("img")).toHaveClass(/depleted/);
+  await expect(controls.nth(1)).toHaveAttribute("aria-description", /Not available now/);
+  // Suppressed looks apart, and its name says all of it, once.
+  await expect(controls.nth(2).locator("img")).toHaveClass("suppressed");
+  await expect(controls.nth(2)).toHaveAttribute("aria-label", "Stimmed: Enabled, suppressed by Stim Pack.");
+  await expect(controls.nth(2)).not.toHaveAttribute("aria-description");
   // Still a button: an Effect's toggle must stay clickable, and an Action
   // is refused by useAction rather than by the markup.
   await expect(controls.nth(1)).toBeEnabled();

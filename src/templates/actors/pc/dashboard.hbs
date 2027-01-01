@@ -346,6 +346,26 @@
           </div>
         </div>
       </div>
+
+      {{!-- Which selectable Sense is in effect, or ordinary vision; only
+           with one to choose. Basics lists the Senses themselves. Not a
+           named form field: its own handler writes the selection. --}}
+      {{#if basicsSenses.modes}}
+        <div class="simple-stat-table" role="group" aria-label="{{localize "DOS100.sense.basics.mode"}}" data-sensory-mode>
+          <h3 aria-hidden="true">{{localize "DOS100.sense.basics.mode"}}</h3>
+          <div>
+            <div>
+              <span>
+                <select data-sense-select aria-label="{{localize "DOS100.sense.basics.mode"}}">
+                  {{#each basicsSenses.modes}}
+                    <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>
+                  {{/each}}
+                </select>
+              </span>
+            </div>
+          </div>
+        </div>
+      {{/if}}
     </div>
 
     <div class="pc-columns">
@@ -355,7 +375,8 @@
           {{#if quickUseItems.length}}
             <div class="pc-dashboard-quick-use-grid">
               {{!-- Pinned Items stay whatever their state; an unavailable one
-                   reads depleted and its tooltip says why. --}}
+                   reads depleted, or suppressed when only what grants it
+                   holds it off, and its tooltip says why. --}}
               {{#each quickUseItems}}
                 <button
                   type="button"
@@ -363,10 +384,10 @@
                   data-action="useQuickItem"
                   data-item-id="{{this.id}}"
                   data-tooltip="{{this.tooltip}}"
-                  aria-label="{{this.name}}"
-                  {{#if this.unavailable}}data-unavailable aria-description="{{this.tooltip}}"{{/if}}
+                  aria-label="{{this.label}}"
+                  {{#if this.unavailable}}data-unavailable{{#unless (eq this.label this.tooltip)}} aria-description="{{this.tooltip}}"{{/unless}}{{/if}}
                 >
-                  <img src="{{this.img}}" alt=""{{#if this.unavailable}} class="depleted"{{/if}} />
+                  <img src="{{this.img}}" alt=""{{#if this.unavailable}} class="{{#if this.suppressed}}suppressed{{else}}depleted{{/if}}"{{/if}} />
                 </button>
               {{/each}}
             </div>

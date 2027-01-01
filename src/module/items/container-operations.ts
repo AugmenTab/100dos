@@ -1,4 +1,5 @@
 import { displayName } from "../display-name.js";
+import { debug } from "../logger.js";
 import { commitCollectionPlan } from "../inventory/commit.js";
 import { planDeleteContents, planTreeCopy, treeCopyMismatches, treeMembers, type TreeCopyOptions, type TreeSourceItem } from "../inventory/container-tree.js";
 import { submitPlan } from "../inventory/executor.js";
@@ -114,9 +115,13 @@ async function executeTreeCopy(sourceItem: Item, destination: ItemCollectionRef,
     const created = plan.creates.map((c) => c._id).filter((id) => collectionDocument(destination, id));
     try {
       if (created.length > 0) await Item.implementation.deleteDocuments(created, operationTarget(destination));
-    } catch {
-      // Reported below either way.
+    } catch (error) {
+      debug("Couldn't remove an incoherent copy", { name, error });
     }
+    // Still there: say so, never that nothing was copied.
+    const left = created.filter((id) => collectionDocument(destination, id)).length;
+    debug("Inventory copy didn't land as planned", { name, mismatches, created, left });
+    if (left > 0) mismatches.push(game.i18n.format("DOS100.container.errors.copyLeft", { count: String(left) }));
     warn("DOS100.container.errors.copyFailed", { name, detail: mismatches.join("; ") });
     return null;
   }

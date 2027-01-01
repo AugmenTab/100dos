@@ -66,6 +66,23 @@ export class UnsavedTyping {
     for (const field of held) if (field.isConnected) field.dispatchEvent(new Event("change", { bubbles: true, cancelable: true }));
   }
 
+  // A sheet's _replaceHTML, for one whose content is the single part "body",
+  // its view kept as Foundry's own replacement keeps it. False, with nothing
+  // changed, when no field is in use: Foundry's own should run.
+  replaceBody(sheet: foundry.applications.api.ApplicationV2, result: Record<string, HTMLElement>, content: HTMLElement): boolean {
+    const prior = content.querySelector<HTMLElement>("[data-application-part='body']");
+    const next = result.body;
+    if (!prior || !next) return false;
+    const active = prior.ownerDocument.activeElement;
+    const state: Record<string, unknown> = {};
+    sheet._preSyncPartState("body", next, prior, state);
+    if (!this.redrawAround(prior, next)) return false;
+    // Focusing an editor again would move its caret.
+    if (active?.isConnected) state.focus = state.control = undefined;
+    sheet._syncPartState("body", prior, prior, state);
+    return true;
+  }
+
   // Turns the prior content into the next around the fields in use, which
   // never leave the document. False, with nothing changed, when none is.
   redrawAround(prior: HTMLElement, next: HTMLElement): boolean {

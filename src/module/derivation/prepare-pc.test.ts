@@ -90,7 +90,7 @@ describe("preparePc: ledgers", () => {
         finances: { ledger: [{ id: "c", type: "income", value: 90, description: "", recordedBy: null, worldTime: null, realTime: 0 }] },
       }),
     });
-    expect(result.xp).toEqual({ earned: 1500, spent: 200, available: 1300, tier: 2 });
+    expect(result.xp).toEqual({ earned: 1500, spent: 200, available: 1300, tier: 0 });
     expect(result.finances).toEqual({ received: 90, spent: 0, available: 90, carried: 0 });
     expect(ledgerDiagnostics(result.diagnostics)).toEqual([]);
   });

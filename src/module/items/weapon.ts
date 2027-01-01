@@ -1,6 +1,8 @@
 import { type ActionItemData, actionItemFields, migrateActionItemSource } from "./abstract-item.js";
 import { type Breakpoints, breakpointsField } from "./breakpoints.js";
 import { type PhysicalItemData, derivePhysical, gameLocalize, migratePhysicalSource, physicalItemFields } from "./physical-item.js";
+import { stackingField } from "./gear.js";
+import { type GearStacking, gearQuantity } from "./gear-stacking.js";
 import type { AssembledPrice } from "./price.js";
 import { weaponAssembled } from "./assembled.js";
 import type { MagazineData } from "./magazine.js";
@@ -22,6 +24,9 @@ export type WeaponData = ActionItemData & Omit<PhysicalItemData, "weight" | "pri
   weight: AssembledWeight;
   price: AssembledPrice;
   nickname: string;
+  // One Weapon, or a stack of interchangeable ones (thrown knives,
+  // grenades), as Gear; only a Weapon that takes no ammunition can stack.
+  stacking: GearStacking;
   classification: WeaponClassification;
   wielding: WieldingType;
   breakpoints: Breakpoints;
@@ -53,6 +58,7 @@ export class WeaponDataModel extends foundry.abstract.TypeDataModel {
       ...actionItemFields({ weaponRange: true }),
       ...physicalItemFields({ assembled: true }),
       nickname: new StringField({ required: true, initial: "" }),
+      stacking: stackingField(),
       materials: identitiesField(),
       attackProperties: identitiesField(),
       classification: new ObjectField({
@@ -109,8 +115,8 @@ export class WeaponDataModel extends foundry.abstract.TypeDataModel {
 
   override prepareDerivedData(): void {
     const system = this as unknown as WeaponData;
-    derivePhysical(system, 1, gameLocalize);
-    // Informational assembled figures: the Weapon with its installed
+    derivePhysical(system, gearQuantity(system.stacking), gameLocalize);
+    // Informational assembled figures: one Weapon with its installed
     // Magazine and that Magazine's contents. Read from the Magazine's own
     // authored data so preparation order doesn't matter. Every object is
     // still counted once, by its own Item, for inventory.

@@ -2,12 +2,14 @@ import { type Page } from "@playwright/test";
 import { SYSTEM_ID } from "./support/constants.js";
 import { expect, test } from "./support/diagnostics.js";
 import { resetFixtures } from "./support/fixtures.js";
-import { openPcSheet } from "./support/pc-sheet.js";
+import { contributingNames, openPcSheet } from "./support/pc-sheet.js";
+import { reloadGmPage } from "./support/session.js";
 
 // Grant ownership across Foundry's document lifecycle: a copy is
 // independent (none of the original's children or parent), and a parent
-// only activates, deactivates or deletes the children that name it. The
-// copy data itself is unit-tested (grant-relationships.test.ts).
+// only holds off or deletes the children that name it, and never changes
+// whether a child is switched on. The copy data itself is unit-tested
+// (grant-relationships.test.ts).
 
 type Relation = { id: string; name: string; type: string; active: unknown; grantedBy: string | null; children: string[]; supplements: string[]; slot: unknown; lane: unknown };
 
@@ -85,15 +87,14 @@ test("a duplicate owns none of the original's children or parent, and no stale r
   expect(copy).toMatchObject({ children: [], supplements: [], grantedBy: null, slot: null, lane: fixtureLane });
   expect(only(all, "[E2E] Parent").children).toEqual([child]);
 
-  // 4-5. Toggling the copy leaves the original's child alone; toggling
-  // the original still reaches it.
+  // 4-5. The copy doesn't hold the original's child off; the original does.
   await setActive(page, actorId, copy.id, false);
   await expect.poll(async () => named(await relations(page, actorId), "[E2E] Parent (Copy)")?.active).toBe(false);
-  expect(named(await relations(page, actorId), "[E2E] Linked Child")!.active).toBe(true);
+  expect(await contributingNames(page, actorId, "trait")).toContain("[E2E] Linked Child");
   await setActive(page, actorId, parent, false);
-  await expect.poll(async () => named(await relations(page, actorId), "[E2E] Linked Child")?.active).toBe(false);
+  await expect.poll(() => contributingNames(page, actorId, "trait")).not.toContain("[E2E] Linked Child");
   await setActive(page, actorId, parent, true);
-  await expect.poll(async () => named(await relations(page, actorId), "[E2E] Linked Child")?.active).toBe(true);
+  await expect.poll(() => contributingNames(page, actorId, "trait")).toContain("[E2E] Linked Child");
 
   // 6-7. Deleting the copy leaves the original and its child.
   await features.locator(`[data-action="deleteItem"][data-item-id="${copy.id}"]`).click();
@@ -123,7 +124,7 @@ test("a duplicate owns none of the original's children or parent, and no stale r
   expect(only(all, "[E2E] Parent").children).toEqual([child]);
 
   // A stale reference (a parent listing another parent's child) neither
-  // activates, deactivates nor deletes it, and isn't shown in its Links tab.
+  // holds it off nor deletes it, and isn't shown in its Links tab.
   const impostor = ids["[E2E] Other Parent"]!;
   await page.evaluate(async ({ actorId, impostor, child, systemId }) => {
     await game.actors.get(actorId)!.items.get(impostor)!.update({ [`flags.${systemId}.childItemIds`]: [child] });
@@ -131,6 +132,7 @@ test("a duplicate owns none of the original's children or parent, and no stale r
   await setActive(page, actorId, impostor, false);
   await expect.poll(async () => named(await relations(page, actorId), "[E2E] Other Parent")?.active).toBe(false);
   expect(named(await relations(page, actorId), "[E2E] Linked Child")!.active).toBe(true);
+  expect(await contributingNames(page, actorId, "trait")).toContain("[E2E] Linked Child");
   const shown = await page.evaluate(async ({ actorId, impostor }) => {
     const item = game.actors.get(actorId)!.items.get(impostor)!;
     await item.sheet.render(true);
@@ -168,6 +170,111 @@ test("a duplicate owns none of the original's children or parent, and no stale r
   // Its rightful parent still takes it.
   await page.evaluate(async ({ actorId, impostor }) => { await game.actors.get(actorId)!.items.get(impostor)!.delete(); }, { actorId, impostor });
   await expect.poll(async () => named(await relations(page, actorId), "[E2E] Linked Child")).toBeUndefined();
+});
+
+test("a child's own on or off survives its parents being switched off and on, however often, while only an unbroken active chain counts", async ({ foundryPage: page, fixtureLane }) => {
+  const { actorId } = await resetFixtures(page, fixtureLane);
+  // One write, and every write it causes.
+  const set = (name: string, data: Record<string, unknown>) => page.evaluate(async ({ actorId, name, data }) => {
+    const actor = game.actors.get(actorId)!;
+    await actor.items.getName(name)!.update(data);
+    await game.dos100.energyShields.settled(actor);
+  }, { actorId, name, data });
+  const on = (name: string) => set(name, { "system.active": true });
+  const off = (name: string) => set(name, { "system.active": false });
+  // Each named Item's own switch.
+  const switches = (...names: string[]) => page.evaluate(({ actorId, names }) => names.map((name) => game.actors.get(actorId)!.items.getName(name)?.system["active"]), { actorId, names });
+  const counting = async () => (await contributingNames(page, actorId)).filter((name) => !name.startsWith("[E2E]"));
+  const blinded = () => page.evaluate((actorId) => game.actors.get(actorId)!.statuses.has("blinded"), actorId);
+  const item = (name: string, type: string, system: object = {}, kind = "child") => ({ id: name.padEnd(16, "0"), kind, type, name, img: "", system });
+
+  // A Race granting two Traits and an unlinked-by-activation supplement;
+  // Trait B grants an Effect in turn. Armor, not worn, grants an Ability.
+  await page.evaluate(async ({ actorId, race, armor }) => {
+    const actor = game.actors.get(actorId)!;
+    await actor.createEmbeddedDocuments("Item", [race, armor]);
+    await game.dos100.energyShields.settled(actor);
+  }, {
+    actorId,
+    race: { name: "Race", type: "race", system: { active: true, grants: [item("A", "trait"), item("B", "trait", { grants: [item("Glare", "effect", { statuses: ["blinded"], deleteOnExpire: true })] }), item("Manual", "ability", {}, "supplement")] } },
+    armor: { name: "Armor", type: "armor", system: { equipped: false, grants: [item("Servo", "ability")] } },
+  });
+  await expect.poll(counting).toEqual(["A", "B", "Glare", "Manual", "Race"]);
+  expect(await switches("Servo")).toEqual([true]);
+
+  // The player switches A off. The Race's cycles never bring it back, never
+  // touch the others, B's own child included. What holds that one off is
+  // the Race, not B, which is on.
+  const holder = (name: string) => page.evaluate(({ actorId, name }) => (game.actors.get(actorId)!.items.getName(name) as unknown as { heldOffBy: { name: string } | null }).heldOffBy?.name ?? null, { actorId, name });
+  await off("A");
+  for (let cycle = 0; cycle < 2; cycle++) {
+    await off("Race");
+    expect(await counting()).toEqual(["Manual"]);
+    expect([await holder("A"), await holder("B"), await holder("Glare"), await holder("Manual")]).toEqual([null, "Race", "Race", null]);
+    expect(await switches("A", "B", "Glare")).toEqual([false, true, true]);
+    expect(await blinded()).toBe(false);
+    await on("Race");
+    expect(await counting()).toEqual(["B", "Glare", "Manual", "Race"]);
+    expect(await blinded()).toBe(true);
+  }
+
+  // Choices made while the Race is off count once it is on, after a reload
+  // too. B off holds its own child off without changing it.
+  await off("Race");
+  await on("A");
+  await off("B");
+  const sheet = page.locator(`#${await openPcSheet(page, actorId)}`);
+  await sheet.locator('[role="tab"][data-group="primary"][data-tab="features"]').click();
+  // On but held off, and switched off, read apart.
+  const suppressed = sheet.locator("section[data-tab='features'] .suppressed");
+  await expect.poll(async () => (await suppressed.allTextContents()).sort()).toEqual(["A", "Servo"]);
+  await expect(sheet.locator("section[data-tab='features'] .depleted")).toHaveText(["B"]);
+  await expect(suppressed.filter({ hasText: /^A$/ })).toHaveAttribute("data-tooltip", /while Race, which grants it/);
+  await reloadGmPage(page);
+  expect(await counting()).toEqual(["Manual"]);
+  await on("Race");
+  expect(await counting()).toEqual(["A", "Manual", "Race"]);
+  expect(await switches("Glare")).toEqual([true]);
+
+  // The same under a physical parent, whatever takes it off.
+  await off("Servo");
+  await set("Armor", { "system.equipped": true });
+  expect(await counting()).toEqual(["A", "Armor", "Manual", "Race"]);
+  await on("Servo");
+  expect(await counting()).toContain("Servo");
+  await page.evaluate(async (actorId) => { await game.actors.get(actorId)!.createEmbeddedDocuments("Item", [{ name: "Locker", type: "container" }]); }, actorId);
+  const locker = (await relations(page, actorId)).find((r) => r.name === "Locker")!.id;
+  await set("Armor", { "system.containerId": locker });
+  expect(await counting()).not.toContain("Servo");
+  expect(await switches("Servo")).toEqual([true]);
+
+  // Alpha.1 switched a parent's children off with it and kept no record of
+  // which had been off: such a parent still brings them all back once, and
+  // they keep their own choices from then on. Choosing one while it is off
+  // is already a choice.
+  const legacy = (name: string) => page.evaluate(async ({ actorId, name, systemId }) => {
+    const actor = game.actors.get(actorId)!;
+    await actor.createEmbeddedDocuments("Item", [
+      { name, type: "template", system: { active: false } }, { name: `${name} 1`, type: "trait", system: { active: false } }, { name: `${name} 2`, type: "trait", system: { active: false } },
+    ]);
+    const [parent, one, two] = [name, `${name} 1`, `${name} 2`].map((n) => actor.items.getName(n));
+    for (const child of [one!, two!]) await child.update({ [`flags.${systemId}.grantedBy`]: parent!.id });
+    await parent!.update({ [`flags.${systemId}.childItemIds`]: [one!.id, two!.id] });
+  }, { actorId, name, systemId: SYSTEM_ID });
+  await legacy("Old");
+  await on("Old");
+  await expect.poll(() => switches("Old 1", "Old 2")).toEqual([true, true]);
+  await off("Old 1");
+  await off("Old");
+  await on("Old");
+  expect(await switches("Old 1", "Old 2")).toEqual([false, true]);
+  await legacy("Older");
+  await on("Older 1");
+  await off("Older 1");
+  expect(await counting()).not.toContain("Older 2");
+  await on("Older");
+  expect(await switches("Older 1", "Older 2")).toEqual([false, true]);
+  expect(await counting()).toContain("Older 2");
 });
 
 test("copying to another Actor, by drop, XP acquisition or Links acquisition, brings no source-Actor grant references", async ({ foundryPage: page, fixtureLane }) => {

@@ -226,18 +226,10 @@ test("Senses are pills, selectable ones marked and dimmed until chosen as the se
   await expect(pills.nth(1).locator(".fa-eye")).toHaveAttribute("aria-label", "Selectable");
   await expect(pills.nth(1)).toHaveAttribute("data-tooltip-html", /From VISR Helmet.*Light Amplification \(30 m\).*1 Changes/);
   await expectCanonicalPills(senses.locator("ul"));
-  const mode = senses.getByRole("combobox", { name: "Sensory Mode" });
-  await expect(mode.locator("option")).toHaveText(["Ordinary Vision", "VISR (VISR Helmet)"]);
-  await expect(mode).toHaveValue("");
-  // The mode select sits on the heading's line at its own width, not across it.
-  const heading = (await senses.locator("h3").boundingBox())!;
-  const select = (await mode.boundingBox())!;
-  expect(select.width).toBeLessThanOrEqual(heading.width / 2);
-  expect(select.x + select.width).toBeGreaterThan(heading.x + heading.width - 2);
+  // The mode is chosen on the Dashboard, and nowhere else.
+  await expect(page.locator("[data-sense-select]")).toHaveCount(0);
 
-  // Passive Senses alone: no sensory mode to choose. None at all: a hint.
-  await page.setContent(render(system(), undefined, { senses: [motion], selectable: [] }));
-  await expect(page.locator("[data-basics-senses] select")).toHaveCount(0);
+  // None at all: a hint.
   await page.setContent(render(system(), undefined, { senses: [], selectable: [] }));
   await expect(page.locator("[data-basics-senses] .dos100-hint")).toHaveText("No Senses.");
 });

@@ -77,7 +77,7 @@ test.describe("Finances ledger page", () => {
 });
 
 test("both Add controls open the transaction dialog for their own ledger, and an undeterminable Tier reads as a dash", async ({ page }) => {
-  await page.setContent(renderXp({ xp: { earned: 2 ** 60, spent: 0, available: 2 ** 60, tier: null } }));
+  await page.setContent(renderXp({ xp: { earned: 0, spent: 2 ** 60, available: -(2 ** 60), tier: null } }));
   await expect(page.locator('thead [data-action="addLedgerTransaction"]')).toHaveAttribute("data-ledger", "xp");
   await expect(page.locator(".simple-stat-table > div > div").nth(3)).toContainText("—");
   await page.setContent(renderFinances());

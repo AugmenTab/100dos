@@ -9,6 +9,7 @@ import { type DeliverySource, type PendingDelivery, type TestEvent, immediateDel
 import type { EmbeddingRules } from "../../embedded-objects.js";
 import { type KeptWrite, type PendingStep, type StepOutcome, type StepRun, type StepResults, keepWrite, readWrite, runSteps, sameValue } from "../../execution/pending-use.js";
 import { type RecipientRef, type ResolutionInput, type ResolutionSnapshot, attackResolution, audienceResolution, otherResolution, recordedRecipient } from "../../execution/resolution.js";
+import type { SpendWrite } from "../../execution/spend-commit.js";
 import { type Spend, applyDeliveries, postActionCard, postWithheldCard, spendStillHolds, spentMagazine, writeItemSpend, writeMagazineSpend } from "../../execution/run-action.js";
 import type { UseSource } from "../../execution/use-context.js";
 import { type SceneCandidate, canCreateRegions, candidates as sceneCandidates, createRegions, sceneFrame } from "./area-placement.js";
@@ -101,18 +102,18 @@ type Placed = { ids: [string, string[]][]; refused: boolean };
 const FLAG = "pendingUses";
 
 // The record as its flag keeps it: the spend's paths as lists (keepWrite).
-type KeptSpend = Omit<Spend, "item" | "itemBefore" | "magazine"> & { item: KeptWrite; itemBefore: KeptWrite; magazine: { id: string; update: KeptWrite; before: KeptWrite } | null };
+type KeptSpend = Omit<Spend, "item" | "itemBefore" | "magazine"> & { item: KeptWrite; itemBefore: KeptWrite; magazine: { id: string; update: KeptWrite; before: KeptWrite; rev?: number } | null };
 type KeptUse = Omit<PendingUse, "spend"> & { spend: KeptSpend };
 
 const kept = (record: PendingUse): KeptUse => {
   const { spend } = record;
-  const magazine = spend.magazine && { id: spend.magazine.id, update: keepWrite(spend.magazine.update), before: keepWrite(spend.magazine.before) };
+  const magazine = spend.magazine && { ...spend.magazine, update: keepWrite(spend.magazine.update), before: keepWrite(spend.magazine.before) };
   return { ...record, spend: { ...spend, item: keepWrite(spend.item), itemBefore: keepWrite(spend.itemBefore), magazine } };
 };
 
 const revived = (stored: KeptUse): PendingUse => {
   const { spend } = stored;
-  const magazine = spend.magazine && { id: spend.magazine.id, update: readWrite(spend.magazine.update), before: readWrite(spend.magazine.before) };
+  const magazine = spend.magazine && { ...spend.magazine, update: readWrite(spend.magazine.update), before: readWrite(spend.magazine.before) };
   return { ...stored, spend: { ...spend, item: readWrite(spend.item), itemBefore: readWrite(spend.itemBefore), magazine } };
 };
 
@@ -129,6 +130,12 @@ export function pendingUseFor(actor: Actor, itemId: string, actionId: string): P
   const found = Object.values(all).find((r) => r?.version === 1 && r.actorUuid === actor.uuid && r.itemId === itemId && r.actionId === actionId);
   // A copy: the resumed record is worked on, never the flag's own data.
   return found ? revived(foundry.utils.deepClone(found)) : null;
+}
+
+// Every use this user has yet to finish on this Actor: Item id → Action id.
+export function unfinishedUses(actor: Actor): Map<string, string> {
+  const all = (me()?.getFlag(game.system.id, FLAG) as Record<string, KeptUse> | undefined) ?? {};
+  return new Map(Object.values(all).filter((r) => r?.version === 1 && r.actorUuid === actor.uuid).map((r) => [r.itemId, r.actionId]));
 }
 
 // The Actor's references to kept uses, by anyone.
@@ -198,13 +205,16 @@ function publication(record: PendingUse) {
   const hidden = publicHidden(record.mode, frozen.hidden ?? named.filter((c) => c.hidden).map((c) => c.id), refs, (uuid) => !!fromUuidSync<{ hidden?: boolean }>(uuid)?.hidden);
   const split = audienceSplit(frozen.areas, delivered.lines, hidden);
   const input: ResolutionInput = { ...record.resolution, refs, pending: delivered.pending };
-  const meta = { ...record.meta, deliveries: split.deliveries };
-  const conflict = record.steps.item === "conflict" || record.steps.magazine === "conflict";
+  // A stack's count as the spend found and left it.
+  const quantity = (record.steps.item as Exclude<SpendWrite, string> | undefined)?.quantity;
+  const resources = quantity ? record.meta.resources.map((line) => (line.objects ? { ...line, text: `${quantity[0]} → ${quantity[1]}` } : line)) : record.meta.resources;
+  const meta = { ...record.meta, resources, deliveries: split.deliveries };
+  const problem = spendProblem(record);
   const notes = [
     ...record.notes,
     ...frozen.notes,
     ...(placed.refused ? [game.i18n.localize("DOS100.actionCard.area.noRegions")] : []),
-    ...(conflict ? [game.i18n.localize("DOS100.actionCard.spendConflict")] : []),
+    ...(problem ? [game.i18n.localize(`DOS100.actionCard.${problem}`)] : []),
   ];
   let view;
   let snapshot: ResolutionSnapshot;
@@ -339,11 +349,18 @@ export async function reserveUse(record: PendingUse, source: UseSource, speaker:
 
 const SPENDS = ["item", "magazine"] as const;
 
-// Before the public card is posted, on every attempt: a spend another
-// client overwrote (it read the same state and wrote after) is no longer
-// this use's, and every conflict is tried again, since the resource may be
-// back as the roll found it. One still in conflict stops publication until
-// the user says it was adjusted by hand. Frozen recipients and what was
+// What stands between a use and its spend, if anything (its message's key):
+// the resource changed, or whether it was spent can't be told any more.
+export function spendProblem(record: PendingUse): "spendConflict" | "spendUnknown" | null {
+  const states = SPENDS.map((s) => record.steps[s]);
+  return states.includes("unknown") ? "spendUnknown" : states.includes("conflict") ? "spendConflict" : null;
+}
+
+// Before the public card is posted, on every attempt: a spend overwritten
+// since (by hand, or with no GM to take turns through) is no longer this
+// use's, and every conflict is tried again, since the resource may be
+// back as the roll found it. One still in conflict, or whose outcome can't
+// be told, stops publication until the user says it was adjusted by hand. Frozen recipients and what was
 // already delivered or placed stay as they are. Once the card exists (its
 // checkpoint alone may have failed) the use was published: nothing is
 // rechecked or charged again.
@@ -352,11 +369,11 @@ function settleSpends(record: PendingUse, source: UseSource): void {
   const docs = { item: source.item as object, magazine: spentMagazine(source, record.spend) };
   for (const name of SPENDS) {
     if (!(name in record.steps)) continue;
-    if (record.steps[name] === "conflict" || !spendStillHolds(docs[name], record.id, record.steps[name])) delete record.steps[name];
+    if (typeof record.steps[name] === "string" || !spendStillHolds(docs[name], record.id, record.steps[name])) delete record.steps[name];
   }
 }
 
-const spendUnresolved = (record: PendingUse) => !record.spendResolved && SPENDS.some((s) => record.steps[s] === "conflict");
+const spendUnresolved = (record: PendingUse) => !record.spendResolved && spendProblem(record) !== null;
 
 const PUBLIC_POSTS: readonly PendingStep[] = ["card", "withheld"];
 

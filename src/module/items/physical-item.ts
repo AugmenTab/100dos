@@ -98,8 +98,9 @@ export function migratePhysicalSource(source: Record<string, unknown>): Record<s
 // held in a Container, including another Container.
 export const PHYSICAL_ITEM_TYPES = new Set(["weapon", "ammunition", "magazine", "armor", "gear", "container"]);
 
-// The field an Item's granted children follow: `equipped` for physical
-// Items, `active` for everything else that has activation.
+// The field that decides whether an Item's granted children count:
+// `equipped` for physical Items, `active` for everything else that has
+// activation.
 export function activationPath(type: string): "system.equipped" | "system.active" {
   return PHYSICAL_ITEM_TYPES.has(type) ? "system.equipped" : "system.active";
 }

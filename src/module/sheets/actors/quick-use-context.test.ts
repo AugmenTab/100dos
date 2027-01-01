@@ -5,7 +5,7 @@ import { physicalView, view } from "../../derivation/test-items.js";
 import { quickUseRows, rowUse, usableActionIds } from "./quick-use-context.js";
 
 const actions = { pinned: true, items: { go: { id: "go", name: "Go" } } };
-const format = (key: string, data: Record<string, string>) => `${key}|${data["name"]}`;
+const format = (key: string, data: Record<string, string>) => [key, ...Object.values(data)].join("|");
 
 function rows(items: ReturnType<typeof view>[]) {
   const diagnostics: Diagnostics = [];
@@ -34,28 +34,33 @@ describe("Quick Use rows", () => {
       view("drill", "ability", { system: { active: true, actions }, grant: { grantedBy: "harness" } }),
       harness,
       physicalView("flare", "gear", { system: { stacking: { type: "stack", quantity: 0 }, actions } }),
+      physicalView("knives", "weapon", { system: { stacking: { type: "stack", quantity: 0 }, ammunition: { type: "none" }, actions } }),
       view("unpinned", "ability", { system: { active: true, actions: { ...actions, pinned: false } } }),
     ]);
     expect(result.map(({ id, unavailable, tooltip }) => ({ id, unavailable, tooltip }))).toEqual([
       { id: "drill", unavailable: true, tooltip: "DOS100.action.uses.unavailable|drill" },
       { id: "flare", unavailable: true, tooltip: "DOS100.gear.errors.useExhausted|flare" },
+      { id: "knives", unavailable: true, tooltip: "DOS100.gear.errors.useExhausted|knives" },
       { id: "off", unavailable: true, tooltip: "DOS100.action.uses.unavailable|off" },
       { id: "ready", unavailable: false, tooltip: "ready" },
     ]);
   });
 
-  it("reads an Effect by its effective activation: off, held off by its granting Item, or on", () => {
-    const parent = view("parent", "ability", { system: { active: false }, grant: { childItemIds: ["granted"] } });
+  it("reads an Effect as on, switched off, or suppressed by what grants it, each saying what a click does", () => {
+    const parent = view("parent", "ability", { system: { active: false }, grant: { childItemIds: ["granted", "both"] } });
     const result = rows([
       view("on", "effect", { system: { active: true, actions } }),
       view("off", "effect", { system: { active: false, actions } }),
       view("granted", "effect", { system: { active: true, actions }, grant: { grantedBy: "parent" } }),
+      view("both", "effect", { system: { active: false, actions }, grant: { grantedBy: "parent" } }),
       parent,
     ]);
-    expect(result.map(({ id, unavailable, tooltip }) => ({ id, unavailable, tooltip }))).toEqual([
-      { id: "granted", unavailable: true, tooltip: "DOS100.action.uses.unavailable|granted" },
-      { id: "off", unavailable: true, tooltip: "DOS100.pc.dashboard.quickUse.inactiveEffect|off" },
-      { id: "on", unavailable: false, tooltip: "on" },
+    const said = (id: string, key: string, suppressed: boolean) => ({ id, unavailable: true, suppressed, tooltip: `DOS100.pc.dashboard.quickUse.${key}`, label: `DOS100.pc.dashboard.quickUse.${key}` });
+    expect(result.map(({ id, unavailable, suppressed, tooltip, label }) => ({ id, unavailable, suppressed, tooltip, label }))).toEqual([
+      said("both", "disabledUnder|both|parent", false),
+      said("granted", "suppressed|granted|parent", true),
+      said("off", "disabled|off", false),
+      { id: "on", unavailable: false, suppressed: false, tooltip: "on", label: "on" },
     ]);
   });
 

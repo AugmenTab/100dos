@@ -37,6 +37,8 @@ describe("failedExpectations", () => {
     expect(failedExpectations({ expectations: [{ _id: "a", values: { "system.quantity": 4 } }] }, lookup)).toHaveLength(1);
     expect(failedExpectations({ expectations: [{ _id: "z", values: {} }] }, lookup)).toHaveLength(1);
     expect(failedExpectations({ expectations: [{ _id: "a", absent: true }] }, lookup)).toHaveLength(1);
+    expect(failedExpectations({ expectations: [{ _id: "a", missing: ["system.ledger"] }] }, lookup)).toEqual([]);
+    expect(failedExpectations({ expectations: [{ _id: "a", missing: ["system.quantity"] }] }, lookup)).toEqual(["a.system.quantity has changed"]);
   });
 });
 
@@ -56,6 +58,12 @@ describe("reversal", () => {
     expect(record.updates).toEqual([{ _id: "m", before: { "system.storage": { type: "battery", value: 1 } }, after: { "system.storage": { type: "battery", value: 9 } } }]);
   });
 
+  it("records a deleted document as it is when it goes, not as it was planned from", () => {
+    const now = { ...before, old: { _id: "old", type: "ammunition", sort: 7, system: { quantity: 0, carried: false } } };
+    const { deletes } = recordPlan(plan, (id) => (now as typeof before)[id], { id: "r", actorId: "actor", label: "Refill", timestamp: 0 });
+    expect(deletes).toEqual([{ _id: "old", data: now.old }]);
+  });
+
   it("restores updates, recreates deletions, and deletes creations", () => {
     const reversal = reversalPlan(record);
     expect(reversal.updates).toEqual([{ _id: "m", set: { "system.storage": { type: "battery", value: 1 } } }]);
@@ -67,10 +75,10 @@ describe("reversal", () => {
     const reversal = reversalPlan(record);
     const now: Record<string, Record<string, unknown>> = {
       m: { system: { storage: { type: "battery", value: 9 } } },
-      new1: { system: { quantity: 2 } },
+      new1: { type: "ammunition", system: { quantity: 2 } },
     };
     expect(failedExpectations(reversal, (id) => now[id])).toEqual([]);
-    now["new1"] = { system: { quantity: 1 } };
+    now["new1"] = { type: "ammunition", system: { quantity: 1 } };
     expect(failedExpectations(reversal, (id) => now[id])).toHaveLength(1);
   });
 });

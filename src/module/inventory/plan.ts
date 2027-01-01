@@ -19,6 +19,8 @@ export type OperationKind =
   | "unloadAndDelete"
   | "copyTree"
   | "deleteContents"
+  | "adjustQuantity"
+  | "useAction"
   | "reversal"
   | "compensation";
 
@@ -31,19 +33,21 @@ export type PlannedCreate = { _id: string; data: Record<string, unknown> };
 export type PlannedUpdate = { _id: string; set: Record<string, unknown> };
 
 // A precondition: the document exists (or, with `absent`, doesn't) and
-// each listed path currently holds exactly the given value. A stale plan —
+// each listed path currently holds exactly the given value, or, listed in
+// `missing`, holds none (said apart, since a value of `undefined` doesn't
+// survive being sent to the executor). A stale plan —
 // one made against state that has since changed — fails its checks
 // instead of spending the same ammunition twice. With `unheld`, no
 // detachable Weapon's link names the document (a spare Magazine still a
 // spare, whichever Weapon's link changed meanwhile).
-export type Expectation = { _id: string; absent?: boolean; values?: Record<string, unknown>; unheld?: boolean };
+export type Expectation = { _id: string; absent?: boolean; values?: Record<string, unknown>; missing?: string[]; unheld?: boolean };
 
 export type InventoryPlan = {
   kind: OperationKind;
   creates: PlannedCreate[];
   updates: PlannedUpdate[];
-  // Deleted documents' full source, so a reversal can recreate them
-  // without depending on documents that no longer exist.
+  // Deleted documents' full source, as planned. What a reversal recreates
+  // is their source when the plan is committed (see recordPlan).
   deletes: { _id: string; data: Record<string, unknown> }[];
   expectations: Expectation[];
   summary: OperationSummary;
@@ -161,6 +165,17 @@ export function getPath(source: unknown, path: string): unknown {
   return current;
 }
 
+// The expectation that these paths still hold what `source` holds there.
+export function expectSource(_id: string, source: Record<string, unknown>, paths: readonly string[]): Expectation {
+  const unique = [...new Set(paths)];
+  const missing = unique.filter((path) => getPath(source, path) === undefined);
+  return {
+    _id,
+    values: Object.fromEntries(unique.filter((path) => !missing.includes(path)).map((path) => [path, getPath(source, path)])),
+    ...(missing.length > 0 ? { missing } : {}),
+  };
+}
+
 // The minimal view of a document the validator needs: its source.
 export type DocumentState = { _id: string; source: Record<string, unknown> };
 
@@ -197,15 +212,33 @@ export function failedExpectations(
     for (const [path, value] of Object.entries(expectation.values ?? {})) {
       if (!sameValue(getPath(source, path), value)) failures.push(`${expectation._id}.${path} has changed`);
     }
+    for (const path of expectation.missing ?? []) {
+      if (getPath(source, path) !== undefined) failures.push(`${expectation._id}.${path} has changed`);
+    }
   }
   return failures;
+}
+
+// What a plan writes, by Item, for Debug Mode.
+export function describePlan(plan: InventoryPlan, lookup: (id: string) => Record<string, unknown> | undefined) {
+  const named = (id: string, data?: Record<string, unknown>) => ({ id, name: (data ?? lookup(id))?.["name"] ?? null });
+  return {
+    kind: plan.kind,
+    size: { creates: plan.creates.length, updates: plan.updates.length, deletes: plan.deletes.length },
+    items: {
+      creates: plan.creates.map((c) => named(c._id, c.data)),
+      updates: plan.updates.map((u) => ({ ...named(u._id), paths: Object.keys(u.set) })),
+      deletes: plan.deletes.map((d) => named(d._id, d.data)),
+    },
+  };
 }
 
 // ── Records and reversal ─────────────────────────────────────────────────
 
 // What a committed operation did, self-contained: the values each updated
 // path held before and after, created documents' ids and data, and
-// deleted documents' full source.
+// deleted documents' full source. Once it has landed, the created documents
+// are those found then, with everything they granted (see withGranted).
 export type OperationRecord = {
   id: string;
   kind: OperationKind;
@@ -217,6 +250,8 @@ export type OperationRecord = {
   deletes: { _id: string; data: Record<string, unknown> }[];
 };
 
+// A deletion is recorded as the document is now, not as it was planned from:
+// an edit since that the plan's expectations allow isn't lost by undoing it.
 export function recordPlan(
   plan: InventoryPlan,
   lookup: (id: string) => Record<string, unknown> | undefined,
@@ -231,7 +266,7 @@ export function recordPlan(
       before: Object.fromEntries(Object.keys(set).map((path) => [path, structuredCloneSafe(getPath(lookup(_id), path))])),
       after: set,
     })),
-    deletes: plan.deletes,
+    deletes: plan.deletes.map(({ _id, data }) => ({ _id, data: structuredCloneSafe(lookup(_id) ?? data) })),
   };
 }
 
@@ -239,22 +274,66 @@ function structuredCloneSafe<T>(value: T): T {
   return value === undefined ? value : (JSON.parse(JSON.stringify(value)) as T);
 }
 
+type Lookup = (id: string) => Record<string, unknown> | undefined;
+type Listed = { _id: string; data: Record<string, unknown> }[];
+
+// These documents with every one that belongs to them, at any depth, as they
+// are now. Each comes before what it belongs to. `dependents` lists one's own.
+function withTheirs(entries: Listed, lookup: Lookup, dependents: (id: string) => readonly string[]): Listed {
+  const planned = new Map(entries.map((entry) => [entry._id, entry]));
+  const all: Listed = [];
+  const seen = new Set<string>();
+  const visit = (_id: string) => {
+    if (seen.has(_id)) return;
+    seen.add(_id);
+    for (const id of dependents(_id)) visit(id);
+    const data = lookup(_id) ?? planned.get(_id)?.data;
+    if (data) all.push({ _id, data });
+  };
+  for (const { _id } of entries) visit(_id);
+  return all;
+}
+
+// The same plan with every document its deletions take along (an Item's
+// granted children) listed too, so they are recorded, read back and restored like the rest, and nothing is
+// left for a deletion to take.
+export function withDependents(plan: InventoryPlan, lookup: Lookup, dependents: (id: string) => readonly string[]): InventoryPlan {
+  return { ...plan, deletes: withTheirs(plan.deletes, lookup, dependents) };
+}
+
+// What landed, with its creations as they are now and every Item they
+// granted, children and supplements alike: reversing it takes all of them
+// back. `granted` lists one's own, of those that didn't exist before.
+export function withGranted(landed: OperationRecord, lookup: Lookup, granted: (id: string) => readonly string[] = () => []): OperationRecord {
+  return { ...landed, creates: structuredCloneSafe(withTheirs(landed.creates, lookup, granted)) };
+}
+
+// What says nothing about whether someone changed a document: when it was
+// last written, and its place in a list, which moving another one can renumber.
+const INCIDENTAL = new Set(["_id", "_stats", "sort"]);
+
+// A created document is deleted by an Undo only while all of it is as it was
+// created. A child linked to it since is listed in its flags, so it counts.
+const expectUnchanged = ({ _id, data }: { _id: string; data: Record<string, unknown> }): Expectation => expectSource(_id, data, Object.keys(data).filter((key) => !INCIDENTAL.has(key)));
+
 // The plan that undoes a recorded operation. Its preconditions are the
 // recorded *after* state: if anything the operation touched has changed
-// since (the ammunition was fired, the stack edited), the reversal fails
-// as stale rather than overwrite that later change.
+// since (the ammunition was fired, the stack edited, a child linked to it),
+// the reversal fails as stale rather than overwrite that later change, or
+// delete it.
 export function reversalPlan(record: OperationRecord): InventoryPlan {
   return {
     kind: "reversal",
     // Recreate what the operation deleted, with its original id.
     creates: record.deletes.map(({ _id, data }) => ({ _id, data })),
     updates: record.updates.map(({ _id, before }) => ({ _id, set: before })),
-    // Delete what it created — only if it is exactly as created.
+    // Delete what it created — only if all of it, and what it granted, is
+    // exactly as created.
     deletes: record.creates.map(({ _id, data }) => ({ _id, data })),
     expectations: [
       ...record.deletes.map(({ _id }) => ({ _id, absent: true })),
       ...record.updates.map(({ _id, after }) => ({ _id, values: after })),
-      ...record.creates.map(({ _id, data }) => ({ _id, values: createdValues(data) })),
+      ...record.creates.map(expectUnchanged),
     ],
     summary: EMPTY_SUMMARY,
   };
@@ -336,16 +415,9 @@ export function isInventoryPlan(value: unknown): value is InventoryPlan {
     listOf(deletes, (d) => isObject(d["data"])) &&
     listOf(expectations, (e) =>
       (e["absent"] === undefined || typeof e["absent"] === "boolean") &&
+      (e["missing"] === undefined || (Array.isArray(e["missing"]) && e["missing"].every((path) => typeof path === "string"))) &&
       (e["unheld"] === undefined || typeof e["unheld"] === "boolean") &&
       (e["values"] === undefined || isObject(e["values"]))) &&
     isObject(summary)
   );
-}
-
-// The paths of a created document a reversal checks are unchanged.
-function createdValues(data: Record<string, unknown>): Record<string, unknown> {
-  const system = (data["system"] ?? {}) as Record<string, unknown>;
-  const values: Record<string, unknown> = {};
-  for (const key of ["quantity", "storage"]) if (key in system) values[`system.${key}`] = system[key];
-  return values;
 }

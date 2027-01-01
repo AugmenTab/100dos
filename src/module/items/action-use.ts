@@ -27,7 +27,7 @@ export const ACTION_USE_REFUSALS: Record<ActionUseRefusal, string> = {
 // is Single, from the stack's quantity, with no other counter to keep. The
 // Action's own cost is drawn from its own pool. Costs are nonnegative
 // integers; zero is a free use. `stacking` is the owning Item's identity,
-// or null for an Item that has none (anything but Gear).
+// or null for an Item that has none (anything but Gear and Weapons).
 //
 // A stack's members are equivalent. Spending a charge (shared or the
 // Action's own) on one member of a multi-object stack would change the

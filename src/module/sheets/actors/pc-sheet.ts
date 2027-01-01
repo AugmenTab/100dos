@@ -84,14 +84,14 @@ import { EnergyShieldSourcesDialog } from "./energy-shield-sources-dialog.js";
 import { RestDialog } from "./rest-dialog.js";
 import { sizeTooltipRows } from "../../size.js";
 import { healedWounds } from "../../rest.js";
+import { unfinishedUses } from "./use-record.js";
 import { ammunitionRows, armorRows, duplicateData, gearRows, magazineRows, weaponRows } from "./weapon-inventory-context.js";
-import { type GearStacking, adjustedQuantity } from "../../items/gear-stacking.js";
 import { combatContext } from "./combat-context.js";
 import { type FittingContext, armorFittingContext, armorFittingUpdate } from "./armor-fitting-context.js";
 import { ArmorFittingDialog } from "./armor-fitting-dialog.js";
 import { localizeNumber } from "../../handlebars-helpers.js";
 import { displayName } from "../../display-name.js";
-import { runInventoryOperation } from "../../inventory/actor-inventory.js";
+import { adjustItemQuantity, runInventoryOperation } from "../../inventory/actor-inventory.js";
 import { type InventoryView, planDrain, planForInstalled, planEject, planInstall, planRecharge, planSwap, planTopUp, planUnload } from "../../inventory/planners.js";
 import type { PlanResult } from "../../inventory/plan.js";
 import { AmmunitionWorkbench } from "../workbench/ammunition-workbench.js";
@@ -143,10 +143,10 @@ type ActiveStatusRow = { id: StatusId; label: string; img: string; sources: Acti
 
 // One row in any Actions-bearing Item table — Effects' Linked/Permanent/
 // Temporary tables, the Dashboard's Active Effect Items list, and
-// Features' Templates/Abilities/Traits/Miscellaneous tables all share
-// this shape. use is the Actions column's one control (rowUse), null with
-// nothing to use. uses is null unless the Item
-// has Actions AND a non-unlimited shared Uses pool. Left as {value, max}
+// Features' Templates/Abilities/Traits tables all share this shape. use is
+// the Actions column's one control (rowUse), null with nothing to use.
+// uses is null unless the Item has Actions AND a non-unlimited shared Uses
+// pool. Left as {value, max}
 // rather than a pre-formatted string so the template can format both
 // through localizeNumber, matching every other numeric display (Skills,
 // Educations, ledgers).
@@ -154,6 +154,10 @@ type ItemActionsRow = {
   item: Dos100Item;
   use: RowUse | null;
   uses: { value: number; max: number | null } | null;
+  // Whether it counts now: on, and not held off by an inactive granting
+  // Item, which is named when it is.
+  effective: boolean;
+  heldOffBy: string | null;
   // A temporary Effect: switching it off ends and removes it.
   ends?: boolean;
 };
@@ -215,6 +219,19 @@ const RECORD_TABS: ApplicationTabConfig[] = [
   { id: "biography", label: "DOS100.pc.nav.record.biography" },
   { id: "notes", label: "DOS100.pc.nav.record.notes" },
 ];
+
+// The controls that only change what the sheet shows, or open something to
+// read: all a user who may view but not edit the Actor can use.
+const VIEW_ACTIONS: ReadonlySet<string> = new Set([
+  "tab",
+  "toggleCombatExpanded",
+  "toggleContainerExpanded",
+  "toggleEmbeddedExpanded",
+  "focusEmbedded",
+  "toggleLedgerOrder",
+  "editItem",
+  "validateActor",
+]);
 
 export class PcActorSheet extends Dos100ActorSheet {
   // Every pin/toggle/select change re-renders the whole body part, so the
@@ -530,7 +547,7 @@ export class PcActorSheet extends Dos100ActorSheet {
   // planned against the group as the dialog opened it: if the group
   // changed since in a way the save would undo, nothing is written and the
   // user reopens it. Two saves landing at the very same moment aren't
-  // serialized (an accepted alpha limit, as for the sheet's own form).
+  // serialized (an accepted alpha limit).
   private async onConfigureMovement(_event: PointerEvent, target: HTMLElement): Promise<void> {
     const group = target.dataset.movementGroup as MovementGroup | undefined;
     if (!group || !MOVEMENT_GROUPS.includes(group)) return;
@@ -682,7 +699,7 @@ export class PcActorSheet extends Dos100ActorSheet {
     // on every render.
     const derivation = this.derivation;
     const items = this.itemsByType(derivation);
-    const effects = this.effectRowsByGroup(items.get("effect") ?? [], derivation.collection.contributing);
+    const effects = this.effectRowsByGroup(items.get("effect") ?? []);
     const statuses = this.statusButtonRows();
     const physical = derivation.collection.physical;
     const rootItems = rootInventoryItems(physical, derivation.collection.graph);
@@ -714,16 +731,11 @@ export class PcActorSheet extends Dos100ActorSheet {
       permanentEffects: effects.permanent,
       temporaryEffects: effects.temporary,
       activeEffects: effects.active,
-      // TODO: the Miscellaneous section has no Item type/source
-      // implemented yet, so it stays empty.
       templateItems: this.itemActionsRows(items, "template"),
       abilityItems: this.itemActionsRows(items, "ability"),
       traitItems: this.itemActionsRows(items, "trait"),
-      miscellaneousItems: [],
-      // Inventory's Miscellaneous section has no implemented Item type
-      // yet, so it stays wireframe-empty. The type tables list only what
-      // isn't stored in a Container; stored Items are reached through
-      // the Containers section's hierarchy.
+      // Inventory's type tables list only what isn't stored in a Container;
+      // stored Items are reached through the Containers section's hierarchy.
       armorItems: armorRows(rootItems),
       gearItems: gearRows(rootItems),
       weaponItems: weaponRows(rootItems),
@@ -749,6 +761,7 @@ export class PcActorSheet extends Dos100ActorSheet {
           energyShields: derivation.energyShields,
           weaponTrainings: this.system.weaponTrainings as WeaponTrainings,
           factionTrainings: this.system.factionTrainings as FactionTrainings,
+          unfinished: unfinishedUses(this.actor),
           expanded: this.combatExpanded,
         },
         { format: i18nFormat, number: localizeNumber },
@@ -954,9 +967,8 @@ export class PcActorSheet extends Dos100ActorSheet {
   // groups, plus the Dashboard's currently-active subset across all groups
   // — one pass over the Effects rather than one scan per table.
   // `active` lists the Effects that are effectively active: on, and not
-  // held off by an inactive granting Item (the preparation's
-  // `contributing`). The group tables show authored state, as before.
-  private effectRowsByGroup(effects: Dos100Item[], contributing: ReadonlySet<string>): Record<
+  // held off by an inactive granting Item.
+  private effectRowsByGroup(effects: Dos100Item[]): Record<
     "linked" | "permanent" | "temporary" | "active",
     ItemActionsRow[]
   > {
@@ -970,7 +982,7 @@ export class PcActorSheet extends Dos100ActorSheet {
       const ownership = item.effectOwnership ?? "permanent";
       const row = { ...this.itemActionsRow(item), ends: ownership === "temporary" };
       rows[ownership].push(row);
-      if (contributing.has(item.id)) rows.active.push(row);
+      if (row.effective) rows.active.push(row);
     }
     return rows;
   }
@@ -1028,8 +1040,7 @@ export class PcActorSheet extends Dos100ActorSheet {
   }
 
   // Alphabetized rows for an Actions-bearing Item type — the Features
-  // page's Template/Ability/Trait tables. Miscellaneous (Features) has no implemented Item type/source
-  // yet, so its section stays wireframe-empty until one does.
+  // page's Template/Ability/Trait tables.
   private itemActionsRows(items: Map<string, Dos100Item[]>, type: string): ItemActionsRow[] {
     return (items.get(type) ?? []).map((item) => this.itemActionsRow(item));
   }
@@ -1041,20 +1052,14 @@ export class PcActorSheet extends Dos100ActorSheet {
   // Actions of their own (their linked children do), so they read as none.
   private itemActionsRow(item: Dos100Item): ItemActionsRow {
     const actions = (item.system as { actions?: Actions }).actions;
-    if (!actions) return { item, use: null, uses: null };
+    const state = { effective: this.derivation.collection.contributing.has(item.id), heldOffBy: item.heldOffBy?.name ?? null };
+    if (!actions) return { item, use: null, uses: null, ...state };
     const hasActions = Object.keys(actions.items).length > 0;
     const uses =
       hasActions && actions.uses.per !== "unlimited"
         ? { value: actions.uses.value, max: usesMaximum(actions.uses, item.usesScope) }
         : null;
-    return { item, use: rowUse(actions.items), uses };
-  }
-
-  // Alphabetized rows for an Item type with no Actions structure at all
-  // (Ammunition) — a bare wrapper rather than the Item itself, matching
-  // every other row partial's `this.item.*` access pattern.
-  private inventoryItemRows(items: Map<string, Dos100Item[]>, type: string): { item: Dos100Item }[] {
-    return (items.get(type) ?? []).map((item) => ({ item }));
+    return { item, use: rowUse(actions.items), uses, ...state };
   }
 
   // Render context, not persisted data: whether a spellcasting subsystem
@@ -1173,8 +1178,24 @@ export class PcActorSheet extends Dos100ActorSheet {
     await (item as Dos100Item).useAction(actionId);
   }
 
+  // Core disables every button of a sheet its user may only view, the tabs
+  // among them. Those that write nothing stay usable: without them a viewer
+  // never leaves the Dashboard. Basics' selection radios belong to no form,
+  // so core misses them.
+  override _toggleDisabled(disabled: boolean): void {
+    super._toggleDisabled(disabled);
+    for (const radio of Array.from(this.element.querySelectorAll<HTMLInputElement>("input[type=radio][data-composition-select]"))) radio.disabled = disabled;
+    for (const button of Array.from(this.element.querySelectorAll<HTMLButtonElement>(".window-content button[data-action]"))) {
+      if (VIEW_ACTIONS.has(button.dataset.action!)) button.disabled = false;
+    }
+  }
+
   override _onRender(context: Record<string, unknown>, options: Record<string, unknown>): void {
     super._onRender(context, options);
+    // An icon says nothing to someone who doesn't know it: every icon
+    // button's own name is its tooltip, unless it has more to say (core
+    // shows aria-label for an empty data-tooltip).
+    for (const button of Array.from(this.element.querySelectorAll<HTMLElement>(".icon-button[aria-label]:not([data-tooltip], [data-tooltip-html])"))) button.dataset.tooltip = "";
     // A followed concern lands on its group or record.
     if (this.embeddedFocus) {
       const row = this.element.querySelector<HTMLElement>(`#${CSS.escape(`${this.id}-embedded-${this.embeddedFocus}`)}`);
@@ -1586,21 +1607,12 @@ export class PcActorSheet extends Dos100ActorSheet {
     if (item) await deleteItem(item);
   }
 
-  // Ammunition's quantity, or a Gear stack's. A Gear stack reaching zero
-  // is unequipped by the Item itself (see Dos100Item._preUpdateGear).
+  // Ammunition's quantity, or a stack's (see adjustItemQuantity).
   private async onAdjustQuantity(event: PointerEvent, target: HTMLElement): Promise<void> {
     const itemId = target.dataset.itemId;
     const delta = Number(target.dataset.delta);
     const item = itemId ? this.actor.items.get(itemId) : undefined;
-    if (!item || !Number.isInteger(delta)) return;
-    if (item.type === "gear") {
-      const quantity = adjustedQuantity((item.system as { stacking: GearStacking }).stacking, delta);
-      if (quantity !== null) await item.update({ "system.stacking.quantity": quantity });
-      return;
-    }
-    const quantity = (item.system as { quantity?: number }).quantity;
-    if (quantity === undefined) return;
-    await item.update({ "system.quantity": Math.max(0, quantity + delta) });
+    if (item) await adjustItemQuantity(this.actor, item.id, delta, `${game.i18n.localize("DOS100.physical.quantity")}: ${displayName(item)}`);
   }
 
   // The Container a drop is aimed at: a Container row (or a row inside
@@ -1938,6 +1950,7 @@ export class PcActorSheet extends Dos100ActorSheet {
               active: data.active,
               ends: item.effectOwnership === "temporary",
               effective: contributing.has(item.id),
+              heldOffBy: (item as Dos100Item).heldOffBy?.name ?? null,
               urgent: data.medical.urgent,
               treatment: data.medical.treatment,
               location: data.medical.location,

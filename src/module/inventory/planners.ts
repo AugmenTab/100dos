@@ -1,11 +1,13 @@
 import {
   type AmmunitionSnapshot,
+  SNAPSHOT_PATHS,
   canonicalSnapshot,
   findEquivalentSnapshot,
   newSnapshotId,
   reconstructAmmunition,
   snapshotAmmunition,
 } from "../items/ammunition-snapshot.js";
+import { ledgerOf, nextLedger } from "../execution/pending-use.js";
 import { calibersMatch } from "../items/caliber.js";
 import {
   type AmmunitionPatternEntry,
@@ -38,6 +40,8 @@ import {
   type PlannedCreate,
   type PlannedUpdate,
   type StopReason,
+  expectSource,
+  getPath,
   planErr,
   planOk,
 } from "./plan.js";
@@ -169,7 +173,8 @@ class AmmunitionPool {
         if (stack.taken === 0 && stack.added === 0) continue;
         const before = stack.view.system.quantity;
         const after = before - stack.taken + stack.added;
-        expectations.push({ _id: stack.view.id, values: { "system.quantity": before } });
+        // Still as many, and still the same ammunition.
+        expectations.push(expectSource(stack.view.id, stack.view.source, ["system.quantity", ...SNAPSHOT_PATHS]));
         // TODO: a depleted Ammunition stack should stay in inventory at
         // quantity 0 (an update), not be deleted.
         if (after === 0) deletes.push({ _id: stack.view.id, data: stack.view.source });
@@ -497,6 +502,35 @@ function recharge(view: InventoryView, magazineId: string, value?: number): Plan
   if (!Number.isInteger(next) || next < 0 || next > target.system.capacity) return planErr("invalidAmount");
   if (next === storage.value) return planErr("nothingToDo");
   return planOk(assemble("recharge", target, { type: "battery", value: next }, null, { loaded: Math.max(0, next - storage.value) }));
+}
+
+// ── Quantity and charges ─────────────────────────────────────────────────
+
+// Sets numbers on one Item (a quantity, its uses), each expected to still
+// hold what the change was worked out from. `basis` names what else allowed
+// it (a use's stack, which must be one object to spend charges), expected
+// unchanged too. `spend` also names the change in the Item's spend ledger
+// (pending-use.ts), expected as it was read, or still absent: every use it
+// already names is kept.
+export function planItemValues(
+  kind: "adjustQuantity" | "useAction",
+  itemId: string,
+  source: Record<string, unknown>,
+  values: Record<string, number>,
+  spend?: { path: string; execution: string },
+  basis: readonly string[] = [],
+): PlanResult {
+  const changed = Object.entries(values).filter(([path, value]) => getPath(source, path) !== value);
+  if (changed.length === 0) return planErr("nothingToDo");
+  const ledger = spend ? getPath(source, spend.path) : undefined;
+  return planOk({
+    kind,
+    creates: [],
+    updates: [{ _id: itemId, set: { ...Object.fromEntries(changed), ...(spend ? { [spend.path]: nextLedger(ledgerOf(ledger), spend.execution) } : {}) } }],
+    deletes: [],
+    expectations: [expectSource(itemId, source, [...changed.map(([path]) => path), ...basis, ...(spend ? [spend.path] : [])])],
+    summary: EMPTY_SUMMARY,
+  });
 }
 
 // ── Installation ─────────────────────────────────────────────────────────

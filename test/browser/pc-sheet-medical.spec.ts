@@ -79,6 +79,7 @@ const injuries: MedicalEffectInput[] = [
   effect("burn", "Burn", { location: { scope: "location", sourceItemId: "race1", locationId: "la" } }),
   effect("fever", "Fever", { location: { scope: "wholeBody", sourceItemId: null, locationId: null } }),
   effect("old", "Old Sprain", { active: false, effective: false, location: { scope: "location", sourceItemId: "race1", locationId: "fl" } }),
+  effect("held", "Withdrawal", { active: true, effective: false, heldOffBy: "Stim Implant" }),
   effect("lost", "Wing Graze", { location: { scope: "location", sourceItemId: "race0", locationId: "wing" } }),
 ];
 
@@ -174,8 +175,14 @@ test("Medical lays out its five sections from the prepared context, with no form
 
   // Every medical Effect, inactive and unavailable ones included.
   const rows = tab.locator("[data-medical-effects] tbody tr");
-  await expect(rows).toHaveCount(5);
+  await expect(rows).toHaveCount(6);
   await expect(tab.locator("tr[data-item-id='old'] .depleted")).toHaveText("Old Sprain");
+  // On, but held off by what grants it: not struck through, and says so.
+  const held = tab.locator("tr[data-item-id='held'] .suppressed");
+  await expect(held).toHaveText("Withdrawal");
+  await expect(held).toHaveAttribute("data-tooltip", /suppressed while Stim Implant/);
+  const lines = async (id: string) => tab.locator(`tr[data-item-id='${id}'] .dense-table-link span`).evaluate((el) => getComputedStyle(el).textDecorationLine);
+  expect([await lines("old"), await lines("held")]).toEqual(["line-through", "underline"]);
   await expect(tab.locator("tr[data-item-id='old'] input[data-action='toggleEffectActive']")).not.toBeChecked();
   await expect(tab.locator("tr[data-item-id='fever'] td").nth(2)).toHaveText("Whole Body");
   await expect(tab.locator("tr[data-item-id='lost'] [data-location-unavailable]")).toContainText("unavailable");

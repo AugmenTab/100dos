@@ -3,6 +3,7 @@
 // row's tooltip, and none of them remain in Details.
 import { expect, test } from "@playwright/test";
 import { renderPage } from "./support/render.js";
+import { gearContext } from "../../src/module/sheets/items/gear-context.js";
 import { physicalSidebarContext } from "../../src/module/sheets/items/physical-sidebar-context.js";
 import { type WeaponAmmunitionStatus, type WeaponSystem, weaponContext } from "../../src/module/sheets/items/weapon-context.js";
 
@@ -69,6 +70,7 @@ const shotgun: WeaponSystem = {
   rails: null,
   range: { optimal: null, reach: null },
   ammunition: { type: "internal", magazine: { name: "Tube", caliber: "12ga", capacity: 6, storageType: "tube" }, magazineId: null },
+  stacking: { type: "individual" },
   reloadTime: null,
 };
 
@@ -77,9 +79,30 @@ function weaponDetails(status: WeaponAmmunitionStatus, overrides: Partial<Weapon
   const system = { ...authored, weight: weight(3), price: { base: 100, each: 100, total: 100 } };
   return renderPage(
     "items/weapon-details-fields.hbs",
-    { sheetId: "w", item: { name: "Shotgun", system }, weapon: weaponContext(authored, status) },
+    { sheetId: "w", item: { name: "Shotgun", system }, weapon: weaponContext(authored, status), gear: gearContext({ ...authored, actions: { uses: { per: "unlimited", value: 0, max: 0, formula: "" } } }) },
+    { partials: ["items/gear-details-fields.hbs"] },
   );
 }
+
+test("a Weapon's identity is toggled in its Details, refused with a reason while it takes ammunition, and a stack's ammunition is locked", async ({ page }) => {
+  const world = { owned: false, magazine: null };
+  const toggle = page.locator('[data-action="toggleStacking"]');
+  const ammunition = page.locator("select[data-ammunition-type]");
+
+  await page.setContent(weaponDetails(world, { ammunition: { type: "none" } }));
+  await expect(toggle).toHaveCount(1);
+  await expect(toggle).toContainText("Individual");
+  await expect(ammunition).toBeEnabled();
+
+  await page.setContent(weaponDetails(world));
+  await expect(page.locator("body")).toContainText("Individual");
+  expect(await page.locator("[data-tooltip]").evaluateAll((all) => all.map((e) => e.getAttribute("data-tooltip")).join("|"))).toContain("ammunition");
+
+  await page.setContent(weaponDetails(world, { ammunition: { type: "none" }, stacking: { type: "stack", quantity: 6 } }));
+  await expect(toggle).toContainText("Stack");
+  await expect(ammunition).toBeDisabled();
+  await expect(ammunition).toHaveAttribute("data-tooltip", /Shotgun/);
+});
 
 test("a Single Loading Weapon has no Base Reload Time", async ({ page }) => {
   const unowned = { owned: false, magazine: null };

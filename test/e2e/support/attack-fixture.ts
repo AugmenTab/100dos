@@ -102,8 +102,10 @@ export const fixDice = (page: Page, dice: [number, number][]) =>
 
 export type Flagged = { id: string; content: string; rolls: number; whisper: number; flags: Record<string, unknown> };
 
+// What has been posted since resetFixtures. The test world keeps every run's
+// cards, and copying them all out of the browser took over a second a read.
 export const messages = (page: Page) =>
-  page.evaluate(() => game.messages.contents.map((m) => ({ id: m.id!, content: m.content, rolls: m.rolls.length, whisper: m.whisper.length, flags: m.flags })) as Flagged[]);
+  page.evaluate(() => game.messages.contents.filter((m) => !(window as unknown as { earlierMessages?: Set<string> }).earlierMessages?.has(m.id!)).map((m) => ({ id: m.id!, content: m.content, rolls: m.rolls.length, whisper: m.whisper.length, flags: m.flags })) as Flagged[]);
 
 export const sableState = (page: Page, sableId: string) =>
   page.evaluate((sableId) => {

@@ -85,7 +85,7 @@
                   <td class="dense-table-flexible">
                     <div class="dense-table-name-inner">
                       <i class="fa-{{#if this.installed}}solid{{else}}regular{{/if}} fa-circle" {{#if this.installed}}aria-label="{{localize "DOS100.combat.ammunition.installed"}}" role="img"{{else}}aria-hidden="true"{{/if}}></i>
-                      <a data-action="editItem" data-item-id="{{this.id}}">{{this.name}}</a>
+                      <button type="button" class="dense-table-link" data-action="editItem" data-item-id="{{this.id}}">{{this.name}}</button>
                       {{#if this.location}}<span class="dos100-hint">{{this.location}}</span>{{/if}}
                     </div>
                   </td>

@@ -11,7 +11,7 @@ import type { PcDerivation } from "./derivation/prepare-pc.js";
 //     inventory batches through commitPlan) and no operation is open for
 //     the Actor on this client. The eligible sources then are its "before".
 //   - Writes issued while it is open join it: the cascades the Item
-//     lifecycle starts (children following a parent, exclusive Race and
+//     lifecycle starts (alpha.1 children switched on, exclusive Race and
 //     Soldier Type selection, grants created, internal Magazines) are
 //     issued from its hooks, and the hooks also hand over their async
 //     cascade work (trackShieldCascade).

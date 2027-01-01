@@ -3,7 +3,7 @@ import { ammo, detachable, loaded } from "../../inventory/test-fixtures.js";
 import type { DiscreteStorage } from "../../items/storage.js";
 import { type InventoryItem, duplicateData, magazineRows, storedContentsAtRisk, weaponRows } from "./weapon-inventory-context.js";
 
-const physical = { carried: true, equipped: false, weight: { actual: { total: 1 }, felt: { total: 1 } } };
+const physical = { carried: true, equipped: false, stacking: { type: "individual" }, weight: { actual: { total: 1 }, felt: { total: 1 } } };
 const fmj = ammo("fmj", "FMJ", 10);
 
 const items: InventoryItem[] = [
@@ -17,6 +17,12 @@ const items: InventoryItem[] = [
 describe("weaponRows", () => {
   it("shows names, never nicknames", () => {
     expect(weaponRows(items).map((r) => r.name)).toEqual(["Club", "Rifle", "Shotgun"]);
+  });
+
+  it("gives a stack its quantity and exhaustion, and an individual Weapon neither", () => {
+    const knives = (id: string, quantity: number): InventoryItem => ({ id, name: id, img: "", type: "weapon", system: { ...physical, nickname: "", ammunition: { type: "none" }, stacking: { type: "stack", quantity } } });
+    const rows = weaponRows([items[2]!, knives("Knives", 6), knives("Spent", 0)]);
+    expect(rows.map((r) => [r.name, r.quantity, r.exhausted])).toEqual([["Club", null, false], ["Knives", 6, false], ["Spent", 0, true]]);
   });
 });
 

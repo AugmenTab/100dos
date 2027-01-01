@@ -1,22 +1,17 @@
 # Project status
 
-Open work for Foundry VTT v14, reviewed against [733bfb4](https://github.com/AugmenTab/100dos/tree/733bfb4e65ed8b4ccf3f9e3e482a2ee74fd165a2) on 30 December 2026. No release is assigned here. See the [alpha release notes](releases/0.1.0-alpha.1.md) for shipped behavior and [architecture](architecture.md) for implementation decisions.
+Open work for Foundry VTT v14, reviewed against [733bfb4](https://github.com/AugmenTab/100dos/tree/733bfb4e65ed8b4ccf3f9e3e482a2ee74fd165a2) on 30 December 2026 and updated for Phases 20.1, 20.2 and 20.4 to 20.8. No release is assigned here. See the [alpha release notes](releases/0.1.0-alpha.1.md) for shipped behavior and [architecture](architecture.md) for implementation decisions.
 
 ## PC sheet
 
 | Surface | Outstanding work |
 | --- | --- |
-| Features and Inventory | Resolve the empty Miscellaneous tables and disabled Add controls. Consider removing both sections until they have a content source. |
 | Effects | The Status book buttons have no rules destination. Decide how to locate a compendium Journal Entry and handle missing content. |
-| Record → Basics | Review access to the sensory mode selector, including a possible move to the Dashboard. Check keyboard focus after saving Creation Points. |
-| Granted Items | Cycling a parent's activation writes its state to each linked child. Reproduce with a manually disabled Trait and decide how to preserve the user's choice. |
 
 ### Checks before sharing the sheet with NPCs
 
 These are verification tasks. Record a defect only when a check fails.
 
-- Exercise the same Actor from multiple windows. Check that ordinary form submissions preserve unrelated edits, especially across the Dashboard, Medical and Basics. Verify temporary Wounds, resource boundaries and persistence after reload.
-- Confirm the XP Tier rule with earned and spent XP on opposite sides of a threshold. Check purchases, refunds and ledger corrections against that decision.
 - Check keyboard navigation, narrow widths, scroll retention, tooltips and focus after re-rendering. Extend the [Sable-127 regression](regression-sable-127.md) with representative characters and creatures from the other expansions.
 
 ## Character and Actor features
@@ -39,13 +34,14 @@ These require new behavior even when their controls will appear on an existing s
 | Damage | Shared application history across Attack and Response cards, possible Undo, contextual Defenses, configurable Resistance damage, physical shields, armor layering, degradation and Breakpoint damage. |
 | Medical | Authored Sublocations, injury resolution, treatment, bleeding, recurring recovery, regeneration, death prevention, implants and prostheses. Decide how to represent biological burden across settings. |
 | Effects and Scenes | Automatic Status consequences, stacking, auras, advanced detection, lighting, movement triggers, cover and secondary impacts. Investigate [wall occlusion](https://github.com/AugmenTab/100dos/issues/4) and [destructible cover](https://github.com/AugmenTab/100dos/issues/5). |
-| Inventory | Stackable Weapons, consolidation, per-instance charges, equipment slots, retrieval costs, transfers, trade and operation diagnostics. |
+| Inventory | Stack consolidation, per-instance charges, equipment slots, retrieval costs, transfers and trade. |
 | Content and authoring | Formula paths in breakdowns, automatic Action identifiers, area template colors, spellcasting, martial disciplines, summoning, Support Points and campaign systems. |
 | Integrations | Verify [Automated Animations and Item Piles](https://github.com/AugmenTab/100dos/issues/1) against v14, including linked Items and loot eligibility. |
 
 ### Specific resolution gaps
 
 - **Short-Range Penalty.** [Attack math](../src/module/execution/attack-math.ts) checks half the Weapon's own Reach, but [the execution context](../src/module/execution/use-context.ts) passes `weaponReach: null`. Supply the Weapon component separately from total Reach and test both distance thresholds.
+- **Effect delivery retry.** An Effect remembers the last 16 uses that applied it (`APPLIED_KEPT` in [pending use](../src/module/execution/pending-use.ts)). A use interrupted during delivery and finished after 16 others could apply it again. Keep an unfinished use identifiable, or stop when its outcome can't be told.
 - **Flashbang.** Resolve distance, minimum duration, operation order, Agility reduction, rounding, polarized visors and fuse timing.
 - **Training.** Clarify when Faction Training affects use. Keep market restrictions separate from combat penalties.
 

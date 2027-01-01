@@ -24,7 +24,7 @@
           {{localize "DOS100.item.equipped"}}
         </label>
       {{else if hasActive}}
-        <label class="dos100-item-checkbox">
+        <label class="dos100-item-checkbox"{{#if heldOffBy}} data-tooltip="{{localize "DOS100.item.heldOff" name=heldOffBy}}"{{/if}}>
           <input type="checkbox" name="system.active" {{#if item.system.active}}checked{{/if}} />
           {{localize "DOS100.item.active"}}
         </label>

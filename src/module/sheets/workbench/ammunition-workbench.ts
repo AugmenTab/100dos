@@ -105,7 +105,7 @@ export class AmmunitionWorkbench extends HandlebarsApplicationMixin(foundry.appl
 
   override async _prepareContext(options: Record<string, unknown>): Promise<Record<string, unknown>> {
     const draft = this.#currentDraft();
-    const last = operationHistory(this.#actor.id).at(-1) ?? null;
+    const last = operationHistory(this.#actor.uuid).at(-1) ?? null;
     return {
       ...(await super._prepareContext(options)),
       sheetId: this.id,

@@ -18,6 +18,8 @@ import { openPlayerClient } from "./support/second-client.js";
 type Fixture = { name: string; type: string; items: { _id: string; name: string; type: string; system: Record<string, unknown> }[] };
 const fixture = JSON.parse(readFileSync("test/e2e/fixtures/phase-01-actor.json", "utf8")) as Fixture & { _comment?: string };
 delete fixture._comment;
+// A Weapon as 0.1.0-alpha.1 stored it, before Weapons had an identity.
+fixture.items.push({ _id: "alpha1Sword00001", name: "[E2E] Alpha Sword", type: "weapon", system: { nickname: "Oath", carried: true, equipped: true, wielding: "twoHanded", weight: { actual: { base: 2 }, felt: { base: 2 } }, price: { base: 100 }, ammunition: { type: "none" } } });
 
 async function deleteLaneFixtures(page: Page, lane: number): Promise<void> {
   const stale = await raw(page, { type: "Actor", action: "get", operation: { query: { name: fixture.name } } });
@@ -113,6 +115,17 @@ test("a Phase 01 Actor loads with weights, dice, ranges, activation and authored
     expect(loaded["legacyPlate00001"]).toMatchObject({ nickname: "", powerType: "standard", weightClass: null, protection: {}, weaponHardpoints: 0, don: { value: 0, unit: "halfAction" }, doff: { value: 0, unit: "halfAction" }, changes: { computed: [], conditional: [] }, grants: [] });
     expect("quantity" in loaded["legacyPlate00001"]!).toBe(false);
     expect("slot" in loaded["legacyPlate00001"]!).toBe(false);
+
+    // A Weapon stored without an identity is one object, as it was.
+    expect(stored.find((i) => i._id === "alpha1Sword00001")!.system).not.toHaveProperty("stacking");
+    expect(loaded["alpha1Sword00001"]).toMatchObject({ stacking: { type: "individual" }, nickname: "Oath", carried: true, equipped: true, wielding: "twoHanded", weight: { actual: { base: 2 } }, price: { base: 100 } });
+    // Its totals are worked out as it is prepared: read live, since
+    // `loaded` is the stored data.
+    const figures = await client.evaluate((actorId) => {
+      const { weight, price } = game.actors.get(actorId)!.items.get("alpha1Sword00001")!.system as unknown as { weight: { actual: { total: number }; felt: { total: number } }; price: { total: number } };
+      return [weight.actual.total, weight.felt.total, price.total];
+    }, actorId);
+    expect(figures).toEqual([2, 2, 100]);
 
     // Idempotent: loading the stored source again, or loading what was
     // loaded, gives the same document.

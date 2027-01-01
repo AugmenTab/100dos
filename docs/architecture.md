@@ -189,8 +189,8 @@ tags, identifier), add their own `active`, and share `CompositionItemSheet`.
 Unlike Ability, Trait and Effect (`ActionItemData`), they carry no Actions
 and no Pinned flag. An Action a Race, Soldier Type or Template provides lives on a
 linked child Trait or Ability, which has its own uses, recharge and pin, and
-which follows the parent's `active` state, so switching Race disables the
-old Race's racial Traits without removing them.
+which counts only while the parent is active, so switching Race disables
+the old Race's racial Traits without removing them.
 
 | Field | Template | Race | Soldier Type |
 |---|---|---|---|
@@ -224,8 +224,8 @@ A Template is activated from its own Item sheet; the Features table lists
 it (dimmed when inactive) with no Active column of its own (Phase 18-R).
 `Dos100Item` enforces the rule however an Item is activated (Dashboard
 selector, Item sheet checkbox, acquisition, duplicate): the most recently
-activated one wins, and its siblings are deactivated, so their child links
-follow. The pure logic lives in `exclusive-activation.ts`.
+activated one wins, and its siblings are deactivated, so what they grant
+stops counting. The pure logic lives in `exclusive-activation.ts`.
 
 **Acquisition.** Dropping a Race or Soldier Type from outside the Actor goes
 through the same XP acquisition dialog as Abilities (Create / Skip /
@@ -264,13 +264,39 @@ instantiated relationships.
 **A relationship is reciprocal.** A parent owns an Item only when it
 lists that Item and the Item names it (`Dos100Item.ownedGrantIds`,
 `grantingItem`). A listed id whose Item names another parent is a stale
-reference. It is ignored when activation propagates, when a deleted
-parent's children are deleted with it, in the Links tab rows, and by
-the Links tab's delete control, which then only drops the reference.
+reference. It is ignored when deciding what holds the Item off, when a
+deleted parent's children are deleted with it, in the Links tab rows, and
+by the Links tab's delete control, which then only drops the reference.
+
+**A child's `active` is its own choice.** Its parent never writes it.
+Whether the child counts is derived from both: `collect.ts` counts an Item
+only while it and every parent above it are on (`active`, or `equipped`
+for a physical parent). So a Trait switched off stays off through any
+number of its Race's cycles, and a granted Effect set to delete on expiry
+isn't deleted when its parent is switched off. A supplement doesn't follow
+its parent. Where an Item is on but held off, its name is dimmed, italic
+and dotted underneath (`.suppressed`), not struck through like one that is
+itself off (`.depleted`), and its tooltip names the nearest Item above it
+that is itself off (`suppressor` in `collect.ts`, `Dos100Item.heldOffBy`).
+A pinned Effect's Quick Use control toggles the Effect's own `active` even
+then, and its tooltip and accessible name say what is chosen and what a
+click does.
+
+A new child starts switched on. One created under an inactive parent is
+switched on only once the parent lists it, so it never counts on its own.
+
+**Data from 0.1.0-alpha.1.** That version switched the children off with
+their parent, so an inactive parent's children no longer say which were
+off before. `flags.100dos.childChoicesKept` marks an inactive parent whose
+children do hold their own choices; it is written in the update that
+switches the parent off. Activating an unmarked parent switches its
+children on, as alpha.1 did. Choosing one child under an unmarked parent
+first switches the others on and marks it. An active parent's children
+were never overwritten, so those choices are kept.
 
 **Copies are independent.** `independentItemCopy` (in
 `items/grant-relationships.ts`) makes the creation data for any copy. It
-removes the four relationship flags and keeps authored grants, Actions,
+removes the relationship flags and keeps authored grants, Actions,
 Changes and every other flag. It never mutates its source. All copy
 paths use it:
 
@@ -300,8 +326,9 @@ tags, identifier, Changes, grants. `active` is *not* in it: each type that
 has an activation state declares its own (`activeField(initial)`), so a
 physical Item never carries a meaningless `active`. `ActionItemData` adds
 Actions. `PhysicalItemData` (`physical-item.ts`) adds `carried`,
-`equipped`, Weight and Price. A physical Item's children follow its
-`equipped` state, an abstract Item's its `active` (`activationPath`).
+`equipped`, Weight and Price. A physical Item's children count while it is
+`equipped`, an abstract Item's while it is `active` (`activationPath`);
+their own on or off is theirs and is never rewritten by the parent's.
 
 **Weight and Price** share one vocabulary (`weight.ts`, `price.ts`): an
 authored unit `base`, and derived `each` (unit value after modifications),
@@ -407,7 +434,34 @@ Its limits, accepted by the owner for the alpha (Phase 02-R): with no GM connect
 requesting client unserialized; writes that don't go through the executor
 (hand edits, other modules) can still interleave; and if the executor
 disconnects mid-request, the outcome is reported as unconfirmed and isn't
-retried.
+retried: the change may have been made, so the requester is told to look
+before trying again.
+
+Requests name the Actor by UUID, so an unlinked Token's own Actor is the
+one changed, never its world Actor. An Actor in a compendium is changed by
+the requesting client, the only one sure to have it loaded. A change relative to the current
+value (the Inventory's − and +, a use that rolls nothing) goes through
+`submitRelative`, which plans it again from the new state when another
+client's write made the plan stale. It never does so after an unconfirmed
+outcome.
+
+A deleted Item takes its granted children with it, so at commit the
+executor adds them, at any depth, to the plan's deletions
+(`withDependents`), and records each deleted Item as it is then, not as it
+was planned from. Undo and rollback therefore put back the same documents:
+ids, links, activation and edits. They are created marked as restored
+(`RESTORED`), so none grants anything again; supplements were never
+deleted, and one linked to another Item meanwhile stays that Item's. A plan
+that draws on an Ammunition stack expects everything a round takes from it
+to be unchanged (`SNAPSHOT_PATHS`), not only its quantity. What a plan
+expects to be absent it names in `missing`, since `undefined` isn't sent.
+
+**Diagnostics.** With Debug Mode on, each operation logs its label and
+kind, the Actor, the Items and planned size, the executing client, the
+outcome, and any compensation attempted with its result, partial and
+irreversible outcomes included. The requesting client logs an unconfirmed
+answer. With Debug Mode off, nothing is logged and the user sees only the
+notifications.
 
 **The requester computes; the executor only checks and writes.** Planning
 (views, planners, snapshot matching, sequences) runs on the requesting
@@ -423,7 +477,15 @@ keeps the GM's client from becoming the table's calculator; its real
 cost to players is latency, since they wait on its connection.
 
 The record makes Undo a plan of its own, whose expectations are the
-recorded after-state, so it never overwrites a later change. History is
+recorded after-state, so it never overwrites a later change. What the
+operation created is recorded once it has landed, with every Item that
+granted in turn, children and supplements at any depth (`withGranted`).
+Undo deletes all of that, and only while it is all the same: an edit, a
+supplement moved to another parent, or a child linked since refuses the
+Undo (`undoStale`) before anything is written. Rolling back a partial write
+takes the same Items back. Supplements still outlive their parent's
+ordinary deletion. Only when it was last written and
+its place in the list don't count. History is
 in memory on the requesting client (20 entries per Actor), cleared when
 the Actor is deleted. Unload & Delete (one transaction) isn't recorded:
 undoing it would have to recreate a deleted document, so the delete
@@ -572,19 +634,54 @@ with the Item's display name and the Action's. Refusals:
   separate Item first. Consuming quantity from Single is fine.
 - `unsupported`: a Single pool without a stack (invalid data).
 Uses of one Item run one at a time on a client (a per-Item promise chain),
-so quick repeated uses don't read stale quantity. Two clients using the
-same Item at once aren't serialized; that waits on routing uses through
-the inventory executor.
+so quick repeated uses don't read stale quantity. Across clients, a use
+that rolls nothing is a relative change on the inventory executor
+(`_spendPlainUse`). One with a dialog rolls first, then has the same
+executor write its spend (`execution/spend-commit.ts`), in the Actor's one
+queue with every inventory operation. The write names the use in the
+Item's spend ledger. If all it does is take objects from a stack, it takes
+them from however many there are by then, and the card shows those figures,
+so another client's − or + counts too. Anything else that changed since the
+roll, or too few objects left, is a conflict, held before anything is
+published: of two throws of the last object, one has it. When the
+executor's answer is lost, finishing the use asks again, and the ledger
+says whether it was already paid. The ledger names its last 64 writes, so a
+use also keeps the revision it was rolled at: once any later one has
+dropped out, its name's absence proves nothing (`ledgerCovers`), and the
+spend is "unknown". Nothing is written or published until the user has
+checked the resource by hand. A plain use also expects the stack it was
+allowed by, so one object's charges aren't spent on a stack of two.
 
 **Exhaustion.** A stack at quantity 0 is kept: it shows as depleted, can't
 be used or equipped, and weighs and costs nothing. Reaching 0 unequips it
 in the same write (`exhaustionAdjustment` in `_preUpdate`), so its children
-deactivate through the usual equipped propagation; `validateJoint` rejects
+stop counting; `validateJoint` rejects
 an exhausted, equipped stack outright. Replenishing (Inventory −/+, the
 sidebar quantity) never re-equips: the owner chooses to equip again.
 
+**Weapons stack the same way.** `WeaponData` has the same `stacking`, with
+the same conversions, exhaustion and refusals (`STACKABLE_ITEM_TYPES`). A
+Weapon stored without one, as before alpha.2, is an individual object.
+- *Eligibility* is mechanical: a Weapon that takes ammunition or charge has
+  a Magazine of its own, so it can't be a stack, and a stack can't be given
+  ammunition (`weaponStackingError`, `weaponJointErrors`). The Weapon's name,
+  Category and Attacks don't matter. Nothing is cleared to make it fit.
+- *Shared state.* Breakpoints and authored charges belong to the whole
+  Item, as for Gear: a use that would spend charges on several members is
+  refused (`separateFirst`). Child grants count once, whatever the quantity.
+- *Throwing* takes one from the stack when the object leaves the hand, hit
+  or miss (`spendFor`), once per use whatever its area, targets or
+  responses. A failed Drop Test before the throw, a cancelled use and a
+  melee Attack take none. An individual Weapon is still no longer carried
+  or equipped once thrown.
+- *Finishing.* The last object is spent before its landing is reviewed, so
+  a kept use is resumed even though the stack is exhausted (`_resumeUse`).
+  Combat lists the Weapon under Unequipped with a control to finish it.
+- *Combat* shows one row per Attack with what remains, not one per object.
+
 **Inventory.** All Gear, individual and stacked, is one physical table
-with a Quantity column (−/+ for stacks, "—" for individual objects). The
+with a Quantity column (−/+ for stacks, "—" for individual objects), and
+so are Weapons. The
 empty Equipment and Consumables wireframe sections were removed rather
 than split from Gear by identity.
 
@@ -603,8 +700,8 @@ Magazine, Armor, Gear, Container) has `containerId` (nullable, default
 null: the collection's root) and `carryingUnits` (a nonnegative number,
 fractions allowed, default 0: the space one object takes, independent of
 its Weight). What an Item occupies is `carryingUnits` × its effective
-quantity (`carrying-units.ts`): Ammunition's quantity, a Gear stack's
-(0 when exhausted), otherwise 1. Carrying Units are in every physical
+quantity (`carrying-units.ts`): Ammunition's quantity, a Gear or Weapon
+stack's (0 when exhausted), otherwise 1. Carrying Units are in every physical
 sidebar.
 
 **Redraws keep typing.** An open Container sheet is redrawn whenever a
@@ -656,7 +753,7 @@ arrives):
   non-Container, the Item itself, or anything inside it. An installed
   Magazine may only be cleared, or match its Weapon's Container.
 - A stored Item isn't equipped: moving one in unequips it in the same
-  write (its children follow), and equipping one is refused. Its carried
+  write (so its children stop counting), and equipping one is refused. Its carried
   state follows its outermost Container (`effectiveCarried`).
 - Installing a Magazine clears its own `containerId`; ejecting one puts it
   at its Weapon's level (`planInstall`, `planEject`, `planSwap`).
@@ -935,12 +1032,15 @@ reinterpreted. Deleting an Item or changing a selection never writes a
 refund. Rows created through the sheet's Add dialog have a positive whole
 amount; the type carries the direction.
 
-**XP Tier.** Tier 0 is 0–500 XP earned; each later Tier doubles the upper
+**XP Tier.** Tier 0 is 0–500 XP spent; each later Tier doubles the upper
 bound (`xpTierMaximum(t) = 500 × 2^t`), with no ceiling, so Tier 8 is
 64001–128000 and Tier 9 128001–256000 (Mythic's table ends at Tier 8; the
 owner extends it). `xpTier` takes the logarithm as a candidate and checks
-it against the exact limits. Earned that isn't a safe integer has no Tier
-(null, shown as a dash, diagnosed). Spending never changes Tier.
+it against the exact limits. Spent that isn't a safe integer has no Tier
+(null, shown as a dash, diagnosed). Tier follows net Spent (owner's
+decision): XP makes a character more capable only once it buys something,
+so a purchase can raise Tier, a refund can lower it, and a reward alone
+changes nothing.
 
 **Physical accounting** (`derivation/physical.ts`) applies the
 Containers accounting contract: the collection's graph is resolved once
@@ -1401,7 +1501,7 @@ inventory batches through `commitPlan`; each runs as an operation on the
 initiating client. An operation opens with the first such write when none
 is open for the Actor (its eligible sources then are its "before"); writes
 issued while it is open join it, and the Item hooks hand their async
-cascades to it (children following a parent, exclusive Race and Soldier
+cascades to it (an alpha.1 parent's children, exclusive Race and Soldier
 Type selection, grants created, an internal Magazine instantiated). It
 closes when its own write and everything that joined have settled,
 succeeded or refused; awaiting an Item write therefore awaits its
@@ -1543,10 +1643,6 @@ resolves once this client's shield work on the Actor is done.
   (as before).
 - The decision goes to the client whose operation introduced the source,
   which is the GM's for inventory plans it executes.
-- Other resources on the sheet (Wounds, for one) are still named fields
-  of the submit-on-change form, so a stale view can resubmit an old value
-  with an unrelated edit. Only shield state was taken out of it in this
-  phase; the others are out of its scope.
 
 **Presentation.** The Dashboard's resource row gains an Energy Shields
 table only while a source protects the Actor: the primary's Integrity
@@ -1569,6 +1665,31 @@ independently. Damage consumes Overshield before primary Integrity; the
 order among Overshields, Pierce and special damage are for Combat's
 design. The future Combat tab shows every source in full and reuses the
 refresh. No time processing exists yet.
+
+---
+
+## Editing an Actor sheet
+
+An Actor sheet is redrawn by every change to its Actor, whoever makes it,
+so it may be showing values another client has just replaced, or be
+redrawn while someone types (`sheets/actor-sheet.ts`).
+
+- **A change saves its own field.** Core submits the whole form, which
+  would write a stale sheet's other values back over newer ones.
+  `_processFormData` keeps only the field that changed.
+- **A change made during a redraw is saved too.** Core drops it.
+- **Typing and focus survive a redraw.** A field with unsaved typing stays
+  in the document (`unsaved-typing.ts`). Any other focused control is
+  found again by its data attributes (`control-focus.ts`), or by the next
+  enabled control beside it when it is now disabled.
+- **A refused value isn't left showing.** The stored one is drawn again.
+- **A viewer can look around.** Core disables every button of a sheet its
+  user can't edit; the tabs, expanders and Item links stay enabled
+  (`VIEW_ACTIONS` in `pc-sheet.ts`).
+
+Two people editing the same field still end with the later value: a plain
+field isn't compared with what its editor saw. Values that need that
+comparison (shields, ledgers, XP, inventory) are plans on the executor.
 
 ---
 
@@ -1667,8 +1788,9 @@ Item id and its own id.
 **Activation.** A passive Sense is in effect while its Item contributes.
 A selectable one is in effect only while it is the Actor's sensory mode
 (`system.senses.selected`, at most one; none is ordinary vision), chosen
-on Basics. Selecting never equips or activates the Item. Only an
-effective Sense's Changes and Notes apply.
+on the Dashboard, beside Perceptive Range, while there is one to choose.
+Basics lists every Sense in detail. Selecting never equips or activates
+the Item. Only an effective Sense's Changes and Notes apply.
 
 **Preparation** (stage 12, `derivation/senses.ts`) evaluates ranges
 against the finished Characteristic scope plus `@perceptiveRange`, the

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DiscreteStorage, TankStorage } from "../items/storage.js";
-import type { InventoryPlan, PlanResult } from "./plan.js";
+import { type InventoryPlan, type PlanResult, failedExpectations, getPath, isInventoryPlan } from "./plan.js";
 import {
   expectInstalled,
   installBlocker,
@@ -9,6 +9,7 @@ import {
   planEject,
   planFill,
   planInstall,
+  planItemValues,
   planRecharge,
   planRefill,
   planSwap,
@@ -18,6 +19,7 @@ import {
 } from "./planners.js";
 import { ammo, detachable, loaded, magazine, snap, view, weapon } from "./test-fixtures.js";
 import { executePlan } from "./execute.js";
+import { ledgerOf, spendHolds } from "../execution/pending-use.js";
 
 function ok(result: PlanResult): InventoryPlan {
   if (!result.ok) throw new Error(`expected a plan, got ${result.error.reason}`);
@@ -55,6 +57,25 @@ describe("planRefill", () => {
     expect(plan.summary.stopped).toEqual({ reason: "unavailable", ammunition: "Tracer", position: 3 });
     // An emptied stack is deleted, with its source kept for reversal.
     expect(plan.deletes.map((d) => d._id)).toEqual(["tr"]);
+  });
+
+  it("refuses a stack edited since, though it holds as many, whether it is used up or only drawn on", () => {
+    for (const quantity of [2, 5]) {
+      const stack = ammo("fmj", "Full Metal Jacket", quantity);
+      const plan = ok(planRefill(view({ ammunition: [stack], magazines: [magazine("m", loaded([]), { capacity: 2 })] }), "m", [{ snapshot: snap(stack), quantity: 1 }]));
+      expect(plan.deletes.length).toBe(quantity === 2 ? 1 : 0);
+      const failures = (edit: (source: { name: string; system: { attackOverrides: unknown; weight: { actual: { base: number } }; carried?: boolean } }) => void) => {
+        const now = structuredClone(stack.source) as never;
+        edit(now);
+        return failedExpectations({ expectations: plan.expectations.filter((e) => e._id === "fmj") }, () => now);
+      };
+      expect(failures(() => {})).toEqual([]);
+      expect(failures((s) => { s.name = "Hollow Point"; })).toEqual(["fmj.name has changed"]);
+      expect(failures((s) => { s.system.attackOverrides = { base: "9" }; })).toEqual(["fmj.system.attackOverrides has changed"]);
+      expect(failures((s) => { s.system.weight.actual.base = 1; })).toEqual(["fmj.system.weight.actual.base has changed"]);
+      // Nothing the rounds take with them: still good.
+      expect(failures((s) => { s.system.carried = false; })).toEqual([]);
+    }
   });
 
   it("counts the Magazine's current contents as available", () => {
@@ -234,6 +255,74 @@ describe("planRecharge", () => {
     const v = view({ magazines: [magazine("b", { type: "battery", value: 10 }, { capacity: 10 })] });
     expect(planRecharge(v, "b")).toMatchObject({ ok: false, error: { reason: "nothingToDo" } });
     expect(planRecharge(v, "b", 11)).toMatchObject({ ok: false, error: { reason: "invalidAmount" } });
+  });
+});
+
+describe("planItemValues", () => {
+  const source = { system: { stacking: { type: "stack", quantity: 6 }, equipped: true } };
+
+  it("sets a number expected to still be what it was worked out from, for either kind", () => {
+    for (const kind of ["adjustQuantity", "useAction"] as const) {
+      const plan = ok(planItemValues(kind, "knives", source, { "system.stacking.quantity": 5 }));
+      expect(plan).toMatchObject({
+        kind,
+        creates: [],
+        deletes: [],
+        updates: [{ _id: "knives", set: { "system.stacking.quantity": 5 } }],
+        expectations: [{ _id: "knives", values: { "system.stacking.quantity": 6 } }],
+      });
+    }
+  });
+
+  it("takes its turn in the Item's spend ledger, keeping the uses it has seen and dropping none unnoticed", () => {
+    const spend = { path: "flags.sys.spend", execution: "count" };
+    const ledger = { rev: 4, recent: [{ rev: 4, execution: "throw" }] };
+    const plan = ok(planItemValues("adjustQuantity", "knives", { ...source, flags: { sys: { spend: ledger } } }, { "system.stacking.quantity": 7 }, spend));
+    expect(plan.updates[0]!.set["flags.sys.spend"]).toEqual({ rev: 5, recent: [{ rev: 4, execution: "throw" }, { rev: 5, execution: "count" }] });
+    expect(plan.expectations[0]).toMatchObject({ values: { "flags.sys.spend": ledger } });
+  });
+
+  // One object with charges and no ledger yet: a use and a + both worked out
+  // from it. Plans cross to the executor as JSON, so what was absent must
+  // still be expected absent there.
+  it("refuses an Item's first spend once another came before it, in either order, and keeps that one's name when worked out again", () => {
+    const path = "flags.sys.spend";
+    type Source = Record<string, unknown>;
+    const start = { system: { stacking: { type: "stack", quantity: 1 }, actions: { uses: { value: 3 } } } };
+    const charge = (from: Source) => ok(planItemValues("useAction", "kit", from, { "system.actions.uses.value": 2 }, { path, execution: "use" }, ["system.stacking"]));
+    const plus = (from: Source) => ok(planItemValues("adjustQuantity", "kit", from, { "system.stacking.quantity": 2 }, { path, execution: "count" }));
+    const sent = (plan: InventoryPlan) => JSON.parse(JSON.stringify(plan)) as InventoryPlan;
+    const failures = (plan: InventoryPlan, now: Source) => failedExpectations(sent(plan), () => now);
+    const after = (from: Source, plan: InventoryPlan) => {
+      const next = structuredClone(from);
+      for (const [key, value] of Object.entries(plan.updates[0]!.set)) {
+        const keys = key.split(".");
+        let at = next;
+        for (const k of keys.slice(0, -1)) at = (at[k] ??= {}) as Source;
+        at[keys.at(-1)!] = value;
+      }
+      return next;
+    };
+    expect(isInventoryPlan(sent(charge(start)))).toBe(true);
+    expect([failures(charge(start), start), failures(plus(start), start)]).toEqual([[], []]);
+
+    // + first: the charge was allowed by there being one object.
+    const two = after(start, plus(start));
+    expect(failures(charge(start), two)).toEqual(["kit.system.stacking has changed", `kit.${path} has changed`]);
+    // Even one that kept no ledger changes what allowed it.
+    expect(failures(charge(start), { system: { stacking: { type: "stack", quantity: 2 }, actions: { uses: { value: 3 } } } })).toEqual(["kit.system.stacking has changed"]);
+
+    // The use first: + would have replaced its entry.
+    const used = after(start, charge(start));
+    expect(failures(plus(start), used)).toEqual([`kit.${path} has changed`]);
+    const again = after(used, plus(used));
+    expect(failures(plus(used), used)).toEqual([]);
+    expect(ledgerOf(getPath(again, path)).recent.map((e) => e.execution)).toEqual(["use", "count"]);
+    expect(spendHolds(ledgerOf(getPath(again, path)), "use", 1)).toBe(true);
+  });
+
+  it("writes nothing that wouldn't change", () => {
+    expect(planItemValues("adjustQuantity", "knives", source, { "system.stacking.quantity": 6 })).toMatchObject({ ok: false, error: { reason: "nothingToDo" } });
   });
 });
 

@@ -26,6 +26,8 @@ import {
   gearStackingErrors,
   isExhausted,
   stackingConversionError,
+  weaponJointErrors,
+  weaponStackingError,
 } from "./gear-stacking.js";
 import { derivePhysical } from "./physical-item.js";
 import { displayName } from "../display-name.js";
@@ -230,6 +232,39 @@ describe("Gear identity", () => {
       ["Laptop", null, false],
       ["Rope", 4, false],
     ]);
+  });
+});
+
+describe("Weapon identity", () => {
+  const none = { type: "none" };
+  const detachable = { type: "detachable" };
+
+  it("lets any Weapon with no ammunition stack, whatever it is, and never one with a Magazine of its own", () => {
+    expect(weaponJointErrors({ stacking: stack(6), ammunition: none })).toEqual([]);
+    expect(weaponJointErrors({ stacking: individual, ammunition: detachable })).toEqual([]);
+    for (const type of ["internal", "detachable"]) expect(weaponJointErrors({ stacking: stack(1), ammunition: { type } })).toHaveLength(1);
+    // Gear's own rules hold too: an exhausted stack can't be equipped.
+    expect(weaponJointErrors({ stacking: stack(0), ammunition: none, equipped: true })).toHaveLength(1);
+    // An alpha.1 Weapon has no stacking stored: an individual one.
+    expect(weaponJointErrors({ ammunition: detachable })).toEqual([]);
+  });
+
+  it("says which change would break the rule, whichever of the two it is", () => {
+    expect(weaponStackingError(individual, { stacking: stack(1), ammunition: detachable })).toBe("DOS100.weapon.errors.stackAmmunition");
+    expect(weaponStackingError(stack(6), { stacking: stack(6), ammunition: detachable })).toBe("DOS100.weapon.errors.ammunitionStack");
+    expect(weaponStackingError(stack(1), { stacking: individual, ammunition: detachable })).toBeNull();
+    expect(weaponStackingError(individual, { stacking: stack(1), ammunition: none })).toBeNull();
+    for (const key of ["stackAmmunition", "ammunitionStack"]) expect(hasKey(`DOS100.weapon.errors.${key}`), key).toBe(true);
+  });
+
+  it("presents the same toggle as Gear, refused while the Weapon takes ammunition or the stack isn't one", () => {
+    const uses = { per: "unlimited", value: 0, max: 0, formula: "" } as const;
+    const blocked = (stacking: GearStacking, ammunition: { type: string }) => gearContext({ stacking, actions: { uses }, ammunition }).stacking.blockedKey;
+    expect(blocked(individual, none)).toBeNull();
+    expect(blocked(individual, detachable)).toBe("DOS100.weapon.errors.stackAmmunition");
+    expect(blocked(stack(1), none)).toBeNull();
+    expect(blocked(stack(6), none)).toBe("DOS100.gear.errors.individualMultiple");
+    expect(blocked(stack(0), none)).toBe("DOS100.gear.errors.individualExhausted");
   });
 });
 

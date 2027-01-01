@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { APPLIED_KEPT, LEDGER_KEPT, type StepResults, type StepRun, alreadyApplied, applicationKey, keepWrite, ledgerOf, markApplied, nextLedger, paidAt, readWrite, runSteps, sameValue, spendCheck, spendHolds, unfinishedSteps } from "./pending-use.js";
+import { APPLIED_KEPT, LEDGER_KEPT, type StepResults, type StepRun, alreadyApplied, applicationKey, keepWrite, ledgerCovers, ledgerOf, markApplied, nextLedger, paidAt, readWrite, runSteps, sameValue, spendCheck, spendHolds, unfinishedSteps } from "./pending-use.js";
 
 type Record_ = { id: string; steps: StepResults };
 
@@ -92,6 +92,17 @@ describe("runSteps", () => {
     // Two writes of the same revision: only the last named holds.
     const raced = { rev: 1, recent: [{ rev: 1, execution: "B" }] };
     expect([spendHolds(raced, "A", 1), spendHolds(raced, "B", 1)]).toEqual([false, true]);
+  });
+
+  it("knows when its ledger can no longer say whether a use was paid", () => {
+    const after = (edits: number, from = ledgerOf(null)) => Array.from({ length: edits }).reduce<ReturnType<typeof ledgerOf>>((ledger, _, i) => nextLedger(ledger, `x${i}`), from);
+    // Rolled at revision 0, its own spend would be revision 1.
+    expect([0, 1, LEDGER_KEPT, LEDGER_KEPT + 1].map((edits) => ledgerCovers(after(edits), 0))).toEqual([true, true, true, false]);
+    // Rolled on a resource spent from many times before.
+    const old = after(200);
+    expect([0, 64, 65].map((edits) => ledgerCovers(after(edits, old), 200))).toEqual([true, true, false]);
+    // A ledger that went back, or lost its names, says nothing.
+    expect([ledgerCovers(ledgerOf(null), 3), ledgerCovers({ rev: 5, recent: [] }, 4), ledgerCovers({ rev: 5, recent: [] }, 5)]).toEqual([false, false, true]);
   });
 
   it("finds a card, Region or Extend written before a failed checkpoint, from a fresh record after reload", async () => {

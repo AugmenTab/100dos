@@ -9,15 +9,16 @@
 
   .tabs {
     display: flex;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    overflow-y: hidden;
+    flex-wrap: wrap;
     flex: 0 0 auto;
   }
 
   .tab-control {
     flex: 0 0 auto;
     white-space: nowrap;
+    /* Ten labels fit one row of the default window; where they don't, the
+       rest wrap onto another, so none is ever cut off. */
+    padding-inline: 0.375rem;
     border: none;
     background: none;
     font: inherit;

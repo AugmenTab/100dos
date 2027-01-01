@@ -1,12 +1,12 @@
 import { type Locator, type Page } from "@playwright/test";
 import { expect, test } from "./support/diagnostics.js";
 import { resetFixtures } from "./support/fixtures.js";
-import { openPcSheet } from "./support/pc-sheet.js";
+import { contributingNames, openPcSheet } from "./support/pc-sheet.js";
 import { openTab } from "./support/item-sheet.js";
 
 // Armor authoring, persistence and lifecycle need Foundry: form submits,
 // the protective-region dialog (an ApplicationV2), Item creation and
-// deletion, child grants and equipped propagation. Rendering is covered in
+// deletion, and child grants counting while worn. Rendering is covered in
 // test/browser/item-sheet-armor.spec.ts; the data rules in unit tests.
 
 type System = Record<string, unknown> & {
@@ -273,8 +273,8 @@ test("a centaur suit with an Action, a Change and a child Trait is acquired, equ
   await closeSheet(page, uuid);
   expect((await systemOf(page, uuid)).protection).toEqual(CENTAUR);
 
-  // Acquired by drop: the Armor and its child Trait, which follows the
-  // Armor's equipped state (unequipped, so inactive).
+  // Acquired by drop: the Armor and its child Trait, which is on but
+  // doesn't count until the Armor is equipped.
   await page.evaluate(({ actorId, uuid }) => {
     void game.actors.get(actorId)!.sheet._onDrop({ dataTransfer: { getData: () => JSON.stringify({ type: "Item", uuid }) } });
   }, { actorId, uuid });
@@ -282,15 +282,17 @@ test("a centaur suit with an Action, a Change and a child Trait is acquired, equ
   let items = await owned(page, actorId);
   const armor = items.find((i) => i.type === "armor")!;
   expect(armor).toMatchObject({ name, equipped: false, protection: CENTAUR });
-  expect(items.find((i) => i.type === "trait")).toMatchObject({ name: "[E2E] Servo Assist", active: false, grantedBy: armor.id });
+  expect(items.find((i) => i.type === "trait")).toMatchObject({ name: "[E2E] Servo Assist", grantedBy: armor.id });
+  await expect.poll(async () => (await owned(page, actorId)).find((i) => i.type === "trait")?.active).toBe(true);
+  expect(await contributingNames(page, actorId, "trait")).toEqual([]);
 
-  // Equipping from the Inventory activates the child.
+  // Equipping from the Inventory lets the child count.
   const sheet = page.locator(`#${await openPcSheet(page, actorId)}`);
   await sheet.locator('[role="tab"][data-group="primary"][data-tab="inventory"]').click();
   const table = sheet.getByRole("region", { name: "Armor", exact: true });
   const row = table.locator(`[data-item-row="${armor.id}"]`);
   await row.locator('[data-action="toggleItemEquipped"]').click();
-  await expect.poll(async () => (await owned(page, actorId)).find((i) => i.type === "trait")?.active).toBe(true);
+  await expect.poll(() => contributingNames(page, actorId, "trait")).toEqual(["[E2E] Servo Assist"]);
   // Worn, the Standard suit's felt weight is a quarter of its 40 kg, and
   // the row shows it; taken off, it's the whole weight again.
   const weights = () => page.evaluate(({ actorId, id }) => {
@@ -302,7 +304,7 @@ test("a centaur suit with an Action, a Change and a child Trait is acquired, equ
   await row.locator('[data-action="toggleItemEquipped"]').click();
   await expect.poll(weights).toEqual([40, 40]);
   await row.locator('[data-action="toggleItemEquipped"]').click();
-  await expect.poll(async () => (await owned(page, actorId)).find((i) => i.type === "trait")?.active).toBe(true);
+  await expect.poll(() => contributingNames(page, actorId, "trait")).toEqual(["[E2E] Servo Assist"]);
   await row.locator('[data-action="toggleItemCarried"]').click();
   await expect(row.locator('[data-action="toggleItemCarried"]')).toHaveAttribute("aria-pressed", "false");
 

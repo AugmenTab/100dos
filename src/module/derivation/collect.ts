@@ -4,7 +4,7 @@ import { isConditionalNoteTarget } from "../conditional-note-targets.js";
 import { type ContainmentGraph, type ContainmentItem, containmentGraph, isStored } from "../items/containment.js";
 import { type GearStacking, isExhausted } from "../items/gear-stacking.js";
 import { ACTIONS_ITEM_TYPES, ACTIVE_ITEM_TYPES } from "../items/item-types.js";
-import { PHYSICAL_ITEM_TYPES } from "../items/physical-item.js";
+import { PHYSICAL_ITEM_TYPES, activationState } from "../items/physical-item.js";
 import type { ActionData, Actions } from "../items/action.js";
 import { energyShieldGrantOf } from "../energy-shield.js";
 import { type Sense, type SenseRef, sensesOf } from "../sense.js";
@@ -125,7 +125,7 @@ function ownActivation(item: CollectableItem, graph: ContainmentGraph): { contri
     return { contributes: active, usable: active };
   }
   if (PHYSICAL_ITEM_TYPES.has(item.type)) {
-    const depleted = item.type === "gear" && !!system.stacking && isExhausted(system.stacking);
+    const depleted = !!system.stacking && isExhausted(system.stacking);
     const stored = isStored(graph, item.id);
     // Something left behind (not carried) can't be worn or wielded, even if
     // its equipped flag was never cleared.
@@ -156,6 +156,21 @@ export function childParent(
     childSets.set(parent.id, children);
   }
   return children.has(item.id) ? parent : null;
+}
+
+// The Item above this one that keeps it from counting, whatever its own
+// switch: the nearest that is itself off (or, though equipped, isn't
+// carried or is stored), not one only held off in turn. Null when what is
+// above it counts.
+export function suppressor(item: CollectableItem, { itemsById, contributing }: Pick<ActorCollection, "itemsById" | "contributing">): CollectableItem | null {
+  const seen = new Set([item.id]);
+  let holder: CollectableItem | null = null;
+  for (let above = childParent(item, itemsById); above && !seen.has(above.id) && !contributing.has(above.id); above = childParent(above, itemsById)) {
+    seen.add(above.id);
+    holder = above;
+    if (activationState(above.type, above.system as { active?: boolean; equipped?: boolean }) !== true) break;
+  }
+  return holder;
 }
 
 function selection(candidates: readonly CollectableItem[], type: string, diagnostics: Diagnostics): CompositionSelection {

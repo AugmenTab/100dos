@@ -8,7 +8,13 @@
 // Flags (in the system's scope) that record instantiated relationships.
 // `_grantSlot` is bookkeeping left by the grant creation that matched each
 // new document back to its definition.
-export const GRANT_RELATIONSHIP_FLAGS = ["childItemIds", "supplementItemIds", "grantedBy", "_grantSlot"] as const;
+export const GRANT_RELATIONSHIP_FLAGS = ["childItemIds", "supplementItemIds", "grantedBy", "_grantSlot", "childChoicesKept"] as const;
+
+// Set on an inactive parent whose children's `active` are their own
+// choices. An inactive parent without it comes from 0.1.0-alpha.1, which
+// switched every child off with its parent: those children's choices are
+// unknown, so activating it switches them on, as alpha.1 did.
+export const CHILD_CHOICES_KEPT = "childChoicesKept";
 
 // The creation data for an independent copy of an Item: a deep copy of
 // `source` with every instantiated relationship removed, so the copy

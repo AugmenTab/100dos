@@ -73,6 +73,14 @@ export function snapshotAmmunition(item: AmmunitionSource): AmmunitionSnapshot {
   };
 }
 
+// Where an Ammunition Item stores what its snapshot holds: a stack changed
+// in any of these is no longer the ammunition an operation was planned with.
+export const SNAPSHOT_PATHS: readonly string[] = [
+  "name",
+  "img",
+  ...["identifier", "description", "tags", "changes", "grants", "caliber", "abbreviation", "attackOverrides", "materials", "attackProperties", "senses", "defenses", "faction", "weight.felt.base", "weight.actual.base", "price.base"].map((key) => `system.${key}`),
+];
+
 // Ammunition with no authored Abbreviation is Standard ammunition.
 export const STANDARD_AMMUNITION_ABBREVIATION = "S";
 

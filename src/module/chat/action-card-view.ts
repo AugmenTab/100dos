@@ -34,7 +34,9 @@ export type Inspect = { text: string; tip: string; label: string };
 
 export type CardTarget = { name: string; img: string | null; distance: string | null; manual: boolean };
 
-export type ResourceLine = { label: string; text: string; tip: string | null };
+// `objects`: a stack's own count, said again as it was when the spend was
+// written (another client may have changed it since the roll).
+export type ResourceLine = { label: string; text: string; tip: string | null; objects?: true };
 
 // `recipient`: the token id it went to ("user", or null when unknown), so
 // a public card can leave out a hidden recipient's line.

@@ -6,6 +6,9 @@ const BASE_URL = process.env.PLAYWRIGHT_BASE_URL ?? "http://foundry-test:30000";
 
 const CLEAN_JOIN_ATTEMPTS = 5;
 
+/** Pages in the middle of reloadGmPage. */
+export const rejoining = new WeakSet<Page>();
+
 /**
  * Foundry buffers socket events that arrive while the client is booting and
  * replays them once the world snapshot has loaded. Each replay is dispatched
@@ -50,6 +53,24 @@ export async function ensureCleanJoin(page: Page, join: () => Promise<void>): Pr
     }
     await page.reload();
   }
+}
+
+/**
+ * Reloads the worker's shared GM page and leaves it as `foundryPage` set it
+ * up: joined cleanly, and executing its own lane's operations. That pin is
+ * client memory, so a bare reload would hand them to another worker's GM.
+ * Until the join is clean, core's own error for a replayed write isn't the
+ * test's (diagnostics.ts): the damage it reports is what is checked here.
+ */
+export async function reloadGmPage(page: Page): Promise<void> {
+  rejoining.add(page);
+  try {
+    await page.reload();
+    await ensureCleanJoin(page, () => waitForGameReady(page));
+  } finally {
+    rejoining.delete(page);
+  }
+  await page.evaluate(() => game.dos100.inventory.testing.setExecutorUser(game.user!.id));
 }
 
 /** "actorId" or "actorId.itemId" for everything the server holds that this client lacks or holds out of date. */

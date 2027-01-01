@@ -11,6 +11,7 @@ import { type CharacteristicId, type Characteristic } from "../../../src/module/
 import { type Contribution } from "../../../src/module/contribution.js";
 import { type QuickUseRow } from "../../../src/module/sheets/actors/quick-use-context.js";
 import { type DeepPartial } from "./deep-partial.js";
+import { type BasicsSenses } from "../../../src/module/sheets/actors/basics-context.js";
 import { type ShieldDashboard } from "../../../src/module/sheets/energy-shield-context.js";
 
 type ValueWithContributions = { value: number; contributions?: Contribution[] };
@@ -83,6 +84,8 @@ export type DashboardContextOverrides = {
   movementModeOptions?: { value: string; label: string }[];
   // As shieldDashboard shapes it; absent while nothing protects the Actor.
   energyShields?: ShieldDashboard | null;
+  // As basicsSenses shapes them; null with no selectable Sense.
+  sensoryModes?: BasicsSenses["modes"];
 };
 
 export function buildDashboardContext(overrides: DashboardContextOverrides = {}) {
@@ -132,5 +135,6 @@ export function buildDashboardContext(overrides: DashboardContextOverrides = {})
     activeEffects,
     derivationNotices: overrides.derivationNotices ?? [],
     energyShields: overrides.energyShields ?? null,
+    basicsSenses: { pills: [], modes: overrides.sensoryModes ?? null },
   };
 }

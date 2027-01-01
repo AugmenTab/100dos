@@ -223,27 +223,17 @@ test("primary and Record navigation remain usable at representative sheet widths
   const sheet = page.locator(`#${sheetId}`);
   const primaryNav = sheet.locator('[role="tablist"][data-group="primary"]');
 
-  // Narrow is chosen so that all ten primary labels cannot fit on one line
-  // and the row must rely on horizontal scrolling. Measured directly
-  // (element scrollWidth - clientWidth) rather than assumed: primary nav
-  // genuinely overflows a different amount at each of these three widths
-  // (0px / 19px / 379px), so exercising the settings click at all three is
-  // real, distinct reachability coverage — every click here proves
-  // scrollIntoViewIfNeeded()+click still works at that width's actual
-  // overflow state, not just a repeat of the same state.
+  // No label is ever cut off: all ten primary ones share one row at the
+  // default width and wrap at a narrow one (measured with Foundry's own
+  // button styles, so not in the browser tier).
   //
-  // The Record sub-tab row does not share that property: at this sheet's
-  // width, it measured 0px overflow at 1000 and 720 (identical, no-scroll
-  // state at both) and only 21px at 360. All five Record tab-controls are
-  // uniform flex items in the same nowrap/overflow-x:auto row (pc-shell.less
-  // — no tab-specific CSS singles any one out), so clicking through all
-  // five at 1000 and 720 was re-proving wiring already covered by "Record
+  // The Record sub-tabs fit one row at 1000 and 720, so clicking through
+  // all five there was re-proving wiring already covered by "Record
   // remembers its most recent secondary tab..." above (basics/xp/finances/
   // biography), not anything width-specific. That test never activates
   // "notes" via click, though — this is the only place that happens — so
-  // it's kept, and specifically exercised at the one width where the row
-  // actually scrolls (360, alongside "basics" as the opposite, no-scroll
-  // end of the same row) rather than at all three.
+  // it's kept, and exercised at the one width where the row may wrap (360,
+  // alongside "basics" at its other end) rather than at all three.
   const widths = [1000, 720, 360];
   for (const width of widths) {
     await resizePcSheet(page, sheetId, width);
@@ -254,8 +244,15 @@ test("primary and Record navigation remain usable at representative sheet widths
     expect(navBox).not.toBeNull();
     expect(navBox!.width).toBeLessThanOrEqual(sheetBox!.width + 1);
 
+    const labels = await primaryNav.evaluate((nav) => {
+      const box = nav.getBoundingClientRect();
+      const tabs = Array.from(nav.children, (tab) => tab.getBoundingClientRect());
+      return { cut: tabs.filter((t) => t.left < box.left - 0.5 || t.right > box.right + 0.5 || t.bottom > box.bottom + 0.5).length, rows: new Set(tabs.map((t) => Math.round(t.top))).size };
+    });
+    expect(labels.cut, `labels cut off at ${width}`).toBe(0);
+    if (width >= 720) expect(labels.rows, `rows at ${width}`).toBe(1);
+
     const settingsTab = primaryTab(sheet, "settings");
-    await settingsTab.scrollIntoViewIfNeeded();
     await settingsTab.click();
     await expect(settingsTab).toHaveAttribute("aria-selected", "true");
     await expect(primaryPanel(sheet, "settings")).toBeVisible();
@@ -270,7 +267,6 @@ test("primary and Record navigation remain usable at representative sheet widths
     const recordTabIdsToExercise = width === 360 ? ["basics", "notes"] : width === 1000 ? ["notes"] : [];
     for (const tabId of recordTabIdsToExercise) {
       const tab = recordTab(sheet, tabId);
-      await tab.scrollIntoViewIfNeeded();
       await tab.click();
       await expect(tab).toHaveAttribute("aria-selected", "true");
       await expect(recordPanel(sheet, tabId)).toBeVisible();

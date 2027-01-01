@@ -212,6 +212,10 @@
         "base": "Base Reload Time",
         "singleLoading": "Single Loading",
         "singleLoadingHint": "Reloaded one shell or round at a time: 1 for every 2 Agility and Warfare Range modifiers, up to 4 per Half Action."
+      },
+      "errors": {
+        "stackAmmunition": "{name} takes ammunition, so each one has its own Magazine and it can't be a stack. Set its Ammunition Storage to None first.",
+        "ammunitionStack": "{name} is a stack, and a Weapon that takes ammunition can't be one. Make it an individual object first."
       }
     },
     "ammunition": {
@@ -349,6 +353,7 @@
         "installed": "{name} is installed in a Weapon and goes wherever its Weapon goes. Eject it first.",
         "equipContained": "{name} is stored in a Container. Drag it out of the Container before equipping it.",
         "copyFailed": "{name} and its contents couldn't be copied. {detail}",
+        "copyLeft": "Copied Items left behind and to be deleted by hand: {count}",
         "locked": "This compendium is locked."
       },
       "diagnostics": {
@@ -567,7 +572,8 @@
       "failed": "Not applied · no permission",
       "notApplied": "Not Applied",
       "withheldTarget": "Test {test} · {name}",
-      "spendConflict": "The charges or rounds changed after the roll · this use's spend wasn't written and was adjusted by hand.",
+      "spendConflict": "The charges, rounds or quantity changed after the roll · this use's spend wasn't written and was adjusted by hand.",
+      "spendUnknown": "Whether this use's charges, rounds or quantity were spent couldn't be confirmed · checked by hand.",
       "recipientGone": "The recipient's token is no longer on its Scene · resolve by hand",
       "awaiting": "Awaiting {name}",
       "unchanged": "{value} · unchanged",
@@ -1246,6 +1252,7 @@
       "forThisUse": "For This Use",
       "overridesDetail": "For this use · {overrides}",
       "supply": "Rounds {before} → {after}",
+      "stock": "Remaining {before} → {after}",
       "summary": "{tests} Tests",
       "summaryRounds": "{tests} Tests · {rounds} rounds",
       "roll": "Roll",
@@ -1255,12 +1262,14 @@
       "notOwner": "Only an owner can use this Action.",
       "failed": "The Action couldn't be completed. Nothing was posted.",
       "unfinished": "The use couldn't be finished. What was done is kept; Finish does the rest.",
-      "spendConflict": "This use's charges or rounds changed after the roll (another use, or a reload), so they weren't spent. Finish tries again; or adjust them by hand and choose Adjusted by Hand.",
+      "spendConflict": "This use's charges, rounds or quantity changed after the roll (another use, or a reload), so they weren't spent. Finish tries again; or adjust them by hand and choose Adjusted by Hand.",
+      "spendUnknown": "This use's charges, rounds or quantity may already have been spent, but they have changed too many times since to tell. Nothing more was spent. Check them, correct them by hand if needed, then choose Adjusted by Hand.",
       "spendByHand": "Adjusted by Hand",
       "resume": {
         "title": "Unfinished Use",
-        "hint": "This use was rolled and is partly recorded. Finish completes only what's left: nothing is rolled, spent, delivered or placed twice.",
-        "finish": "Finish"
+        "hint": "This use was rolled and is partly recorded. Finish completes only what's left: nothing is rolled or spent twice.",
+        "finish": "Finish",
+        "finishName": "Finish using {name}"
       },
       "math": {
         "firingMode": "Firing Mode",
@@ -1408,6 +1417,7 @@
     "item": {
       "name": "Name",
       "active": "Active",
+      "heldOff": "Enabled, but suppressed while {name}, which grants it, is switched off, unequipped or not carried.",
       "carried": "Carried",
       "equipped": "Equipped",
       "nickname": "Nickname",
@@ -1421,8 +1431,7 @@
         "duplicate": "Duplicate {name}",
         "delete": "Delete {name}",
         "useActions": "Use Actions: {name}",
-        "chooseAction": "Which Action?",
-        "noType": "Not available yet."
+        "chooseAction": "Which Action?"
       },
       "tabs": {
         "description": "Description",
@@ -2270,7 +2279,7 @@
         "unconsumedChangeTarget": "{item} has a Change to {target}, which nothing applies yet; it is kept but has no effect.",
         "ledgerRowNotInteger": "A {target} ledger row ({detail}) isn't a whole amount; it is counted as written.",
         "ledgerRowNegative": "A {target} ledger row ({detail}) has a negative amount; it is counted as written.",
-        "xpTierUnavailable": "Earned experience ({detail}) is too large to place in a Tier.",
+        "xpTierUnavailable": "Spent experience ({detail}) is too large to place in a Tier.",
         "formulaSyntax": "{item}'s Change to {target} has a formula that can't be read ({detail}); it is ignored.",
         "formulaEmpty": "{item}'s Change to {target} has no formula; it is ignored.",
         "formulaUnknownReference": "{item}'s Change to {target} refers to {detail}, which doesn't exist; it is ignored.",
@@ -2794,11 +2803,6 @@
         "empty": "No Traits recorded yet.",
         "add": "Add Trait",
         "newName": "New Trait"
-      },
-      "miscellaneous": {
-        "label": "Miscellaneous",
-        "empty": "No Miscellaneous Features recorded yet.",
-        "add": "Add Miscellaneous Feature"
       }
     },
     "inventory": {
@@ -2871,11 +2875,6 @@
         "empty": "No Ammunition recorded yet.",
         "add": "Add Ammunition",
         "newName": "New Ammunition"
-      },
-      "miscellaneous": {
-        "label": "Miscellaneous",
-        "empty": "No Miscellaneous Items recorded yet.",
-        "add": "Add Miscellaneous Item"
       },
       "containers": {
         "label": "Containers",
@@ -3127,7 +3126,9 @@
         "quickUse": {
           "label": "Pinned Attacks & Abilities",
           "empty": "No pinned items",
-          "inactiveEffect": "{name}: Inactive. Click to activate."
+          "disabled": "{name}: Disabled. Click to enable.",
+          "disabledUnder": "{name}: Disabled, and {parent}, which grants it, is off. Click to enable when {parent} returns.",
+          "suppressed": "{name}: Enabled, suppressed by {parent}. Click to keep off when {parent} returns."
         },
         "pinnedSkills": {
           "label": "Pinned Skills & Educations",
@@ -3895,7 +3896,9 @@
         "edit": "Edit {name}",
         "workbench": "Open {name} in the Ammunition Workbench",
         "stored": "Stored in {name}: take it out in the Inventory to equip it.",
-        "inactiveParent": "Granted by {name}, which isn't in use."
+        "inactiveParent": "Granted by {name}, which isn't in use.",
+        "remaining": "{count} remaining",
+        "unfinished": "A use of {name} was rolled and isn't finished yet."
       },
       "breakpoints": {
         "label": "Breakpoints",
@@ -3919,6 +3922,7 @@
         "charge": "Charge {value}",
         "specialRules": "Special Rules",
         "nextRound": "Next Round",
+        "remaining": "Remaining",
         "notReady": "Needs ammunition: the figures shown are the Weapon's baseline."
       },
       "range": {

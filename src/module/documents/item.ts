@@ -1,12 +1,16 @@
 import { type GrantData } from "../items/grants.js";
 import { ABSTRACT_ITEM_TYPES, ACTIONS_ITEM_TYPES, COMPOSITION_ITEM_TYPES, QUANTITY_USES_ITEM_TYPES } from "../items/item-types.js";
+import { suppressor } from "../derivation/collect.js";
 import type { FormulaScope } from "../derivation/formula.js";
 import { type Actions, type OrdinaryActionsPoolUses, type QuantityActionsPoolUses, type UsagePeriod, isSingleUsePool, shouldRecharge, usesMaximum } from "../items/action.js";
-import { ACTION_USE_REFUSALS, planActionUse } from "../items/action-use.js";
+import { ACTION_USE_REFUSALS, type ActionUseRefusal, planActionUse } from "../items/action-use.js";
+import { submitRelative } from "../inventory/executor.js";
+import { INVENTORY_ERROR_LABELS, planErr } from "../inventory/plan.js";
+import { planItemValues } from "../inventory/planners.js";
 import { needsResolution } from "../items/action-authoring.js";
 import type { Dos100Actor } from "./actor.js";
 import type { GearData } from "../items/gear.js";
-import { type GearStacking, exhaustionAdjustment, gearJointErrors, stackingConversionError } from "../items/gear-stacking.js";
+import { type GearStacking, STACKABLE_ITEM_TYPES, exhaustionAdjustment, gearJointErrors, stackingConversionError, weaponJointErrors, weaponStackingError } from "../items/gear-stacking.js";
 import { displayName } from "../display-name.js";
 import { type EffectData, grantedStatuses } from "../items/effect.js";
 import { type EffectOwnership, effectEnded, effectOwnership } from "../effect-ownership.js";
@@ -18,10 +22,10 @@ import { PHYSICAL_ITEM_TYPES, activationPath, activationState } from "../items/p
 import { CONTAINMENT_REFUSALS, type ContainmentItem, containmentGraph, containmentRefusal, immediateContainer } from "../items/containment.js";
 import { type ItemCollectionRef, collectionItems, collectionRef } from "../items/item-collection.js";
 import { confirmContainerDeletion, containedCount, deleteContents } from "../items/container-operations.js";
-import { CONTENTS_DELETED, DELETE_INTERNAL_MAGAZINE } from "../items/operation-options.js";
+import { CHILDREN_SETTLED, CONTENTS_DELETED, DELETE_INTERNAL_MAGAZINE, RESTORED } from "../items/operation-options.js";
 import { magazineJointErrors, type MagazineData } from "../items/magazine.js";
 import { reloadTimeErrors } from "../items/reload-time.js";
-import { hasGrantRelationships, independentItemCopy, isReciprocalGrant, ownedGrantIds } from "../items/grant-relationships.js";
+import { CHILD_CHOICES_KEPT, hasGrantRelationships, independentItemCopy, isReciprocalGrant, ownedGrantIds } from "../items/grant-relationships.js";
 import { storageTypeChangeError, type AmmunitionStorage } from "../items/storage.js";
 import { trackShieldCascade, withShieldOperation } from "../energy-shield-operations.js";
 import {
@@ -100,7 +104,7 @@ export class Dos100Item extends Item {
     // The field's own validator doesn't stop a dotted write merging a base
     // into Single Loading; checking the merged Reload Time here does.
     if (data["type"] === "weapon" && data["system"]) {
-      const errors = reloadTimeErrors((data["system"] as { reloadTime?: unknown }).reloadTime ?? null);
+      const errors = [...reloadTimeErrors((data["system"] as { reloadTime?: unknown }).reloadTime ?? null), ...weaponJointErrors(data["system"])];
       if (errors.length > 0) throw new Error(errors.join("; "));
     }
     if (data["type"] === "gear" && data["system"]) {
@@ -222,7 +226,7 @@ export class Dos100Item extends Item {
   // e.g. "Str" must not seed one.
   protected static override async _preCreateOperation(
     documents: Item[],
-    operation: { parent?: Actor | null; pack?: string | null; keepId?: boolean },
+    operation: { parent?: Actor | null; pack?: string | null; keepId?: boolean; [RESTORED]?: boolean },
     user: unknown,
   ): Promise<boolean | void> {
     if ((await super._preCreateOperation(documents, operation, user)) === false) return false;
@@ -238,8 +242,9 @@ export class Dos100Item extends Item {
       if (!IDENTIFIER_ITEM_TYPES.has(document.type)) continue;
       const existing = (document.system as { identifier?: string }).identifier;
       // A fresh duplicate ("Rifle (Copy)") takes an identifier from its own
-      // name ("rifleCopy") rather than sharing its original's.
-      if (existing && !isFreshDuplicate(document, existing)) {
+      // name ("rifleCopy") rather than sharing its original's. One put back
+      // after a deletion is no new copy, and keeps what it had.
+      if (existing && (operation[RESTORED] || !isFreshDuplicate(document, existing))) {
         taken.add(existing);
         continue;
       }
@@ -294,6 +299,10 @@ export class Dos100Item extends Item {
     // The cascades belong to this creation's Energy Shield operation.
     this._enforceExclusiveActivation();
     if (this.type === "weapon") trackShieldCascade(this.actor, this._reconcileMagazineLink());
+    // Put back after a deletion, it still lists what it granted: the
+    // children deleted with it are put back too, and its supplements never
+    // went.
+    if ((options as Record<string, unknown>)[RESTORED] === true) return;
     const grants = (this.system as { grants?: GrantData[] }).grants;
     if (grants?.length) trackShieldCascade(this.actor, this._createGrants(grants));
   }
@@ -339,8 +348,12 @@ export class Dos100Item extends Item {
   protected override async _preUpdate(changes: Record<string, unknown>, options: object, user: unknown): Promise<boolean | void> {
     if ((await super._preUpdate(changes, options, user)) === false) return false;
     if (PHYSICAL_ITEM_TYPES.has(this.type) && this._preUpdateContainment(changes) === false) return false;
-    if (this.type === "gear") return this._preUpdateGear(changes);
-    if (this.type !== "magazine") return;
+    if (STACKABLE_ITEM_TYPES.has(this.type) && this._preUpdateStacking(changes) === false) return false;
+    if (this.type === "magazine" && this._preUpdateMagazine(changes) === false) return false;
+    this._keepChildChoices(changes);
+  }
+
+  private _preUpdateMagazine(changes: Record<string, unknown>): boolean | void {
     const next = foundry.utils.getProperty(changes, "system.storage") as AmmunitionStorage | undefined;
     if (!next || typeof next !== "object" || !("type" in next)) return;
     const reason = storageTypeChangeError((this.system as MagazineData).storage, next);
@@ -350,6 +363,15 @@ export class Dos100Item extends Item {
     }
   }
 
+  // A parent being switched off (or unequipped) records, in the same write,
+  // that its children keep their own choices (see CHILD_CHOICES_KEPT). Last,
+  // since the rules above may be what unequips it.
+  private _keepChildChoices(changes: Record<string, unknown>): void {
+    if (!this.actor || this.childChoicesKept || !this.activated) return;
+    if (foundry.utils.getProperty(changes, activationPath(this.type)) !== false) return;
+    if (this.ownedGrantIds("childItemIds").length) foundry.utils.setProperty(changes, `flags.${game.system.id}.${CHILD_CHOICES_KEPT}`, true);
+  }
+
   // Containment rules, however the update arrives (a sheet, a drop, the
   // Inventory, a macro). `changes` is already expanded.
   //   - A new Container must be a Container of this Item's own collection,
@@ -357,7 +379,7 @@ export class Dos100Item extends Item {
   //   - An installed Magazine goes wherever its Weapon goes: its own
   //     reference may only be cleared, or match its Weapon's Container.
   //   - A stored Item isn't equipped: moving one in unequips it in the same
-  //     write (its granted children follow), and equipping one is refused.
+  //     write (what it granted stops counting), and equipping one is refused.
   private _preUpdateContainment(changes: Record<string, unknown>): boolean | void {
     const system = this.system as { containerId: string | null; equipped: boolean };
     const containerChange = foundry.utils.getProperty(changes, "system.containerId");
@@ -387,15 +409,17 @@ export class Dos100Item extends Item {
     if (system.equipped) foundry.utils.setProperty(changes, "system.equipped", false);
   }
 
-  // Gear's identity and exhaustion rules, however the update arrives (the
-  // sheet, the Inventory, an Action's use). `changes` is already expanded,
-  // and runs before validation, so what is added here is validated too.
+  // The identity and exhaustion rules of what may stack (Gear and Weapons),
+  // however the update arrives (the sheet, the Inventory, an Action's use).
+  // `changes` is already expanded, and runs before validation, so what is
+  // added here is validated too.
   //   - Converting identity never creates or discards objects (see
   //     stackingConversionError); a refused conversion changes nothing.
-  //   - A stack reaching zero is unequipped in the same update, so its
-  //     granted children follow; equipping an exhausted stack is refused.
-  private _preUpdateGear(changes: Record<string, unknown>): boolean | void {
-    const system = this.system as GearData;
+  //   - A Weapon stack takes no ammunition (see weaponStackingError).
+  //   - A stack reaching zero is unequipped in the same update, so what it
+  //     granted stops counting; equipping an exhausted stack is refused.
+  private _preUpdateStacking(changes: Record<string, unknown>): boolean | void {
+    const system = this.system as Pick<GearData, "stacking" | "actions" | "equipped"> & { ammunition?: WeaponAmmunition };
     const warn = (key: string) => ui.notifications?.warn(game.i18n.format(key, { name: displayName(this) }));
     const stackingChange = foundry.utils.getProperty(changes, "system.stacking") as Record<string, unknown> | undefined;
     let stacking: GearStacking = system.stacking;
@@ -407,6 +431,14 @@ export class Dos100Item extends Item {
       const per = foundry.utils.getProperty(changes, "system.actions.uses.per");
       const uses = (typeof per === "string" ? { per } : system.actions.uses) as QuantityActionsPoolUses;
       const reason = stackingConversionError(system.stacking, stacking.type, uses);
+      if (reason) {
+        warn(reason);
+        return false;
+      }
+    }
+    if (system.ammunition) {
+      const type = foundry.utils.getProperty(changes, "system.ammunition.type") ?? system.ammunition.type;
+      const reason = weaponStackingError(system.stacking, { stacking, ammunition: { type } });
       if (reason) {
         warn(reason);
         return false;
@@ -454,25 +486,63 @@ export class Dos100Item extends Item {
       trackShieldCascade(this.actor, this.delete());
       return;
     }
-    this._propagateActivation(data);
+    if (!foundry.utils.hasProperty(data, activationPath(this.type))) return;
+    this._enforceExclusiveActivation();
+    this._settleAlpha1Children(options);
   }
 
-  // Children follow their parent's activation: `active` for an abstract
-  // Item, `equipped` for a physical one.
-  private _propagateActivation(data: object): void {
-    const path = activationPath(this.type);
-    if (!this.actor || !foundry.utils.hasProperty(data, path)) return;
-    this._enforceExclusiveActivation();
-    // Only children that name this Item as their parent follow it.
-    const childIds = this.ownedGrantIds("childItemIds");
-    if (!childIds.length) return;
-    const active = activationState(this.type, this.system as { active?: boolean; equipped?: boolean });
-    // Children are always linkable types, which all carry `active`.
-    const targets = childIds.flatMap(id => {
-      const item = this.actor!.items.get(id);
-      return item && ABSTRACT_ITEM_TYPES.has(item.type) ? [{ _id: item.id, "system.active": active }] : [];
+  // Whether this Item is on: active, or equipped for a physical one.
+  get activated(): boolean {
+    return activationState(this.type, this.system as { active?: boolean; equipped?: boolean }) === true;
+  }
+
+  get childChoicesKept(): boolean {
+    return this.getFlag(game.system.id, CHILD_CHOICES_KEPT) === true;
+  }
+
+  // The Item above holding this one off, though it is itself active: the
+  // nearest that is off (or, equipped, isn't carried) itself, not one that
+  // is only held off in turn. Null when nothing does.
+  get heldOffBy(): Dos100Item | null {
+    const collection = (this.actor as Dos100Actor | null)?.derivation?.collection;
+    const view = collection?.itemsById.get(this.id);
+    if (!view || !this.activated || collection!.contributing.has(this.id)) return null;
+    const holder = suppressor(view, collection!);
+    return holder ? ((this.actor!.items.get(holder.id) as Dos100Item | undefined) ?? null) : null;
+  }
+
+  // A child's `active` is its own choice, which its parent never writes:
+  // whether it counts is derived from its parents too (collect.ts). The
+  // exception is a parent 0.1.0-alpha.1 switched off, whose children it
+  // switched off as well (see CHILD_CHOICES_KEPT). They are switched on when
+  // that parent is, as they were then. If one of them is chosen first, the
+  // others are switched on at once, so that choice can be kept.
+  private _settleAlpha1Children(options: object): void {
+    const actor = this.actor!;
+    const off = this.activated && !this.childChoicesKept ? this._childrenOn() : [];
+    if (off.length) trackShieldCascade(actor, actor.updateEmbeddedDocuments("Item", off, { [CHILDREN_SETTLED]: true }));
+    if ((options as Record<string, unknown>)[CHILDREN_SETTLED]) return;
+    const parent = this.grantingItem;
+    if (parent?.ownedGrantIds("childItemIds").includes(this.id)) trackShieldCascade(actor, parent.keepChildChoices(this.id));
+  }
+
+  // The updates that switch on every child but `except` that is off.
+  // Children are always linkable types, which all carry `active`.
+  private _childrenOn(except?: string): object[] {
+    return this.ownedGrantIds("childItemIds").flatMap((id) => {
+      const item = this.actor!.items.get(id) as Dos100Item | undefined;
+      return item && id !== except && ABSTRACT_ITEM_TYPES.has(item.type) && !item.activated ? [{ _id: id, "system.active": true }] : [];
     });
-    if (targets.length) trackShieldCascade(this.actor, this.actor.updateEmbeddedDocuments("Item", targets));
+  }
+
+  /**
+   * Makes this inactive parent's children's `active` their own choices from
+   * now on: `chosen` stays as it is, and the others start switched on. Does
+   * nothing for an active parent, or one that already keeps them.
+   */
+  async keepChildChoices(chosen?: string): Promise<void> {
+    if (!this.actor || this.activated || this.childChoicesKept) return;
+    await this.actor.updateEmbeddedDocuments("Item", [...this._childrenOn(chosen), { _id: this.id, [`flags.${game.system.id}.${CHILD_CHOICES_KEPT}`]: true }], { [CHILDREN_SETTLED]: true });
   }
 
   protected override _onDelete(options: object, userId: string): void {
@@ -517,9 +587,9 @@ export class Dos100Item extends Item {
   // Actor — however that happened: the Dashboard selector, the Item
   // sheet's own Active checkbox, an acquisition, a duplicate — every other
   // Item of the same type on that Actor is deactivated, so the most
-  // recently activated one is the selection. Each deactivated Item's own
-  // _onUpdate then propagates to its children as usual. A no-op when the
-  // batch that activated this Item already deactivated the others.
+  // recently activated one is the selection. What a deactivated Item
+  // granted stops counting with it. A no-op when the batch that activated
+  // this Item already deactivated the others.
   private _enforceExclusiveActivation(): void {
     if (!this.actor || !EXCLUSIVE_ITEM_TYPES.has(this.type)) return;
     if ((this.system as { active?: boolean }).active !== true) return;
@@ -544,9 +614,9 @@ export class Dos100Item extends Item {
         name: g.name,
         type: g.type,
         ...(g.img ? { img: g.img } : {}),
-        // A child starts in its parent's activation state (active, or
-        // equipped for a physical Item), as it would after any later toggle.
-        system: g.kind === "child" ? { ...g.system, active: activationState(this.type, this.system as { active?: boolean; equipped?: boolean }) ?? true } : g.system,
+        // A child is switched on. Under an inactive parent that waits until
+        // the parent lists it, so it never counts on its own meanwhile.
+        system: g.kind === "child" ? { ...g.system, active: this.activated } : g.system,
         flags: { [sysId]: { grantedBy: this.id, _grantSlot: i } },
       })),
     );
@@ -564,6 +634,7 @@ export class Dos100Item extends Item {
       [`flags.${sysId}.childItemIds`]: childIds,
       [`flags.${sysId}.supplementItemIds`]: supplementIds,
     });
+    if (childIds.length > 0) await this.keepChildChoices();
   }
 
   // What this Item's use formulas (maxima and charge costs) read: its
@@ -601,16 +672,12 @@ export class Dos100Item extends Item {
     const system = this.system as { actions: Actions<QuantityActionsPoolUses>; stacking?: GearStacking };
     const derivation = (this.parent as Dos100Actor | null)?.derivation;
     const available = derivation ? derivation.collection.usable.has(this.id!) : true;
-    const plan = planActionUse(system.actions, actionId, this.type === "gear" ? (system.stacking ?? null) : null, available, this.usesScope);
+    const plan = planActionUse(system.actions, actionId, system.stacking ?? null, available, this.usesScope);
     switch (plan.type) {
       case "ignored":
         return;
       case "refused":
-        ui.notifications?.warn(
-          game.i18n.format(ACTION_USE_REFUSALS[plan.reason], {
-            name: `${displayName(this)}: ${system.actions.items[actionId]?.name ?? ""}`,
-          }),
-        );
+        if (!(await this._resumeUse(actionId))) this._warnUseRefused(actionId, plan.reason);
         return;
       case "use": {
         // Anything with something to resolve (an Attack, a Test, a payload,
@@ -623,9 +690,46 @@ export class Dos100Item extends Item {
           await ActionUseDialog.open({ actor, token: actor.token }, this.id!, actionId);
           return;
         }
-        if (Object.keys(plan.updates).length > 0) await this.update(plan.updates);
+        if (Object.keys(plan.updates).length === 0) return;
+        if (actor) await this._spendPlainUse(actor, actionId);
+        else await this.update(plan.updates);
       }
     }
+  }
+
+  // A use this user already rolled is finished whatever is left now: the
+  // last grenade of a stack is spent before its landing is confirmed.
+  private async _resumeUse(actionId: string): Promise<boolean> {
+    const actor = this.parent as Dos100Actor | null;
+    if (!actor?.derivation) return false;
+    const { pendingUseFor } = await import("../sheets/actors/use-record.js");
+    if (!pendingUseFor(actor, this.id!, actionId)) return false;
+    const { ActionUseDialog } = await import("../sheets/actors/action-use-dialog.js");
+    await ActionUseDialog.open({ actor, token: actor.token }, this.id!, actionId);
+    return true;
+  }
+
+  private _warnUseRefused(actionId: string, reason: ActionUseRefusal): void {
+    const action = (this.system as { actions: Actions }).actions.items[actionId];
+    ui.notifications?.warn(game.i18n.format(ACTION_USE_REFUSALS[reason], { name: `${displayName(this)}: ${action?.name ?? ""}` }));
+  }
+
+  // A plain use's spend, through the Actor's executor: two clients using the
+  // last charge (or the last object) can't both have it. The second is
+  // planned again from what the first left, and refused as it should be.
+  private async _spendPlainUse(actor: Dos100Actor, actionId: string): Promise<void> {
+    let refused: ActionUseRefusal | null = null;
+    const label = `${displayName(this)}: ${(this.system as { actions: Actions }).actions.items[actionId]?.name ?? ""}`;
+    const result = await submitRelative(actor, label, () => {
+      const system = this.system as { actions: Actions<QuantityActionsPoolUses>; stacking?: GearStacking };
+      const available = actor.derivation ? actor.derivation.collection.usable.has(this.id!) : true;
+      const plan = planActionUse(system.actions, actionId, system.stacking ?? null, available, this.usesScope);
+      if (plan.type === "refused") refused = plan.reason;
+      if (plan.type !== "use") return planErr("nothingToDo");
+      return planItemValues("useAction", this.id!, this.toObject(), plan.updates, { path: `flags.${game.system.id}.spend`, execution: foundry.utils.randomID() }, ["system.stacking"]);
+    });
+    if (refused) this._warnUseRefused(actionId, refused);
+    else if (!result.ok && result.error.reason !== "nothingToDo") ui.notifications?.warn(game.i18n.format(INVENTORY_ERROR_LABELS[result.error.reason], { detail: result.error.detail ?? "" }));
   }
 
   /**

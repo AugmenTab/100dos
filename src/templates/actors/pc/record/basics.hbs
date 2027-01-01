@@ -180,21 +180,10 @@
 
   {{!-- Derived from the granting Items: authored and removed there. A
        selectable Sense shows an eye, and reads as not in effect unless it
-       is the sensory mode; the mode never changes its Item. --}}
+       is the sensory mode, chosen on the Dashboard; the mode never changes
+       its Item. --}}
   <section aria-label="{{localize "DOS100.sense.label"}}" data-basics-senses>
-    <h3 class="pc-section-heading pc-section-heading-value">
-      <span aria-hidden="true">{{localize "DOS100.sense.label"}}</span>
-      {{#if basicsSenses.modes}}
-        {{!-- TODO: Changing the sensory mode needs a better, more accessible
-             control; it will likely move to the Dashboard. Kept here for
-             now. --}}
-        <select data-sense-select aria-label="{{localize "DOS100.sense.basics.mode"}}">
-          {{#each basicsSenses.modes}}
-            <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>
-          {{/each}}
-        </select>
-      {{/if}}
-    </h3>
+    <h3 class="pc-section-heading" aria-hidden="true">{{localize "DOS100.sense.label"}}</h3>
     {{#if basicsSenses.pills.length}}
       <ul class="dos100-pills">
         {{#each basicsSenses.pills}}

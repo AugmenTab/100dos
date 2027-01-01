@@ -328,7 +328,8 @@ test("a closed review resumes, reads the Scene live, finishes a failed card once
       void item.useAction(actionId);
       return { own: game.user!.getFlag(systemId, "pendingUses") ?? null, ref: JSON.stringify(game.actors.get(actorId)!.getFlag(systemId, "pendingUses")) };
     }, { actorId: ids.actorId, itemId: ids.launcher, actionId: ACTION, systemId: SYSTEM_ID });
-    expect(theirs.own).toBeNull();
+    // No record at all: a lane's earlier use, finished, leaves an empty flag.
+    expect(theirs.own ?? {}).toEqual({});
     expect(theirs.ref).not.toMatch(/Finch|rolls/);
     const playerDialog = player.page.locator(".dos100-action-use-window");
     await expect(playerDialog.locator("input[name='aimRange']")).toHaveCount(1);

@@ -21,6 +21,20 @@
   opacity: 0.7;
 }
 
+/* An Item that is on but held off by the one that grants it: dimmed like a
+   depleted one, but not struck through, since nothing of its own is off.
+   An image, having no text to style, gets the dotted line around it. */
+.suppressed {
+  font-style: italic;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  opacity: 0.7;
+}
+
+img.suppressed {
+  outline: 2px dotted currentColor;
+}
+
 /* An expanded row's content: independent blocks stacked with a small gap,
    read left to right whatever the table's own cell alignment. Outside the
    .dense-table block on purpose: a table inside a region is its own
@@ -238,6 +252,17 @@
   display: flex;
   align-items: center;
   gap: 0.375rem;
+}
+
+/* A name in a table that opens its Item, or jumps to its record, reads as
+   a link but is a real button, so the keyboard reaches it. Its text wraps
+   within its cell instead of widening the table. */
+.dense-table-link {
+  .bare-button();
+  display: inline;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: normal;
 }
 
 .dense-table-item-img {

@@ -5,7 +5,7 @@
 // at a fixed window height, so the page's one vertical scroll is real.
 // Clicks, writes and dialogs need Foundry and are e2e.
 import { type Locator, type Page, expect, test } from "@playwright/test";
-import { combatActor, combatFixture, fmj, magazine, weapon } from "../../src/module/sheets/actors/combat-test-fixtures.js";
+import { combatActor, combatFixture, fmj, knives, magazine, weapon } from "../../src/module/sheets/actors/combat-test-fixtures.js";
 import { ammo, loaded } from "../../src/module/inventory/test-fixtures.js";
 import { buildDashboardContext } from "./support/dashboard-context.js";
 import { formatLang, renderPage } from "./support/render.js";
@@ -23,8 +23,8 @@ const twoWeapons = () => combatActor().map((item) => (item.id === "carbine" ? we
 
 type Trainings = { weapon: WeaponTrainings; faction: FactionTrainings };
 
-function render(expanded: string[] = [], items = combatActor(), shell?: { width: number; height: number }, trainings?: Trainings, source: Partial<PcSource> = {}) {
-  const { context: fixture } = combatFixture(text, expanded, items, source);
+function render(expanded: string[] = [], items = combatActor(), shell?: { width: number; height: number }, trainings?: Trainings, source: Partial<PcSource> = {}, unfinished: Record<string, string> = {}) {
+  const { context: fixture } = combatFixture(text, expanded, items, source, unfinished);
   const combat = trainings
     ? { ...fixture, weaponTrainings: acquiredWeaponTrainings(trainings.weapon), factionTrainings: sortedFactionTrainings(trainings.faction) }
     : fixture;
@@ -70,6 +70,27 @@ test("Combat lays out its sections in order, collapsed, with the statistics stri
   await expect(tab.locator("[data-weapon='rifle'] [data-weapon-ammunition]")).toHaveText("4 / 36");
   await expect(tab.getByRole("button", { name: "Unequip Bessie" })).toHaveAttribute("data-action", "unequipWeapon");
   await expect(tab.getByRole("button", { name: "Unequipped Carried Weapons (2)" })).toHaveAttribute("aria-expanded", "false");
+});
+
+test("a Weapon stack is one Weapon that says what remains; exhausted it can't be equipped, but a throw of it can be finished", async ({ page }) => {
+  await page.setContent(render(["weapon:knives"], [...combatActor(), knives(6, true)]));
+  const stack = page.locator("[data-weapon='knives']");
+  await expect(stack).toHaveCount(1);
+  await expect(stack).toContainText("6 remaining");
+  const detail = page.locator("[data-weapon-detail='knives']");
+  await expect(detail.locator("tr[data-attack]")).toHaveCount(2);
+  await expect(detail.locator("tr[data-attack-detail='knives.knives-throw']")).toContainText(/Remaining\s*6/);
+  await expect(detail.locator("tr[data-attack-detail='knives.knives-stab']")).not.toContainText("Remaining");
+
+  await page.setContent(render(["unequipped"], [...combatActor(), knives(0, false)]));
+  const spent = page.locator("[data-unequipped-weapon='knives']");
+  await expect(spent.locator("[data-action='equipWeapon']")).toBeDisabled();
+  await expect(page.locator("[data-weapon='knives']")).toHaveCount(0);
+
+  await page.setContent(render(["unequipped"], [...combatActor(), knives(0, false)], undefined, undefined, {}, { knives: "knives-throw" }));
+  await expect(spent.locator("[data-action='equipWeapon']")).toHaveCount(0);
+  await expect(spent.locator("[data-action='rollAttack']")).toHaveAttribute("data-action-id", "knives-throw");
+  await expect(spent.locator("[data-action='rollAttack']")).toHaveAttribute("aria-label", /^Finish using .*Kni/);
 });
 
 test("every table names its group in its own header; only the Training pill sections have headings", async ({ page }) => {
@@ -257,8 +278,10 @@ test("internal storage keeps its contents controls under it, always manageable",
 
 test("Natural and Other Attacks name their source; Damage Resistance expands into aligned Contributions; shields and Trainings", async ({ page }) => {
   await page.setContent(render(["dr:torso"]));
-  await expect(page.locator("[data-combat-natural] tbody tr[data-attack] a")).toHaveText("Claws");
-  await expect(page.locator("[data-combat-other] tbody tr[data-attack] a")).toHaveText("Psionics");
+  // A name that opens its Item is a real button, so the keyboard reaches it.
+  await expect(page.locator("[data-combat-natural] tbody tr[data-attack]").getByRole("button", { name: "Claws", exact: true })).toHaveText("Claws");
+  await expect(page.locator("a[data-action]")).toHaveCount(0);
+  await expect(page.locator("[data-combat-other] tbody tr[data-attack]").getByRole("button", { name: "Psionics", exact: true })).toHaveText("Psionics");
   // An Attack's secondary figures read from the left, not centered.
   const otherFigures = page.locator("[data-combat-other] [data-attack-detail] .dense-table-detail-figures");
   const cell = page.locator("[data-combat-other] [data-attack-detail] > td");
@@ -275,8 +298,8 @@ test("Natural and Other Attacks name their source; Damage Resistance expands int
   await expect(contributions.locator(".dense-table-indent")).toHaveCount(6);
   await expect(contributions.locator("[style]")).toHaveCount(0);
   // Two sources sharing a name stay apart, each opening its own Item.
-  await expect(dr.locator("tr[data-dr-contribution] a", { hasText: "Hardened" })).toHaveCount(2);
-  await expect(dr.locator("tr[data-dr-contribution] a[data-item-id='vest']")).toHaveText("Vest");
+  await expect(dr.locator("tr[data-dr-contribution] button", { hasText: "Hardened" })).toHaveCount(2);
+  await expect(dr.locator("tr[data-dr-contribution] button[data-item-id='vest']")).toHaveText("Vest");
   await expect(dr.locator("tr[data-dr-contribution]", { hasText: "Vest" }).locator("td.dense-table-value")).toHaveText(["", "+10", "+8"]);
   await expect(dr.getByRole("button", { name: "Armor Fitting" })).toHaveAttribute("data-action", "fitArmor");
 

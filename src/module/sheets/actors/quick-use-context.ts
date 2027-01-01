@@ -1,11 +1,13 @@
-import { type ActorCollection, type CollectableItem, childParent } from "../../derivation/collect.js";
+import { type ActorCollection, type CollectableItem, childParent, suppressor } from "../../derivation/collect.js";
 import { type GearStacking, isExhausted } from "../../items/gear-stacking.js";
 
 // One Dashboard Quick Use control. Every pinned Item stays listed whatever
 // its state; `unavailable` dims it, and the tooltip says why.
 //   - An Effect's control toggles its own `active`, so it is always
 //     clickable; it reads unavailable while the Effect isn't effectively
-//     active (switched off, or held off by an inactive granting Item).
+//     active. Switched off and suppressed (on, but held off by an inactive
+//     granting Item) look and read apart, and the tooltip, which is then
+//     also the control's name, says what a click does.
 //   - Any other Item's control uses an Action; it reads unavailable while
 //     the preparation says its Actions can't be used (inactive, a child of
 //     an inactive parent, or an exhausted stack). Clicking one anyway is
@@ -15,8 +17,13 @@ export type QuickUseRow = {
   name: string;
   img: string;
   unavailable: boolean;
+  suppressed: boolean;
   tooltip: string;
+  // The control's accessible name.
+  label: string;
 };
+
+const Q = "DOS100.pc.dashboard.quickUse";
 
 // A table row's Use Actions control: an Item's one usable Action, or null for
 // several to choose from (action-chooser.ts). A passive Action is never
@@ -54,14 +61,19 @@ export function quickUseRows(
   return collection.pinned.map((item) => {
     const system = item.system as { active?: unknown; stacking?: GearStacking };
     const name = hoverName(item, collection.itemsById);
-    let reason: string | null = null;
+    const row = { id: item.id, name: item.name, img: item.img, suppressed: false };
     if (item.type === "effect") {
-      if (!collection.contributing.has(item.id)) {
-        reason = system.active === true ? "DOS100.action.uses.unavailable" : "DOS100.pc.dashboard.quickUse.inactiveEffect";
-      }
-    } else if (!collection.usable.has(item.id)) {
-      reason = item.type === "gear" && system.stacking && isExhausted(system.stacking) ? "DOS100.gear.errors.useExhausted" : "DOS100.action.uses.unavailable";
+      if (collection.contributing.has(item.id)) return { ...row, unavailable: false, tooltip: name, label: item.name };
+      const parent = suppressor(item, collection)?.name;
+      const enabled = system.active === true;
+      const key = parent === undefined ? `${Q}.disabled` : `${Q}.${enabled ? "suppressed" : "disabledUnder"}`;
+      const tooltip = format(key, { name, ...(parent === undefined ? {} : { parent }) });
+      return { ...row, unavailable: true, suppressed: enabled, tooltip, label: tooltip };
     }
-    return { id: item.id, name: item.name, img: item.img, unavailable: reason !== null, tooltip: reason ? format(reason, { name }) : name };
+    let reason: string | null = null;
+    if (!collection.usable.has(item.id)) {
+      reason = system.stacking && isExhausted(system.stacking) ? "DOS100.gear.errors.useExhausted" : "DOS100.action.uses.unavailable";
+    }
+    return { ...row, unavailable: reason !== null, tooltip: reason ? format(reason, { name }) : name, label: item.name };
   });
 }

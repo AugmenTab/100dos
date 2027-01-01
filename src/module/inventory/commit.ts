@@ -1,7 +1,9 @@
-import { CONTENTS_DELETED, DELETE_INTERNAL_MAGAZINE, TREE_COPY } from "../items/operation-options.js";
+import { CONTENTS_DELETED, DELETE_INTERNAL_MAGAZINE, RESTORED, TREE_COPY } from "../items/operation-options.js";
 import { type ItemCollectionRef, canModifyCollection, collectionDocument, operationTarget } from "../items/item-collection.js";
 import { executePlan } from "./execute.js";
 import { withShieldOperation } from "../energy-shield-operations.js";
+import { debug } from "../logger.js";
+import type { Dos100Item } from "../documents/item.js";
 import { type InventoryPlan, type OperationRecord, type PlanResult, planErr } from "./plan.js";
 
 // Paths holding a discriminated union or a keyed table, which must be
@@ -22,6 +24,7 @@ function batchOperations(target: { parent?: Actor; pack?: string }, plan: Invent
       data: plan.creates.map((c) => ({ ...c.data, _id: c._id })),
       // A copied tree is complete: its Containers don't copy contents again.
       ...(plan.kind === "copyTree" ? { [TREE_COPY]: true } : {}),
+      ...(plan.kind === "reversal" || plan.kind === "compensation" ? { [RESTORED]: true } : {}),
     });
   }
   if (plan.updates.length > 0) {
@@ -83,6 +86,12 @@ let barrier: (() => Promise<void>) | null = null;
 export function setCommitBarrier(next: (() => Promise<void>) | null): void {
   barrier = next;
 }
+// The same seam, for a use's spend (execution/spend-commit.ts).
+export const commitBarrier = () => barrier;
+
+// Debug Mode's account of an operation, on the client that executes it.
+const reporter = (target: { name: string; uuid: string | null }) => (event: string, details: object) =>
+  debug(`Inventory operation ${event}`, { ...details, target, executor: game.users.get(game.user?.id ?? "")?.name });
 
 // Validates a plan against the Actor's live Items on this client, writes
 // it as one batch, and reads the outcome back (see executePlan).
@@ -90,7 +99,10 @@ export function commitPlan(actor: Actor, plan: InventoryPlan, label: string): Pr
   if (!actor.isOwner) return Promise.resolve(planErr("permission"));
   return serialized(actor.id, () =>
     executePlan(plan, { actorId: actor.id, label }, {
+      report: reporter({ name: actor.name, uuid: actor.uuid }),
       lookup: (id) => actor.items.get(id)?.toObject(),
+      dependents: (id) => (actor.items.get(id) as Dos100Item | undefined)?.ownedGrantIds("childItemIds") ?? [],
+      granted: (id) => ((actor.items.get(id) as Dos100Item | undefined)?.grantedItems ?? []).map((item) => item.id),
       all: () => Array.from(actor.items, (item) => item.toObject()),
       // One logical operation for Energy Shields: modifyBatch bypasses the
       // Item writers that mark operation boundaries.
@@ -121,6 +133,7 @@ export function commitCollectionPlan(ref: Exclude<ItemCollectionRef, { kind: "ac
   if (!canModifyCollection(ref)) return Promise.resolve(planErr("permission"));
   const target = operationTarget(ref);
   return executePlan(plan, { actorId: ref.kind === "pack" ? ref.pack : "world", label }, {
+    report: reporter({ name: ref.kind === "pack" ? ref.pack : "world", uuid: null }),
     lookup: (id) => collectionDocument(ref, id)?.toObject(),
     apply: async (next) => {
       const operations = batchOperations(target, next);

@@ -1,12 +1,12 @@
 import { type Locator, type Page } from "@playwright/test";
 import { expect, test } from "./support/diagnostics.js";
 import { resetFixtures } from "./support/fixtures.js";
-import { openPcSheet } from "./support/pc-sheet.js";
+import { contributingNames, openPcSheet } from "./support/pc-sheet.js";
 import { openTab } from "./support/item-sheet.js";
 
 // Gear authoring, persistence, Action use and lifecycle need Foundry: form
-// submits, the Action editor, Item creation, child grants and equipped
-// propagation, and the use mechanism's writes. Rendering is covered in
+// submits, the Action editor, Item creation, child grants counting while
+// equipped, and the use mechanism's writes. Rendering is covered in
 // test/browser/item-sheet-gear.spec.ts; the identity and use rules in
 // src/module/items/gear.test.ts.
 
@@ -175,7 +175,8 @@ test("a stack's quantity drives its totals, is edited from the Inventory, and co
   await row.locator('[data-action="adjustQuantity"][data-delta="1"]').click();
   await expect(row.locator("[data-quantity] span")).toHaveText("5");
   await expect(row).toContainText("2.5 kgs");
-  for (let i = 0; i < 4; i++) await row.locator('[data-action="adjustQuantity"][data-delta="-1"]').click();
+  // Faster than any write can answer, every click still counts.
+  await row.locator('[data-action="adjustQuantity"][data-delta="-1"]').evaluate((button: HTMLElement) => { for (let i = 0; i < 4; i++) button.click(); });
   await expect(row.locator("[data-quantity] span")).toHaveText("1");
 
   // The owned sheet agrees, and a stack of one becomes an individual object.
@@ -245,8 +246,9 @@ test("single-use Medical Supplies consume their quantity, exhaust without vanish
     grantedBy: i.getFlag("100dos", "grantedBy") as string | undefined,
   })), actorId) as Promise<Row[]>;
   const child = async () => (await items()).filter((i) => i.name === "[E2E] Field Medic");
-  // The equipped stack's granted child is active.
-  await expect.poll(async () => (await child())[0]?.active).toBe(true);
+  // The equipped stack's granted child counts.
+  const counting = () => contributingNames(page, actorId, "trait");
+  await expect.poll(counting).toEqual(["[E2E] Field Medic"]);
 
   // Single is chosen in the shared Uses; availability is the quantity.
   const sheet = await openSheet(page, uuid);
@@ -275,13 +277,13 @@ test("single-use Medical Supplies consume their quantity, exhaust without vanish
   await expect(warning(page, `${name}: bulk`, "No uses remaining")).toBeVisible();
   expect(await quantity()).toBe(6);
   // 5-7. Exactly to zero: the Item stays, its totals are zero, and it is
-  // unequipped in the same write, so its child goes inactive.
+  // unequipped in the same write, so its child stops counting.
   await useAction(page, uuid, "treat");
   await useAction(page, uuid, "treat");
   await expect.poll(quantity).toBe(0);
   const exhausted = await systemOf(page, uuid);
   expect(exhausted).toMatchObject({ equipped: false, weight: { actual: { total: 0 }, felt: { total: 0 } }, price: { total: 0 } });
-  await expect.poll(async () => (await child())[0]?.active).toBe(false);
+  await expect.poll(counting).toEqual([]);
   await expect(sheet.locator('input[name="system.equipped"]')).toBeDisabled();
   // 8. Nothing more can be used, not even a free use.
   await useAction(page, uuid, "dress");
@@ -305,7 +307,7 @@ test("single-use Medical Supplies consume their quantity, exhaust without vanish
   for (let i = 0; i < 2; i++) await row.locator('[data-action="adjustQuantity"][data-delta="1"]').click();
   await expect(row.locator("[data-quantity] span")).toHaveText("2");
   expect((await systemOf(page, uuid)).equipped).toBe(false);
-  expect((await child())[0]!.active).toBe(false);
+  expect(await counting()).toEqual([]);
   await useAction(page, uuid, "dress");
   await expect.poll(quantity).toBe(1);
   // An Action's own charge on the last object is fine: no other member.
@@ -313,9 +315,9 @@ test("single-use Medical Supplies consume their quantity, exhaust without vanish
   await expect.poll(async () => (await systemOf(page, uuid)).actions.items["flare"]!.uses.value).toBe(0);
   expect(await quantity()).toBe(1);
 
-  // Equipped explicitly, the child follows again.
+  // Equipped explicitly, the child counts again.
   await row.locator('[data-action="toggleItemEquipped"]').click();
-  await expect.poll(async () => (await child())[0]?.active).toBe(true);
+  await expect.poll(counting).toEqual(["[E2E] Field Medic"]);
 
   // A duplicate copies the represented quantity with its own child; the
   // original's child stays its own, and deleting the copy spares both.
@@ -329,5 +331,5 @@ test("single-use Medical Supplies consume their quantity, exhaust without vanish
   await table.locator(`[data-item-row="${copy.id}"] [data-action="deleteItem"]`).click();
   await expect.poll(async () => (await child()).map((c) => c.grantedBy)).toEqual([ids.gear]);
   expect((await items()).find((i) => i.id === ids.gear)).toMatchObject({ equipped: true });
-  expect((await child())[0]!.active).toBe(true);
+  expect(await counting()).toEqual(["[E2E] Field Medic"]);
 });

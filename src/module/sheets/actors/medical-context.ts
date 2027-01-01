@@ -32,6 +32,8 @@ export type MedicalEffectInput = {
   // Temporary: switching it off ends and removes it.
   ends?: boolean;
   effective: boolean;
+  // On, but held off by this Item, which grants it.
+  heldOffBy?: string | null;
   urgent: boolean;
   treatment: string;
   location: EffectLocation;
@@ -218,6 +220,7 @@ export type MedicalEffectRow = {
   active: boolean;
   ends: boolean;
   effective: boolean;
+  heldOffBy: string | null;
   urgent: boolean;
   location: string;
   locationUnavailable: boolean;
@@ -300,6 +303,7 @@ export function medicalContext(input: MedicalInput, text: MedicalText): MedicalC
       active: effect.active,
       ends: effect.ends === true,
       effective: effect.effective,
+      heldOffBy: effect.heldOffBy ?? null,
       urgent: effect.urgent,
       location,
       locationUnavailable: resolved.kind === "unavailable",
