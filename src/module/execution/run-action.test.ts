@@ -40,9 +40,9 @@ function doc(source: Record<string, unknown>, refuse: "none" | "refuse" | "drop"
 const LEDGER = "flags.100dos.spend";
 
 // A spend from the Item, as its Actor's executor makes it.
-async function writeOver(item: ReturnType<typeof doc>, update: Record<string, unknown>, before: Record<string, unknown>, execution: string): Promise<SpendWrite> {
+async function writeOver(item: ReturnType<typeof doc>, update: Record<string, unknown>, before: Record<string, unknown>, execution: string, since = 0): Promise<SpendWrite> {
   const actor = { id: "a", isOwner: true, type: "test", items: { get: () => item } } as unknown as Actor;
-  const result = await commitSpend(actor, { itemId: "it", update, before, execution });
+  const result = await commitSpend(actor, { itemId: "it", update, before, execution, since });
   if (!result.ok) throw new Error(`${result.error.reason}: ${result.error.detail}`);
   return result.value;
 }
@@ -213,6 +213,30 @@ describe("spending a resource", () => {
     const single = doc({ system: { stacking: { type: "individual" } } });
     expect(await thrown(single, "A")).toBe("conflict");
     expect([few.updates, single.updates]).toEqual([0, 0]);
+  });
+
+  it("never spends again when sent again after many other changes: paid while its name is kept, unknown once it may have dropped out", async () => {
+    const thrown = (item: ReturnType<typeof doc>) => writeOver(item, { "system.stacking.quantity": 5 }, basis(6), "A", 200);
+    for (const [edits, outcome] of [[63, { state: "written", rev: 201 }], [64, "unknown"]] as const) {
+      const item = stack(6);
+      setProperty(item._source, LEDGER, { rev: 200, recent: Array.from({ length: 64 }, (_, i) => ({ rev: 137 + i, execution: `old${i}` })) });
+      expect(await thrown(item)).toEqual({ state: "written", rev: 201 });
+      for (let i = 0; i < edits; i++) {
+        const now = count(item) as number;
+        await writeOver(item, { "system.stacking.quantity": now + (i % 2 ? -1 : 1) }, basis(now), `edit${i}`, 201 + i);
+      }
+      const [left, updates] = [count(item), item.updates];
+      expect(await thrown(item)).toEqual(outcome);
+      expect([count(item), item.updates]).toEqual([left, updates]);
+    }
+  });
+
+  it("records the ledger's revision with what a use is validated against", () => {
+    const { source, item, mag } = use(3, 4);
+    setProperty(item._source, LEDGER, { rev: 7, recent: [] });
+    setProperty(mag._source, LEDGER, { rev: 9, recent: [] });
+    const spend = spendFor(spendBasis(source), { tests: 1, succeeded: 1 }, 1, false);
+    expect([spend.itemRev, spend.magazine!.rev]).toEqual([7, 9]);
   });
 
   it("refuses charges rolled for one object once the stack holds another number, though the charges are the same", async () => {

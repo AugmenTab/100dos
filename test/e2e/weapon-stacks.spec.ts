@@ -468,7 +468,7 @@ test("a throw and another client's changes to the same stack: both count in eith
     await both(ids.knives, 4);
 
     // ── The executor writes the spend, but its answers are lost ──
-    await player.page.evaluate((gmName) => {
+    const loseAnswers = () => player.page.evaluate((gmName) => {
       const executor = game.users.find((u) => u.name === gmName) as unknown as { query: (...args: unknown[]) => Promise<unknown> };
       const query = executor.query.bind(executor);
       const holder = window as unknown as { __asked: number; __answer: () => void };
@@ -476,17 +476,72 @@ test("a throw and another client's changes to the same stack: both count in eith
       executor.query = async (...args) => { holder.__asked++; await query(...args); throw new Error("No answer"); };
       holder.__answer = () => { delete (executor as { query?: unknown }).query; };
     }, e2eGmUserLabel(fixtureLane));
+    const answer = () => player.page.evaluate(() => (window as unknown as { __answer: () => void }).__answer());
+    await loseAnswers();
     await throwOne(ids.knives);
     await expect(warnedError(player.page, "couldn't be finished").first()).toBeVisible();
     await both(ids.knives, 3);
     expect(await player.page.evaluate(() => (window as unknown as { __asked: number }).__asked)).toBeGreaterThan(1);
     expect(await cardCount(gm, ids.actorId)).toBe(3);
-    await player.page.evaluate(() => (window as unknown as { __answer: () => void }).__answer());
+    await answer();
     await dialog.locator("[data-use-roll]").click();
     await expect(dialog).toHaveCount(0);
     await cards(4);
     await both(ids.knives, 3);
     expect((await ledger()).recent).toHaveLength(7);
+
+    // ── The same, with many of the GM's changes before it is finished ──
+    // The ledger names the last 64: after 63 the spend's own is still
+    // there; after 64 nothing can say whether it was paid.
+    const byHand = (page: Page) => dialogOf(page).locator("[data-spend-by-hand]");
+    const manySteps = (count: number) => gm.evaluate(async ({ actorId, item, count }) => {
+      const actor = game.actors.get(actorId)!;
+      const sheet = actor.sheet as unknown as { element: HTMLElement };
+      const quantity = () => (actor.items.get(item)!.system["stacking"] as { quantity: number }).quantity;
+      for (let i = 0; i < count; i++) {
+        const delta = i % 2 ? -1 : 1;
+        const left = quantity() + delta;
+        sheet.element.querySelector<HTMLElement>(`[data-action="adjustQuantity"][data-item-id="${item}"][data-delta="${delta}"]`)!.click();
+        for (let wait = 0; quantity() !== left; wait++) {
+          if (wait > 500) throw new Error(`Step ${i} didn't land`);
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+      }
+    }, { actorId: ids.actorId, item: ids.knives, count });
+    // Three, and one thrown: two, then one more from the odd step.
+    await loseAnswers();
+    await throwOne(ids.knives);
+    await expect(dialog.locator("[data-use-roll]")).toBeEnabled();
+    await expect.poll(() => player.page.evaluate(() => (window as unknown as { __asked: number }).__asked)).toBeGreaterThan(1);
+    await both(ids.knives, 2);
+    await manySteps(63);
+    await both(ids.knives, 3);
+    await answer();
+    await dialog.locator("[data-use-roll]").click();
+    await expect(dialog).toHaveCount(0);
+    await cards(5);
+    await both(ids.knives, 3);
+
+    await loseAnswers();
+    await throwOne(ids.knives);
+    await expect.poll(() => player.page.evaluate(() => (window as unknown as { __asked: number }).__asked)).toBeGreaterThan(1);
+    await both(ids.knives, 2);
+    await manySteps(64);
+    await both(ids.knives, 2);
+    await answer();
+    // Finished twice: held each time, nothing spent or published.
+    for (let i = 0; i < 2; i++) {
+      await dialog.locator("[data-use-roll]").click();
+      await expect(byHand(player.page)).toBeVisible();
+      await expect(dialog).toContainText("may already have been spent");
+      await both(ids.knives, 2);
+      expect(await cardCount(gm, ids.actorId)).toBe(5);
+    }
+    await byHand(player.page).click();
+    await expect(dialog).toHaveCount(0);
+    await cards(6);
+    await both(ids.knives, 2);
+    expect(await lastCard(gm, ids.actorId)).toContain("couldn't be confirmed");
 
     // ── A plain use takes the last flare while a throw of it is in the air:
     // the conflict is shown before anything is published ──
@@ -496,12 +551,11 @@ test("a throw and another client's changes to the same stack: both count in eith
     await use(gm, ids, flares, "light");
     await both(flares, 0);
     await land(player.page);
-    const byHand = (page: Page) => dialogOf(page).locator("[data-spend-by-hand]");
     await expect(byHand(player.page)).toBeVisible();
-    expect(await cardCount(gm, ids.actorId)).toBe(4);
+    expect(await cardCount(gm, ids.actorId)).toBe(6);
     await byHand(player.page).click();
     await expect(dialog).toHaveCount(0);
-    await cards(5);
+    await cards(7);
     await both(flares, 0);
 
     // ── Both throw the last knife: one has it, the other's use is held ──
@@ -518,7 +572,7 @@ test("a throw and another client's changes to the same stack: both count in eith
     await expect.poll(async () => (await byHand(gm).count()) + (await byHand(player.page).count()), { timeout: 15_000 }).toBe(1);
     await both(ids.knives, 0);
     // Only the one that had it is published.
-    await cards(6);
+    await cards(8);
   } finally {
     await gm.evaluate(() => game.dos100.inventory.testing.setCommitBarrier(null)).catch(() => {});
     for (const page of [gm, player.page]) await land(page).catch(() => {});

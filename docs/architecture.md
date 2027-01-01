@@ -642,7 +642,11 @@ so another client's − or + counts too. Anything else that changed since the
 roll, or too few objects left, is a conflict, held before anything is
 published: of two throws of the last object, one has it. When the
 executor's answer is lost, finishing the use asks again, and the ledger
-says whether it was already paid. A plain use also expects the stack it was
+says whether it was already paid. The ledger names its last 64 writes, so a
+use also keeps the revision it was rolled at: once any later one has
+dropped out, its name's absence proves nothing (`ledgerCovers`), and the
+spend is "unknown". Nothing is written or published until the user has
+checked the resource by hand. A plain use also expects the stack it was
 allowed by, so one object's charges aren't spent on a stack of two.
 
 **Exhaustion.** A stack at quantity 0 is kept: it shows as depleted, can't

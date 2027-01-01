@@ -25,7 +25,7 @@ import { type ActionLength, affordTests } from "../../execution/firing-plan.js";
 import { type OtherTest, otherPlan, otherTest, payloadFormula, resolvedPayload, usePayload } from "../../execution/other-use.js";
 import { type Spend, cardMeta, nativeDice, objectsToThrow, releasable, resolutionBase, spendBasis, spendFor } from "../../execution/run-action.js";
 import { type RecipientRef, appliedConditionals } from "../../execution/resolution.js";
-import { type HitPlan, type LandingPlan, type PendingUse, type RecordedArea, type RecordedOther, completeUse, directedLanding, pendingUseFor, reserveUse, savePendingUse } from "./use-record.js";
+import { type HitPlan, type LandingPlan, type PendingUse, type RecordedArea, type RecordedOther, completeUse, directedLanding, pendingUseFor, reserveUse, savePendingUse, spendProblem } from "./use-record.js";
 import { scatterDirections } from "../../execution/scatter-direction.js";
 import { type Grip, GRIPS, GRIP_TO_HIT, type ThrowResult, throwDistance } from "../../execution/thrown.js";
 import { type AttackInputs, type UseSource, attackForUse, attackInputs, capacityPools, deliverySources, projectedAttack, speakerToken, useSource, userTargets } from "../../execution/use-context.js";
@@ -1398,7 +1398,7 @@ export class ActionUseDialog extends PromptDialog<boolean> {
       return;
     }
     this.#spendConflict = conflict;
-    const notice = game.i18n.localize(`${P}.${conflict ? "spendConflict" : "unfinished"}`);
+    const notice = game.i18n.localize(`${P}.${conflict ? (spendProblem(review.record) ?? "spendConflict") : "unfinished"}`);
     if (conflict) ui.notifications?.warn(notice);
     else ui.notifications?.error(notice);
     this.#notice = notice;

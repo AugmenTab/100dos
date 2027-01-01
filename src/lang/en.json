@@ -573,6 +573,7 @@
       "notApplied": "Not Applied",
       "withheldTarget": "Test {test} · {name}",
       "spendConflict": "The charges or rounds changed after the roll · this use's spend wasn't written and was adjusted by hand.",
+      "spendUnknown": "Whether this use's charges or rounds were spent couldn't be confirmed · they were checked by hand.",
       "recipientGone": "The recipient's token is no longer on its Scene · resolve by hand",
       "awaiting": "Awaiting {name}",
       "unchanged": "{value} · unchanged",
@@ -1262,6 +1263,7 @@
       "failed": "The Action couldn't be completed. Nothing was posted.",
       "unfinished": "The use couldn't be finished. What was done is kept; Finish does the rest.",
       "spendConflict": "This use's charges or rounds changed after the roll (another use, or a reload), so they weren't spent. Finish tries again; or adjust them by hand and choose Adjusted by Hand.",
+      "spendUnknown": "This use's charges or rounds may already have been spent, but they have changed too many times since to tell. Nothing more was spent. Check them, correct them by hand if needed, then choose Adjusted by Hand.",
       "spendByHand": "Adjusted by Hand",
       "resume": {
         "title": "Unfinished Use",

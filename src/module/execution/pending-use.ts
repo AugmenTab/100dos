@@ -110,6 +110,14 @@ export function nextLedger(ledger: SpendLedger, execution: string, quantity?: [n
   return { rev, recent: [...ledger.recent, { rev, execution, ...(quantity ? { quantity } : {}) }].slice(-LEDGER_KEPT) };
 }
 
+// Whether the ledger can still say if an execution rolled at revision
+// `since` was paid: every revision after it is kept. Otherwise its name may
+// have been there and dropped out, and its absence proves nothing.
+export function ledgerCovers(ledger: SpendLedger, since: number): boolean {
+  const oldest = ledger.recent[0]?.rev ?? ledger.rev + 1;
+  return since <= ledger.rev && oldest <= since + 1;
+}
+
 // A write's dotted paths as kept in a record. Foundry expands dotted keys
 // into nested objects when it stores a flag, and a use resumed from those
 // would check and write a whole `system` instead of the fields it spent.

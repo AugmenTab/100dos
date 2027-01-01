@@ -61,8 +61,11 @@ export function nativeDice(): Dice & { rolls: Roll[] } {
 export type Spend = {
   item: Record<string, unknown>;
   itemBefore: Record<string, unknown>;
-  magazine: { id: string; update: Record<string, unknown>; before: Record<string, unknown> } | null;
+  magazine: { id: string; update: Record<string, unknown>; before: Record<string, unknown>; rev?: number } | null;
   lines: ResourceLine[];
+  // Each resource's ledger revision then (pending-use.ts, ledgerCovers). A
+  // use kept before these were recorded reads as rolled at the very first.
+  itemRev?: number;
 };
 
 const poolLine = (label: string, pool: PoolState, amount: number, rule: string): ResourceLine | null => {
@@ -81,8 +84,8 @@ export type SpendBasis = {
   costs: { item: ChargeSpec; action: ChargeSpec };
   actionId: string;
   pools: { item: PoolState; action: PoolState };
-  item: { name: string; stacking: { type: string; quantity: number } | null; stored: Record<string, unknown> };
-  magazine: { id: string; label: string; storage: MagazineData["storage"]; stored: Record<string, unknown> } | null;
+  item: { name: string; stacking: { type: string; quantity: number } | null; stored: Record<string, unknown>; rev: number };
+  magazine: { id: string; label: string; storage: MagazineData["storage"]; stored: Record<string, unknown>; rev: number } | null;
 };
 
 const itemSpendKeys = (actionId: string) => ["system.stacking.type", QUANTITY_PATH, "system.actions.uses.value", `system.actions.items.${actionId}.uses.value`, "system.carried", "system.equipped"];
@@ -97,13 +100,14 @@ export function spendBasis(source: UseSource): SpendBasis {
     costs: chargeCosts(source),
     actionId: source.actionId,
     pools: poolStates(source),
-    item: { name: source.item.name ?? "", stacking: system.stacking ? { ...system.stacking } : null, stored: stored(source.item, itemSpendKeys(source.actionId)) },
+    item: { name: source.item.name ?? "", stacking: system.stacking ? { ...system.stacking } : null, stored: stored(source.item, itemSpendKeys(source.actionId)), rev: liveLedger(source.item).rev },
     magazine: mag && mag.type === "magazine"
       ? {
           id: mag.id!,
           label: (mag.system as { nickname?: string }).nickname || mag.name || "",
           storage: foundry.utils.deepClone((mag.system as MagazineData).storage),
           stored: stored(mag, ["system.storage", "system.storage.value"]),
+          rev: liveLedger(mag).rev,
         }
       : null,
   };
@@ -149,11 +153,11 @@ export function spendFor(basis: SpendBasis, performed: { tests: number; succeede
     if (isDiscreteStorage(storage)) {
       const before = storage.sequence.reduce((sum, run) => sum + run.quantity, 0);
       const next = pruneSnapshots(consumeRounds(storage, fired));
-      magazine = { id: mag.id, update: { "system.storage": next }, before: pick(mag.stored, ["system.storage"]) };
+      magazine = { id: mag.id, update: { "system.storage": next }, before: pick(mag.stored, ["system.storage"]), rev: mag.rev };
       lines.push({ label: mag.label, text: `${before} → ${before - Math.min(fired, before)}`, tip: null });
     } else {
       const before = storage.value;
-      magazine = { id: mag.id, update: { "system.storage.value": Math.max(0, before - fired) }, before: pick(mag.stored, ["system.storage.value"]) };
+      magazine = { id: mag.id, update: { "system.storage.value": Math.max(0, before - fired) }, before: pick(mag.stored, ["system.storage.value"]), rev: mag.rev };
       lines.push({ label: mag.label, text: `${before} → ${Math.max(0, before - fired)}`, tip: null });
     }
   }
@@ -172,7 +176,7 @@ export function spendFor(basis: SpendBasis, performed: { tests: number; succeede
   }
   // Charges are the whole stack's, so how many it was matters to them too.
   const basisKeys = Object.keys(item).length ? [...Object.keys(item), "system.stacking.type", QUANTITY_PATH] : [];
-  return { item, itemBefore: pick(basis.item.stored, basisKeys), magazine, lines };
+  return { item, itemBefore: pick(basis.item.stored, basisKeys), magazine, lines, itemRev: basis.item.rev };
 }
 
 // Whether a thrown object can be released now.
@@ -205,21 +209,21 @@ export async function serially<T>(key: string, fn: () => Promise<T>): Promise<T>
 // separate writes: a retry after one succeeded redoes only the other. Each
 // is made by the Actor's executor (spend-commit.ts), over the state the
 // roll found, and once.
-export const writeItemSpend = (source: UseSource, spend: Spend, execution: string): Promise<SpendWrite> => submitSpend(source.actor, source.item.id ?? "", spend.item, spend.itemBefore, execution);
+export const writeItemSpend = (source: UseSource, spend: Spend, execution: string): Promise<SpendWrite> => submitSpend(source.actor, source.item.id ?? "", spend.item, spend.itemBefore, execution, spend.itemRev ?? 0);
 
 // The Magazine that was fired from, by identity.
 export const spentMagazine = (source: UseSource, spend: Spend): Item | null => (spend.magazine ? (source.actor.items.get(spend.magazine.id) ?? null) : null);
 
 export async function writeMagazineSpend(source: UseSource, spend: Spend, execution: string): Promise<SpendWrite> {
   if (!spend.magazine) return { state: "written", rev: null };
-  return submitSpend(source.actor, spend.magazine.id, spend.magazine.update, spend.magazine.before, execution);
+  return submitSpend(source.actor, spend.magazine.id, spend.magazine.update, spend.magazine.before, execution, spend.magazine.rev ?? 0);
 }
 
 // Whether a written spend still holds: a use on another client that read
 // the same state and wrote after it took its place.
 export function spendStillHolds(doc: object | null, execution: string, write: unknown): boolean {
   const w = write as SpendWrite | undefined;
-  if (!w || w === "conflict" || w.rev === null) return true;
+  if (!w || typeof w === "string" || w.rev === null) return true;
   if (!doc) return false;
   return spendHolds(liveLedger(doc), execution, w.rev);
 }
