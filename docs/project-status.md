@@ -41,6 +41,7 @@ These require new behavior even when their controls will appear on an existing s
 ### Specific resolution gaps
 
 - **Short-Range Penalty.** [Attack math](../src/module/execution/attack-math.ts) checks half the Weapon's own Reach, but [the execution context](../src/module/execution/use-context.ts) passes `weaponReach: null`. Supply the Weapon component separately from total Reach and test both distance thresholds.
+- **Effect delivery retry.** An Effect remembers the last 16 uses that applied it (`APPLIED_KEPT` in [pending use](../src/module/execution/pending-use.ts)). A use interrupted during delivery and finished after 16 others could apply it again. Keep an unfinished use identifiable, or stop when its outcome can't be told.
 - **Flashbang.** Resolve distance, minimum duration, operation order, Agility reduction, rounding, polarized visors and fuse timing.
 - **Training.** Clarify when Faction Training affects use. Keep market restrictions separate from combat penalties.
 
