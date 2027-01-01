@@ -118,6 +118,47 @@ describe("executePlan", () => {
     expect(partly.docs).toEqual(owned);
   });
 
+  it("undoes a creation only while it and its children are as they were once it landed", async () => {
+    const flags = (children: string[]) => ({ "100dos": { childItemIds: children } });
+    // The stack is given a child of its own as it is created.
+    const setup = async () => {
+      const { deps, docs, calls } = world({ ...initial, trait: { _id: "trait", name: "Linked later" } });
+      const dependents = (id: string) => (docs[id]?.["flags"] as ReturnType<typeof flags> | undefined)?.["100dos"].childItemIds ?? [];
+      const withGrants: ExecuteDeps = { ...deps, dependents, apply: async (next) => {
+        await deps.apply(next);
+        if (next.kind !== "refill") return;
+        Object.assign(docs["leftover"]!, { name: "Rounds", sort: 0, _stats: { modifiedTime: 1 }, flags: flags(["granted"]) });
+        docs["granted"] = { _id: "granted", name: "Granted", system: { active: true } };
+      } };
+      const done = await executePlan(plan, meta, withGrants);
+      if (!done.ok) throw new Error(done.error.reason);
+      // As the requester has it back from the executor.
+      const undo = () => executePlan(reversalPlan(JSON.parse(JSON.stringify(done.value))), meta, withGrants);
+      return { docs, undo, calls };
+    };
+    const changes: Record<string, (docs: Docs) => void> = {
+      "a child linked": (docs) => (docs["leftover"]!["flags"] = flags(["granted", "trait"])),
+      "a child unlinked": (docs) => (docs["leftover"]!["flags"] = flags([])),
+      "the stack renamed": (docs) => (docs["leftover"]!["name"] = "Mine"),
+      "the stack's count": (docs) => (docs["leftover"]!["system"] = { quantity: 2 }),
+      "its child edited": (docs) => (docs["granted"]!["system"] = { active: false }),
+      "its child gone": (docs) => delete docs["granted"],
+    };
+    for (const [name, change] of Object.entries(changes)) {
+      const { docs, undo, calls } = await setup();
+      change(docs);
+      const before = structuredClone(docs);
+      expect(await undo(), name).toMatchObject({ ok: false, error: { reason: "stale" } });
+      expect(docs, name).toEqual(before);
+      expect(calls(), name).toBe(1);
+    }
+    // Unchanged, or only written again and moved in its list: undone whole.
+    const { docs, undo } = await setup();
+    Object.assign(docs["leftover"]!, { sort: 100, _stats: { modifiedTime: 2 } });
+    expect(await undo()).toMatchObject({ ok: true });
+    expect(docs).toEqual({ ...initial, trait: { _id: "trait", name: "Linked later" } });
+  });
+
   it("says so when a partial write can't be rolled back", async () => {
     const { deps, docs } = world(initial, { landing: 1, failCompensation: true });
     expect(await executePlan(plan, meta, deps)).toMatchObject({ ok: false, error: { reason: "irreversible" } });

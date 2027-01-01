@@ -247,6 +247,9 @@ export type OperationRecord = {
   creates: PlannedCreate[];
   updates: { _id: string; before: Record<string, unknown>; after: Record<string, unknown> }[];
   deletes: { _id: string; data: Record<string, unknown> }[];
+  // Each created document, and the children it was given, as they were once
+  // the operation had landed: what undoing it may delete (see createdState).
+  created?: { _id: string; data: Record<string, unknown> }[];
 };
 
 // A deletion is recorded as the document is now, not as it was planned from:
@@ -273,41 +276,65 @@ function structuredCloneSafe<T>(value: T): T {
   return value === undefined ? value : (JSON.parse(JSON.stringify(value)) as T);
 }
 
-// The same plan with every document its deletions take along listed too (an
-// Item's granted children, at any depth), so they are recorded, read back
-// and restored like the rest. Each comes before what takes it, so nothing
-// is left for its deletion to take. `dependents` lists one's own.
-export function withDependents(plan: InventoryPlan, lookup: (id: string) => Record<string, unknown> | undefined, dependents: (id: string) => readonly string[]): InventoryPlan {
-  const planned = new Map(plan.deletes.map((entry) => [entry._id, entry]));
-  const deletes: InventoryPlan["deletes"] = [];
+type Lookup = (id: string) => Record<string, unknown> | undefined;
+type Listed = { _id: string; data: Record<string, unknown> }[];
+
+// These documents with every one that deleting them takes along (an Item's
+// granted children, at any depth), as they are now. Each comes before what
+// takes it. `dependents` lists one's own.
+function withTheirs(entries: Listed, lookup: Lookup, dependents: (id: string) => readonly string[]): Listed {
+  const planned = new Map(entries.map((entry) => [entry._id, entry]));
+  const all: Listed = [];
   const seen = new Set<string>();
   const visit = (_id: string) => {
     if (seen.has(_id)) return;
     seen.add(_id);
     for (const id of dependents(_id)) visit(id);
     const data = lookup(_id) ?? planned.get(_id)?.data;
-    if (data) deletes.push({ _id, data });
+    if (data) all.push({ _id, data });
   };
-  for (const { _id } of plan.deletes) visit(_id);
-  return { ...plan, deletes };
+  for (const { _id } of entries) visit(_id);
+  return all;
 }
+
+// The same plan with every document its deletions take along listed too, so
+// they are recorded, read back and restored like the rest, and nothing is
+// left for a deletion to take.
+export function withDependents(plan: InventoryPlan, lookup: Lookup, dependents: (id: string) => readonly string[]): InventoryPlan {
+  return { ...plan, deletes: withTheirs(plan.deletes, lookup, dependents) };
+}
+
+// What a landed operation created, as it is now, for its record.
+export function createdState(record: OperationRecord, lookup: Lookup, dependents: (id: string) => readonly string[] = () => []): Listed {
+  return structuredCloneSafe(withTheirs(record.creates, lookup, dependents));
+}
+
+// What says nothing about whether someone changed a document: when it was
+// last written, and its place in a list, which moving another one can renumber.
+const INCIDENTAL = new Set(["_id", "_stats", "sort"]);
+
+// A created document is deleted by an Undo only while all of it is as it was
+// created. A child linked to it since is listed in its flags, so it counts.
+const expectUnchanged = ({ _id, data }: { _id: string; data: Record<string, unknown> }): Expectation => expectSource(_id, data, Object.keys(data).filter((key) => !INCIDENTAL.has(key)));
 
 // The plan that undoes a recorded operation. Its preconditions are the
 // recorded *after* state: if anything the operation touched has changed
-// since (the ammunition was fired, the stack edited), the reversal fails
-// as stale rather than overwrite that later change.
+// since (the ammunition was fired, the stack edited, a child linked to it),
+// the reversal fails as stale rather than overwrite that later change, or
+// delete it.
 export function reversalPlan(record: OperationRecord): InventoryPlan {
   return {
     kind: "reversal",
     // Recreate what the operation deleted, with its original id.
     creates: record.deletes.map(({ _id, data }) => ({ _id, data })),
     updates: record.updates.map(({ _id, before }) => ({ _id, set: before })),
-    // Delete what it created — only if it is exactly as created.
+    // Delete what it created — only if it and its children are exactly as
+    // created.
     deletes: record.creates.map(({ _id, data }) => ({ _id, data })),
     expectations: [
       ...record.deletes.map(({ _id }) => ({ _id, absent: true })),
       ...record.updates.map(({ _id, after }) => ({ _id, values: after })),
-      ...record.creates.map(({ _id, data }) => ({ _id, values: createdValues(data) })),
+      ...(record.created ?? record.creates).map(expectUnchanged),
     ],
     summary: EMPTY_SUMMARY,
   };
@@ -394,12 +421,4 @@ export function isInventoryPlan(value: unknown): value is InventoryPlan {
       (e["values"] === undefined || isObject(e["values"]))) &&
     isObject(summary)
   );
-}
-
-// The paths of a created document a reversal checks are unchanged.
-function createdValues(data: Record<string, unknown>): Record<string, unknown> {
-  const system = (data["system"] ?? {}) as Record<string, unknown>;
-  const values: Record<string, unknown> = {};
-  for (const key of ["quantity", "storage"]) if (key in system) values[`system.${key}`] = system[key];
-  return values;
 }

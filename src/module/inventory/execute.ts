@@ -3,6 +3,7 @@ import {
   type OperationRecord,
   type PlanResult,
   compensationPlan,
+  createdState,
   describePlan,
   failedExpectations,
   landedRecord,
@@ -72,7 +73,7 @@ export async function executePlan(
   if (outcome.state === "applied") {
     // Landed whole even if the call threw (a hook after the write).
     report("applied", { operation: record.id, ...(error === null ? {} : { error }) });
-    return planOk(record);
+    return planOk({ ...record, created: createdState(record, deps.lookup, deps.dependents?.bind(deps)) });
   }
   const detail = error === null ? "Foundry refused the change (see the notification)" : message(error);
   if (outcome.state === "none") {

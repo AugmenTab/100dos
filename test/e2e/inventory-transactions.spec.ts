@@ -143,15 +143,19 @@ test("a Foundry batch is all-or-nothing only for failures its dry run can see, a
 
 });
 
+// Everything about each of an Actor's Items but when it was last written, by
+// id: two Items of one name are two.
+const itemSources = (page: Page, actorId: string): Promise<Record<string, Record<string, unknown>>> => page.evaluate((actorId) => Object.fromEntries(game.actors.get(actorId)!.items.map((item) => {
+  const { _stats, ...source } = item.toObject() as unknown as Record<string, unknown>;
+  void _stats;
+  return [item.id, source];
+})), actorId);
+const namesOf = (sources: Record<string, Record<string, unknown>>) => Object.values(sources).map((source) => source["name"] as string).sort();
+
 test("loading the last rounds takes their stack and its children away; Undo, and the rollback of a refused load, bring back the same documents", async ({ foundryPage: page, fixtureLane }) => {
   const { actorId } = await resetFixtures(page, fixtureLane);
-  // Everything about each Item but when it was last written.
-  const documents = (page: Page) => page.evaluate((actorId) => Object.fromEntries(game.actors.get(actorId)!.items.map((item) => {
-    const { _stats, ...source } = item.toObject() as unknown as Record<string, unknown>;
-    void _stats;
-    return [item.name, source];
-  })), actorId);
-  const names = async () => Object.keys(await documents(page)).sort();
+  const documents = (page: Page) => itemSources(page, actorId);
+  const names = async () => namesOf(await documents(page));
   // Rounds granting a child, which grants a child and two supplements, and
   // a supplement of their own.
   await page.evaluate(async ({ actorId, systemId }) => {
@@ -178,7 +182,7 @@ test("loading the last rounds takes their stack and its children away; Undo, and
   }, { actorId, systemId: SYSTEM_ID });
   const before = await documents(page);
   const all = ["Box", "Child, edited", "Grandchild", "Keeper", "Linked", "Moved", "Nested", "Rounds", "Supplement"];
-  expect(Object.keys(before).sort()).toEqual(all);
+  expect(namesOf(before)).toEqual(all);
   const load = (refuse: boolean) => page.evaluate(async ({ actorId, refuse }) => {
     const api = game.dos100.inventory;
     const actor = game.actors.get(actorId)!;
@@ -221,8 +225,10 @@ test("loading the last rounds takes their stack and its children away; Undo, and
   }, actorId);
   const moved = await documents(page);
   expect(await undo()).toBe("ok");
-  const expected = { ...before, Moved: moved["Moved"], Keeper: moved["Keeper"] };
+  const [movedId, keeperId] = ["Moved", "Keeper"].map((name) => Object.keys(moved).find((id) => moved[id]!["name"] === name)!) as [string, string];
+  const expected = { ...before, [movedId]: moved[movedId], [keeperId]: moved[keeperId] };
   expect(await documents(page)).toEqual(expected);
+  expect(await names()).toEqual(all);
   const owned = () => page.evaluate((actorId) => {
     const actor = game.actors.get(actorId)!;
     const names = (parent: string, kind: string) => (actor.items.getName(parent) as unknown as { ownedGrantIds(kind: string): string[] }).ownedGrantIds(kind).map((id) => actor.items.get(id)!.name);
@@ -235,6 +241,78 @@ test("loading the last rounds takes their stack and its children away; Undo, and
   await reloadGmPage(page);
   expect(await documents(page)).toEqual(expected);
   expect(await owned()).toEqual(links);
+});
+
+test("Undo of an unload deletes the stack it made only while that stack and its children are as it made them", async ({ foundryPage: page, fixtureLane }) => {
+  const { actorId } = await resetFixtures(page, fixtureLane);
+  const act = (what: "load" | "unload" | "undo") => page.evaluate(async ({ actorId, what }) => {
+    const api = game.dos100.inventory;
+    const actor = game.actors.get(actorId)!;
+    const view = api.view(actor);
+    const box = actor.items.getName("Box")!.id;
+    const result = what === "undo"
+      ? await api.undoLast(actor)
+      : await api.submit(actor, (what === "load" ? api.planners.planRefill(view, box, [{ snapshot: api.snapshot(view.ammunition[0]), quantity: 1 }]) : api.planners.planUnload(view, box)).value, what);
+    await game.dos100.energyShields.settled(actor);
+    return result.ok ? "ok" : result.error?.reason;
+  }, { actorId, what });
+  const edit = (name: string, changes: Record<string, unknown>) => page.evaluate(async ({ actorId, name, changes }) => { await game.actors.get(actorId)!.items.getName(name)!.update(changes); }, { actorId, name, changes });
+  // Five rounds that grant a child, which grants one too; all loaded.
+  await page.evaluate(async (actorId) => {
+    const actor = game.actors.get(actorId)!;
+    for (const item of [...actor.items]) await item.delete();
+    const grant = (id: string, name: string, type: string, grants: object[] = []) => ({ id: id.padEnd(16, "0"), kind: "child", type, name, img: "", system: { grants } });
+    await actor.createEmbeddedDocuments("Item", [
+      { name: "Rounds", type: "ammunition", system: { caliber: "9mm", quantity: 5, grants: [grant("child", "Child", "ability", [grant("deep", "Grandchild", "trait")])] } },
+      { name: "Box", type: "magazine", system: { caliber: "9mm", capacity: 20 } },
+      { name: "Trait", type: "trait", system: { description: "By hand" } },
+    ]);
+    await game.dos100.energyShields.settled(actor);
+  }, actorId);
+  expect(await act("load")).toBe("ok");
+  const loaded = await itemSources(page, actorId);
+  expect(namesOf(loaded)).toEqual(["Box", "Trait"]);
+
+  // As it was made, its children with it.
+  expect(await act("unload")).toBe("ok");
+  expect(namesOf(await itemSources(page, actorId))).toEqual(["Box", "Child", "Grandchild", "Rounds", "Trait"]);
+  expect(await act("undo")).toBe("ok");
+  expect(await itemSources(page, actorId)).toEqual(loaded);
+
+  // Changed since, each way alone: refused, and nothing is touched.
+  expect(await act("unload")).toBe("ok");
+  const made = await itemSources(page, actorId);
+  const refused = async (names = namesOf(made)) => {
+    const changed = await itemSources(page, actorId);
+    expect(changed).not.toEqual(made);
+    expect(await act("undo")).toBe("undoStale");
+    expect(await itemSources(page, actorId)).toEqual(changed);
+    expect(namesOf(changed)).toEqual(names);
+    expect((await serverItemIds(page, actorId)).sort()).toEqual(Object.keys(changed).sort());
+  };
+  await edit("Rounds", { "system.description": "Marked" });
+  await refused();
+  await edit("Rounds", { "system.description": "" });
+  await edit("Grandchild", { "system.description": "Mine" });
+  await refused();
+  await edit("Grandchild", { "system.description": "" });
+  expect(await itemSources(page, actorId)).toEqual(made);
+  // An Item of one's own, linked through Links.
+  await page.evaluate(async (actorId) => {
+    const actor = game.actors.get(actorId)!;
+    const sheet = actor.items.getName("Rounds")!.sheet as unknown as { _onDropLink(event: object, section: object): Promise<void> };
+    await sheet._onDropLink({ dataTransfer: { getData: () => JSON.stringify({ type: "Item", uuid: actor.items.getName("Trait")!.uuid }) } }, { dataset: { tab: "children" } });
+  }, actorId);
+  const children = () => page.evaluate((actorId) => {
+    const actor = game.actors.get(actorId)!;
+    return (actor.items.getName("Rounds") as unknown as { ownedGrantIds(kind: string): string[] }).ownedGrantIds("childItemIds").map((id) => actor.items.get(id)!.name);
+  }, actorId);
+  expect(await children()).toEqual(["Child", "Trait"]);
+  await refused();
+  expect(await children()).toEqual(["Child", "Trait"]);
+  await reloadGmPage(page);
+  expect(namesOf(await itemSources(page, actorId))).toEqual(namesOf(made));
+  expect(await children()).toEqual(["Child", "Trait"]);
 });
 
 test("two clients loading the same rounds: the executor serializes them; without it they duplicate ammunition", async ({ foundryPage: gm, fixtureLane, browser }) => {

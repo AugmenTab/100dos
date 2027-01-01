@@ -75,10 +75,10 @@ describe("reversal", () => {
     const reversal = reversalPlan(record);
     const now: Record<string, Record<string, unknown>> = {
       m: { system: { storage: { type: "battery", value: 9 } } },
-      new1: { system: { quantity: 2 } },
+      new1: { type: "ammunition", system: { quantity: 2 } },
     };
     expect(failedExpectations(reversal, (id) => now[id])).toEqual([]);
-    now["new1"] = { system: { quantity: 1 } };
+    now["new1"] = { type: "ammunition", system: { quantity: 1 } };
     expect(failedExpectations(reversal, (id) => now[id])).toHaveLength(1);
   });
 });

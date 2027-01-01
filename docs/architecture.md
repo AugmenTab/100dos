@@ -477,7 +477,12 @@ keeps the GM's client from becoming the table's calculator; its real
 cost to players is latency, since they wait on its connection.
 
 The record makes Undo a plan of its own, whose expectations are the
-recorded after-state, so it never overwrites a later change. History is
+recorded after-state, so it never overwrites a later change. What the
+operation created is recorded once it has landed, with the children it was
+given (`createdState`), and Undo deletes it only while all of that is the
+same: an edit, or a child linked to it since, refuses the Undo
+(`undoStale`) before anything is written. Only when it was last written and
+its place in the list don't count. History is
 in memory on the requesting client (20 entries per Actor), cleared when
 the Actor is deleted. Unload & Delete (one transaction) isn't recorded:
 undoing it would have to recreate a deleted document, so the delete
