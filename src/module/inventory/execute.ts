@@ -3,7 +3,6 @@ import {
   type OperationRecord,
   type PlanResult,
   compensationPlan,
-  createdState,
   describePlan,
   failedExpectations,
   landedRecord,
@@ -11,6 +10,7 @@ import {
   planOk,
   recordPlan,
   withDependents,
+  withGranted,
 } from "./plan.js";
 
 // What executing a plan needs from the world, injected so the decision
@@ -22,6 +22,8 @@ export type ExecuteDeps = {
   all?(): Iterable<Record<string, unknown>>;
   // What deleting an Item takes along with it (its granted children).
   dependents?(id: string): readonly string[];
+  // Everything an Item granted, children and supplements.
+  granted?(id: string): readonly string[];
   // Writes the plan. May throw; may also return without having written
   // all (or any) of it — the outcome is read back through lookup.
   apply(plan: InventoryPlan): Promise<void>;
@@ -55,12 +57,22 @@ export async function executePlan(
   const about = { label: meta.label, ...describePlan(plan, deps.lookup) };
   const report = (event: string, details: object = {}) => deps.report?.(event, { ...about, ...details });
   const failures = failedExpectations(plan, deps.lookup, deps.all?.bind(deps));
+  // A reversal lists all it may delete: anything more was linked since.
+  if (requested.kind === "reversal") {
+    const listed = new Set(requested.deletes.map((d) => d._id));
+    failures.push(...plan.deletes.filter((d) => !listed.has(d._id)).map((d) => `${d._id} would be deleted too`));
+  }
   if (failures.length > 0) {
     report("refused: stale, nothing written", { failures });
     return planErr("stale", failures.join("; "));
   }
   if (plan.creates.length + plan.updates.length + plan.deletes.length === 0) return planErr("nothingToDo");
   const record = recordPlan(plan, deps.lookup, { id: deps.newId(), actorId: meta.actorId, label: meta.label, timestamp: deps.now() });
+
+  // What is there already is never this operation's creation: a restored
+  // Item still lists the supplements that outlived it.
+  const existing = new Set(plan.creates.length > 0 && deps.all ? [...deps.all()].map((source) => source["_id"]) : []);
+  const granted = (id: string) => (deps.granted?.(id) ?? []).filter((given) => !existing.has(given));
 
   await deps.beforeApply?.();
   let error: unknown = null;
@@ -73,7 +85,7 @@ export async function executePlan(
   if (outcome.state === "applied") {
     // Landed whole even if the call threw (a hook after the write).
     report("applied", { operation: record.id, ...(error === null ? {} : { error }) });
-    return planOk({ ...record, created: createdState(record, deps.lookup, deps.dependents?.bind(deps)) });
+    return planOk(withGranted(record, deps.lookup, granted));
   }
   const detail = error === null ? "Foundry refused the change (see the notification)" : message(error);
   if (outcome.state === "none") {
@@ -81,8 +93,9 @@ export async function executePlan(
     return planErr("rejected", detail);
   }
 
-  // Partial: undo exactly what landed.
-  const compensation = compensationPlan(outcome.landed);
+  // Partial: undo exactly what landed, and what it granted.
+  const landed = withGranted(outcome.landed, deps.lookup, granted);
+  const compensation = compensationPlan(landed);
   report("partly applied: rolling back what landed", { detail, error, rollback: describePlan(compensation, deps.lookup) });
   let rollbackError: unknown = null;
   try {
@@ -91,7 +104,7 @@ export async function executePlan(
     // Judged by the read-back below.
     rollbackError = caught;
   }
-  const after = landedRecord(outcome.landed, deps.lookup);
+  const after = landedRecord(landed, deps.lookup);
   if (after.state === "none") {
     report("rolled back: nothing changed", { detail, rollbackError });
     return planErr("rolledBack", detail);

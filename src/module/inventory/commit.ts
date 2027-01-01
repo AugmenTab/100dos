@@ -102,6 +102,7 @@ export function commitPlan(actor: Actor, plan: InventoryPlan, label: string): Pr
       report: reporter({ name: actor.name, uuid: actor.uuid }),
       lookup: (id) => actor.items.get(id)?.toObject(),
       dependents: (id) => (actor.items.get(id) as Dos100Item | undefined)?.ownedGrantIds("childItemIds") ?? [],
+      granted: (id) => ((actor.items.get(id) as Dos100Item | undefined)?.grantedItems ?? []).map((item) => item.id),
       all: () => Array.from(actor.items, (item) => item.toObject()),
       // One logical operation for Energy Shields: modifyBatch bypasses the
       // Item writers that mark operation boundaries.

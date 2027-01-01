@@ -237,7 +237,8 @@ export function describePlan(plan: InventoryPlan, lookup: (id: string) => Record
 
 // What a committed operation did, self-contained: the values each updated
 // path held before and after, created documents' ids and data, and
-// deleted documents' full source.
+// deleted documents' full source. Once it has landed, the created documents
+// are those found then, with everything they granted (see withGranted).
 export type OperationRecord = {
   id: string;
   kind: OperationKind;
@@ -247,9 +248,6 @@ export type OperationRecord = {
   creates: PlannedCreate[];
   updates: { _id: string; before: Record<string, unknown>; after: Record<string, unknown> }[];
   deletes: { _id: string; data: Record<string, unknown> }[];
-  // Each created document, and the children it was given, as they were once
-  // the operation had landed: what undoing it may delete (see createdState).
-  created?: { _id: string; data: Record<string, unknown> }[];
 };
 
 // A deletion is recorded as the document is now, not as it was planned from:
@@ -279,9 +277,8 @@ function structuredCloneSafe<T>(value: T): T {
 type Lookup = (id: string) => Record<string, unknown> | undefined;
 type Listed = { _id: string; data: Record<string, unknown> }[];
 
-// These documents with every one that deleting them takes along (an Item's
-// granted children, at any depth), as they are now. Each comes before what
-// takes it. `dependents` lists one's own.
+// These documents with every one that belongs to them, at any depth, as they
+// are now. Each comes before what it belongs to. `dependents` lists one's own.
 function withTheirs(entries: Listed, lookup: Lookup, dependents: (id: string) => readonly string[]): Listed {
   const planned = new Map(entries.map((entry) => [entry._id, entry]));
   const all: Listed = [];
@@ -297,16 +294,18 @@ function withTheirs(entries: Listed, lookup: Lookup, dependents: (id: string) =>
   return all;
 }
 
-// The same plan with every document its deletions take along listed too, so
-// they are recorded, read back and restored like the rest, and nothing is
+// The same plan with every document its deletions take along (an Item's
+// granted children) listed too, so they are recorded, read back and restored like the rest, and nothing is
 // left for a deletion to take.
 export function withDependents(plan: InventoryPlan, lookup: Lookup, dependents: (id: string) => readonly string[]): InventoryPlan {
   return { ...plan, deletes: withTheirs(plan.deletes, lookup, dependents) };
 }
 
-// What a landed operation created, as it is now, for its record.
-export function createdState(record: OperationRecord, lookup: Lookup, dependents: (id: string) => readonly string[] = () => []): Listed {
-  return structuredCloneSafe(withTheirs(record.creates, lookup, dependents));
+// What landed, with its creations as they are now and every Item they
+// granted, children and supplements alike: reversing it takes all of them
+// back. `granted` lists one's own, of those that didn't exist before.
+export function withGranted(landed: OperationRecord, lookup: Lookup, granted: (id: string) => readonly string[] = () => []): OperationRecord {
+  return { ...landed, creates: structuredCloneSafe(withTheirs(landed.creates, lookup, granted)) };
 }
 
 // What says nothing about whether someone changed a document: when it was
@@ -328,13 +327,13 @@ export function reversalPlan(record: OperationRecord): InventoryPlan {
     // Recreate what the operation deleted, with its original id.
     creates: record.deletes.map(({ _id, data }) => ({ _id, data })),
     updates: record.updates.map(({ _id, before }) => ({ _id, set: before })),
-    // Delete what it created — only if it and its children are exactly as
-    // created.
+    // Delete what it created — only if all of it, and what it granted, is
+    // exactly as created.
     deletes: record.creates.map(({ _id, data }) => ({ _id, data })),
     expectations: [
       ...record.deletes.map(({ _id }) => ({ _id, absent: true })),
       ...record.updates.map(({ _id, after }) => ({ _id, values: after })),
-      ...(record.created ?? record.creates).map(expectUnchanged),
+      ...record.creates.map(expectUnchanged),
     ],
     summary: EMPTY_SUMMARY,
   };

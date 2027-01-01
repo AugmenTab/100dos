@@ -243,41 +243,67 @@ test("loading the last rounds takes their stack and its children away; Undo, and
   expect(await owned()).toEqual(links);
 });
 
-test("Undo of an unload deletes the stack it made only while that stack and its children are as it made them", async ({ foundryPage: page, fixtureLane }) => {
+test("Undo of an unload, and its rollback, take back the stack and all it granted, and only while that is as the unload made it", async ({ foundryPage: page, fixtureLane }) => {
   const { actorId } = await resetFixtures(page, fixtureLane);
-  const act = (what: "load" | "unload" | "undo") => page.evaluate(async ({ actorId, what }) => {
+  const act = (what: "load" | "unload" | "undo", refuse = false) => page.evaluate(async ({ actorId, what, refuse }) => {
     const api = game.dos100.inventory;
     const actor = game.actors.get(actorId)!;
     const view = api.view(actor);
     const box = actor.items.getName("Box")!.id;
-    const result = what === "undo"
-      ? await api.undoLast(actor)
-      : await api.submit(actor, (what === "load" ? api.planners.planRefill(view, box, [{ snapshot: api.snapshot(view.ammunition[0]), quantity: 1 }]) : api.planners.planUnload(view, box)).value, what);
-    await game.dos100.energyShields.settled(actor);
-    return result.ok ? "ok" : result.error?.reason;
-  }, { actorId, what });
+    // Refused: the stack is made, but the Magazine's own update doesn't land.
+    const hooks = (globalThis as unknown as { Hooks: { on(name: string, fn: (item: { type: string }) => boolean | void): number; off(name: string, id: number): void } }).Hooks;
+    const veto = refuse ? hooks.on("preUpdateItem", (item) => (item.type === "magazine" ? false : undefined)) : null;
+    try {
+      const result = what === "undo"
+        ? await api.undoLast(actor)
+        : await api.submit(actor, (what === "load" ? api.planners.planRefill(view, box, [{ snapshot: api.snapshot(view.ammunition[0]), quantity: 1 }]) : api.planners.planUnload(view, box)).value, what);
+      await game.dos100.energyShields.settled(actor);
+      return result.ok ? "ok" : result.error?.reason;
+    } finally {
+      if (veto !== null) hooks.off("preUpdateItem", veto);
+    }
+  }, { actorId, what, refuse });
   const edit = (name: string, changes: Record<string, unknown>) => page.evaluate(async ({ actorId, name, changes }) => { await game.actors.get(actorId)!.items.getName(name)!.update(changes); }, { actorId, name, changes });
-  // Five rounds that grant a child, which grants one too; all loaded.
+  // Five rounds that grant a child, which grants one too, and a supplement at
+  // each level, one sharing the name of an Item already there; all loaded.
   await page.evaluate(async (actorId) => {
     const actor = game.actors.get(actorId)!;
     for (const item of [...actor.items]) await item.delete();
-    const grant = (id: string, name: string, type: string, grants: object[] = []) => ({ id: id.padEnd(16, "0"), kind: "child", type, name, img: "", system: { grants } });
+    const grant = (id: string, name: string, type: string, grants: object[] = [], kind = "child") => ({ id: id.padEnd(16, "0"), kind, type, name, img: "", system: { grants } });
     await actor.createEmbeddedDocuments("Item", [
-      { name: "Rounds", type: "ammunition", system: { caliber: "9mm", quantity: 5, grants: [grant("child", "Child", "ability", [grant("deep", "Grandchild", "trait")])] } },
+      { name: "Rounds", type: "ammunition", system: { caliber: "9mm", quantity: 5, grants: [
+        grant("child", "Child", "ability", [grant("deep", "Grandchild", "trait", [grant("nested2", "Deepest", "trait", [], "supplement")]), grant("nested", "Nested", "trait", [], "supplement")]),
+        grant("extra", "Trait", "trait", [grant("own", "Its own", "trait")], "supplement"),
+      ] } },
       { name: "Box", type: "magazine", system: { caliber: "9mm", capacity: 20 } },
-      { name: "Trait", type: "trait", system: { description: "By hand" } },
+      { name: "Keeper", type: "ability" },
     ]);
     await game.dos100.energyShields.settled(actor);
   }, actorId);
   expect(await act("load")).toBe("ok");
+  // Supplements outlive the stack that granted them; only the Trait is kept
+  // here, as one's own.
+  await page.evaluate(async (actorId) => {
+    const actor = game.actors.get(actorId)!;
+    for (const name of ["Nested", "Deepest"]) await actor.items.getName(name)!.delete();
+  }, actorId);
   const loaded = await itemSources(page, actorId);
-  expect(namesOf(loaded)).toEqual(["Box", "Trait"]);
+  expect(namesOf(loaded)).toEqual(["Box", "Its own", "Keeper", "Trait"]);
+  const unloaded = ["Box", "Child", "Deepest", "Grandchild", "Its own", "Its own", "Keeper", "Nested", "Rounds", "Trait", "Trait"];
 
-  // As it was made, its children with it.
-  expect(await act("unload")).toBe("ok");
-  expect(namesOf(await itemSources(page, actorId))).toEqual(["Box", "Child", "Grandchild", "Rounds", "Trait"]);
-  expect(await act("undo")).toBe("ok");
+  // As it was made, all it granted with it, each time.
+  for (let cycle = 0; cycle < 2; cycle++) {
+    expect(await act("unload")).toBe("ok");
+    expect(namesOf(await itemSources(page, actorId))).toEqual(unloaded);
+    expect(await act("undo")).toBe("ok");
+    expect(await itemSources(page, actorId)).toEqual(loaded);
+  }
+  // An unload that lands only in part leaves none of it either.
+  expect(await act("unload", true)).toBe("rolledBack");
   expect(await itemSources(page, actorId)).toEqual(loaded);
+  await reloadGmPage(page);
+  expect(await itemSources(page, actorId)).toEqual(loaded);
+  expect((await serverItemIds(page, actorId)).sort()).toEqual(Object.keys(loaded).sort());
 
   // Changed since, each way alone: refused, and nothing is touched.
   expect(await act("unload")).toBe("ok");
@@ -296,13 +322,33 @@ test("Undo of an unload deletes the stack it made only while that stack and its 
   await edit("Grandchild", { "system.description": "Mine" });
   await refused();
   await edit("Grandchild", { "system.description": "" });
+  for (const name of ["Nested", "Deepest"]) {
+    await edit(name, { "system.description": "Mine" });
+    await refused();
+    await edit(name, { "system.description": "" });
+  }
   expect(await itemSources(page, actorId)).toEqual(made);
-  // An Item of one's own, linked through Links.
-  await page.evaluate(async (actorId) => {
+  const link = (parent: string, id: string, tab: string) => page.evaluate(async ({ actorId, parent, id, tab }) => {
     const actor = game.actors.get(actorId)!;
-    const sheet = actor.items.getName("Rounds")!.sheet as unknown as { _onDropLink(event: object, section: object): Promise<void> };
-    await sheet._onDropLink({ dataTransfer: { getData: () => JSON.stringify({ type: "Item", uuid: actor.items.getName("Trait")!.uuid }) } }, { dataset: { tab: "children" } });
-  }, actorId);
+    const sheet = actor.items.getName(parent)!.sheet as unknown as { _onDropLink(event: object, section: object): Promise<void> };
+    await sheet._onDropLink({ dataTransfer: { getData: () => JSON.stringify({ type: "Item", uuid: actor.items.get(id)!.uuid }) } }, { dataset: { tab } });
+  }, { actorId, parent, id, tab });
+  const idOf = (name: string, among: Record<string, Record<string, unknown>>) => Object.keys(among).find((id) => among[id]!["name"] === name)!;
+  // A supplement moved to another Item; then taken back.
+  const nested = idOf("Nested", made);
+  await link("Keeper", nested, "supplements");
+  const moved = await itemSources(page, actorId);
+  expect(moved[nested]).not.toEqual(made[nested]);
+  await refused();
+  await page.evaluate(async ({ actorId, changed }) => { for (const { _id, flags } of changed) await game.actors.get(actorId)!.items.get(_id)!.update({ flags }); }, {
+    actorId,
+    changed: Object.keys(made).filter((id) => JSON.stringify(made[id]) !== JSON.stringify(moved[id])).map((id) => ({ _id: id, flags: { [SYSTEM_ID]: (made[id]!["flags"] as Record<string, object>)[SYSTEM_ID] ?? { supplementItemIds: [] } } })),
+  });
+  const { [idOf("Keeper", made)]: keeper, ...others } = await itemSources(page, actorId);
+  expect({ ...others, [idOf("Keeper", made)]: made[idOf("Keeper", made)] }).toEqual(made);
+  expect(keeper!["name"]).toBe("Keeper");
+  // An Item of one's own, linked through Links.
+  await link("Rounds", idOf("Trait", loaded), "children");
   const children = () => page.evaluate((actorId) => {
     const actor = game.actors.get(actorId)!;
     return (actor.items.getName("Rounds") as unknown as { ownedGrantIds(kind: string): string[] }).ownedGrantIds("childItemIds").map((id) => actor.items.get(id)!.name);

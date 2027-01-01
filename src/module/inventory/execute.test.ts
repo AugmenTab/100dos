@@ -31,6 +31,7 @@ function world(initial: Docs, behaviour: { landing?: number; throws?: boolean; f
       steps.slice(0, landing).forEach((step) => step());
       if (behaviour.throws) throw new Error("server said no");
     },
+    all: () => Object.values(docs),
     newId: () => "rec",
     now: () => 0,
   };
@@ -118,17 +119,23 @@ describe("executePlan", () => {
     expect(partly.docs).toEqual(owned);
   });
 
-  it("undoes a creation only while it and its children are as they were once it landed", async () => {
-    const flags = (children: string[]) => ({ "100dos": { childItemIds: children } });
-    // The stack is given a child of its own as it is created.
+  it("undoes a creation with all it granted, and only while all of that is as it was once it landed", async () => {
+    type Flags = { "100dos": { childItemIds: string[]; supplementItemIds: string[] } };
+    const flags = (children: string[], supplements: string[] = []): Flags => ({ "100dos": { childItemIds: children, supplementItemIds: supplements } });
+    // The stack is given a child and a supplement as it is created, and the
+    // child a supplement of its own.
     const setup = async () => {
       const { deps, docs, calls } = world({ ...initial, trait: { _id: "trait", name: "Linked later" } });
-      const dependents = (id: string) => (docs[id]?.["flags"] as ReturnType<typeof flags> | undefined)?.["100dos"].childItemIds ?? [];
-      const withGrants: ExecuteDeps = { ...deps, dependents, apply: async (next) => {
+      const own = (id: string) => (docs[id]?.["flags"] as Flags | undefined)?.["100dos"];
+      const dependents = (id: string) => own(id)?.childItemIds ?? [];
+      const granted = (id: string) => [...dependents(id), ...(own(id)?.supplementItemIds ?? [])].filter((given) => docs[given]);
+      const withGrants: ExecuteDeps = { ...deps, dependents, granted, apply: async (next) => {
         await deps.apply(next);
         if (next.kind !== "refill") return;
-        Object.assign(docs["leftover"]!, { name: "Rounds", sort: 0, _stats: { modifiedTime: 1 }, flags: flags(["granted"]) });
-        docs["granted"] = { _id: "granted", name: "Granted", system: { active: true } };
+        Object.assign(docs["leftover"]!, { name: "Rounds", sort: 0, _stats: { modifiedTime: 1 }, flags: flags(["granted"], ["extra"]) });
+        docs["granted"] = { _id: "granted", name: "Granted", system: { active: true }, flags: flags([], ["nested"]) };
+        docs["extra"] = { _id: "extra", name: "Extra", grantedBy: "leftover" };
+        docs["nested"] = { _id: "nested", name: "Extra", grantedBy: "granted" };
       } };
       const done = await executePlan(plan, meta, withGrants);
       if (!done.ok) throw new Error(done.error.reason);
@@ -137,12 +144,14 @@ describe("executePlan", () => {
       return { docs, undo, calls };
     };
     const changes: Record<string, (docs: Docs) => void> = {
-      "a child linked": (docs) => (docs["leftover"]!["flags"] = flags(["granted", "trait"])),
-      "a child unlinked": (docs) => (docs["leftover"]!["flags"] = flags([])),
+      "a child linked": (docs) => (docs["leftover"]!["flags"] = flags(["granted", "trait"], ["extra"])),
+      "a child unlinked": (docs) => (docs["leftover"]!["flags"] = flags([], ["extra"])),
       "the stack renamed": (docs) => (docs["leftover"]!["name"] = "Mine"),
       "the stack's count": (docs) => (docs["leftover"]!["system"] = { quantity: 2 }),
       "its child edited": (docs) => (docs["granted"]!["system"] = { active: false }),
       "its child gone": (docs) => delete docs["granted"],
+      "its supplement edited": (docs) => (docs["extra"]!["name"] = "Mine"),
+      "a nested supplement moved": (docs) => (docs["nested"]!["grantedBy"] = "trait"),
     };
     for (const [name, change] of Object.entries(changes)) {
       const { docs, undo, calls } = await setup();
@@ -157,6 +166,27 @@ describe("executePlan", () => {
     Object.assign(docs["leftover"]!, { sort: 100, _stats: { modifiedTime: 2 } });
     expect(await undo()).toMatchObject({ ok: true });
     expect(docs).toEqual({ ...initial, trait: { _id: "trait", name: "Linked later" } });
+  });
+
+  it("rolls back what a partly landed creation granted, and never a supplement that was there before", async () => {
+    const grants: Record<string, string[]> = { leftover: ["new", "old"], new: ["deep"] };
+    const before: Docs = { ...initial, old: { _id: "old", name: "Extra" } };
+    const { deps, docs } = world(before, { landing: 1 });
+    const result = await executePlan(plan, meta, { ...deps, granted: (id) => (grants[id] ?? []).filter((given) => docs[given]), apply: async (next) => {
+      await deps.apply(next);
+      if (next.kind === "refill") for (const id of ["new", "deep"]) docs[id] = { _id: id, name: "Extra" };
+    } });
+    expect(result).toMatchObject({ ok: false, error: { reason: "rolledBack" } });
+    expect(docs).toEqual(before);
+  });
+
+  it("refuses an Undo that would take along an Item it doesn't list", async () => {
+    const { deps, docs, calls } = world(initial);
+    const done = await executePlan(plan, meta, deps);
+    if (!done.ok) throw new Error(done.error.reason);
+    docs["late"] = { _id: "late" };
+    expect(await executePlan(reversalPlan(done.value), meta, { ...deps, dependents: (id) => (id === "leftover" ? ["late"] : []) })).toMatchObject({ ok: false, error: { reason: "stale" } });
+    expect([calls(), docs["late"] !== undefined, docs["leftover"] !== undefined]).toEqual([1, true, true]);
   });
 
   it("says so when a partial write can't be rolled back", async () => {

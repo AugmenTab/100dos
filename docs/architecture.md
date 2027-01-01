@@ -478,10 +478,13 @@ cost to players is latency, since they wait on its connection.
 
 The record makes Undo a plan of its own, whose expectations are the
 recorded after-state, so it never overwrites a later change. What the
-operation created is recorded once it has landed, with the children it was
-given (`createdState`), and Undo deletes it only while all of that is the
-same: an edit, or a child linked to it since, refuses the Undo
-(`undoStale`) before anything is written. Only when it was last written and
+operation created is recorded once it has landed, with every Item that
+granted in turn, children and supplements at any depth (`withGranted`).
+Undo deletes all of that, and only while it is all the same: an edit, a
+supplement moved to another parent, or a child linked since refuses the
+Undo (`undoStale`) before anything is written. Rolling back a partial write
+takes the same Items back. Supplements still outlive their parent's
+ordinary deletion. Only when it was last written and
 its place in the list don't count. History is
 in memory on the requesting client (20 entries per Actor), cleared when
 the Actor is deleted. Unload & Delete (one transaction) isn't recorded:
